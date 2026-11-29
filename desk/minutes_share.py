@@ -11,6 +11,7 @@ import base64
 import hashlib
 import html
 import re
+from urllib.parse import urlsplit
 import time
 from email.mime.text import MIMEText
 from email.utils import getaddresses, formataddr
@@ -39,8 +40,11 @@ def _ja(m):
 
 def md_html(src):
     """The minute's markdown (## headings, bullets one level deep, **bold**, one-line tables) as HTML for Google Docs."""
-    inl = lambda s: re.sub(r'\[([^\[\]]+)\]\((https?://[^\s)]+)\)', r'<a href="\2">\1</a>',
-                           re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', html.escape(s, quote=True)))
+    # links are clickable only under the Materials heading the Desk writes itself (minutes.materials_md), with the site shown
+    state = {'mats': False}
+    bold = lambda s: re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', html.escape(s, quote=True))
+    link = lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a> ({html.escape(urlsplit(html.unescape(m.group(2))).netloc)})'
+    inl = lambda s: re.sub(r'\[([^\[\]]+)\]\((https?://[^\s)]+)\)', link, bold(s)) if state['mats'] else bold(s)
     out, lines, i = [], (src or '').split('\n'), 0
     while i < len(lines):
         line = lines[i].rstrip()
@@ -48,7 +52,8 @@ def md_html(src):
             i += 1
             continue
         if line.startswith('## '):
-            out.append(f'<h2>{inl(line[3:])}</h2>')
+            state['mats'] = line[3:].strip() in ('Materials', '使った資料')
+            out.append(f'<h2>{bold(line[3:])}</h2>')
             i += 1
             continue
         if line.startswith('|'):

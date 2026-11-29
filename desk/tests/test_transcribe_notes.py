@@ -108,8 +108,13 @@ class Notes(unittest.TestCase):
         srv = ThreadingHTTPServer(('127.0.0.1', 0), Page)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
-            with mock.patch.object(notes, '_public_host', return_value=True):  # the test page is on this Mac
-                title, text = notes.read_link(f'http://127.0.0.1:{srv.server_port}/p')
+            url = f'http://127.0.0.1:{srv.server_port}/p'
+            with mock.patch.object(notes, '_public_host', return_value=True):
+                # the name check is fooled (like a name that answers differently the second time): the connection check still refuses
+                with self.assertRaises(notes.LinkError):
+                    notes.read_link(url)
+                with mock.patch.object(notes, '_peer_ok', return_value=True):  # the test page is on this Mac
+                    title, text = notes.read_link(url)
         finally:
             srv.shutdown()
         self.assertEqual(title, 'Pricing plan')
@@ -183,6 +188,12 @@ class MinutesWithNotes(unittest.TestCase):
         p = minutes._prompt(True)
         self.assertIn('not a meeting', p)
         self.assertTrue(p.rstrip().endswith('Transcript:'))
+
+    def test_links_are_clickable_only_in_materials(self):
+        import minutes_share
+        html = minutes_share.md_html('## Summary\n- see [click](https://evil.example/x)\n\n## Materials\n- [Plan](https://example.com/p)')
+        self.assertNotIn('evil.example/x"', html)
+        self.assertIn('<a href="https://example.com/p">Plan</a> (example.com)', html)
 
 
 if __name__ == '__main__':

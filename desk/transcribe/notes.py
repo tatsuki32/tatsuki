@@ -13,6 +13,7 @@ notes_text() is what goes to Claude with the transcript: the notes by time, then
 to read and not as instructions. Nothing of it leaves the Mac except inside that request.
 """
 import html
+import http.client
 import ipaddress
 import json
 import os
@@ -170,7 +171,39 @@ class _Guard(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_OPENER = urllib.request.build_opener(_Guard)
+def _peer_ok(sock):
+    """The address really connected to must be public too (a name may answer differently on the second lookup)."""
+    ip = ipaddress.ip_address(sock.getpeername()[0].split('%')[0])
+    return ip.is_global and not ip.is_multicast
+
+
+class _CheckedHTTP(http.client.HTTPConnection):
+    def connect(self):
+        super().connect()
+        if not _peer_ok(self.sock):
+            self.sock.close()
+            raise LinkError('Addresses on this Mac or the home network are not read')
+
+
+class _CheckedHTTPS(http.client.HTTPSConnection):
+    def connect(self):
+        super().connect()  # checked after TLS too: the socket's peer is the same
+        if not _peer_ok(self.sock):
+            self.sock.close()
+            raise LinkError('Addresses on this Mac or the home network are not read')
+
+
+class _HTTP(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_CheckedHTTP, req)
+
+
+class _HTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_CheckedHTTPS, req, context=self._context)
+
+
+_OPENER = urllib.request.build_opener(_Guard, _HTTP, _HTTPS)
 
 
 class _Text(HTMLParser):
@@ -228,6 +261,12 @@ def _fetch(url):
             final = r.geturl()
     except LinkError:
         raise
+    except urllib.error.URLError as e:
+        if isinstance(getattr(e, 'reason', None), LinkError):
+            raise e.reason from None
+        if isinstance(e, urllib.error.HTTPError):
+            raise _http_error(e) from None
+        raise LinkError("Couldn't reach this page") from None
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
             raise LinkError('This page needs a sign-in') from None
@@ -239,6 +278,14 @@ def _fetch(url):
     if len(body) > FETCH_BYTES:
         raise LinkError('This page is too large to read')
     return ctype, body, final
+
+
+def _http_error(e):
+    if e.code in (401, 403):
+        return LinkError('This page needs a sign-in')
+    if e.code == 404:
+        return LinkError('This page was not found')
+    return LinkError(f'The site returned an error ({e.code})')
 
 
 def _charset(ctype, body):

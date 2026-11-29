@@ -8398,10 +8398,15 @@ const mnWhen=t=>t?new Date(t*1000).toLocaleString("en-US",{dateStyle:"medium",ti
 const mnRange=e=>{const s=new Date(e.start),n=new Date(e.end||e.start);if(e.allDay||isNaN(s))return e.start||"";return s.toLocaleString("en-US",{dateStyle:"medium",timeStyle:"short"})+(isNaN(n)?"":" – "+n.toLocaleTimeString("en-US",{timeStyle:"short"}))};
 function mnMd(src){
   const lines=String(src||"").split("\n");const out=[];let i=0,ck=0;
-  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/\[([^\[\]]+)\]\((https?:\/\/[^\s)]+)\)/g,(m,a,u)=>`<a href="${u}" target="_blank" rel="noopener">${a}</a>`);
+  // Links become clickable only under the Materials heading the Desk writes itself (minutes.materials_md), with the
+  // site shown: text from Claude elsewhere in the minute stays plain text
+  let mats=false;
+  const host=u=>{try{return new URL(u).host}catch(e){return ""}};
+  const inl=s=>{let h=esc(s).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
+    return mats?h.replace(/\[([^\[\]]+)\]\((https?:\/\/[^\s)]+)\)/g,(m,a,u)=>`<a href="${u}" target="_blank" rel="noopener">${a}</a> <span style="color:var(--muted)">(${esc(host(u.replace(/&amp;/g,"&")))})</span>`):h};
   while(i<lines.length){const l=lines[i].trimEnd();
     if(!l.trim()){i++;continue}
-    if(/^## /.test(l)){out.push(`<h2>${inl(l.slice(3))}</h2>`);i++;continue}
+    if(/^## /.test(l)){mats=/^## (Materials|使った資料)$/.test(l);out.push(`<h2>${esc(l.slice(3)).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>")}</h2>`);i++;continue}
     if(/^\s*- \[( |x)\] /.test(l)){const items=[];
       while(i<lines.length&&/^\s*- \[( |x)\] /.test(lines[i])){const mm=/^\s*- \[( |x)\] (.*)$/.exec(lines[i]);const done=mm[1]==="x";
         items.push(`<li class="mnck${done?" on":""}"><button type="button" class="mnbox" data-mnck="${ck}" aria-pressed="${done}" aria-label="Done">${done?"✓":""}</button><span>${inl(mm[2])}</span></li>`);ck++;i++}
