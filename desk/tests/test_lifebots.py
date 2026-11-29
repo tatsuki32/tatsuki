@@ -13,8 +13,8 @@ import lifelog  # noqa: E402
 
 
 class Sheet:
-    def __init__(self, sleep=(), meals=()):
-        self.rows = {"sleep": list(sleep), "meals": list(meals)}
+    def __init__(self, sleep=(), meals=(), receipts=()):
+        self.rows = {"sleep": list(sleep), "meals": list(meals), "receipts": list(receipts)}
         self.calls = []
 
     def __call__(self, url, k, op, **p):
@@ -131,6 +131,32 @@ class LifebotsTest(unittest.TestCase):
             self.assertIn("did not accept", lifebots.run(force=True)["error"])
         os.remove(lifebots.folder("config.json"))
         self.assertFalse(lifebots.view()["setup"])
+
+    def test_money_bot_receipts_go_to_wise_receipts(self):
+        row = {"id": "rx1", "date": self.yday, "category": "外食・カフェ", "shop": "Hansum Saigon", "usd": 26.29, "amount": 675584, "currency": "VND",
+               "pay": "card", "use": "", "items": "Shisha; Tea", "photo": "https://drive.google.com/file/d/F1/view", "deleted": False}
+        sheet = Sheet(receipts=[row, {"id": "rx2", "date": "not a date", "amount": 5, "currency": "USD"}])
+        with mock.patch.object(lifebots, "_get", sheet):
+            s = lifebots.run(force=True)
+        self.assertEqual(s["lastReceipts"], 1)
+        rec = lifelog.read_json(lifelog.receipts_path(), {})["mb-rx1"]
+        self.assertEqual(rec["values"], {"amount": 675584.0, "currency": "VND", "category": "外食・カフェ", "usd": 26.29})
+        self.assertEqual(rec["items"], ["Shisha", "Tea"])
+        self.assertEqual((rec["pay"], rec["drive"], rec["status"], rec["source"]), ("card", row["photo"], "confirmed", "money-bot"))
+        self.assertEqual(self.body(), {})  # receipts are money, not body records
+        # settled on the Desk, then changed in Telegram (cash), then undone
+        store = lifelog.read_json(lifelog.receipts_path(), {})
+        store["mb-rx1"]["wise"] = {"state": "added"}
+        lifelog.write_json(lifelog.receipts_path(), store)
+        sheet.rows["receipts"] = [{**row, "pay": "cash", "imported_at": ""}]
+        with mock.patch.object(lifebots, "_get", sheet):
+            lifebots.run(force=True)
+        rec = lifelog.read_json(lifelog.receipts_path(), {})["mb-rx1"]
+        self.assertEqual((rec["pay"], rec["wise"]), ("cash", {"state": "added"}))
+        sheet.rows["receipts"] = [{**row, "deleted": True, "imported_at": ""}]
+        with mock.patch.object(lifebots, "_get", sheet):
+            lifebots.run(force=True)
+        self.assertEqual(lifelog.read_json(lifelog.receipts_path(), {})["mb-rx1"]["status"], "discarded")
 
 
 if __name__ == "__main__":

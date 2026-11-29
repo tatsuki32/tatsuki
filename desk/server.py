@@ -95,6 +95,7 @@ import claude_usage
 import site_sync
 import wise_analysis
 import wise_goals
+import wise_sort
 import wise_report
 import wise_sync
 
@@ -486,11 +487,13 @@ def wise_number(v):
 
 
 def wise_settings(parts, rec):
-    """PUT /api/wise/category, /kind, /recurring, /seen, /close/<month>, /limits and /recon/<month>: the person's own settings, kept with the statements."""
+    """PUT /api/wise/category, /kind, /recurring, /seen, /close/<month>, /limits, /recon/<month>, /purpose and /plan: the person's own settings, kept with the statements."""
     try:
         if parts == ["category"]:
-            title, name = str(rec.get("title") or "").strip().lower(), rec.get("category")
-            if not title or len(title) > 300 or name not in wise_report.CATEGORIES:
+            # {title, category} for every payment with that name, or {id, category} for one payment only (2026-11-29)
+            title = ("id:" + str(rec.get("id")).strip()) if rec.get("id") else str(rec.get("title") or "").strip().lower()
+            name = rec.get("category")
+            if not title or title == "id:" or len(title) > 300 or name not in wise_report.CATEGORIES:
                 return 400, {"error": "bad category"}
             chosen = wise_sync.read_json("categories.json", {})
             chosen[title] = name
@@ -518,6 +521,12 @@ def wise_settings(parts, rec):
             return 200, {"ok": True}
         if parts == ["budget"]:
             wise_goals.put_budget(rec, wise_report.CATEGORIES)
+            return 200, {"ok": True}
+        if parts == ["purpose"]:  # a cafe: just food, a work space or a meeting (wise_sort)
+            wise_sort.put_purpose(rec.get("id"), rec.get("purpose"))
+            return 200, {"ok": True}
+        if parts == ["plan"]:  # the monthly amount set aside to invest, the owner's own number
+            wise_sort.put_plan(rec)
             return 200, {"ok": True}
         if len(parts) == 2 and parts[0] == "trips" and re.fullmatch(r"[\w-]{1,60}", parts[1]):
             wise_goals.put_trip(parts[1], rec)

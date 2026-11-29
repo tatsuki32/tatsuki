@@ -27,3 +27,7 @@
 ## 追記：Today の習慣
 - 習慣 Claude コマンドを外し、睡眠7.5時間・1万歩（記録から自動で✓）と Log spending（手で✓）を足した。Mac のデータは `once.py` の `2026-11-29-habits` が4747の起動時に1回で直す（過去の記録からも✓）。
 - Today：Routines & habits を全部出す、見出しは「N done · nice start」、予定は開始–終了。
+
+## 追記：Meeting check
+- Should we meet? を「Does this need a meeting?」（メニューは Meeting check）にし、予定の前に文章を貼って考える形にした（intake・meettext、メールの印、Home の1行、Not doing の時間と円）。本物の Claude とメールの印は未確認。
+- 同じフォルダで別のセッションが `desk/index.html` などを編集中だったので、自分の変更だけを HEAD に当て直して stage した（`git hash-object` と `update-index`）。

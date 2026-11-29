@@ -25,19 +25,25 @@ TOOL_SOURCE = os.path.join(ROOT, "app", "htmlpdf.swift")
 TOOL = os.path.expanduser("~/Library/Application Support/TatsukiDesk/htmlpdf")
 PERIODS = ("week", "month", "3m", "6m", "all", "custom")
 UNSORTED = "未分類"  # ids stay Japanese: they are what categories.json, guess.json and budgets.json hold; English labels are wise_analysis.CATEGORY_EN
-CATEGORIES = ("食料品", "外食・カフェ", "コンビニ", "交通", "旅行・宿泊", "通信", "買い物", "日用品・薬", "医療", "サブスク・ツール", "娯楽・文化", "学び", "手続き・手数料", "現金", "送金", "カード", UNSORTED)
+# 2026-11-29: 航空券 and 宿泊 split out of 旅行・宿泊 (kept for old choices), and 年払い・ツール out of サブスク・ツール (now monthly only)
+CATEGORIES = ("食料品", "外食・カフェ", "コンビニ", "交通", "航空券", "宿泊", "旅行・宿泊", "通信", "買い物", "日用品・薬", "医療", "サブスク・ツール", "年払い・ツール", "娯楽・文化", "学び", "手続き・手数料", "現金", "送金", "カード", UNSORTED)
 BY_TYPE = {"CASH_WITHDRAWAL": "現金", "TRANSFER": "送金", "CARD_ORDER": "カード"}
 RULES = (
-    ("コンビニ", ("7-eleven", "lawson", "ローソン", "familymart", "ファミリーマート", "circle k")),
-    ("食料品", ("coles", "woolworths", "aldi", "supermarket", "スーパー", "grocer", "mercado")),
-    ("外食・カフェ", ("starbucks", "mcdonald", "coffee", "cafe", "café", "restaurant", "kfc", "burger", "bakery")),
-    ("交通", ("suica", "pasmo", "uber", "grab", "translink", "flixbus", "bookaway", "metro", "railway", "taxi", "12go")),
-    ("旅行・宿泊", ("booking.com", "trip.com", "airbnb", "agoda", "expedia", "hotel", "hostel", "airlines", "airways")),
+    ("コンビニ", ("7-eleven", "lawson", "ローソン", "familymart", "ファミリーマート", "circle k", "ministop", "gs25")),
+    ("食料品", ("coles", "woolworths", "aldi", "supermarket", "スーパー", "grocer", "mercado", "co.op mart", "winmart", "bach hoa xanh")),
+    ("外食・カフェ", ("starbucks", "mcdonald", "coffee", "cafe", "café", "restaurant", "kfc", "burger", "bakery", "highlands", "phuc long", "katinat",
+                     "texas chicken", "lotteria", "jollibee", "saizeriya", "サイゼリヤ", "shisha")),
+    ("航空券", ("vietjet", "airlines", "airways", "airasia", "jetstar", "zipair", "wizz air", "ryanair", "peach aviation", "flight")),
+    ("交通", ("suica", "pasmo", "uber", "grab", "translink", "flixbus", "bookaway", "metro", "railway", "taxi", "12go", "tap to ride", "be group", "xanh sm")),
+    ("宿泊", ("booking.com", "trip.com", "airbnb", "agoda", "expedia", "hotel", "hostel", "apart", "homestay")),
+    ("年払い・ツール", ("spaceship", "namecheap", "cloudflare", "porkbun")),
     ("通信", ("optus", "docomo", "softbank", "airalo", "telecom", "viettel")),
     ("買い物", ("amazon", "aliexpress", "mercari", "メルカリ", "rakuten", "uniqlo", "shein")),
     ("医療", ("dental", "clinic", "hospital", "pharmacy", "薬局", "病院", "歯科")),
     ("サブスク・ツール", ("apple", "google", "netflix", "spotify", "openai", "anthropic", "github")),
 )
+EXACT = {"x": "年払い・ツール"}  # names too short to look for inside other names
+CAFE_WORDS = ("coffee", "cafe", "café", "cà phê", "ca phe", "highlands", "phuc long", "katinat", "starbucks", "the coffee house", "cong caphe")
 LESSONS = {
     "delay": {"title": "Choosing now over later is not only a matter of will",
               "body": "A meta-analysis of 21 studies found that people with ADHD tend to prefer a smaller amount now over a larger amount later (25 comparisons, effect size d = 0.43). So instead of trying harder to hold back, this page leans toward setups where no decision is needed in the moment.",
@@ -71,6 +77,8 @@ def today_hcmc():
 def category_of(a, overrides=None, proposals=None):
     """The person's own choice first, then Claude's proposal, the kind of movement, the shop's name. An unknown shop stays 未分類."""
     title = (a.get("title") or "").lower()
+    if overrides and "id:" + str(a.get("id") or "") in overrides:  # one payment's own category (a Booking.com flight among hotels)
+        return overrides["id:" + str(a.get("id"))]
     if overrides and title in overrides:
         return overrides[title]
     found = (proposals or {}).get(title)
@@ -78,6 +86,8 @@ def category_of(a, overrides=None, proposals=None):
         return found["category"]
     if a.get("type") in BY_TYPE:
         return BY_TYPE[a["type"]]
+    if title in EXACT:
+        return EXACT[title]
     return next((name for name, words in RULES if any(w in title for w in words)), UNSORTED)
 
 
@@ -246,6 +256,15 @@ def view(period="month", month=None, start=None, end=None, today=None):
         kinds=wise_analysis.kind_totals(data["items"]), kindNames=wise_analysis.KINDS, accounts=wise_analysis.accounts(data["items"]),
         currencies=wise_analysis.by_currency(data["items"]), advice=wise_sync.read_json("advice.json", None), seen=wise_analysis.seen_since(everything, seen.get("previous")),
         close=wise_sync.read_json("close.json", {}).get(current or today.isoformat()[:7]) or {})
+    import wise_sort  # here, not at the top: wise_sort uses this module's lists
+    chosen_use = wise_sort.purposes()
+    for a in data["items"]:
+        if a.get("id") in chosen_use:
+            a["purpose"] = chosen_use[a["id"]]
+    wallet_month = current or today.isoformat()[:7]
+    data.update(toSort=wise_sort.to_sort(data["items"]), purposeNames=wise_sort.PURPOSES,
+                wallet=wise_sort.wallet(everything, wallet_month), suggest=wise_sort.suggest(everything, today.isoformat()),
+                income=wise_sort.income_needed(data["budget"]["now"]["total"], data["saving"]["monthly"]), plan=wise_sort.plan())
     return data
 
 

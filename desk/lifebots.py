@@ -1,9 +1,9 @@
-"""Morning Log Bots -> the Desk's body records (lifeos/22-morning-bots).
+"""Morning Log Bots -> the Desk's body records and receipts (lifeos/22-morning-bots).
 
 The two Telegram bots run in Google Apps Script and write to a Google spreadsheet, so they work while the Mac is off.
 Once a day (the first round after 5:00 on the Mac's clock), and when "Import now" is pressed, this takes the rows the
 Desk hasn't taken yet (op=export), puts them into body/records.json the same way a typed record goes (lifelog.check),
-and marks them taken (op=ack). A row undone in Telegram after it was taken comes back marked deleted, and its
+and marks them taken (op=ack). The money bot's receipts go to wise/receipts.json (apply_receipts). A row undone in Telegram after it was taken comes back marked deleted, and its
 record is set to discarded. It also tells the script the Mac's time zone (op=tz), every round where it changed and
 once a day, so the 4:00 question follows the Mac's clock.
 
@@ -182,6 +182,63 @@ def apply(export):
     return handled, added, gone
 
 
+def receipts_for(export):
+    """The money bot's rows (lifeos/22-morning-bots/Money.js) -> receipt records like the photo reader's (lifelog receipt).
+    Deleted rows give None."""
+    out = []
+    for r in export.get("receipts") or []:
+        rid, d = str(r.get("id") or ""), str(r.get("date") or "")
+        if not rid or not lifelog._date_ok(d):
+            continue
+        if r.get("deleted"):
+            out.append((rid, None))
+            continue
+        amount, cur = r.get("amount"), str(r.get("currency") or "").upper()
+        if not isinstance(amount, (int, float)) or amount <= 0 or len(cur) != 3:
+            continue
+        values = {"amount": float(amount), "currency": cur, "category": str(r.get("category") or "")[:40]}
+        if isinstance(r.get("usd"), (int, float)):
+            values["usd"] = float(r["usd"])
+        photo = str(r.get("photo") or "")
+        out.append((rid, {"kind": "receipt", "date": d, "label": str(r.get("shop") or "")[:120], "values": values,
+                          "items": [i.strip()[:120] for i in str(r.get("items") or "").split(";") if i.strip()][:60],
+                          "pay": r.get("pay") if r.get("pay") in ("card", "cash") else "",
+                          "use": r.get("use") if r.get("use") in ("food", "work", "meeting") else "",
+                          "drive": photo if photo.startswith("https://drive.google.com/") else ""}))
+    return out
+
+
+def apply_receipts(export):
+    """Writes the money bot's rows into wise/receipts.json. A row changed in Telegram after it came (card or cash, a cafe's use,
+    the category) comes again and updates the record; what the owner settled on the Desk (wise) stays. Returns (ids, added)."""
+    handled, added = [], 0
+    rows = receipts_for(export)
+    if not rows:
+        return handled, added
+    with lifelog.locked():
+        store = lifelog.read_json(lifelog.receipts_path(), {})
+        for rid, rec in rows:
+            key = "mb-" + rid
+            if rec is None:
+                if key in store and store[key].get("status") != "discarded":
+                    store[key]["status"] = "discarded"
+                    store[key]["at"] = int(time.time())
+                handled.append(rid)
+                continue
+            old = store.get(key)
+            new = {**rec, "id": key, "photo": None, "source": "money-bot", "estimated": False, "doubts": [], "status": "confirmed", "sets": [], "at": int(time.time())}
+            if old:
+                new["wise"] = old.get("wise")
+                if old.get("status") == "discarded":
+                    new["status"] = "discarded"
+            else:
+                added += 1
+            store[key] = {k: v for k, v in new.items() if v is not None}
+            handled.append(rid)
+        lifelog.write_json(lifelog.receipts_path(), store)
+    return handled, added
+
+
 def run(force=False):
     """One round. force: import whatever the day. Returns the state."""
     url, k = config().get("url", ""), key()
@@ -198,9 +255,11 @@ def run(force=False):
                 return _save_state(error="", setup=True)
             export = _get(url, k, "export")
             handled, added, gone = apply(export)
+            got, receipts = apply_receipts(export)
+            handled += got
             if handled:
                 _get(url, k, "ack", ids=",".join(handled))
-            return _save_state(lastDay=today, lastImport=int(time.time()), lastAdded=added, lastGone=gone,
+            return _save_state(lastDay=today, lastImport=int(time.time()), lastAdded=added, lastGone=gone, lastReceipts=receipts,
                                total=s.get("total", 0) + added, error="", setup=True, botTz=export.get("tz") or s.get("botTz"))
         except PermissionError as e:
             return _save_state(error=str(e), setup=True)

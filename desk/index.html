@@ -36,7 +36,7 @@ html[data-dtheme="warm"]{--bg:#f3ead8;--rail:#ebe0c8;--surface:#faf4e6;--surface
 .nav .allbtn:hover{border-color:var(--line-2);color:var(--ink)}
 .nav .allbtn kbd{margin-left:auto}
 .thseg{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:var(--r-s)}
-@media (max-width:760px){.rail .thseg{display:none}} /* on a phone the switch sits in More */
+@media (max-width:760px){.rail .thseg,.rail .foot .setlink{display:none}} /* on a phone the switch and Settings sit in More */
 .thseg button{flex:1;border:0;background:transparent;border-radius:6px;padding:4px 0;font-size:var(--t1);color:var(--muted);cursor:pointer}
 .thseg button[aria-pressed="true"]{background:var(--surface-2);color:var(--ink);font-weight:700}
 .pop.allpop{width:min(960px,100%);max-height:min(88vh,900px);overflow-y:auto;display:grid;gap:var(--s4);align-content:start}
@@ -1239,6 +1239,13 @@ button.pcname{cursor:pointer}
 .mpanel th{color:var(--muted);border-top:0}
 .mpanel .n{text-align:right;font-variant-numeric:tabular-nums}
 .mhbars{display:grid;gap:var(--s2)}
+.mcbars{display:grid;gap:var(--s3);margin-top:var(--s3)}
+.mcbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s1) var(--s3);background:none;border:0;padding:0;color:inherit;text-align:left;font:inherit;width:100%;cursor:pointer}
+.mcbar .amt{font-variant-numeric:tabular-nums}
+.mctrack{grid-column:1/-1;position:relative;height:8px;border-radius:4px;background:var(--surface-2)}
+.mctrack i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--v1)}
+.mctrack b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.msortrow .mpicks{display:flex;flex-wrap:wrap;gap:var(--s1)}
 .mhbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s1) var(--s3);background:none;border:0;padding:0;color:inherit;text-align:left;font:inherit;width:100%}
 button.mhbar[data-mdrillcat]{cursor:pointer}
 .mhbar .amt{font-size:var(--t2);font-variant-numeric:tabular-nums}
@@ -2416,6 +2423,9 @@ body.sffull{overflow:hidden}
 .mtgno{margin:0;color:var(--muted)}
 .mtgcost{margin:0;color:var(--muted)}
 .mtgcheck{display:flex;gap:var(--s2);align-items:center}
+.mtgintake textarea{min-height:120px}
+.mtgctx summary{cursor:pointer}.mtgctxt{white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--s2) 0 0;font-size:var(--t2)}
+.mtghome{margin:0}.mtghome a{color:var(--ink-2)}
 .mtgdots{display:flex;gap:var(--s1);margin:0 0 var(--s3)}
 .mtgdots span{flex:1;height:4px;border-radius:2px;background:var(--line)}
 .mtgdots span.done{background:var(--muted)} .mtgdots span.on{background:var(--accent)}
@@ -2432,7 +2442,7 @@ body.sffull{overflow:hidden}
       <button class="railbtn" id="nextBtn" aria-label="Stuck? The Desk picks one task and Claude starts it"><span class="e">🧭</span><span class="label">Stuck? Start</span><kbd>G</kbd></button>
       <button class="railbtn" id="noteBtn" aria-label="Write a note"><span class="e">📝</span><span class="label">Notes</span><kbd>N</kbd></button>
       <button class="railbtn" id="aiBtn" aria-label="Ask Claude (command list)"><span class="e">🤖</span><span class="label">Ask Claude</span><kbd>C</kbd></button>
-      <a class="railbtn" href="#settings" style="text-decoration:none"><span class="e">⚙️</span><span class="label">Settings</span></a>
+      <a class="railbtn setlink" href="#settings" style="text-decoration:none"><span class="e">⚙️</span><span class="label">Settings</span></a>
       <p class="hint"><kbd>T</kbd> Add a task · <kbd>/</kbd><kbd>/</kbd> Commands</p>
     </div>
   </aside>
@@ -2502,7 +2512,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notices")+1,0,{id:"glance",
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"book",e:"🗓️",label:"Bookings",g:"today"}); // the rules and the list behind tany.im/book; the page runs in the tany.im Worker (desk/book.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"deadlines",e:"📅",label:"Deadlines",g:"today"}); // deadlines found in mail, on the Google calendar "Deadlines" (desk/deadlines.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notes"),0,{id:"reflect",e:"🪞",label:"Reflections",g:"write"}); // late or missed things, written up and published to Rhizome Box (desk/reflect.py)
-if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"meetcheck",e:"🤝",label:"Should we meet?",g:"today"}); // four questions decide whether a meeting earns its place (desk/meetcheck.py)
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"meetcheck",e:"🤝",label:"Meeting check",g:"today"}); // four questions decide whether a meeting earns its place (desk/meetcheck.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="memolink")+1,0,{id:"money",e:"💰",label:"Money",g:"write"}); // statements stay on this Mac
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="money")+1,0,{id:"screentime",e:"📱",label:"Screen Time",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"webhistory",e:"🌐",label:"Web History",g:"write"});
@@ -3285,17 +3295,23 @@ async function tlEditSave(id){const r=(S.timelog||[]).find(x=>x.id===id);if(!r)r
   if(isNaN(s)||(eIn&&(isNaN(e)||e<=s))){toast("Check the times");return}
   try{await tlPut({...r,start:s,...(eIn?{end:e,pausedMs:Math.min(r.pausedMs||0,e-s)}:{})});toast("Saved");render()}catch(err){toast("Couldn't save")}}
 /* the not-doing list: how many you let go of, roughly how much time that freed, and each one by day. Never red, never "behind". */
+/* meetings let go count here too (2026-11-29): their minutes are people × length, their yen is that time at the hourly rate */
+const meetWins=()=>S.wins.filter(w=>w.kind==="meetskip"&&!w.deleted);
+const meetWinCost=w=>{const r=(mtg().list||[]).find(x=>x.id===w.ref);return {m:+w.mins||r?.cost?.personMinutes||0,y:+w.yen||r?.cost?.yen||0}};
 function notDoingView(){
-  const ws=dropWins(), today=hcmcDate(), wk=weekStart(), byDay=new Map();
+  if(LOCALAPI&&!mtg().list)mtgLoad();
+  const ws=[...dropWins(),...meetWins()], today=hcmcDate(), wk=weekStart(), byDay=new Map();
   ws.slice().sort((a,b)=>(b.at||0)-(a.at||0)).forEach(w=>{(byDay.get(w.date)||byDay.set(w.date,[]).get(w.date)).push(w)});
-  const mins=ws.reduce((a,w)=>{const t=findTask(w.ref);return a+(t?(estOf(t)||0):0)},0);
+  const mins=ws.reduce((a,w)=>{if(w.kind==="meetskip")return a+meetWinCost(w).m;const t=findTask(w.ref);return a+(t?(estOf(t)||0):0)},0);
+  const yen=meetWins().reduce((a,w)=>a+meetWinCost(w).y,0);
   const nT=ws.filter(w=>w.date===today).length, nW=ws.filter(w=>w.date>=wk).length, n=dropCands().length;
   const hrs=mins>=60?`${Math.floor(mins/60)}h ${mins%60?mins%60+"m":""}`.trim():mins+" min";
-  const row=w=>{const t=findTask(w.ref), still=t&&t.status==="dropped";
+  const row=w=>{if(w.kind==="meetskip"){const c=meetWinCost(w);return `<div class="drow" data-noauto><span class="e" aria-hidden="true">🤝</span><div style="min-width:0"><span class="wt">${esc(w.title)}</span><div class="due">${esc([c.m?mtgHrs(c.m)+" of people's time":"",c.y?mtgYen(c.y):""].filter(Boolean).join(" · "))}</div></div><div class="dacts"><a class="btn sm" href="#meetcheck/${encodeURIComponent(w.ref||"")}">Open</a></div></div>`}
+    const t=findTask(w.ref), still=t&&t.status==="dropped";
     return `<div class="drow" data-noauto><span class="e" aria-hidden="true">🍃</span><div style="min-width:0"><span class="wt">${esc(t?taskName(t):w.title)}</span>${w.sub?`<div class="due">${esc(w.sub)}</div>`:""}</div>
       <div class="dacts">${still?`<button class="btn sm" data-tback="${esc(t.id)}">Bring back</button>`:t?`<span class="sub">Back on the list</span>`:""}</div></div>`};
   return `<header class="head"><div><p class="eyebrow">Today</p><h1>Not doing</h1></div>${n?`<button class="btn primary" data-tdecide>Decide what not to do (${n})</button>`:""}</header>
-  <section class="card ndsum" aria-label="Let go"><div class="ndn"><b>${nT}</b><span>Today</span></div><div class="ndn"><b>${nW}</b><span>This week</span></div><div class="ndn"><b>${ws.length}</b><span>In total</span></div>${mins?`<div class="ndn"><b>${esc(hrs)}</b><span>Time freed (estimate)</span></div>`:""}</section>
+  <section class="card ndsum" aria-label="Let go"><div class="ndn"><b>${nT}</b><span>Today</span></div><div class="ndn"><b>${nW}</b><span>This week</span></div><div class="ndn"><b>${ws.length}</b><span>In total</span></div>${mins?`<div class="ndn"><b>${esc(hrs)}</b><span>Time freed (estimate)</span></div>`:""}${yen?`<div class="ndn"><b>${esc(mtgYen(yen))}</b><span>Money freed (estimate)</span></div>`:""}</section>
   ${ws.length?`<p class="ndpraise">${esc(PRAISE[(ws.length+nT)%PRAISE.length])}</p>`:""}
   ${byDay.size?[...byDay].map(([d,xs])=>`<section class="card dpanel"><div class="dhead"><h2>${esc(d===today?"Today":new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}))}</h2><span class="sub">${xs.length}</span></div><div>${xs.map(row).join("")}</div></section>`).join("")
     :`<div class="card empty"><b>Nothing let go yet</b>Tasks Claude thinks won't matter much show up as cards. Swipe right to let one go. Each one counts as a win.</div>`}`;
@@ -4305,7 +4321,7 @@ function replyRow(t){
     <button class="tt" data-topen="${esc(t.id)}" data-noauto>${esc(t.title)}</button>${t.source==="mail"&&mailItem(t)?.account==="zen"?` <span class="uzen" title="University Gmail">ZEN</span>`:""}
     ${r.about?`<div class="rabout" data-noauto>About: ${esc(clip(r.about,180))}</div>`:""}
     <div class="due">${[src[2],r.who,r.when,t.deadline!=null&&t.due!=null?"Due "+fmtDue(t.due):""].filter(Boolean).map(esc).join(" · ")}</div></div>
-    <div class="dacts"><button class="btn" data-rdone="${esc(t.id)}" title="Mark this as answered">Done</button><button class="btn" data-rarch="${esc(t.id)}" title="Archive without answering">Archive</button><button class="btn" data-rtask="${esc(t.id)}" title="Move this to the task board">→ Make it a task</button></div></div>`;
+    <div class="dacts">${t.source==="mail"&&mailItem(t)?.meeting&&t.mail?`<button class="btn primary" data-mtgmailgo="${esc(t.mail.day+"/"+t.mail.key)}" title="Decide whether this needs a meeting before you answer">Check before you reply</button>`:""}<button class="btn" data-rdone="${esc(t.id)}" title="Mark this as answered">Done</button><button class="btn" data-rarch="${esc(t.id)}" title="Archive without answering">Archive</button><button class="btn" data-rtask="${esc(t.id)}" title="Move this to the task board">→ Make it a task</button></div></div>`;
 }
 function repliesView(){
   const all=replyList(), xs=all.filter(t=>{const r=replyInfo(t);return findHit(S.rq,[t.title,r.about,r.who,r.subj,t.memo])}), moved=(S.all||[]).filter(t=>replyKind(t)&&t.asTask&&TOPEN.has(t.status));
@@ -5028,7 +5044,7 @@ function evRow(e,ds,win,mtgb){
   const tail=MARK.test(e.title)?`<span class="pill amber">Task</span>`:state==="now"?`<span class="pill live">Now</span>`:"";
   const inner=`<time>${esc(time)}</time><span class="t">${esc(e.title)}</span>${tail}${e.location?`<span class="loc">📍 ${esc(e.location)}</span>`:""}`;
   const row=okUrl(e.url)?`<a class="ev ${state}" href="${esc(e.url)}" target="_blank" rel="noopener">${inner}</a>`:`<div class="ev ${state}">${inner}</div>`;
-  if(mtgb&&LOCALAPI&&!e.allDay&&state!=="past"&&!MARK.test(e.title)) return `<div class="evwrap">${row}<button class="btn sm mtgevb" data-mtgev="${esc(e.id)}">Should we meet?</button></div>`;
+  if(mtgb&&LOCALAPI&&!e.allDay&&state!=="past"&&!MARK.test(e.title)) return `<div class="evwrap">${row}<button class="btn sm mtgevb" data-mtgev="${esc(e.id)}">Meeting check</button></div>`;
   if(!(win&&state==="past"&&!MARK.test(e.title))) return row;
   return `<div class="evwrap">${row}${S.wins.some(w=>w.id===evWinId(e))?`<span class="sub evdone">✓ Done</span>`:`<button class="btn sm" data-winev="${esc(e.id)}">Done</button>`}</div>`;
 }
@@ -6262,6 +6278,7 @@ function home(){
   ${scLine()}
   ${uniLine(true)}
   ${mdlLine()}
+  ${mtgHomeLine()}
   ${rflHome()}
   ${todayBlock()}
   ${suggCard()}
@@ -8040,7 +8057,7 @@ function wireRfl(){
   on("[data-rfltry]",b=>b.onclick=()=>run("try",async()=>{await rflSave(r);const x=await rflApi("POST","/api/reflect/try",{id:r.id});rflPut(x);toast("Added to Tasks")}));
 }
 
-/* ---------- 🤝 Should we meet? (#meetcheck, #meetcheck/<id>): a meeting has to earn its place. Four of the owner's answers decide;
+/* ---------- 🤝 Meeting check / Does this need a meeting? (2026-11-29; was "Should we meet?") (#meetcheck, #meetcheck/<id>): a meeting has to earn its place. Four of the owner's answers decide;
    Claude only drafts them (desk/meetcheck.py). Meet → a pre-read Google Doc anyone with the link can comment on. Don't meet → an
    alternative, a reply to copy (never sent) and the time and yen saved. Records: the meetchecks collection (doc _settings holds the rate). */
 const MTG_LENS=[15,25,50,60];
@@ -8077,7 +8094,7 @@ async function mtgApi(method,path,body){const r=await fetch(path,{method,headers
 async function mtgLoad(force){const st=mtg();if(st.loading||(st.loadedAt&&!force))return;st.loading=true;
   try{const [l,s]=await Promise.all([api("GET","/api/meetchecks"),mtgApi("GET","/api/meetcheck/status").catch(()=>null)]);st.list=(l||[]).filter(x=>x&&x.id);st.status=s;st.err=""}
   catch(e){st.err="Could not read the checks. Is the Desk server running?"}
-  st.loading=false;st.loadedAt=Date.now();if(viewId()==="meetcheck")mtgDraw()}
+  st.loading=false;st.loadedAt=Date.now();if(viewId()==="meetcheck")mtgDraw();else if(["home","notdoing"].includes(viewId()))render()}
 async function mtgSave(r){r.updatedAt=Date.now();r.createdAt=r.createdAt||r.updatedAt;const {id,...rec}=r;
   await api("PUT","/api/meetchecks/"+encodeURIComponent(id),rec);const st=mtg();st.list=[...(st.list||[]).filter(x=>x.id!==id),r]}
 function mtgDraw(){if(viewId()!=="meetcheck")return;$("#view").innerHTML=searchResults()+mtgView();wire();wireMtg()}
@@ -8096,22 +8113,66 @@ function mtgFromEvent(e){
 function mtgView(){
   const st=mtg(),id=mtgId();
   if(!st.list) return `<div id="mtgView"><div class="card empty">${esc(st.err||"Loading…")}</div></div>`;
-  if(id){const r=mtgRecs().find(x=>x.id===id);return `<div id="mtgView">${r?mtgDetail(r):`<a class="mnback" href="#meetcheck">← Should we meet?</a><div class="card empty">This check is not here any more.</div>`}</div>`}
+  if(id){const r=mtgRecs().find(x=>x.id===id);return `<div id="mtgView">${r?mtgDetail(r):`<a class="mnback" href="#meetcheck">← Meeting check</a><div class="card empty">This check is not here any more.</div>`}</div>`}
   const all=mtgRecs().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));const wk=d.getTime();
   const skipped=all.filter(r=>r.verdict==="skip"),week=skipped.filter(r=>(r.decidedAt||0)>=wk);
   const sum=xs=>xs.reduce((s,r)=>({n:s.n+1,m:s.m+(r.cost?.personMinutes||0),y:s.y+(r.cost?.yen||0)}),{n:0,m:0,y:0});
   const w=sum(week),t=sum(skipped);
-  return `<div id="mtgView"><header class="head"><div><p class="eyebrow">Today</p><h1>Should we meet?</h1></div><button class="btn primary" type="button" data-mtgnew>Check a meeting</button></header>
-  <p class="sub mtgintro">A meeting has to decide one thing that text and comments cannot. Answer four questions; your answers decide, not Claude.</p>
+  return `<div id="mtgView"><header class="head"><div><p class="eyebrow">Today</p><h1>Does this need a meeting?</h1></div><button class="btn" type="button" data-mtgnew>Answer the questions myself</button></header>
+  <p class="sub mtgintro">Do this before you say yes to a meeting. A meeting has to decide one thing that text and comments cannot. Claude sorts what you paste; your answers decide, not Claude.</p>
+  <section class="card mtgcard mtgintake"><label class="mtgq" for="mtgCtx">What was proposed, and what do you think?</label>
+    <textarea class="mtgin mtglong" id="mtgCtx" rows="5" placeholder="Paste the message that asks for a meeting, or write your own idea. Add what you think: what you want, what worries you.">${esc(st.ctx||"")}</textarea>
+    <div class="mtgnav"><button class="btn primary" type="button" data-mtgthink ${st.busy?"disabled":""}>${st.busy?"Thinking…":"Think it through"}</button></div>
+    <p class="hint">${st.status?.ai===false?"Claude is not available here, so you will answer the questions yourself.":"Only this text goes to Claude (Haiku). Nothing is sent to anyone."}</p>${st.msg&&!id?`<p class="sub" role="status">${esc(st.msg)}</p>`:""}</section>
+  ${mtgAskRows()}
   <section class="card mtgstats"><div class="mnums">
     <div class="mnum"><span class="sub">Skipped this week</span><b>${w.n}</b><span class="sub">${mtgHrs(w.m)} · ${mtgYen(w.y)}</span></div>
     <div class="mnum"><span class="sub">Skipped in total</span><b>${t.n}</b><span class="sub">${mtgHrs(t.m)} · ${mtgYen(t.y)}</span></div>
     <div class="mnum"><label class="sub" for="mtgRate">Cost per person per hour</label><span class="mtgrate">¥<input id="mtgRate" type="number" min="0" step="500" inputmode="numeric" value="${mtgRate()}"></span><span class="sub">The same for everyone</span></div>
   </div></section>
   ${all.length?`<section class="card mnlist">${all.map(r=>`<a class="mnrow" href="#meetcheck/${encodeURIComponent(r.id)}" data-noauto><span class="mnt">${esc(r.title||"Untitled meeting")}</span><span class="mns">${r.verdict==="meet"?(r.override?"Met anyway":"Meet"):r.verdict==="skip"?"Not meeting":"Not decided yet"}${r.when?" · "+esc(r.when):""}${r.verdict==="skip"&&r.cost?" · saves "+mtgYen(r.cost.yen):""}${r.docUrl?" · Pre-read made":""}</span></a>`).join("")}</section>`
-    :`<div class="card empty">No checks yet. Press “Check a meeting”, or “Should we meet?” on an event in Calendar.</div>`}</div>`}
+    :`<div class="card empty">No checks yet. Paste a proposal above, or press “Meeting check” on an event in Calendar.</div>`}</div>`}
 
+/* invites to check: mail marked "meeting" by the mail check (only while Replies are open), and meetings on the calendar in the next 7 days that no check covers */
+const mtgSet=()=>(mtg().list||[]).find(x=>x.id==="_settings")||{id:"_settings"};
+function mtgMailAsks(){
+  if(!LOCALAPI||!replyOpen()||!mtg().list)return [];
+  const seen=new Set(mtgRecs().map(r=>r.mailRef).filter(Boolean)),skip=new Set(mtgSet().skipMail||[]),out=[];
+  (S.days||[]).slice(0,4).forEach(d=>(d.data?.items||[]).forEach(i=>{const ref=d.id+"/"+i.key;
+    if(i.meeting&&(i.status||"pending")==="pending"&&!seen.has(ref)&&!skip.has(ref))out.push({ref,day:d.id,item:i})}));
+  return out}
+function mtgCalAsks(){
+  if(!LOCALAPI||!S.cal||!mtg().list)return [];
+  const now=Date.now(),end=now+7*864e5,have=new Set(mtgRecs().map(r=>r.eventId).filter(Boolean)),skip=new Set(mtgSet().skipEvents||[]);
+  return calEvents().filter(e=>!e.allDay&&e.meet&&e.startMs>now&&e.startMs<end&&!have.has(String(e.id))&&!skip.has(String(e.id))&&!MARK.test(e.title||""))}
+function mtgAskRows(){
+  const ms=mtgMailAsks(),cs=mtgCalAsks();if(!ms.length&&!cs.length)return "";
+  const when=e=>new Date(e.startMs).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  return `${ms.length?`<section class="card mtgcard"><h2 class="mtgq">From mail · ${ms.length}</h2>${ms.map(x=>`<div class="drow" data-noauto><div style="min-width:0"><span class="wt">${esc(x.item.subject_ja||x.item.subject||"Meeting request")}</span><div class="due">${esc([x.item.from,x.item.meetingAsk||x.item.summary].filter(Boolean).join(" · "))}</div></div><div class="dacts"><button class="btn primary" type="button" data-mtgmail="${esc(x.ref)}">Check before you reply</button><button class="btn" type="button" data-mtgnomail="${esc(x.ref)}">Not a meeting</button></div></div>`).join("")}</section>`:""}
+  ${cs.length?`<section class="card mtgcard"><h2 class="mtgq">On your calendar, not checked · ${cs.length}</h2>${cs.map(e=>`<div class="drow" data-noauto><div style="min-width:0"><span class="wt">${esc(e.title||"Meeting")}</span><div class="due">${esc(when(e))}</div></div><div class="dacts"><button class="btn" type="button" data-mtgev2="${esc(e.id)}">Check</button><button class="btn" type="button" data-mtgnoev="${esc(e.id)}">Not needed</button></div></div>`).join("")}</section>`:""}`}
+function mtgHomeLine(){
+  if(!LOCALAPI)return "";if(!mtg().list){mtgLoad();return ""}
+  const m=mtgMailAsks().length,c=mtgCalAsks().length;if(!m&&!c)return "";
+  return `<p class="sub mtghome"><a href="#meetcheck">${[m?`${m} meeting invite${m>1?"s":""} to check before you reply`:"",c?`${c} meeting${c>1?"s":""} not checked yet`:""].filter(Boolean).join(" · ")} →</a></p>`}
+/* paste → Claude sorts it into the four questions → the owner fixes them on question 1 */
+async function mtgThink(ctx,extra){
+  const st=mtg();ctx=String(ctx||"").trim();if(!ctx){toast("Paste or write something first");return}
+  await mtgLoad();
+  const r={id:"mc"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),title:"",when:"",note:"",invited:false,step:0,answers:{},verdict:"",context:ctx.slice(0,4000),source:"paste",...(extra||{})};
+  st.busy=true;st.msg="";mtgDraw();
+  try{const d=await mtgApi("POST","/api/meetcheck/intake",{context:r.context,title:r.title});
+    r.title=r.title||d.title||"";r.invited=extra?.invited??d.invited;r.answers={...d.answers,...(r.answers?.q4?.len?{q4:{...d.answers.q4,len:r.answers.q4.len}}:{})};r.drafted=Date.now();r.step=1}
+  catch(e){r.note=r.context.slice(0,600);r.step=1;st.msg=e.message+" Answer the questions yourself."}
+  finally{st.busy=false}
+  try{await mtgSave(r)}catch(e){toast("Could not save");return}
+  st.ctx="";location.hash="#meetcheck/"+encodeURIComponent(r.id)}
+async function mtgSkipRef(key,ref){const s=mtgSet();s[key]=[...new Set([...(s[key]||[]),ref])].slice(-300);try{await mtgSave(s)}catch(e){toast("Could not save")}}
+document.addEventListener("click",e=>{const b=e.target.closest?.("[data-mtgmailgo]");if(!b)return;e.preventDefault();mtgFromMail(b.dataset.mtgmailgo)});
+function mtgFromMail(ref){
+  const [day,key]=[ref.slice(0,ref.indexOf("/")),ref.slice(ref.indexOf("/")+1)],i=((S.days.find(d=>d.id===day)||{}).data?.items||[]).find(x=>x.key===key);if(!i)return;
+  location.hash="#meetcheck";
+  mtgThink([i.from?"From: "+i.from:"",i.subject?"Subject: "+i.subject:"",i.meetingAsk||"",i.summary||"",i.action||""].filter(Boolean).join("\n"),{title:i.subject_ja||i.subject||"",source:"mail",mailRef:ref,invited:true})}
 function mtgField(label,inner,hint){return `<div class="mtgf"><label class="sub">${label}</label>${inner}${hint?`<p class="hint">${hint}</p>`:""}</div>`}
 const mtgVal=(r,p)=>p.split(".").reduce((o,k)=>o?.[k],r);
 const mtgInput=(r,p,ph,area)=>area?`<textarea class="mtgin" data-mtgf="${p}" rows="2" placeholder="${esc(ph||"")}">${esc(mtgVal(r,p)||"")}</textarea>`
@@ -8121,7 +8182,7 @@ function mtgCheckLine(r,q){const c=mtgCheck(r.answers)[q];return c?(c[0]?`<p cla
 function mtgCostLine(r){const c=mtgCost(r.answers,mtgRate());return c.minutes?`${c.people} people × ${c.minutes} min = ${mtgHrs(c.personMinutes)} of people's time · ${mtgYen(c.yen)} at ${mtgYen(mtgRate())} an hour`:"Choose a length to see the cost."}
 function mtgDetail(r){
   const st=mtg(),step=r.step||0;
-  const top=`<a class="mnback" href="#meetcheck">← Should we meet?</a>
+  const top=`<a class="mnback" href="#meetcheck">← Meeting check</a>
   <header class="head mtghead"><div class="mnhd"><p class="eyebrow">${step>=1&&step<=5?`Question ${step} of 5 · ${MTG_Q[step]}`:step===6?"Answer":"Start"}</p><h1 class="mtgtitle">${esc(r.title||"Untitled meeting")}</h1>${r.when?`<p class="sub">${esc(r.when)}</p>`:""}</div></header>
   ${step>=1&&step<=5?`<div class="mtgdots" aria-hidden="true">${[1,2,3,4,5].map(i=>`<span class="${i<step?"done":i===step?"on":""}"></span>`).join("")}</div>`:""}`;
   const msg=st.msg?`<p class="sub" role="status">${esc(st.msg)}</p>`:"";
@@ -8135,7 +8196,8 @@ function mtgDetail(r){
       <div class="mtgnav">${ai?`<button class="btn primary" type="button" data-mtgdraft ${st.busy?"disabled":""}>${st.busy?"Drafting…":"Draft answers with Claude"}</button>`:""}<button class="btn${ai?"":" primary"}" type="button" data-mtgstep="1">Answer myself</button></div>
       ${ai?`<p class="hint">Claude (Haiku) drafts from the title, the time and this line only. You keep or change every answer.</p>`:""}${msg}</section>
       <div class="mtgfoot"><button class="btn" type="button" data-mtgdel>Delete this check</button></div>`}
-  if(step===1) return top+`<section class="card mtgcard"><h2 class="mtgq">What will be decided?</h2>
+  const ctxBox=r.context?`<details class="card mtgctx"><summary class="sub">What you pasted</summary><p class="mtgctxt">${esc(r.context)}</p></details>`:"";
+  if(step===1) return top+ctxBox+`<section class="card mtgcard"><h2 class="mtgq">What will be decided?</h2>
       ${mtgField("The decision, in one sentence",mtgInput(r,"answers.q1.text","Whether to … / A or B?",true),"A topic (“about …”, an update, a sync) does not pass.")}
       <div id="mtgChk">${mtgCheckLine(r,"q1")}</div>${nav()}${msg}</section>`;
   if(step===2) return top+`<section class="card mtgcard"><h2 class="mtgq">Why can't text or comments decide it?</h2>
@@ -8169,6 +8231,12 @@ function mtgResult(r){
       :`<div class="mtgnav"><button class="btn primary" type="button" data-mtgdoc ${st.busy?"disabled":""}>${st.busy?"Making…":"Make the pre-read doc"}</button></div><p class="hint">A Google Doc in Drive with the decision, the proposal, the people, the time and a record section. Anyone with the link can comment.</p>`;
     return `<section class="card mtgcard mtgmeet"><h2 class="mtgbig">Meet.</h2><p>${r.override?`Meeting anyway: ${esc(r.override)}`:"All four questions pass."}</p>
       <p class="mtgcost">${esc(mtgCostLine(r))}</p>${doc}${st.msg?`<p class="sub" role="status">${esc(st.msg)}</p>`:""}</section>
+      <section class="card mtgcard"><h2 class="mtgq">For the calendar event</h2>
+        ${mtgField("Paste this into the event's description",`<textarea class="mtgin mtglong" data-mtgf="meet.calText" rows="6" placeholder="${st.busy?"Writing…":"Press “Write them”"}">${esc(r.meet?.calText||"")}</textarea>`)}
+        <div class="mtgnav"><button class="btn" type="button" data-mtgcopy="cal">Copy</button></div></section>
+      <section class="card mtgcard"><h2 class="mtgq">Send this first</h2>
+        ${mtgField("What the meeting decides and what to read or bring",`<textarea class="mtgin mtglong" data-mtgf="meet.preText" rows="5" placeholder="${st.busy?"Claude is writing…":"Press “Write them”"}">${esc(r.meet?.preText||"")}</textarea>`,"Copy only. The Desk never sends it.")}
+        <div class="mtgnav"><button class="btn" type="button" data-mtgcopy="pre">Copy</button><button class="btn" type="button" data-mtgmeettext ${st.busy?"disabled":""}>${r.meet?.calText?"Write them again":"Write them"}</button></div></section>
       <div class="mtgfoot">${change}${r.override?`<button class="btn" type="button" data-mtgunover>Undo “Meet anyway”</button>`:""}</div>`}
   const q=r.failed||"q1",alt=r.alt||{},kind=alt.kind||MTG_ALT_FOR[q]||"doc",n=+q.slice(1);
   return `<section class="card mtgcard mtgskip"><h2 class="mtgbig">Don't meet.</h2><p>Stopped at question ${n} (${MTG_Q[n]}): ${esc(checks[q]?.[1]||"")}</p>
@@ -8190,7 +8258,7 @@ async function mtgDecide(r){
   Object.assign(r,{verdict:v,failed:f,cost:mtgCost(r.answers,rate),rate,decidedAt:Date.now(),step:6,override:""});
   const wid=winId("meet-skip-"+r.id);
   if(v==="skip"){r.alt={...(r.alt||{}),kind:(r.alt||{}).kind||MTG_ALT_FOR[f]};
-    await mtgSave(r);if(!S.wins.some(w=>w.id===wid&&!w.deleted))store.putWin({id:wid,kind:"meetskip",title:"Skipped a meeting: "+(r.title||"Untitled"),sub:"Saved "+mtgYen(r.cost.yen),ref:r.id}).catch(()=>{});
+    await mtgSave(r);if(!S.wins.some(w=>w.id===wid&&!w.deleted))store.putWin({id:wid,kind:"meetskip",title:"Skipped a meeting: "+(r.title||"Untitled"),sub:"Saved "+mtgHrs(r.cost.personMinutes)+" · "+mtgYen(r.cost.yen),ref:r.id,mins:r.cost.personMinutes,yen:r.cost.yen}).catch(()=>{});
     mtgDraw();
     if(st.status?.ai!==false&&!(r.alt.text||"").trim()){st.busy=true;mtgDraw();
       try{const a=await mtgApi("POST","/api/meetcheck/alt",{title:r.title,answers:r.answers,failed:f,invited:!!r.invited});
@@ -8198,7 +8266,10 @@ async function mtgDecide(r){
       catch(e){st.msg=e.message}finally{st.busy=false}mtgDraw()}
     return}
   const had=S.wins.find(w=>w.id===wid&&!w.deleted);if(had)store.putWin({...had,deleted:true}).catch(()=>{});
-  await mtgSave(r);mtgDraw()}
+  await mtgSave(r);mtgDraw();if(!r.meet?.calText)mtgMeetText(r)}
+async function mtgMeetText(r){const st=mtg();st.busy=true;mtgDraw();
+  try{const d=await mtgApi("POST","/api/meetcheck/meettext",{title:r.title,answers:r.answers,docUrl:r.docUrl||""});const cur=mtgRecs().find(x=>x.id===r.id)||r;cur.meet={calText:d.calText||"",preText:d.preText||"",at:Date.now()};await mtgSave(cur)}
+  catch(e){st.msg=e.message}finally{st.busy=false}mtgDraw()}
 function mtgPollStatus(){const st=mtg();clearInterval(st.poll);st.poll=setInterval(async()=>{
   try{st.status=await mtgApi("GET","/api/meetcheck/status")}catch(e){}
   if(!st.status?.connecting||viewId()!=="meetcheck"){clearInterval(st.poll);if(st.status?.error)st.msg=st.status.error;mtgDraw()}},3000)}
@@ -8206,6 +8277,12 @@ function wireMtg(){
   const st=mtg(),id=mtgId(),r=id?mtgRecs().find(x=>x.id===id):null,on=(sel,f)=>document.querySelectorAll(sel).forEach(f);
   let t=0;const later=()=>{clearTimeout(t);t=setTimeout(()=>r&&mtgSave(r).catch(()=>toast("Could not save")),600)};
   on("[data-mtgnew]",b=>b.onclick=()=>mtgNew());
+  on("#mtgCtx",i=>i.oninput=()=>{st.ctx=i.value});
+  on("[data-mtgthink]",b=>b.onclick=()=>mtgThink($("#mtgCtx")?.value||""));
+  on("[data-mtgmail]",b=>b.onclick=()=>mtgFromMail(b.dataset.mtgmail));
+  on("[data-mtgnomail]",b=>b.onclick=async()=>{await mtgSkipRef("skipMail",b.dataset.mtgnomail);mtgDraw();toast("Left out")});
+  on("[data-mtgev2]",b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.mtgev2);if(e)mtgNew(mtgFromEvent(e))});
+  on("[data-mtgnoev]",b=>b.onclick=async()=>{await mtgSkipRef("skipEvents",b.dataset.mtgnoev);mtgDraw();toast("It won't be asked about again")});
   on("#mtgRate",i=>i.onchange=async()=>{const s=(st.list||[]).find(x=>x.id==="_settings")||{id:"_settings"};s.rate=Math.max(0,+i.value||0);try{await mtgSave(s);mtgDraw()}catch(e){toast("Could not save")}});
   if(!r) return;
   on("[data-mtgf]",i=>i.oninput=()=>{const ks=i.dataset.mtgf.split("."),last=ks.pop();let o=r;for(const k of ks)o=o[k]=o[k]&&typeof o[k]==="object"?o[k]:{};
@@ -8229,7 +8306,7 @@ function wireMtg(){
     catch(e){st.msg=e.message;if(e.connect&&st.status)st.status.connected=false}finally{st.busy=false}mtgDraw()});
   on("[data-mtgconnect]",b=>b.onclick=async()=>{st.busy=true;st.msg="";mtgDraw();
     try{await mtgApi("POST","/api/meetcheck/connect",{});st.status={...(st.status||{}),connecting:true};mtgPollStatus()}catch(e){st.msg=e.message}finally{st.busy=false}mtgDraw()});
-  on("[data-mtgcopy]",b=>b.onclick=async()=>{const k=b.dataset.mtgcopy,txt=k==="doc"?r.docUrl:k==="alt"?r.alt?.text:r.reply;
+  on("[data-mtgcopy]",b=>b.onclick=async()=>{const k=b.dataset.mtgcopy,txt=k==="doc"?r.docUrl:k==="alt"?r.alt?.text:k==="cal"?r.meet?.calText:k==="pre"?r.meet?.preText:r.reply;
     if(!(txt||"").trim()){toast("Nothing to copy yet");return}toast(await copyText(txt)?"Copied":"Could not copy")});
   on("[data-mtgtask]",b=>b.onclick=async()=>{const a=r.alt||{},k=a.kind||"doc";
     const task={id:newTaskId(),title:`${MTG_ALT[k][0]} instead of a meeting: ${r.title||"Untitled"}`,source:"meetcheck",sourceRef:r.id,status:"notyet",createdAt:Date.now(),
@@ -8241,6 +8318,7 @@ function wireMtg(){
     const wid=winId("meet-skip-"+r.id),had=S.wins.find(w=>w.id===wid&&!w.deleted);if(had)store.putWin({...had,deleted:true}).catch(()=>{});
     try{await mtgSave(r)}catch(e){toast("Could not save")}mtgDraw()});
   on("[data-mtgunover]",b=>b.onclick=()=>mtgDecide(r));
+  on("[data-mtgmeettext]",b=>b.onclick=()=>mtgMeetText(r));
   on("[data-mtgdel]",b=>b.onclick=async()=>{if(!await askYes("Delete this check?","Delete"))return;r.deleted=true;try{await mtgSave(r)}catch(e){}location.hash="#meetcheck"});
 }
 /* ---------- 📝 Minutes (#minutes, #minutes/<id>): made from Transcribe recordings, linked to a Calendar event, and the link written into that event (desk/minutes.py) ---------- */
@@ -10257,7 +10335,7 @@ async function moneyLoad(force){
   try{const v=await api("GET","/api/wise?"+moneyQuery()),same=JSON.stringify(v)===JSON.stringify(S.money);S.money=v;S.moneyErr=false;S.moneyBusy=false;if(!same&&viewId()==="money")render()}
   catch(e){const was=S.moneyErr;S.moneyErr=true;S.moneyBusy=false;if(!was&&viewId()==="money")render()}
 }
-const MCOLOR={"飲食費":"var(--v1)","交通費":"var(--v2)","旅行・宿泊":"var(--v3)","買い物・日用品":"var(--v4)","学び・手続き":"var(--v5)","現金":"var(--v6)","その他":"var(--v7)","Food & drink":"var(--v1)","Transportation":"var(--v2)","Travel & lodging":"var(--v3)","Shopping & household":"var(--v4)","Learning & admin":"var(--v5)","Cash":"var(--v6)","Other":"var(--v7)"};const MCATEN={"飲食費":"Food & drink","交通費":"Transportation","旅行・宿泊":"Travel & lodging","買い物・日用品":"Shopping & household","学び・手続き":"Learning & admin","現金":"Cash","その他":"Other","未分類":"Unsorted"};const mcatEn=n=>MCATEN[n]||n;
+const MCOLOR={"飲食費":"var(--v1)","交通費":"var(--v2)","旅行・宿泊":"var(--v3)","買い物・日用品":"var(--v4)","学び・手続き":"var(--v5)","現金":"var(--v6)","その他":"var(--v7)","Food & drink":"var(--v1)","Transportation":"var(--v2)","Travel & lodging":"var(--v3)","Shopping & household":"var(--v4)","Learning & admin":"var(--v5)","Cash":"var(--v6)","Other":"var(--v7)"};const MCATEN={"飲食費":"Food & drink","交通費":"Transportation","旅行・宿泊":"Travel & lodging","買い物・日用品":"Shopping & household","学び・手続き":"Learning & admin","現金":"Cash","その他":"Other","未分類":"Unsorted"};const mcatEn=n=>MCATEN[n]||((S.money&&S.money.categoryLabels)||{})[n]||n;
 const musd=v=>esc(Number(v||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}));
 const mround=v=>esc(Math.round(Number(v||0)).toLocaleString("en-US"));
 const msign=v=>(v>0?"+":v<0?"−":"")+musd(Math.abs(v));
@@ -10287,6 +10365,31 @@ const mtable=(heads,rows)=>`<details class="mtable"><summary>Show as a table</su
 const mpanel=(title,sub,body)=>`<section class="card mpanel"><div class="mpanelh"><h2>${esc(title)}</h2>${sub?`<span class="sub">${sub}</span>`:""}</div>${body}</section>`;
 const mhbars=(rows,attr)=>{const top=Math.max(...rows.map(r=>Math.abs(r.usd)),1);return `<div class="mhbars">${rows.map(r=>`<button class="mhbar" ${attr?attr(r):""}><span class="wt">${esc(r.name)}</span><span class="amt">${musd(r.usd)}${r.note?` <span class="sub">${esc(r.note)}</span>`:""}</span><i style="width:${Math.max(1,Math.abs(r.usd)/top*100)}%"></i></button>`).join("")}</div>`};
 
+// 2026-11-29: what needs an answer first, then this month against the budget, by category, the cash wallet and the income needed
+function moneySortCard(d){
+  const rows=d.toSort||[];
+  if(!rows.length)return `<section class="card mpanel msort"><div class="mpanelh"><h2>To sort</h2></div><p class="due">Nothing waiting to sort.</p></section>`;
+  const opts=d.categoryNames.filter(n=>!["現金","送金","カード","旅行・宿泊"].includes(n)).map(n=>`<option value="${esc(n)}">${esc(mcatEn(n))}</option>`).join("");
+  const row=r=>`<div class="mrow msortrow"><span class="wt">${r.why==="category"?"What was ":"What was this cafe for? "}${esc(r.title)}${r.why==="category"?"?":""}</span><span class="amt">${r.usd==null?esc(r.amountText||""):musd(r.usd)}</span><span class="due">${esc(mjaDate(r.date))} · ${esc(r.amountText||"")}</span>${r.why==="category"?`<span class="mpicks mfull"><select class="mcat" data-msortcat="${esc(r.title)}" aria-label="Category for ${esc(r.title)}"><option value="">Choose…</option>${opts}</select></span>`:`<span class="mpicks mfull">${Object.entries(d.purposeNames||{}).map(([k,l])=>`<button class="btn sm" data-mpurpose="${esc(r.id)}" data-mval="${k}">${esc(l)}</button>`).join("")}</span>`}</div>`;
+  return `<section class="card mpanel msort"><div class="mpanelh"><h2>To sort</h2><span class="count">${rows.length}</span></div><p class="due">Answer these so the totals mean what they say. Nothing here is guessed.</p><div>${rows.slice(0,S.moneySortAll?99:5).map(row).join("")}</div>${rows.length>5&&!S.moneySortAll?`<button class="btn sm" id="mSortAll">See the other ${rows.length-5}</button>`:""}</section>`;
+}
+function moneyMonthCard(d){
+  const b=d.budget.now,cats=d.categories||[],spent=d.spent||0,isNow=d.period==="month"&&b.month===d.analysis.today.slice(0,7);
+  const bud={};(b.cats||[]).forEach(c=>bud[c.name]=c.budget);
+  const top=Math.max(...cats.map(c=>Math.max(c.usd,bud[c.name]||0)),1);
+  const bars=cats.length?`<div class="mcbars">${cats.map(c=>{const over=bud[c.name]!=null&&c.usd>bud[c.name];return `<button class="mcbar${over?" over":""}" data-mdrillcat="${esc(c.name)}"><span class="wt">${esc(mcatEn(c.name))}</span><span class="amt">${musd(c.usd)} <span class="sub">${Math.round(c.usd/(spent||1)*100)}%${bud[c.name]!=null?` · of ${mround(bud[c.name])}${over?" · past the budget":""}`:""}</span></span><span class="mctrack"><i style="width:${Math.max(1,c.usd/top*100)}%"></i>${bud[c.name]!=null?`<b style="left:${Math.min(100,bud[c.name]/top*100)}%" title="Budget ${mround(bud[c.name])}"></b>`:""}</span></button>`}).join("")}</div>`:`<p class="due">No spending in this period.</p>`;
+  const head=b.total==null?`<p class="mtalk">Spent ${musd(spent)} USD. <button class="btn sm" data-mtab="budget">Set a budget</button></p>`:`<div class="mbigs"><div class="mbig"><span class="sub">Spent of ${mround(b.total)}</span><b>${musd(b.spent)}</b><span class="due">USD</span></div><div class="mbig"><span class="sub">${b.left>=0?"Left":"Over by"}</span><b>${mround(Math.abs(b.left))}</b><span class="due">USD</span></div>${isNow&&b.perDay!=null?`<div class="mbig"><span class="sub">You can use a day</span><b>${mround(b.perDay)}</b><span class="due">USD for ${b.daysLeft} days</span></div>`:""}</div>`;
+  return mpanel("Where the money went",esc(d.label)+". Tap a category for its payments",head+bars);
+}
+function moneyWalletCard(d){
+  const w=d.wallet;if(!w||!w.withdrawn)return "";
+  return mpanel("Cash",`${esc(monthJa(w.month))}. Send cash receipts to the money bot`,`<div class="mbigs"><div class="mbig"><span class="sub">Taken out at ATMs</span><b>${mround(w.withdrawn)}</b></div><div class="mbig"><span class="sub">Written down (${w.count} receipts)</span><b>${mround(w.recorded)}</b></div><div class="mbig"><span class="sub">Not written down yet</span><b>${mround(Math.max(w.left,0))}</b><span class="due">USD</span></div></div>`);
+}
+function moneyIncomeCard(d){
+  const g=d.income||{},inv=(d.plan||{}).invest;
+  const body=g.needed==null?`<p class="due">Set a monthly budget first. Then this shows the income each month needs.</p>`:`<div class="mbigs"><div class="mbig"><span class="sub">Income needed a month</span><b>${mround(g.needed)}</b><span class="due">USD = budget ${mround(g.budget)}${g.saving?` + saving ${mround(g.saving)}`:""}${g.invest?` + investing ${mround(g.invest)}`:""}</span></div><div class="mbig"><span class="sub">Came in ${esc(d.label)}</span><b>${mround(d.analysis.income||0)}</b></div></div>`;
+  return mpanel("Income goal","Your own numbers. This is not investment advice",body+`<form class="mform mform0" id="mPlan"><label>Set aside to invest each month (USD)<input type="number" min="0" step="any" inputmode="decimal" id="mInvest" value="${inv==null?"":esc(inv)}"></label><button class="btn sm" type="submit">Save</button></form>`);
+}
 function moneyOverview(d){
   const z=d.analysis,u=z.usual,r=z.runway,y=z.yesterday,st=d.state||{},k=d.kinds;
   const talk=z.isMonth?(z.isCurrent?(z.sameTime==null?`So far this month: ${musd(z.soFar)} USD.`:`So far this month: ${musd(z.soFar)} USD. By this point in a usual month: ${musd(z.sameTime)} USD.`):`Spending in ${esc(z.scope)} was ${musd(z.soFar)} USD. The same number of days in the month before: ${musd(z.lastSame)} USD.`):z.before?`Spending in ${esc(z.scope)} is ${musd(z.soFar)} USD. The previous period of the same length: ${musd(z.lastSame)} USD.`:`Spending in ${esc(z.scope)} is ${musd(z.soFar)} USD, ${musd(z.perMonth)} USD a month on average.`;
@@ -10303,7 +10406,7 @@ function moneyOverview(d){
   const h=d.ahead,aheadRow=i=>{const parts=[i.paidUsd?`Paid ${musd(i.paidUsd)}`:i.paid?`Paid ${esc(i.paid.value)} ${esc(i.paid.currency)}`:"",i.dueUsd?`Still to pay ${musd(i.dueUsd)}`:i.due?`Still to pay ${esc(i.due.value)} ${esc(i.due.currency)}`:"",i.estimate!=null?`Local costs estimate ${mround(i.low)}–${mround(i.high)} (from ${i.basedOn} days in ${esc(i.currency)})`:i.end&&i.currency?"No local costs estimate":""].filter(Boolean).join(" · ");return `<div class="mrow"><span class="wt">${i.url?`<a class="ext" href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)} ↗</a>`:esc(i.title)}</span><span class="due mfull">${esc(mjaDate(i.date))}${i.end&&i.end!==i.date?`–${esc(mjaDate(i.end))}`:""} · ${esc(i.kindName)}${i.place?` · ${esc(i.place)}`:""}${parts?` · ${parts}`:""}</span><button class="btn sm" data-mhide="${esc(i.id)}">Delete</button></div>`};
   const coming=mpanel("Upcoming spending",h.at?`Checked ${esc(h.at)}. From the calendar and booking emails`:"From the calendar and booking emails",h.items.length?`${h.total?`<p class="wt">About ${mround(h.total)} USD to come${h.runwayAfter!=null?`. Counting it, you could live about ${esc(h.runwayAfter)} months with no income`:""}</p>`:""}${h.unknown?`<p class="due">${h.unknown} amounts could not be converted to USD and are not in the total.</p>`:""}<div>${h.items.slice(0,S.moneyAheadAll?99:3).map(aheadRow).join("")}</div>${h.items.length>3&&!S.moneyAheadAll?`<button class="btn sm" id="mAheadAll">See the other ${h.items.length-3}</button>`:""}`:`<p class="due">None found yet.</p>`);
   const tip=d.tip?`<section class="card mact"><span class="sub">Today's tip</span><p class="wt">${esc(d.tip.title)}</p><p class="mread">${esc(d.tip.body)}</p><p class="due"><a class="ext" href="${esc(d.tip.url)}" target="_blank" rel="noopener">${esc(d.tip.source)} (${esc(d.tip.year)}) ↗</a></p></section>`:"";
-  return `${main}${dayline}${act}${coming}${tip}<details class="card mmore"><summary>Show more</summary><div class="mmorein">${next}${seen}${balance}${sure}</div></details>`;
+  return `${moneySortCard(d)}${moneyMonthCard(d)}${moneyWalletCard(d)}${moneyIncomeCard(d)}${main}${dayline}${act}${coming}${tip}<details class="card mmore"><summary>Show more</summary><div class="mmorein">${next}${seen}${balance}${sure}</div></details>`;
 }
 function moneyCharts(d){
   const z=d.analysis,ms=z.months,bandShort=m=>mMon(m);
@@ -10423,7 +10526,8 @@ function moneyBudget(d){
   const has=b.history.filter(h=>h.budget!=null),hist=has.length?mpanel("Past months vs. budget","Amounts over and under budget. USD",mcolumns({label:"Spending by month",line:has[0].budget,lineName:"Budget",slots:[...b.history].reverse().map(h=>({label:mMon(h.month),parts:[{v:h.spent,c:"var(--v7)"}],tip:`${monthJa(h.month)}  Spent ${musd(h.spent)}${h.budget!=null?` · Budget ${mround(h.budget)} · ${h.over>0?`${mround(h.over)} over`:`${mround(-h.over)} under`}`:""}`}))})+mtable(["Month","Spent","Budget","Difference"],b.history.map(h=>[esc(monthJa(h.month)),mround(h.spent),h.budget==null?"none":mround(h.budget),h.over==null?"":h.over>0?`${mround(h.over)} over`:`${mround(-h.over)} under`]))):"";
   const own=b.months[n.month],src=own||b.default||{},catRows=Object.entries(src.cats||{});
   const form=mpanel("Set a budget","Choose a budget for every month or for this month only",`<form class="mform mform0" id="mBudget"><label>Total (USD)<input type="number" min="0" step="any" inputmode="decimal" id="mbTotal" value="${src.total==null?"":esc(src.total)}"></label><label>Applies to<select id="mbMonth"><option value="">Every month</option><option value="${esc(n.month)}" ${own?"selected":""}>${esc(monthName)} only</option></select></label><button class="btn primary sm" type="submit">Save</button></form><div class="mcatb">${catRows.map(([c,v])=>`<label>${esc(mcatEn(c))}<input type="number" min="0" step="any" inputmode="decimal" data-mbcat="${esc(c)}" value="${esc(v)}"></label>`).join("")}<label>Add a category<select id="mbAdd"><option value="">Choose</option>${d.categoryNames.filter(c=>!catRows.some(([x])=>x===c)).map(c=>`<option value="${esc(c)}">${esc(mcatEn(c))}</option>`).join("")}</select></label></div>`);
-  return head+cats+hist+form+`<p class="due">Only spending that went through Wise is compared. Other payments are not included.</p>`;
+  const sg=d.suggest||{},sgRows=Object.entries(sg.cats||{}),suggestBox=sgRows.length?mpanel("A budget to start from",`The middle month of the last ${sg.months} months, living costs only. Change any number`,`<div>${sgRows.map(([c,v])=>`<div class="mrow"><span class="wt">${esc(mcatEn(c))}</span><span class="amt">${mround(v)}</span></div>`).join("")}</div><button class="btn sm" id="mSuggest">Put these in the form</button>`):"";
+  return head+cats+suggestBox+hist+form+`<p class="due">Only spending that went through Wise is compared. Other payments are not included.</p>`;
 }
 const mTripBlank=()=>({id:"t"+Date.now(),name:"",country:"",start:"",end:"",currency:"USD",budget:"",items:[{name:"Flights",plan:"",actual:""},{name:"Lodging",plan:"",actual:""},{name:"Food",plan:"",actual:""}],note:"",ahead:false});
 function moneyTrips(d){
@@ -10531,6 +10635,11 @@ function wireMoney(){
   $("#mLimits")&&($("#mLimits").onsubmit=e=>{e.preventDefault();put("/api/wise/limits",{week:$("#mWeek").value,month:$("#mMonth").value},"Saved the limits")});
   $("#mRecon")&&($("#mRecon").onsubmit=e=>{e.preventDefault();put("/api/wise/recon/"+encodeURIComponent(S.money.month),{in:$("#mrIn").value,out:$("#mrOut").value,currency:$("#mrCur").value})});
   document.querySelectorAll("[data-mcat]").forEach(c=>c.onchange=()=>put("/api/wise/category",{title:c.dataset.mcat,category:c.value},"Changed the category for this title"));
+  document.querySelectorAll("[data-msortcat]").forEach(c=>c.onchange=()=>{if(c.value)put("/api/wise/category",{title:c.dataset.msortcat,category:c.value},"Sorted")});
+  document.querySelectorAll("[data-mpurpose]").forEach(b=>b.onclick=()=>put("/api/wise/purpose",{id:b.dataset.mpurpose,purpose:b.dataset.mval},"Sorted"));
+  $("#mSortAll")&&($("#mSortAll").onclick=()=>{S.moneySortAll=true;render()});
+  $("#mPlan")&&($("#mPlan").onsubmit=e=>{e.preventDefault();put("/api/wise/plan",{invest:$("#mInvest").value},"Saved")});
+  $("#mSuggest")&&($("#mSuggest").onclick=()=>{const sg=(S.money.suggest||{}).cats||{};let n=0;document.querySelectorAll("[data-mbcat]").forEach(i=>{if(sg[i.dataset.mbcat]!=null){i.value=sg[i.dataset.mbcat];n++}});if(!n)toast("Add the categories in the form below first, or type the numbers");else toast("Filled in. Check them, then Save")});
   document.querySelectorAll("[data-mkind]").forEach(c=>c.onchange=()=>put("/api/wise/kind",{title:c.dataset.mkind,flow:c.dataset.mflow,kind:c.value},"Changed the type for this title"));
   document.querySelectorAll("[data-mcharge]").forEach(b=>b.onclick=()=>put("/api/wise/recurring",{key:b.dataset.mcharge,mark:true},"Added to monthly charges"));
   document.querySelectorAll("[data-mnotcharge]").forEach(b=>b.onclick=()=>put("/api/wise/recurring",{key:b.dataset.mnotcharge,mark:false},"Removed from the list"));
@@ -11005,7 +11114,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   calendar:"Google Calendar events and task due dates カレンダー 予定",
   deadlines:"deadlines found in mail: reports, exams, paperwork, put on the Deadlines calendar 締め切り 期限 レポート 課題 試験",
   reflect:"Reflections: write about what ran late or did not happen (past due, done late, due date moved, slow reply, promise, money); causes, if-then plan, publish to Rhizome Box 反省文 振り返り 遅れ",
-  meetcheck:"Should we meet? Check if a meeting is needed: decision, decider, cost; pre-read Google Doc or an alternative 会議 判定 事前資料 会議しない",
+  meetcheck:"Meeting check (Does this need a meeting?, was Should we meet?). Paste a proposal before you agree to meet. Check if a meeting is needed: decision, decider, cost; pre-read Google Doc or an alternative 会議 判定 事前資料 会議しない",
   focus:"block apps and websites to focus (FocusBlock) 集中 ブロック",
   study:"Pomodoro study session in a forest, a plant that grows, noise, food money jar 勉強 集中タイム ポモドーロ 貯金箱",
   notices:"Mac notification settings, pause, test お知らせ 通知",

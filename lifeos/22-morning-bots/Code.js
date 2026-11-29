@@ -1,7 +1,7 @@
 /**
  * Morning Log Bots — Google Apps Script bound to the spreadsheet "Life Log Bots".
  *
- * Two Telegram bots, both asked at 4:00 where the owner is:
+ * Telegram bots (the money bot for receipts is in Money.js). Two are asked at 4:00 where the owner is:
  *   Sleep & Steps: the answer (text or a screenshot) is saved at once, with an Undo button.
  *   Meals: a photo or text is saved at once with all 17 nutrients (the Desk's list), each shown as a share of
  *          the owner's daily target, plus the day's running total. A message that corrects the last meal
@@ -21,8 +21,8 @@ var API_VERSION = '2026-10-21';
 var DEFAULT_TZ = 'Asia/Ho_Chi_Minh';
 var ASK_FROM = '04:00';
 var ASK_UNTIL = '12:00'; // a missed minute (Google's own pause) still asks, but never in the afternoon
-var BOTS = ['sleep', 'meals'];
-var TOKEN = { sleep: 'SLEEP_TOKEN', meals: 'MEALS_TOKEN' };
+var BOTS = ['sleep', 'meals', 'money']; // money: Money.js (receipts), added 2026-11-29
+var TOKEN = { sleep: 'SLEEP_TOKEN', meals: 'MEALS_TOKEN', money: 'MONEY_TOKEN' };
 var SHEETS = {
   sleep: { name: 'Sleep & Steps', cols: ['id', 'date', 'kind', 'sleep_min', 'bedtime', 'wake_time', 'steps', 'text', 'saved_at', 'imported_at', 'deleted',
     'night_min', 'nap_min', 'deep_min', 'light_min', 'rem_min', 'awake_min', 'wake_count', 'sleep_score', 'deep_continuity', 'breath_quality',
@@ -172,7 +172,21 @@ function photoBase64(bot, message) {
   if (!f || !f.ok) return null;
   var blob = UrlFetchApp.fetch('https://api.telegram.org/file/bot' + prop(TOKEN[bot]) + '/' + f.result.file_path).getBlob();
   var type = message.document ? message.document.mime_type : 'image/jpeg';
-  return { type: 'image', source: { type: 'base64', media_type: type, data: Utilities.base64Encode(blob.getBytes()) } };
+  return { type: 'image', source: { type: 'base64', media_type: type, data: Utilities.base64Encode(blob.getBytes()) }, _blob: blob };
+}
+// for the money bot: the picture for Claude, the file for Drive, and the smallest size as a data URL for the sheet's cell
+function photoParts(bot, message) {
+  var image = photoBase64(bot, message);
+  if (!image) return null;
+  var blob = image._blob, thumb = '';
+  delete image._blob;
+  if (message.photo && message.photo.length > 1) {
+    try {
+      var f = tg(bot, 'getFile', { file_id: message.photo[0].file_id });
+      if (f && f.ok) thumb = 'data:image/jpeg;base64,' + Utilities.base64Encode(UrlFetchApp.fetch('https://api.telegram.org/file/bot' + prop(TOKEN[bot]) + '/' + f.result.file_path).getBlob().getBytes());
+    } catch (e) { thumb = ''; }
+  }
+  return { image: image, blob: blob, thumb: thumb };
 }
 
 // ---------- Claude ----------
@@ -320,10 +334,11 @@ function handle(bot, u) {
   if (u.callback_query) return onButton(bot, u.callback_query);
   if (!m) return;
   var text = (m.text || m.caption || '').trim();
-  if (/^\/start\b/.test(text)) return say(bot, (bot === 'sleep' ? 'Hi. Every morning at 4:00 I\'ll ask about your sleep and steps.' : 'Hi. Every morning at 4:00 I\'ll ask what you ate. Anything you send is saved right away with all 17 nutrients.') + '\nTime zone now: ' + tz() + '. Send your location or /tz Area/City to change it.');
+  if (/^\/start\b/.test(text)) return say(bot, (bot === 'money' ? 'Hi. Send me a photo of every receipt (or type "street food 30k cash"). I save it to Drive and your spending sheet right away.' : bot === 'sleep' ? 'Hi. Every morning at 4:00 I\'ll ask about your sleep and steps.' : 'Hi. Every morning at 4:00 I\'ll ask what you ate. Anything you send is saved right away with all 17 nutrients.') + '\nTime zone now: ' + tz() + '. Send your location or /tz Area/City to change it.');
   if (/^\/tz\b/.test(text)) return onTz(bot, text.replace(/^\/tz(@\w+)?\s*/, ''));
   if (/^\/help\b/.test(text)) return say(bot, bot === 'sleep' ? 'Send "7h30m, 8200 steps" or a screenshot. /tz shows or changes the time zone.' : 'Send a photo or text of what you ate. It is saved right away; send a fix ("the rice was half") or press Undo. /tz shows or changes the time zone.');
   if (m.location) return onLocation(bot, m.location);
+  if (bot === 'money') return onMoney(text, photoParts(bot, m));
   if (bot === 'sleep') return onSleep(text, photoBase64(bot, m));
   return onMeal(text, photoBase64(bot, m));
 }
@@ -516,6 +531,10 @@ function undoRows(kind, ids) {
 function onButton(bot, q) {
   var data = q.data || '', reply = '';
   var p = data.split(':');
+  if (bot === 'money') {
+    if (p[0] === 'r') reply = onMoneyButton(q, p);
+    return tg(bot, 'answerCallbackQuery', { callback_query_id: q.id, text: reply });
+  }
   if (p[0] === 'undo' && SHEETS[p[1]] && (p[1] === bot)) {
     var want = (p[2] || '').split(','), n = undoRows(p[1], want);
     var last = lastMeal();
@@ -543,7 +562,7 @@ function maybeAsk() {
   var t = localTime(), d = localDate();
   if (t < ASK_FROM || t >= ASK_UNTIL) return;
   BOTS.forEach(function (bot) {
-    if (!prop(TOKEN[bot]) || prop('ASKED_' + bot) === d) return;
+    if (!QUESTION[bot] || !prop(TOKEN[bot]) || prop('ASKED_' + bot) === d) return;
     setProp('ASKED_' + bot, d);
     say(bot, QUESTION[bot]);
   });
@@ -596,6 +615,7 @@ function doGet(e) {
           return o;
         });
       });
+      if (prop('MONEY_TOKEN')) { try { out.receipts = receiptExport(); } catch (e) { out.receiptsError = 'sheet'; } }
       return json(out);
     }
     if (q.op === 'ack') {
@@ -603,6 +623,7 @@ function doGet(e) {
       ['sleep', 'meals'].forEach(function (k) {
         rows(k).forEach(function (r) { if (want.indexOf(String(r.id)) >= 0 && !r.imported_at) { setCell(k, r._row, 'imported_at', stamp); n++; } });
       });
+      if (prop('MONEY_TOKEN')) { try { n += receiptAck(want, stamp); } catch (e) { /* the sheet is busy; next time */ } }
       return json({ ok: true, acked: n });
     }
     return json({ ok: true, tz: tz() });
@@ -620,7 +641,8 @@ function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(1).create();
   showSetting('tz', tz() + ' (from ' + (prop('TZ_FROM') || 'default') + ')');
-  var missing = ['SLEEP_TOKEN', 'MEALS_TOKEN', 'ANTHROPIC_KEY'].filter(function (k) { return !prop(k); });
+  if (prop('MONEY_TOKEN')) { outcomeHeader(); receiptFolder(localDate().slice(0, 7)); } // asks for Drive and the Life Dashboard once, here
+  var missing = ['SLEEP_TOKEN', 'MEALS_TOKEN', 'MONEY_TOKEN', 'ANTHROPIC_KEY'].filter(function (k) { return !prop(k); });
   Logger.log('Done. ' + (missing.length ? 'Still missing in Script Properties: ' + missing.join(', ') + '. ' : '') +
-    'Now send /start to both bots. The Desk key is: ' + prop('DESK_KEY'));
+    'Now send /start to each bot. The Desk key is: ' + prop('DESK_KEY'));
 }

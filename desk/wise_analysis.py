@@ -19,8 +19,9 @@ import wise_sync
 
 KINDS = {"spend": "Spending", "income": "Income", "self": "Own transfer", "advance": "Paid for someone", "refund": "Refund", "unknown": "Unverified"}
 UNSORTED = "未分類"  # category ids stay Japanese: they are what categories.json, guess.json and budgets.json hold
-CATEGORY_EN = {"食料品": "Groceries", "外食・カフェ": "Eating out / cafes", "コンビニ": "Convenience store", "交通": "Transport", "旅行・宿泊": "Travel / lodging", "通信": "Phone / internet",
-               "買い物": "Shopping", "日用品・薬": "Household / pharmacy", "医療": "Medical", "サブスク・ツール": "Subscriptions / tools", "娯楽・文化": "Leisure / culture", "学び": "Learning",
+CATEGORY_EN = {"食料品": "Groceries", "外食・カフェ": "Eating out / cafes", "コンビニ": "Convenience store", "交通": "Ride apps / transport", "航空券": "Flights", "宿泊": "Lodging",
+               "旅行・宿泊": "Travel / lodging", "通信": "Phone / internet",
+               "買い物": "Shopping", "日用品・薬": "Household / pharmacy", "医療": "Medical", "サブスク・ツール": "Subscriptions (monthly)", "年払い・ツール": "Yearly / one-off tools", "娯楽・文化": "Leisure / culture", "学び": "Learning",
                "手続き・手数料": "Fees / paperwork", "現金": "Cash", "送金": "Transfer", "カード": "Card", UNSORTED: "Uncategorized"}
 GROUP_EN = {"飲食費": "Food & drink", "交通費": "Transport", "旅行・宿泊": "Travel / lodging", "買い物・日用品": "Shopping / household", "学び・手続き": "Learning / fees", "現金": "Cash", "その他": "Other"}
 
@@ -30,11 +31,12 @@ def label_en(name):
     return CATEGORY_EN.get(name) or GROUP_EN.get(name) or name
 
 
-GROUPS = {"食料品": "飲食費", "外食・カフェ": "飲食費", "コンビニ": "飲食費", "交通": "交通費", "旅行・宿泊": "旅行・宿泊", "買い物": "買い物・日用品",
+GROUPS = {"食料品": "飲食費", "外食・カフェ": "飲食費", "コンビニ": "飲食費", "交通": "交通費", "航空券": "旅行・宿泊", "宿泊": "旅行・宿泊", "旅行・宿泊": "旅行・宿泊", "買い物": "買い物・日用品",
           "日用品・薬": "買い物・日用品", "学び": "学び・手続き", "手続き・手数料": "学び・手続き", "現金": "現金"}
 GROUP_ORDER = ("飲食費", "交通費", "旅行・宿泊", "買い物・日用品", "学び・手続き", "現金", "その他")
 # For seeing what money was for, in the words a business uses. Not a tax judgement: whether anything is an expense is not decided here.
-ACCOUNTS = {"交通": ("旅費交通費", "Travel"), "旅行・宿泊": ("旅費交通費", "Travel"), "通信": ("通信費", "Utilities"), "サブスク・ツール": ("支払手数料", "Other expenses"),
+ACCOUNTS = {"交通": ("旅費交通費", "Travel"), "航空券": ("旅費交通費", "Travel"), "宿泊": ("旅費交通費", "Travel"), "旅行・宿泊": ("旅費交通費", "Travel"),
+            "年払い・ツール": ("支払手数料", "Other expenses"), "通信": ("通信費", "Utilities"), "サブスク・ツール": ("支払手数料", "Other expenses"),
             "買い物": ("消耗品費", "Supplies"), "日用品・薬": ("消耗品費", "Supplies"), "学び": ("研修費・新聞図書費", "Other expenses"), "手続き・手数料": ("租税公課・支払手数料", "Taxes and licenses"),
             "カード": ("支払手数料", "Other expenses")}
 LIVING = ("生活費", "Personal")

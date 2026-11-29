@@ -1,16 +1,18 @@
 {
   "no": "22",
-  "name": "朝の記録ボット",
-  "oneline": "毎朝4時に Telegram の2つのボットが睡眠・歩数と食事を聞き、スプレッドシート経由で Desk の体の画面に入る",
+  "name": "朝の記録ボットとお金のボット",
+  "oneline": "毎朝4時に Telegram のボットが睡眠・歩数と食事を聞く。お金のボットはレシートを Drive とシートに入れる。どれもスプレッドシート経由で Desk に入る",
   "status": "blocked",
   "usage": [
     "Sleep & Steps ボットに「7時間半 8200歩」かスクショを送る（すぐ保存、Undo あり）",
     "Meals ボットに写真か文を送り、案を見て Save か直しの言葉を送る",
-    "国を移ったら位置を送るか /tz Asia/Tokyo（Mac の Desk も毎日時間帯を送る）"
+    "国を移ったら位置を送るか /tz Asia/Tokyo（Mac の Desk も毎日時間帯を送る）",
+    "Money ボットにレシートの写真か「屋台 30k 現金」を送る（Drive と Life Dashboard の outcome に入る）"
   ],
   "howToCheck": [
     "Sleep & Steps に「7h 8000 steps」と送り、シートに2行入ることを見る",
-    "Desk の Body → Summary で Import now を押し、数字が出ることを見る"
+    "Desk の Body → Summary で Import now を押し、数字が出ることを見る",
+    "Money ボットにレシートを送り、Drive の Receipts と outcome シートに入ることを見る"
   ],
   "blockers": [
     {
@@ -23,18 +25,20 @@
     "python3 desk/lifebots.py setup <URL>",
     "python3 desk/lifebots.py once"
   ],
-  "updated": "2026-11-28",
+  "updated": "2026-11-29",
   "_en": {
-    "name": "Morning log bots",
-    "oneline": "At 4:00 every morning two Telegram bots ask about sleep, steps and meals; answers go through a spreadsheet into the Desk body screen",
+    "name": "Morning log bots and the money bot",
+    "oneline": "At 4:00 every morning Telegram bots ask about sleep, steps and meals; the money bot puts receipts into Drive and the spending sheet. All of it reaches the Desk through a spreadsheet",
     "usage": [
       "Send \"7h30m 8200 steps\" or a screenshot to the Sleep & Steps bot (saved at once, with Undo)",
       "Send a photo or text to the Meals bot, check the draft, then say Save or what to fix",
-      "After moving to another country, send your location or /tz Asia/Tokyo (the Desk also sends the Mac's time zone daily)"
+      "After moving to another country, send your location or /tz Asia/Tokyo (the Desk also sends the Mac's time zone daily)",
+      "Send a receipt photo or \"street food 30k cash\" to the Money bot (it goes to Drive and the Life Dashboard's outcome sheet)"
     ],
     "howToCheck": [
       "Send \"7h 8000 steps\" to Sleep & Steps and see two rows in the sheet",
-      "Press Import now on Desk → Body → Summary and see the numbers"
+      "Press Import now on Desk → Body → Summary and see the numbers",
+      "Send a receipt to the Money bot and see it in Drive's Receipts folder and the outcome sheet"
     ],
     "blockers": [
       {

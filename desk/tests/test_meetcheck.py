@@ -114,5 +114,41 @@ class Doc(unittest.TestCase):
             del os.environ['DESK_DATA_DIR']
 
 
+class Intake(unittest.TestCase):
+    """2026-11-29: start from pasted text; the texts for a meeting that will happen."""
+    def setUp(self):
+        os.environ['MEETCHECK_FAKE'] = '1'
+
+    def tearDown(self):
+        os.environ.pop('MEETCHECK_FAKE', None)
+
+    def test_empty_text_is_refused(self):
+        with self.assertRaises(meetcheck.MeetError):
+            meetcheck.intake({'context': '   '})
+
+    def test_pasted_text_gives_a_title_and_answers(self):
+        out = meetcheck.intake({'context': 'Could we talk for 30 minutes next week?\nI can share the deck.'})
+        self.assertTrue(out['title'])
+        self.assertEqual(set(out['answers']), {'q1', 'q2', 'q3', 'q4', 'q5'})
+        self.assertEqual(meetcheck.verdict(out['answers'])[0], 'skip')  # nothing is decided yet
+
+    def test_long_text_is_cut(self):
+        out = meetcheck.intake({'context': 'x' * 9000})
+        self.assertLessEqual(len(out['title']), 120)
+
+    def test_meet_text_uses_the_answers(self):
+        out = meetcheck.meet_text({'title': '採用', 'answers': good(), 'docUrl': 'https://docs.google.com/document/d/x'})
+        self.assertIn('来期の採用を2人にするか3人にするか', out['calText'])
+        self.assertIn('自分', out['calText'])
+        self.assertIn('https://docs.google.com/document/d/x', out['calText'])
+        self.assertIn('2人にする', out['preText'])
+
+    def test_meet_text_in_english(self):
+        a = {'q1': {'text': 'Whether to sign the contract'}, 'q3': {'decider': 'Me', 'proposal': 'Sign it', 'required': ['Me', 'Ana']}, 'q4': {'len': 15}}
+        out = meetcheck.meet_text({'title': 'Contract', 'answers': a})
+        self.assertIn('Decision: Whether to sign the contract', out['calText'])
+        self.assertIn('15 minutes', out['preText'])
+
+
 if __name__ == '__main__':
     unittest.main()
