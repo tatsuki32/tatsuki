@@ -39,7 +39,8 @@ def _ja(m):
 
 def md_html(src):
     """The minute's markdown (## headings, bullets one level deep, **bold**, one-line tables) as HTML for Google Docs."""
-    inl = lambda s: re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', html.escape(s))
+    inl = lambda s: re.sub(r'\[([^\[\]]+)\]\((https?://[^\s)]+)\)', r'<a href="\2">\1</a>',
+                           re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', html.escape(s, quote=True)))
     out, lines, i = [], (src or '').split('\n'), 0
     while i < len(lines):
         line = lines[i].rstrip()

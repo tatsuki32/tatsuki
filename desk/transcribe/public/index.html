@@ -107,6 +107,17 @@
     main { padding: 20px 16px; }
     .timer { font-size: 44px; }
   }
+  .notes { text-align: left; margin: 20px auto 0; max-width: 560px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .notes h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+  .nrow { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: start; padding: 4px 0; }
+  .nrow time { color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; padding-top: 3px; }
+  .nrow .nt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+  .nrow .nl { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+  .nrow .nl.bad { color: var(--muted); font-style: italic; }
+  .nrow .nx { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 16px; line-height: 1.4; }
+  .notes textarea { width: 100%; box-sizing: border-box; min-height: 40px; max-height: 240px; resize: vertical; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; margin-top: 8px; }
+  .notes textarea:focus { outline: 0; border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -391,6 +402,10 @@ function renderRecorder() {
   $('recWarn').style.display = !rec.active && rec.warning ? 'block' : 'none';
   $('recTips').style.display = rec.active ? 'block' : 'none';
   $('drop').style.display = rec.active ? 'none' : 'block';
+  const slot = $('noteSlot');
+  if (rec.active && rec.sid && !rec.finishing) {
+    if (!$('notes') || $('notes').dataset.sid !== rec.sid) { slot.innerHTML = notesBox(rec.sid, true); wireNotes(); loadNotes(); }
+  } else if (slot.innerHTML) slot.innerHTML = '';
   if (!rec.active) { $('timer').textContent = '00:00:00'; $('level').style.width = 0; $('recNote').textContent = 'Saved every few seconds while recording'; }
   else renderMeter();
 }
@@ -429,6 +444,7 @@ function renderHome() {
         <select id="language" aria-label="Language">${Object.entries(LANG).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
       </div>
       <div class="hint" id="recTips" style="display:none">Your Mac stays awake while recording. Keep the lid open, and plug in for long sessions.</div>
+      <div id="noteSlot"></div>
     </div>
     <div class="drop" id="drop">Drop audio or documents here, or click to choose<br><small>Audio: m4a (iPhone Voice Memos), mp3, wav, aiff, aac, caf · Notes: Word, PDF, text, Markdown</small></div>
     <input type="file" id="file" accept="audio/*,.m4a,.mp3,.wav,.aiff,.aac,.caf,.docx,.doc,.rtf,.odt,.pdf,.txt,.md" multiple hidden>
@@ -565,7 +581,7 @@ async function renderDetail() {
     m.minutes ? m.minutes.actions.map((a) => a.taskId).join(',') : ''].join('|');
   if (key === renderedKey) return;
   // 編集中や再生中は描き直さない
-  if (document.activeElement && document.activeElement.isContentEditable) return;
+  if (document.activeElement && (document.activeElement.isContentEditable || document.activeElement.id === 'noteIn')) return;
   const player = document.querySelector('audio');
   const keepTime = player && !player.paused ? null : player ? player.currentTime : 0;
   if (player && !player.paused) return;
@@ -608,6 +624,7 @@ async function renderDetail() {
       ${isLiveRecording ? '' : '<button id="del" class="danger">Delete</button>'}
     </div>
     ${minutesHtml(m, hasText || isText)}
+    ${isText ? '' : m.status === 'recording' ? notesBox(m.id, true) : m.has_notes ? notesBox(m.id, false) : ''}
     ${isText ? `<details class="orig" ${m.minutes ? '' : 'open'}><summary>Original text (${m.text.length.toLocaleString('en-US')} characters)</summary><pre>${esc(m.text)}</pre></details>` : ''}
     <div id="segments">
       ${m.segments.map((s) => `<div class="segment"><time data-t="${s.start}">${clock(s.start)}</time><div class="line">${s.spk ? `<button class="who ${SPK_CLASS[s.spk] || ''}" data-spk="${esc(s.spk)}" data-key="${esc(s.key)}" aria-label="Speaker: ${esc(names[s.spk] || s.spk)}">${esc(names[s.spk] || s.spk)}</button>` : ''}<div contenteditable="plaintext-only" data-key="${esc(s.key)}" data-spk="${esc(s.spk || '')}">${esc(s.text)}</div></div></div>`).join('')}
@@ -619,6 +636,7 @@ async function renderDetail() {
   $('title').onchange = async (e) => { await api(`/api/sessions/${m.id}`, { method: 'PATCH', body: JSON.stringify({ title: e.target.value }) }); refreshList(); };
   $('met').onchange = async (e) => { await api(`/api/sessions/${m.id}`, { method: 'PATCH', body: JSON.stringify({ met: e.target.value }) }); refreshList(); };
   wireMinutes(m);
+  if ($('notes')) { wireNotes(); loadNotes(); }
   if ($('copy')) $('copy').onclick = async (e) => {
     // 話者があるときは「名前: 発言」。同じ人が続く行は1つにまとめる
     const sep = ['ja', 'zh'].includes(m.language) ? '' : ' ';
@@ -714,6 +732,86 @@ async function renderDetail() {
       el.dataset.saved = el.textContent;
     };
   });
+}
+
+/* ---------- 録音中のメモとリンク(notes.py) ---------- */
+const noteState = { sid: null, items: [], drafts: {} };
+const LINK_STATE = { reading: 'Reading…', ok: 'Read', failed: "Couldn't read — the link is kept" };
+
+function notesBox(sid, live) {
+  return `<section class="notes" id="notes" data-sid="${esc(sid)}" data-live="${live ? 1 : 0}">
+    <h3>${live ? 'Notes and links' : 'Added during the recording'}</h3>
+    <div id="nlist"></div>
+    ${live ? `<textarea id="noteIn" rows="1" placeholder="Add a note or link — it goes into the minutes" aria-label="Add a note or link"></textarea>
+      <div class="hint" id="noteMsg">Enter to add · Shift+Enter for a new line · Links are read for the minutes</div>` : ''}
+  </section>`;
+}
+
+function drawNotes() {
+  const box = $('notes');
+  if (!box) return;
+  const live = box.dataset.live === '1';
+  const items = noteState.sid === box.dataset.sid ? noteState.items : [];
+  $('nlist').innerHTML = items.length ? items.map((n) => `<div class="nrow"><time>${clock(n.t)}</time><div>
+      <div class="nt">${esc(n.text)}</div>
+      ${n.links.map((l) => `<div class="nl ${l.state === 'failed' ? 'bad' : ''}">${esc(l.title || l.url)} · ${l.state === 'ok' ? `Read ${Number(l.chars).toLocaleString('en-US')} chars` : esc(l.state === 'failed' && l.error ? `Couldn't read: ${l.error}. The link is kept` : LINK_STATE[l.state] || '')}</div>`).join('')}
+    </div>${live ? `<button class="nx" data-nid="${n.id}" aria-label="Remove this note" title="Remove">×</button>` : '<span></span>'}</div>`).join('')
+    : (live ? '<div class="hint">Nothing added yet.</div>' : '');
+  document.querySelectorAll('#nlist .nx').forEach((b) => {
+    b.onclick = async () => {
+      try { await api(`/api/sessions/${box.dataset.sid}/notes/${b.dataset.nid}`, { method: 'DELETE' }); } catch (e) { noteMsg(e.message, true); }
+      loadNotes();
+    };
+  });
+}
+
+function noteMsg(text, bad) {
+  const el = $('noteMsg');
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = bad ? 'var(--danger)' : '';
+}
+
+async function loadNotes() {
+  const box = $('notes');
+  if (!box) return;
+  const sid = box.dataset.sid;
+  try {
+    const d = await api(`/api/sessions/${sid}/notes`);
+    if (!$('notes') || $('notes').dataset.sid !== sid) return;
+    noteState.sid = sid;
+    noteState.items = d.notes || [];
+    drawNotes();
+  } catch (e) { /* the next pass tries again */ }
+}
+
+function wireNotes() {
+  const box = $('notes'), input = $('noteIn');
+  if (!box || !input) return;
+  const sid = box.dataset.sid;
+  const fit = () => { input.style.height = 'auto'; input.style.height = `${Math.min(240, input.scrollHeight + 2)}px`; };
+  input.value = noteState.drafts[sid] || '';
+  fit();
+  input.oninput = () => { noteState.drafts[sid] = input.value; fit(); };
+  input.onkeydown = async (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    // cleared at once: a second Enter sends nothing twice, and the next note can be typed while this one is saved
+    input.value = '';
+    noteState.drafts[sid] = '';
+    fit();
+    try {
+      await post(`/api/sessions/${sid}/notes`, { text });
+      noteMsg('Added. Enter to add another');
+    } catch (err) {
+      const box = $('noteIn');
+      if (box && !box.value) { box.value = text; noteState.drafts[sid] = text; }
+      noteMsg(err.message, true);
+    }
+    loadNotes();
+  };
 }
 
 /* ---------- 議事録 ---------- */
@@ -832,6 +930,7 @@ $('search').oninput = (e) => {
 setInterval(async () => {
   await refreshList();
   if (selected !== null) renderDetail();
+  loadNotes();
 }, 3000);
 selected = new URLSearchParams(location.search).get('id'); // Desk opens a recording with ?id=
 refreshList().then(renderMain);

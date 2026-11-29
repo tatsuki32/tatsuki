@@ -8398,7 +8398,7 @@ const mnWhen=t=>t?new Date(t*1000).toLocaleString("en-US",{dateStyle:"medium",ti
 const mnRange=e=>{const s=new Date(e.start),n=new Date(e.end||e.start);if(e.allDay||isNaN(s))return e.start||"";return s.toLocaleString("en-US",{dateStyle:"medium",timeStyle:"short"})+(isNaN(n)?"":" – "+n.toLocaleTimeString("en-US",{timeStyle:"short"}))};
 function mnMd(src){
   const lines=String(src||"").split("\n");const out=[];let i=0,ck=0;
-  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
+  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/\[([^\[\]]+)\]\((https?:\/\/[^\s)]+)\)/g,(m,a,u)=>`<a href="${u}" target="_blank" rel="noopener">${a}</a>`);
   while(i<lines.length){const l=lines[i].trimEnd();
     if(!l.trim()){i++;continue}
     if(/^## /.test(l)){out.push(`<h2>${inl(l.slice(3))}</h2>`);i++;continue}

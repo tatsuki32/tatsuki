@@ -23,6 +23,10 @@ Desk のサーバー(4747)が起動時に立ち上げる(desk/transcribe_desk.py
   - 会議リンク付きの予定の時間に、ブラウザか会議アプリがマイクを使い始めたら録り、2分使われなければ終える。初期値はオフ。
   - マイクは ~/Applications/TatsukiMeetWatch.app が audio.pcm に書く(ブラウザの録音画面は使わない)。
 
+録音中のメモとリンク(2026-11-29、notes.py):
+  - 録音中だけ、録音画面に文やリンクを足せる(notes.json、録音の何秒目か)。リンクは裏で1回だけ読み、links/ に文字を残す。
+  - 議事録(ここの Make minutes と Desk の Minutes)は文字起こしに添えて読む。GET …/notes.txt が Claude に渡す形。
+
 文の記録と議事録(2026-11-21、docs.py):
   - kind 'text': 貼り付け・Word・PDF・テキスト・Google Docs のリンクから。本文は text.txt、会議の日は met。
   - 「Make minutes」を押したときだけ、文(録音なら文字起こし)を Claude に送って minutes.json にする。
@@ -51,6 +55,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import auto  # noqa: E402  this folder: records a meeting on the calendar by itself
 import docs  # noqa: E402  this folder: text out of files, Google Docs, minutes
+import notes  # noqa: E402  this folder: notes and links added while recording
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, 'public')
@@ -191,6 +196,7 @@ def public_meta(meta):
     meta['kind'] = meta.get('kind') or 'audio'
     meta['met'] = met_of(meta)
     meta['has_minutes'] = os.path.exists(os.path.join(sdir(sid), 'minutes.json'))
+    meta['has_notes'] = os.path.exists(os.path.join(sdir(sid), 'notes.json'))
     meta['speakers'] = speakers_of(meta)
     if meta['mode'] == 'inperson':
         meta['people'] = people_of(meta)
@@ -351,7 +357,11 @@ def run_minutes(sid):
         text = body_text(sid, meta)
         if not text.strip():
             raise docs.DocError('There is no text to make minutes from yet')
-        minutes, usage = docs.make_minutes(meta['title'], text, met_of(meta))
+        extra = notes.notes_text(sdir(sid))
+        if extra:
+            text = f'{text}\n\n{extra}'
+        solo = meta.get('kind') != 'text' and meta.get('mode', 'mic') == 'mic'  # one person talking while working: a work memo
+        minutes, usage = docs.make_minutes(meta['title'], text, met_of(meta), **({'solo': True} if solo else {}))
         with lock:
             if load_meta(sid) is None:
                 return
@@ -1190,6 +1200,10 @@ class Handler(BaseHTTPRequestHandler):
         action = rest[0] if rest else ''
         if meta.get('kind') == 'text' and action in ('chunk', 'finish', 'transcribe', 'split', 'voice', 'audio.wav'):
             return self.fail(409, 'This entry is text, not a recording')
+        if action == 'notes':
+            return self.handle_notes(method, sid, meta, rest[1:])
+        if action == 'notes.txt' and method == 'GET':
+            return self.send_body(200, notes.notes_text(sdir(sid)).encode('utf-8'), 'text/plain; charset=utf-8')
         if action == 'chunk' and method == 'POST':
             try:
                 offset = int(query.get('offset', [''])[0])
@@ -1287,6 +1301,29 @@ class Handler(BaseHTTPRequestHandler):
             body = ('\n'.join(lines) + '\n').encode('utf-8')
             return self.send_body(200, body, 'text/plain; charset=utf-8',
                                   {'Content-Disposition': 'attachment; filename="transcript.txt"'})
+        return self.fail(404, 'Not found')
+
+    def handle_notes(self, method, sid, meta, rest):
+        """GET the list (with the links to show in the minutes), POST a note while recording, DELETE one while recording."""
+        folder = sdir(sid)
+        if method == 'GET' and not rest:
+            return self.send_obj({'notes': notes.public(notes.load(folder)), 'materials': notes.materials(folder),
+                                  'recording': meta['status'] == 'recording'})
+        if meta['status'] != 'recording':
+            return self.fail(409, 'Notes can be added only while recording')
+        if method == 'POST' and not rest:
+            t = file_size(pcm_path(sid)) / BYTES_PER_SEC
+            try:
+                note = notes.add(folder, self.body_json().get('text'), t)
+            except ValueError as e:
+                return self.fail(400, str(e))
+            if note['links']:
+                notes.read_later(folder, note['id'])
+            return self.send_obj(note)
+        if method == 'DELETE' and len(rest) == 1 and rest[0].isdigit():
+            if not notes.remove(folder, int(rest[0])):
+                return self.fail(404, 'Note not found')
+            return self.send_obj({'ok': True})
         return self.fail(404, 'Not found')
 
     def send_file(self, name, ctype):
@@ -1427,6 +1464,7 @@ def main():
     for meta in list_sessions():  # 取り込みの途中で落ちたものは、続きを受け取れないのでエラーにする
         if meta['status'] == 'uploading':
             update_meta(meta['id'], status='error', error="The import didn't finish. Choose the file again.")
+        notes.resume(sdir(meta['id']))  # links that were being read when the server stopped
     server = Server(('127.0.0.1', PORT), Handler)  # このMacの中からだけ接続できる
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=keep_awake, daemon=True).start()
