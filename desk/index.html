@@ -1148,8 +1148,8 @@ body.cpfocus .cp{grid-template-columns:minmax(0,1fr)}
 .mdledit{display:flex;flex-wrap:wrap;gap:var(--s2);width:100%}
 .mdledit input{min-width:0;flex:1 1 160px}
 @media (max-width:760px){.urow{grid-template-columns:minmax(0,1fr) 3em 5em 4.5em}.urow .uw{display:none}.urow.ucards{grid-template-columns:minmax(0,1fr) 3em 5.5em 4.5em}.urow.ubtns{grid-template-columns:minmax(0,1fr) 3em 5.5em}}
-.pcline{justify-self:start;text-decoration:none}
-.pcline:hover{color:var(--ink)}
+.pcline,.rflline{justify-self:start;text-decoration:none}
+.pcline:hover,.rflline:hover{color:var(--ink)}
 .pcrow{display:grid;grid-template-columns:minmax(0,1fr) 72px 48px 96px;gap:var(--s1) var(--s2);align-items:center;padding:var(--s2) 0;border-top:1px solid var(--line)}
 .pcrow.pchead{border-top:0;padding:0}
 .pcrow>span:nth-child(2),.pcrow>span:nth-child(3){text-align:right;font-variant-numeric:tabular-nums}
@@ -7660,7 +7660,9 @@ async function rflSave(r){r.updatedAt=Date.now();const {id,...rec}=r;await api("
 const rflPut=r=>{const st=rfl();st.list=[...(st.list||[]).filter(x=>x.id!==r.id),r]};
 function rflDraw(){if(viewId()!=="reflect")return;$("#view").innerHTML=searchResults()+rflView();wire();wireRfl()}
 function rflHome(){ // Home: everything waiting, the newest three shown
-  if(!LOCALAPI)return "";rflLoad();const o=rflOpen();if(!o.length)return "";
+  if(!LOCALAPI)return "";rflLoad();const o=rflOpen();
+  if(!o.length){const n=rflDoneList().length; // nothing waiting: one line stays so the way in is never lost
+    return `<a class="sub rflline" href="#reflect" data-noauto>Reflections · nothing waiting${n?` · ${n} written`:""} →</a>`}
   return `<section class="card rflhome" aria-label="Reflections to write"><div class="sgtop"><h2>Reflections to write</h2><span class="sub">${o.length} waiting</span></div>
     ${o.slice(0,3).map(r=>`<a class="mnrow" href="#reflect/${encodeURIComponent(r.id)}" data-noauto><span class="mnt">${esc(r.title||"Untitled")}</span><span class="mns">${esc(RFL_KIND[r.kind]||"")} · ${rflFacts(r)}</span></a>`).join("")}
     <div class="row"><a class="btn primary" href="#reflect/${encodeURIComponent(o[0].id)}">Write a reflection</a>${o.length>3?`<a class="btn sm" href="#reflect">See all ${o.length}</a>`:""}</div></section>`}
