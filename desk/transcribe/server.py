@@ -24,7 +24,7 @@ Desk のサーバー(4747)が起動時に立ち上げる(desk/transcribe_desk.py
   - マイクは ~/Applications/TatsukiMeetWatch.app が audio.pcm に書く(ブラウザの録音画面は使わない)。
 
 録音中のメモとリンク(2026-11-29、notes.py):
-  - 録音中だけ、録音画面に文やリンクを足せる(notes.json、録音の何秒目か)。リンクは裏で1回だけ読み、links/ に文字を残す。
+  - 録音中も録音後も、記録に文やリンクを足せる(notes.json。録音中は何秒目か、後からは t: None)。リンクは裏で1回だけ読み、links/ に文字を残す。
   - 議事録(ここの Make minutes と Desk の Minutes)は文字起こしに添えて読む。GET …/notes.txt が Claude に渡す形。
 
 文の記録と議事録(2026-11-21、docs.py):
@@ -59,6 +59,8 @@ import notes  # noqa: E402  this folder: notes and links added while recording
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, 'public')
+# the page asks for this and shows "Reload" when the server was updated after the page was opened
+PAGE_VERSION = str(int(os.path.getmtime(os.path.join(PUBLIC, 'index.html'))))
 # 録音と文字は Desk の個人データ置き場(desk/data/transcribe)。リポジトリにも非公開の保管にも入らない
 DATA = os.environ.get('TRANSCRIBE_DIR') or os.path.join(os.path.dirname(ROOT), 'data', 'transcribe')
 SESSIONS = os.path.join(DATA, 'sessions')
@@ -197,6 +199,8 @@ def public_meta(meta):
     meta['met'] = met_of(meta)
     meta['has_minutes'] = os.path.exists(os.path.join(sdir(sid), 'minutes.json'))
     meta['has_notes'] = os.path.exists(os.path.join(sdir(sid), 'notes.json'))
+    if meta['has_notes']:  # Minutes makes the minute again when notes come after it
+        meta['notes_at'] = os.path.getmtime(os.path.join(sdir(sid), 'notes.json'))
     meta['speakers'] = speakers_of(meta)
     if meta['mode'] == 'inperson':
         meta['people'] = people_of(meta)
@@ -1104,7 +1108,7 @@ class Handler(BaseHTTPRequestHandler):
             ready = all(os.path.exists(p) for p in (WHISPER, MODEL, VAD_MODEL))
             free = shutil.disk_usage(ROOT).free
             return self.send_obj({'engine_ready': ready, 'free_bytes': free, 'diar_ready': diar_ready(),
-                                  'tap_ready': bool(TAP_CMD) or os.path.exists(TAP_APP)})
+                                  'tap_ready': bool(TAP_CMD) or os.path.exists(TAP_APP), 'version': PAGE_VERSION})
         if parts[1:] == ['auto'] and method == 'GET':
             return self.send_obj(auto.view(check=query.get('check', ['0'])[0] == '1'))
         if parts[1:] == ['auto'] and method == 'POST':
@@ -1304,15 +1308,17 @@ class Handler(BaseHTTPRequestHandler):
         return self.fail(404, 'Not found')
 
     def handle_notes(self, method, sid, meta, rest):
-        """GET the list (with the links to show in the minutes), POST a note while recording, DELETE one while recording."""
+        """GET the list (with the links to show in the minutes), POST a note, DELETE one. During the recording a note keeps
+        the second it was added at; after it (2026-11-29, the owner's wish) it is marked as added later (t: None)."""
         folder = sdir(sid)
         if method == 'GET' and not rest:
             return self.send_obj({'notes': notes.public(notes.load(folder)), 'materials': notes.materials(folder),
                                   'recording': meta['status'] == 'recording'})
-        if meta['status'] != 'recording':
-            return self.fail(409, 'Notes can be added only while recording')
         if method == 'POST' and not rest:
-            t = file_size(pcm_path(sid)) / BYTES_PER_SEC
+            if int(self.headers.get('Content-Length') or 0) > 1_000_000:
+                return self.fail(413, f'A note can be at most {notes.NOTE_MAX:,} characters')
+            live = meta['status'] == 'recording' and meta.get('kind') != 'text'
+            t = file_size(pcm_path(sid)) / BYTES_PER_SEC if live else None
             try:
                 note = notes.add(folder, self.body_json().get('text'), t)
             except ValueError as e:

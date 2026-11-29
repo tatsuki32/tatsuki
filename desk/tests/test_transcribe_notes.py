@@ -54,6 +54,16 @@ class Notes(unittest.TestCase):
         with self.assertRaises(ValueError):
             notes.add(self.dir, '   ', 1)
 
+    def test_notes_added_after_the_recording_are_marked_later(self):
+        notes.add(self.dir, 'during', 30)
+        later = notes.add(self.dir, 'x' * 30000, None)  # a long pasted text after the recording
+        self.assertIsNone(later['t'])
+        text = notes.notes_text(self.dir)
+        self.assertLess(text.index('[00:00:30] during'), text.index('[added later] xxx'))
+        self.assertIn('x' * 30000, text)
+        with self.assertRaises(ValueError):
+            notes.add(self.dir, 'y' * (notes.NOTE_MAX + 1), None)
+
     def test_removed_notes_are_not_shown_or_sent(self):
         a = notes.add(self.dir, 'keep this', 1)
         b = notes.add(self.dir, 'drop this', 2)
@@ -130,7 +140,7 @@ class Notes(unittest.TestCase):
                 notes.read_link(url)
 
     def test_the_text_for_claude_stays_under_the_limit(self):
-        n = notes.add(self.dir, 'https://example.com/a https://example.com/b https://example.com/c', 1)
+        n = notes.add(self.dir, ' '.join(f'https://example.com/{c}' for c in 'abcde'), 1)
         with mock.patch.object(notes, 'read_link', return_value=('Big', 'x' * notes.LINK_MAX)):
             notes.read_links(self.dir, n['id'])
         text = notes.notes_text(self.dir)
@@ -183,6 +193,38 @@ class MinutesWithNotes(unittest.TestCase):
         for head in ('## 作業の情報', '## 結論\n構成を3章に決めた', '## 考えたこと', '## 決めたこと', '## 次にやること\n- [ ] 図を作る', '## 使った資料'):
             self.assertIn(head, body)
         self.assertNotIn('参加者', body)
+
+    def test_notes_added_later_make_the_minute_again_once(self):
+        with mock.patch.object(minutes, '_http_json', side_effect=self.answers('meeting')), \
+                mock.patch.object(minutes, '_http_text', side_effect=self.text):
+            minutes.sync()
+        rec = minutes.view()['minutes'][0]
+        self.assertNotIn('notesAt', rec['source'])  # the fake session has no notes_at yet
+        sess = self.answers('meeting')('x')
+        sess[0]['notes_at'] = minutes.time.time() - 300  # notes came after the minute, five minutes ago
+        got = {'notes': [{'id': 1}], 'materials': [{'title': 'Later doc', 'url': 'https://example.com/later'}]}
+        calls = []
+        answer = lambda url: got if url.endswith('/notes') else sess
+
+        def fake(text, title='', extra='', solo=False):
+            calls.append(extra)
+            return minutes.sanitize({'title': 'Plan talk', 'summary': ['With the doc'], 'decisions': [], 'todos': [], 'topics': []})
+        with mock.patch.object(minutes, '_http_json', side_effect=answer), \
+                mock.patch.object(minutes, '_http_text', side_effect=self.text), \
+                mock.patch.object(minutes, 'summarize', side_effect=fake):
+            minutes.sync()
+            minutes.sync()  # once only
+        self.assertEqual(len(calls), 1)
+        rec = minutes.get(rec['id'])
+        self.assertIn('[Later doc](https://example.com/later)', rec['body'])
+        # an edited minute is never replaced
+        minutes._write({**rec, 'updated': rec['created'] + 5})
+        sess[0]['notes_at'] = minutes.time.time() - 200
+        with mock.patch.object(minutes, '_http_json', side_effect=answer), \
+                mock.patch.object(minutes, '_http_text', side_effect=self.text), \
+                mock.patch.object(minutes, 'summarize', side_effect=fake):
+            minutes.sync()
+        self.assertEqual(len(calls), 1)
 
     def test_the_prompt_says_the_links_are_material(self):
         p = minutes._prompt(True)

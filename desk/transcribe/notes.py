@@ -1,6 +1,6 @@
 """Transcribe — notes and links added while recording (2026-11-29).
 
-While a recording runs, the owner can drop a line of text or a link into the recording page. Each note keeps the
+During a recording, and after it, the owner can drop text or a link into the recording page (up to 50,000 characters). Each note keeps the
 second of the recording it was added at. A link is read in the background, once, on this Mac:
   - Google Docs / Slides / Sheets and files kept in Drive: through the Drive connection the Make minutes import uses
     (drive.readonly, docs.read_drive). Not connected → only the link is kept.
@@ -29,9 +29,9 @@ from html.parser import HTMLParser
 
 import docs
 
-NOTE_MAX = 20_000        # characters of one note
+NOTE_MAX = 50_000        # characters of one note (a long pasted text: the owner asked for 30,000 or more)
 LINK_MAX = 30_000        # characters kept from one link
-TOTAL_MAX = 60_000       # characters of notes + links sent to Claude
+TOTAL_MAX = 120_000      # characters of notes + links sent to Claude
 FETCH_BYTES = 5_000_000  # a page larger than this is not read
 TIMEOUT = 15
 MAX_NOTES = 300
@@ -99,7 +99,7 @@ def add(folder, text, t):
         if len(items) >= MAX_NOTES:
             raise ValueError('This recording already has the most notes it can keep')
         nid = max([n['id'] for n in items] + [0]) + 1
-        note = {'id': nid, 't': round(max(0.0, float(t or 0)), 1), 'text': text, 'at': _now(),
+        note = {'id': nid, 't': None if t is None else round(max(0.0, float(t)), 1), 'text': text, 'at': _now(),
                 'links': [{'url': u, 'title': '', 'state': 'reading', 'chars': 0, 'file': '', 'error': ''} for u in links_of(text)]}
         items.append(note)
         _save(folder, items)
@@ -386,13 +386,15 @@ def notes_text(folder):
     items = [n for n in load(folder) if not n.get('deleted')]
     if not items:
         return ''
-    head = ['Notes and links the owner added during the recording, with the time in the recording:']
-    for n in sorted(items, key=lambda n: n.get('t', 0)):
-        head.append(f'[{_clock(n.get("t"))}] {n.get("text", "")}')
+    order = sorted(items, key=lambda n: (n.get('t') is None, n.get('t') or 0, n.get('at', 0)))
+    head = ['Notes and links the owner added to this recording ([time in the recording], or [added later]):']
+    for n in order:
+        when = 'added later' if n.get('t') is None else _clock(n.get('t'))
+        head.append(f'[{when}] {n.get("text", "")}')
     parts = ['\n'.join(head)]
     budget = TOTAL_MAX - len(parts[0])
     bodies = []
-    for n in sorted(items, key=lambda n: n.get('t', 0)):
+    for n in order:
         for l in n.get('links', []):
             if l.get('state') != 'ok' or not l.get('file'):
                 continue

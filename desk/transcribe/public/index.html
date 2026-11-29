@@ -402,6 +402,9 @@ function renderRecorder() {
   $('recWarn').style.display = !rec.active && rec.warning ? 'block' : 'none';
   $('recTips').style.display = rec.active ? 'block' : 'none';
   $('drop').style.display = rec.active ? 'none' : 'block';
+  // while recording, text and links go into this recording (the note box), not into a separate entry
+  $('adds').style.display = rec.active ? 'none' : '';
+  if (rec.active && $('addForm').innerHTML) $('addForm').innerHTML = '';
   const slot = $('noteSlot');
   if (rec.active && rec.sid && !rec.finishing) {
     if (!$('notes') || $('notes').dataset.sid !== rec.sid) { slot.innerHTML = notesBox(rec.sid, true); wireNotes(); loadNotes(); }
@@ -448,7 +451,7 @@ function renderHome() {
     </div>
     <div class="drop" id="drop">Drop audio or documents here, or click to choose<br><small>Audio: m4a (iPhone Voice Memos), mp3, wav, aiff, aac, caf · Notes: Word, PDF, text, Markdown</small></div>
     <input type="file" id="file" accept="audio/*,.m4a,.mp3,.wav,.aiff,.aac,.caf,.docx,.doc,.rtf,.odt,.pdf,.txt,.md" multiple hidden>
-    <div class="adds"><button id="pasteBtn">Paste text</button><button id="linkBtn">Google Docs link</button></div>
+    <div class="adds" id="adds"><button id="pasteBtn">Paste text</button><button id="linkBtn">Google Docs link</button></div>
     <div id="addForm"></div>`;
   $('recBtn').onclick = () => (rec.active ? stopRecording() : startRecording());
   document.querySelectorAll('.modes button[data-mode]').forEach((el) => {
@@ -624,7 +627,7 @@ async function renderDetail() {
       ${isLiveRecording ? '' : '<button id="del" class="danger">Delete</button>'}
     </div>
     ${minutesHtml(m, hasText || isText)}
-    ${isText ? '' : m.status === 'recording' ? notesBox(m.id, true) : m.has_notes ? notesBox(m.id, false) : ''}
+    ${notesBox(m.id, true, m.status === 'recording')}
     ${isText ? `<details class="orig" ${m.minutes ? '' : 'open'}><summary>Original text (${m.text.length.toLocaleString('en-US')} characters)</summary><pre>${esc(m.text)}</pre></details>` : ''}
     <div id="segments">
       ${m.segments.map((s) => `<div class="segment"><time data-t="${s.start}">${clock(s.start)}</time><div class="line">${s.spk ? `<button class="who ${SPK_CLASS[s.spk] || ''}" data-spk="${esc(s.spk)}" data-key="${esc(s.key)}" aria-label="Speaker: ${esc(names[s.spk] || s.spk)}">${esc(names[s.spk] || s.spk)}</button>` : ''}<div contenteditable="plaintext-only" data-key="${esc(s.key)}" data-spk="${esc(s.spk || '')}">${esc(s.text)}</div></div></div>`).join('')}
@@ -738,12 +741,13 @@ async function renderDetail() {
 const noteState = { sid: null, items: [], drafts: {} };
 const LINK_STATE = { reading: 'Reading…', ok: 'Read', failed: "Couldn't read — the link is kept" };
 
-function notesBox(sid, live) {
-  return `<section class="notes" id="notes" data-sid="${esc(sid)}" data-live="${live ? 1 : 0}">
-    <h3>${live ? 'Notes and links' : 'Added during the recording'}</h3>
+// recording: true while the audio runs (a note keeps its time); after it, notes are still added and marked "Later"
+function notesBox(sid, live, recording = true) {
+  return `<section class="notes" id="notes" data-sid="${esc(sid)}" data-live="${live ? 1 : 0}" data-rec="${recording ? 1 : 0}">
+    <h3>Notes and links</h3>
     <div id="nlist"></div>
-    ${live ? `<textarea id="noteIn" rows="1" placeholder="Add a note or link — it goes into the minutes" aria-label="Add a note or link"></textarea>
-      <div class="hint" id="noteMsg">Enter to add · Shift+Enter for a new line · Links are read for the minutes</div>` : ''}
+    ${live ? `<textarea id="noteIn" rows="1" placeholder="${recording ? 'Add a note or link — it goes into the minutes' : 'Paste text or a link — it is combined with the recording in the minutes'}" aria-label="Add a note or link"></textarea>
+      <div class="hint" id="noteMsg">Enter to add · Shift+Enter for a new line · Up to 50,000 characters · Links are read for the minutes</div>` : ''}
   </section>`;
 }
 
@@ -752,11 +756,11 @@ function drawNotes() {
   if (!box) return;
   const live = box.dataset.live === '1';
   const items = noteState.sid === box.dataset.sid ? noteState.items : [];
-  $('nlist').innerHTML = items.length ? items.map((n) => `<div class="nrow"><time>${clock(n.t)}</time><div>
-      <div class="nt">${esc(n.text)}</div>
+  $('nlist').innerHTML = items.length ? items.map((n) => `<div class="nrow"><time>${n.t === null || n.t === undefined ? 'Later' : clock(n.t)}</time><div>
+      <div class="nt">${esc(n.text.length > 600 ? `${n.text.slice(0, 600)}… (${n.text.length.toLocaleString('en-US')} characters)` : n.text)}</div>
       ${n.links.map((l) => `<div class="nl ${l.state === 'failed' ? 'bad' : ''}">${esc(l.title || l.url)} · ${l.state === 'ok' ? `Read ${Number(l.chars).toLocaleString('en-US')} chars` : esc(l.state === 'failed' && l.error ? `Couldn't read: ${l.error}. The link is kept` : LINK_STATE[l.state] || '')}</div>`).join('')}
     </div>${live ? `<button class="nx" data-nid="${n.id}" aria-label="Remove this note" title="Remove">×</button>` : '<span></span>'}</div>`).join('')
-    : (live ? '<div class="hint">Nothing added yet.</div>' : '');
+    : '';
   document.querySelectorAll('#nlist .nx').forEach((b) => {
     b.onclick = async () => {
       try { await api(`/api/sessions/${box.dataset.sid}/notes/${b.dataset.nid}`, { method: 'DELETE' }); } catch (e) { noteMsg(e.message, true); }
@@ -804,7 +808,8 @@ function wireNotes() {
     fit();
     try {
       await post(`/api/sessions/${sid}/notes`, { text });
-      noteMsg('Added. Enter to add another');
+      noteMsg($('notes') && $('notes').dataset.rec === '1' ? 'Added. Enter to add another'
+        : 'Added. The Desk’s minutes are made again with it in about 2 minutes. Here, press Make again.');
     } catch (err) {
       const box = $('noteIn');
       if (box && !box.value) { box.value = text; noteState.drafts[sid] = text; }
@@ -914,9 +919,26 @@ function renderMain() {
   }
 }
 
+let pageVersion = null;
+function versionNotice() {
+  if (!status.version || pageVersion === null || status.version === pageVersion || $('reloadBar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'reloadBar';
+  bar.className = 'notice soft';
+  bar.style.cssText = 'position:sticky;top:0;z-index:6;margin:0;border-radius:0;background:var(--bg)';
+  bar.innerHTML = `Transcribe was updated. ${rec.active ? 'After you press Stop, reload' : 'Reload'} this page to use the new version. <button id="reloadBtn">Reload</button>`;
+  document.body.prepend(bar);
+  $('reloadBtn').onclick = () => {
+    if (rec.active && !confirm('Reloading now stops this recording. What is saved so far is kept. Reload?')) return;
+    location.reload();
+  };
+}
+
 async function refreshList() {
   try {
     [sessions, status] = await Promise.all([api(`/api/sessions${query ? `?q=${encodeURIComponent(query)}` : ''}`), api('/api/status')]);
+    if (pageVersion === null) pageVersion = status.version || '';
+    versionNotice();
     renderList();
   } catch (e) { /* サーバーが再起動中なら次の周期で回復する */ }
 }
