@@ -161,7 +161,9 @@ def past(everything, month, n=3):
     months = _months_back(month, n)
     per = [_by_cat(everything, m) for m in months]
     names = sorted({c for p in per for c in p})
-    return {"months": months, "cats": {c: {"m": [round(p.get(c, 0), 2) for p in per], "avg": round(sum(p.get(c, 0) for p in per) / n, 2)} for c in names}}
+    now = _by_cat(everything, month)  # this month so far, for comparing next month's plan with it
+    return {"months": months, "month": month, "current": {c: round(v, 2) for c, v in now.items()},
+            "cats": {c: {"m": [round(p.get(c, 0), 2) for p in per], "avg": round(sum(p.get(c, 0) for p in per) / n, 2)} for c in names}}
 
 
 def drafts(everything, month):
