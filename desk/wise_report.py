@@ -265,6 +265,8 @@ def view(period="month", month=None, start=None, end=None, today=None):
     import wise_bookings
     wise_bookings.match(data["items"])  # "LIS → OSL · XQ820 · Mar 17" on the payments that are bookings
     data["stays"] = wise_bookings.stays(everything, wallet_month, wise_plan.recent_rates(everything))
+    data["budgetPast"] = wise_sort.past(everything, wallet_month)
+    data["budgetDrafts"] = wise_sort.drafts(everything, wallet_month)
     data.update(toSort=wise_sort.to_sort(data["items"]), purposeNames=wise_sort.PURPOSES,
                 wallet=wise_sort.wallet(everything, wallet_month), suggest=wise_sort.suggest(everything, today.isoformat()),
                 income=wise_sort.income_needed(data["budget"]["now"]["total"], data["saving"]["monthly"]), plan=wise_sort.plan())

@@ -22,6 +22,7 @@ REPORT = "金融機関のレポート"
 FIELD_EN = {"ライフプランニング": "Life planning", "リスク管理": "Risk management", "金融資産運用": "Investing", "タックスプランニング": "Tax planning", "不動産": "Real estate", "相続・事業承継": "Inheritance and succession", REPORT: "Institutional reports"}
 REPORT_EVERY = 5  # one lesson in this many reads a published report instead of the next exam field
 HISTORY = 12
+SET_ASIDE = ("_saving", "_investing")  # budget lines taken out first (2026-11-29); not spending categories
 
 
 def month_days(month):
@@ -80,7 +81,7 @@ def put_budget(rec, categories):
     """{month?: 'YYYY-MM', total, cats: {name: amount}}. Without a month it is the budget for every month with none of its own."""
     total, cats = number(rec.get("total")), {}
     for name, value in (rec.get("cats") or {}).items():
-        if name not in categories:
+        if name not in categories and name not in SET_ASIDE:
             raise ValueError("bad category")
         amount = number(value)
         if amount is not None:

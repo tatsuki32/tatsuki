@@ -74,6 +74,27 @@ class WiseSortTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             wise_sort.put_plan({"invest": "-5"})
 
+    def test_budget_drafts_add_up_and_put_saving_first(self):
+        items = [pay("g", "Market", 120.0, "食料品", "2031-02-10"), pay("t", "Ride", 40.0, "交通", "2031-01-10"),
+                 pay("e", "Noodle Bar", 30.0, "外食・カフェ", "2031-02-11"), pay("x", "Sample Clinic Co", 50.0, "医療", "2031-03-02")]
+        drafts = wise_sort.drafts(items, "2031-03")
+        self.assertEqual(set(drafts), {"50-30-20", "barefoot", "moneysense", "history"})
+        for tid, d in drafts.items():
+            plan = wise_sort.plan_for(d, 710)
+            self.assertEqual(sum(plan.values()), 710, tid)
+            self.assertNotIn("医療", plan)  # this month's spending is not part of the past
+        p = wise_sort.plan_for(drafts["50-30-20"], 710)
+        self.assertEqual((p["_saving"], p["_investing"]), (71, 71))
+        self.assertGreater(p["食料品"], p["交通"])  # needs split by the owner's own past
+        self.assertEqual(p["外食・カフェ"], 213)  # all of the 30% wants: the only want with history
+        self.assertNotIn("_saving", wise_sort.plan_for(drafts["history"], 710))
+
+    def test_past_three_months_beside_each_category(self):
+        items = [pay("a", "Market", 30.0, "食料品", "2031-02-10"), pay("b", "Market", 60.0, "食料品", "2031-12-10")]
+        p = wise_sort.past(items, "2031-03")
+        self.assertEqual(p["months"], ["2031-02", "2031-01", "2030-12"])
+        self.assertEqual(p["cats"]["食料品"], {"m": [30.0, 0, 0], "avg": 10.0})
+
 
 if __name__ == "__main__":
     unittest.main()
