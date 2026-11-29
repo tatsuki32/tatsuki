@@ -41,6 +41,8 @@ def _ja(m):
 def md_html(src):
     """The minute's markdown (## headings, bullets one level deep, **bold**, one-line tables) as HTML for Google Docs."""
     # links are clickable only under the Materials heading the Desk writes itself (minutes.materials_md), with the site shown
+    heads = [n for n, x in enumerate((src or '').split('\n')) if x.startswith('## ')]
+    last = heads[-1] if heads else -1  # only the minute's last heading can be the Materials the Desk writes
     state = {'mats': False}
     bold = lambda s: re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', html.escape(s, quote=True))
     link = lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a> ({html.escape(urlsplit(html.unescape(m.group(2))).netloc)})'
@@ -52,7 +54,7 @@ def md_html(src):
             i += 1
             continue
         if line.startswith('## '):
-            state['mats'] = line[3:].strip() in ('Materials', '使った資料')
+            state['mats'] = i == last and line[3:].strip() in ('Materials', '使った資料')
             out.append(f'<h2>{bold(line[3:])}</h2>')
             i += 1
             continue

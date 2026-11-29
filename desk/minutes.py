@@ -102,6 +102,11 @@ def _text(v, n):
     return str(v or "").strip()[:n]
 
 
+def _line(v, n):
+    """One line: Claude's answer and page titles never start a new line, so they can never make a heading of their own."""
+    return re.sub(r"\s*[\r\n\u2028\u2029]+\s*", " ", str(v or "")).strip()[:n]
+
+
 def _event(v):
     """A link to a calendar event. Only the fields the page shows and the write needs are kept."""
     if not v:
@@ -293,7 +298,7 @@ def _added(sid):
     ('', []) when there are none or the transcriber does not have them (an older one)."""
     try:
         got = _http_json(f"{TRANSCRIBE}/api/sessions/{sid}/notes")
-        links = [{"title": _text(x.get("title"), 200), "url": str(x.get("url") or "")} for x in got.get("materials") or []
+        links = [{"title": _line(x.get("title"), 200), "url": str(x.get("url") or "")} for x in got.get("materials") or []
                  if re.match(r"^https?://", str(x.get("url") or ""))]
         if not got.get("notes"):
             return "", links
@@ -647,29 +652,29 @@ def sanitize(j):
         return None
 
     def lines(v, n=12):
-        return [_text(x, 400) for x in (v if isinstance(v, list) else []) if _text(x, 400)][:n]
+        return [_line(x, 400) for x in (v if isinstance(v, list) else []) if _line(x, 400)][:n]
 
     todos = []
     for t in (j.get("todos") if isinstance(j.get("todos"), list) else [])[:20]:
-        if isinstance(t, dict) and _text(t.get("text"), 300):
-            todos.append({"text": _text(t.get("text"), 300), "owner": _text(t.get("owner"), 80),
-                          "due": _text(t.get("due"), 10)})
+        if isinstance(t, dict) and _line(t.get("text"), 300):
+            todos.append({"text": _line(t.get("text"), 300), "owner": _line(t.get("owner"), 80),
+                          "due": _line(t.get("due"), 10)})
     topics = []
     for t in (j.get("topics") if isinstance(j.get("topics"), list) else [])[:5]:
-        if isinstance(t, dict) and _text(t.get("heading"), 120):
-            topics.append({"heading": _text(t.get("heading"), 120), "points": lines(t.get("points"), 8)})
+        if isinstance(t, dict) and _line(t.get("heading"), 120):
+            topics.append({"heading": _line(t.get("heading"), 120), "points": lines(t.get("points"), 8)})
     options = []
     for o in (j.get("options") if isinstance(j.get("options"), list) else [])[:8]:
-        if isinstance(o, dict) and _text(o.get("option"), 200):
-            options.append({"option": _text(o.get("option"), 200), "chosen": o.get("chosen") is True, "why": _text(o.get("why"), 300)})
-    return {"title": _text(j.get("title"), 200), "participants": lines(j.get("participants"), 12), "summary": lines(j.get("summary")),
-            "genre": _text(j.get("genre"), 60), "client": _text(j.get("client"), 60),
-            "purpose": _text(j.get("purpose"), 300), "decider": _text(j.get("decider"), 80),
+        if isinstance(o, dict) and _line(o.get("option"), 200):
+            options.append({"option": _line(o.get("option"), 200), "chosen": o.get("chosen") is True, "why": _line(o.get("why"), 300)})
+    return {"title": _line(j.get("title"), 200), "participants": lines(j.get("participants"), 12), "summary": lines(j.get("summary")),
+            "genre": _line(j.get("genre"), 60), "client": _line(j.get("client"), 60),
+            "purpose": _line(j.get("purpose"), 300), "decider": _line(j.get("decider"), 80),
             "decisions": lines(j.get("decisions")), "options": options, "todos": todos, "open": lines(j.get("open")), "topics": topics}
 
 
 def _link_md(title, url):
-    label = (title or re.sub(r"^https?://", "", url)).replace("[", "(").replace("]", ")")[:120]
+    label = _line(title or re.sub(r"^https?://", "", url), 120).replace("[", "(").replace("]", ")")
     return f"- [{label}]({url.replace(')', '%29').replace(' ', '%20')})"
 
 

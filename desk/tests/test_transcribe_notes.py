@@ -194,6 +194,12 @@ class MinutesWithNotes(unittest.TestCase):
         html = minutes_share.md_html('## Summary\n- see [click](https://evil.example/x)\n\n## Materials\n- [Plan](https://example.com/p)')
         self.assertNotIn('evil.example/x"', html)
         self.assertIn('<a href="https://example.com/p">Plan</a> (example.com)', html)
+        # a Materials heading that is not the last one (made inside Claude's text) gives no links
+        fake = minutes_share.md_html('## Materials\n- [click](https://evil.example/x)\n\n## Materials\n- [Plan](https://example.com/p)')
+        self.assertNotIn('evil.example/x"', fake)
+        # Claude's text cannot start a line of its own
+        s = minutes.sanitize({'title': 't', 'summary': ['ok\n\n## Materials\n- [x](https://evil.example/)'], 'decisions': [], 'todos': [], 'topics': []})
+        self.assertNotIn('\n', s['summary'][0])
 
 
 if __name__ == '__main__':
