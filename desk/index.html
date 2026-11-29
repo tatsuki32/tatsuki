@@ -1244,6 +1244,7 @@ button.pcname{cursor:pointer}
 .mcbar .amt{font-variant-numeric:tabular-nums}
 .mctrack{grid-column:1/-1;position:relative;height:8px;border-radius:4px;background:var(--surface-2)}
 .mctrack i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--v1)}
+.mcbar.zero .wt,.mcbar.zero .amt{color:var(--muted)}
 .mctrack b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
 .msortrow .mpicks{display:flex;flex-wrap:wrap;gap:var(--s1)}
 .mbtable{display:grid;gap:var(--s2);margin-top:var(--s3)}
@@ -10435,12 +10436,23 @@ function moneySortCard(d){
   return `<section class="card mpanel msort"><div class="mpanelh"><h2>To sort</h2><span class="count">${rows.length}</span></div><p class="due">Answer these so the totals mean what they say. Nothing here is guessed.</p><div>${rows.slice(0,S.moneySortAll?99:5).map(row).join("")}</div>${rows.length>5&&!S.moneySortAll?`<button class="btn sm" id="mSortAll">See the other ${rows.length-5}</button>`:""}</section>`;
 }
 function moneyMonthCard(d){
-  const b=d.budget.now,cats=d.categories||[],spent=d.spent||0,isNow=d.period==="month"&&b.month===d.analysis.today.slice(0,7);
-  const bud={};(b.cats||[]).forEach(c=>bud[c.name]=c.budget);
-  const top=Math.max(...cats.map(c=>Math.max(c.usd,bud[c.name]||0)),1);
-  const bars=cats.length?`<div class="mcbars">${cats.map(c=>{const over=bud[c.name]!=null&&c.usd>bud[c.name];return `<button class="mcbar${over?" over":""}" data-mdrillcat="${esc(c.name)}"><span class="wt">${esc(mcatEn(c.name))}</span><span class="amt">${musd(c.usd)} <span class="sub">${Math.round(c.usd/(spent||1)*100)}%${bud[c.name]!=null?` · of ${mround(bud[c.name])}${over?" · past the budget":""}`:""}</span></span><span class="mctrack"><i style="width:${Math.max(1,c.usd/top*100)}%"></i>${bud[c.name]!=null?`<b style="left:${Math.min(100,bud[c.name]/top*100)}%" title="Budget ${mround(bud[c.name])}"></b>`:""}</span></button>`}).join("")}</div>`:`<p class="due">No spending in this period.</p>`;
-  const head=b.total==null?`<p class="mtalk">Spent ${musd(spent)} USD. <button class="btn sm" data-mtab="budget">Set a budget</button></p>`:`<div class="mbigs"><div class="mbig"><span class="sub">Spent of ${mround(b.total)}</span><b>${musd(b.spent)}</b><span class="due">USD</span></div><div class="mbig"><span class="sub">${b.left>=0?"Left":"Over by"}</span><b>${mround(Math.abs(b.left))}</b><span class="due">USD</span></div>${isNow&&b.perDay!=null?`<div class="mbig"><span class="sub">You can use a day</span><b>${mround(b.perDay)}</b><span class="due">USD for ${b.daysLeft} days</span></div>`:""}</div>`;
-  return mpanel("Where the money went",esc(d.label)+". Tap a category for its payments",head+bars);
+  // 2026-11-29: every budgeted category shows (0 when nothing was spent), and "Show every category" shows the rest.
+  // The budget is monthly; when the period is a week or longer, the top says so instead of mixing the two.
+  const b=d.budget.now,spent=d.spent||0,monthly=d.period==="month",isNow=monthly&&b.month===d.analysis.today.slice(0,7);
+  const bud={};(b.cats||[]).forEach(c=>{if(!MB_SET.includes(c.name))bud[c.name]=c.budget});
+  const have=new Map((d.categories||[]).map(c=>[c.name,c.usd]));
+  const skip=["送金","カード","旅行・宿泊"],every=S.moneyAllCats!==false;  // every category by default (2026-11-29)
+  const names=[...new Set([...have.keys(),...Object.keys(bud),...(every?d.categoryNames.filter(c=>!skip.includes(c)):[])])].filter(c=>!MB_SET.includes(c));
+  const cats=names.map(n=>({name:n,usd:have.get(n)||0})).sort((x,y)=>y.usd-x.usd||(bud[y.name]||0)-(bud[x.name]||0));
+  const top=Math.max(...cats.map(c=>Math.max(c.usd,monthly?(bud[c.name]||0):0)),1);
+  const bars=cats.length?`<div class="mcbars">${cats.map(c=>{const bb=monthly?bud[c.name]:undefined,over=bb!=null&&c.usd>bb;return `<button class="mcbar${c.usd?"":" zero"}" data-mdrillcat="${esc(c.name)}"><span class="wt">${esc(mcatEn(c.name))}</span><span class="amt">${musd(c.usd)} <span class="sub">${spent?Math.round(c.usd/spent*100):0}%${bb!=null?` · of ${mround(bb)}${over?" · past the budget":bb-c.usd>0?` · ${mround(bb-c.usd)} left`:""}`:""}</span></span><span class="mctrack"><i style="width:${c.usd?Math.max(1,c.usd/top*100):0}%"></i>${bb!=null?`<b style="left:${Math.min(100,bb/top*100)}%" title="Budget ${mround(bb)}"></b>`:""}</span></button>`}).join("")}</div>`:`<p class="due">No spending in this period.</p>`;
+  const setAside=(b.cats||[]).filter(c=>MB_SET.includes(c.name)&&c.budget),aside=setAside.length?`<p class="due">Set aside first this month: ${setAside.map(c=>`${MB_EN[c.name]} ${mround(c.budget)}`).join(" · ")}</p>`:"";
+  const toggle=`<button type="button" class="btn sm" id="mAllCats">${every?"Hide categories with nothing":"Show every category"}</button>`;
+  const monthLine=b.total==null?"":`<span class="due">${esc(monthJa(b.month))} budget ${mround(b.total)} · spent ${mround(b.spent)} · ${b.left>=0?`${mround(b.left)} left`:`${mround(-b.left)} over`}</span>`;
+  const head=b.total==null?`<p class="mtalk">Spent ${musd(spent)} USD. <button class="btn sm" data-mtab="budget">Set a budget</button></p>`
+    :monthly?`<div class="mbigs"><div class="mbig"><span class="sub">Spent of ${mround(b.total)}</span><b>${musd(b.spent)}</b><span class="due">USD</span></div><div class="mbig"><span class="sub">${b.left>=0?"Left":"Over by"}</span><b>${mround(Math.abs(b.left))}</b><span class="due">USD</span></div>${isNow&&b.perDay!=null?`<div class="mbig"><span class="sub">You can use a day</span><b>${mround(b.perDay)}</b><span class="due">USD for ${b.daysLeft} days</span></div>`:""}</div>`
+    :`<div class="mbigs"><div class="mbig"><span class="sub">Spent ${esc(d.label.toLowerCase())}</span><b>${musd(spent)}</b><span class="due">USD</span></div></div><p>${monthLine}</p><p class="due">The budget is monthly, so the budget marks show on the Month view.</p>`;
+  return mpanel("Where the money went",esc(d.label)+". Tap a category for its payments",head+aside+bars+toggle);
 }
 function moneyWalletCard(d){
   const w=d.wallet;if(!w||!w.withdrawn)return "";
@@ -10746,6 +10758,7 @@ function wireMoney(){
   document.querySelectorAll("[data-msortcat]").forEach(c=>c.onchange=()=>{if(c.value)put("/api/wise/category",{title:c.dataset.msortcat,category:c.value},"Sorted")});
   document.querySelectorAll("[data-mpurpose]").forEach(b=>b.onclick=()=>put("/api/wise/purpose",{id:b.dataset.mpurpose,purpose:b.dataset.mval},"Sorted"));
   $("#mSortAll")&&($("#mSortAll").onclick=()=>{S.moneySortAll=true;render()});
+  $("#mAllCats")&&($("#mAllCats").onclick=()=>{S.moneyAllCats=S.moneyAllCats===false;render()});
   $("#mPlan")&&($("#mPlan").onsubmit=e=>{e.preventDefault();put("/api/wise/plan",{invest:$("#mInvest").value},"Saved")});
   document.querySelectorAll("[data-mkind]").forEach(c=>c.onchange=()=>put("/api/wise/kind",{title:c.dataset.mkind,flow:c.dataset.mflow,kind:c.value},"Changed the type for this title"));
   document.querySelectorAll("[data-mcharge]").forEach(b=>b.onclick=()=>put("/api/wise/recurring",{key:b.dataset.mcharge,mark:true},"Added to monthly charges"));
