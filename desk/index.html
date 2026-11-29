@@ -4026,7 +4026,11 @@ async function rtPhone(){
   const close=()=>{$("#modal").innerHTML=""};$("#xPh").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
   $("#phCopy").onclick=async()=>{try{await navigator.clipboard.writeText(v.url);toast("Copied")}catch(e){$("#phLink").select()}};
 }
-const rpOpen=(when,from)=>{location.href="/routine/#"+(from==="alarm"?"alarm":"start")+"/"+when};
+/* Inside the Desk window the Routine page froze (2026-11-29), so there the server opens it in the default browser.
+   In an ordinary browser tab it opens in place as before. */
+const rpOpen=(when,from)=>{const mode=from==="alarm"?"alarm":"start", here=()=>{location.href="/routine/#"+mode+"/"+when};
+  if(!(LOCALAPI&&window.webkit?.messageHandlers?.deskWindow)) return here();
+  cpPost("/api/routine/open",{when,mode}).then(()=>toast("Opened in your browser")).catch(()=>toast("Could not open the browser. Open localhost:4747/routine/ there"))};
 /* old links (#play/<when>) still work */
 function rpHash(){const m=/^#play\/([\w-]+)$/.exec(location.hash||"");if(m)rpOpen(m[1],"alarm")}
 window.addEventListener("hashchange",rpHash);

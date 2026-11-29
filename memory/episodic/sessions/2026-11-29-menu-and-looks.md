@@ -20,3 +20,6 @@
 ## 追記：Settings
 - `#settings` を足し、見た目の切り替えを左下からここへ移した。Pinned の外し方、Home の2列のオンオフ、音、キーの一覧も。
 - 表示の言語切り替え（Google 翻訳）と、コードと仕様の ZIP 書き出しは `tool-urge.md` に従い `memory/semantic/parked-tools.md` に置いた（12/6 に見る）。
+
+## 追記：Morning を押すと固まる
+- Desk の窓の中で `/routine/` に移動して固まっていた。窓の中ではサーバーの `POST /api/routine/open` が `open` で既定のブラウザに開く形にした。`main.swift` の `isDesk` からも `/routine` を外した（効くのは次のアプリのビルドから）。本物の Desk の窓ではまだ押していない。

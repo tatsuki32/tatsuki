@@ -1476,6 +1476,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*reader.add_file(self.rfile.read(n), unquote(self.headers.get("X-File-Name") or "")))
         if urlsplit(self.path).path in ("/api/words/hide", "/api/words/publish") and method in ("PUT", "POST"):
             return self.words_write(urlsplit(self.path).path)
+        if method == "POST" and urlsplit(self.path).path == "/api/routine/open":
+            return self.routine_open()
         if method == "POST" and urlsplit(self.path).path in ("/api/anki/open", "/api/anki/sync"):
             return self.anki_post(urlsplit(self.path).path)
         if urlsplit(self.path).path.startswith("/api/reader/") or urlsplit(self.path).path in ("/api/cards/add", "/api/cards/lookup", "/api/cards/enrich", "/api/cards/suggest", "/api/cards/image"):
@@ -1798,6 +1800,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "lang"})
         st = words.publish(words.book_from(load_locked), only=lang or None)
         return self.send(200, {"error": st.get("error", ""), "langs": words.preview(words.book_from(load_locked))})
+
+    def routine_open(self):
+        """Open the Routine app in the default browser (2026-11-29). Inside the Desk window the Routine page froze,
+        so the Desk asks this server to `open` it, the same way routine_alarm.py does. JSON only."""
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self.send(415, {"error": "json only"})
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            return self.send(400, {"error": "bad json"})
+        when, mode = str(body.get("when") or ""), "alarm" if body.get("mode") == "alarm" else "start"
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", when):
+            return self.send(400, {"error": "unknown routine"})
+        if sys.platform != "darwin":
+            return self.send(501, {"error": "macOS only"})
+        subprocess.run(["/usr/bin/open", f"http://localhost:{PORT}/routine/#{mode}/{when}"], capture_output=True, timeout=10)
+        return self.send(200, {"ok": True})
 
     def anki_post(self, path):
         """Anki (desk/anki.py): bring Anki to the front, or send what waits now. JSON only, like every write here."""

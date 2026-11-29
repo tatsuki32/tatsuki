@@ -20,6 +20,7 @@ func isDesk(_ url: URL?) -> Bool {
     guard let u = url, u.scheme == "http" || u.scheme == "about" else { return false }
     if u.scheme == "about" { return true }
     if u.path.hasPrefix("/api/wise/export") || u.path.hasPrefix("/api/utilities/file/") { return false } // a file to save: the default browser downloads it
+    if u.path.hasPrefix("/routine") { return false } // the Routine app runs in the default browser; inside this window it froze (2026-11-29)
     return (u.host == "localhost" || u.host == "127.0.0.1") && String(u.port ?? 80) == deskPort
 }
 
