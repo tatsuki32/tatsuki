@@ -23,3 +23,7 @@
 
 ## 追記：Morning を押すと固まる
 - Desk の窓の中で `/routine/` に移動して固まっていた。窓の中ではサーバーの `POST /api/routine/open` が `open` で既定のブラウザに開く形にした。`main.swift` の `isDesk` からも `/routine` を外した（効くのは次のアプリのビルドから）。本物の Desk の窓ではまだ押していない。
+
+## 追記：Today の習慣
+- 習慣 Claude コマンドを外し、睡眠7.5時間・1万歩（記録から自動で✓）と Log spending（手で✓）を足した。Mac のデータは `once.py` の `2026-11-29-habits` が4747の起動時に1回で直す（過去の記録からも✓）。
+- Today：Routines & habits を全部出す、見出しは「N done · nice start」、予定は開始–終了。

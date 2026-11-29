@@ -2038,6 +2038,7 @@ if __name__ == "__main__":
         threading.Thread(target=reflect.watch, args=(load, save, LOCK), daemon=True).start()
     if PORT == 4747:  # a test server on another port shows nothing
         try:
+            # 2026-11-29: once.py gained "2026-11-29-habits" (Claude-command habit out; sleep, steps and spending habits in)
             print("once:", once.run(load, save, LOCK), flush=True)  # one-time data changes (desk/once.py; a new step needs this file to change so pull.sh restarts the server)
         except Exception as e:  # never stop the server for it
             print("once failed:", e, flush=True)

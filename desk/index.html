@@ -199,7 +199,7 @@ select{background:var(--surface);color:var(--ink);border:1px solid var(--line-2)
 .tdchk{width:24px;height:24px;border-radius:6px;border:1px solid var(--line-2);background:none;color:var(--ink);cursor:pointer;font:inherit;padding:0}
 .tdchk[aria-checked="true"]{background:var(--accent-soft);border-color:var(--accent)}
 .tdtime{font-variant-numeric:tabular-nums;color:var(--muted);font-size:var(--t2)}
-.tdrow.tdev{grid-template-columns:72px minmax(0,1fr) auto}.tdrow.tdev .tdtime{white-space:nowrap}
+.tdrow.tdev{grid-template-columns:116px minmax(0,1fr) auto}.tdrow.tdev .tdtime{white-space:nowrap}
 .tdrow.past{opacity:.5}
 .tdmore summary{cursor:pointer;color:var(--muted);font-size:var(--t2);padding:var(--s1) 0;list-style:none}
 .tdnews a{color:var(--accent);text-decoration:none}
@@ -3490,29 +3490,32 @@ function tdNews(){
   if(!S.news||Date.now()-(S.newsAt||0)>10*6e4){S.newsAt=Date.now();api("GET","/api/news/today").then(d=>{const was=JSON.stringify(S.news);S.news=d;if(was!==JSON.stringify(d)&&viewId()==="home")render()}).catch(()=>{})}
   return S.news;
 }
-function tdSection(title,rows,doneRows,extra){
+function tdSection(title,rows,doneRows,extra,showAll){
   if(!rows.length&&!doneRows.length)return "";
-  const all=[...rows,...doneRows], head=all.slice(0,TD_ROWS), rest=all.slice(TD_ROWS);
+  const all=[...rows,...doneRows], cut=showAll?all.length:TD_ROWS, head=all.slice(0,cut), rest=all.slice(cut);
   return `<section class="tdsec" aria-label="${esc(title)}"><h3>${esc(title)}${extra||""}</h3>${head.join("")}${rest.length?`<details class="tdmore"><summary>+${rest.length} more</summary>${rest.join("")}</details>`:""}</section>`;
 }
 const tdTaskRow=(t,done)=>`<div class="tdrow ${done?"done":""}"><button class="tdchk" data-tdtask="${esc(t.id)}" role="checkbox" aria-checked="${done}" aria-label="${done?"Done":"Mark done"}: ${esc(taskName(t))}">${done?"✓":""}</button><button class="tt" data-topen="${esc(t.id)}" data-noauto>${esc(taskName(t))}</button><span class="sub">${t.deadline!=null&&!done?(t.deadline<Date.now()&&hcmcDay(t.deadline)<hcmcDate()?"Was due "+esc(new Date(t.deadline).toLocaleDateString("en-US",{month:"short",day:"numeric"})):dlChip(t)):t.status==="doing"&&!done?"In progress":""}</span></div>`;
+/* the day runs until bed, so Today counts what is done and cheers it on (2026-11-29), never "2 of 11" */
+const tdRange=(a,b)=>{const x=fmtTime(a);if(!(b>a))return x;const y=fmtTime(b),sx=x.slice(-2),sy=y.slice(-2);return (sx===sy?x.slice(0,-3):x)+"–"+y}; // "10:00–11:30 AM"
+const tdCheer=n=>n===0?"Start with one":n+" done"+(n<3?" · nice start":n<6?" · good pace":n<10?" · great day":" · amazing day");
 function todayBlock(){
   const now=Date.now(), d0=startOfDay(now), d1=dayStart(d0,1);
   const evs=S.cal?calEvents().filter(e=>e.startMs<d1&&e.endMs>d0):[];
-  const evRows=evs.map(e=>{const past=!e.allDay&&e.endMs<=now;return `<div class="tdrow tdev ${past?"past":""}"><span class="tdtime">${e.allDay?"All day":esc(fmtTime(e.startMs))}</span><a class="tt" href="#calendar" data-fromtoday data-noauto>${esc(e.title||"Event")}</a><span class="sub">${!past&&!e.allDay&&e.startMs>now&&e.startMs-now<3*HOUR?untilChip(e.startMs):""}</span></div>`});
+  const evRows=evs.map(e=>{const past=!e.allDay&&e.endMs<=now;return `<div class="tdrow tdev ${past?"past":""}"><span class="tdtime">${e.allDay?"All day":esc(tdRange(e.startMs,e.endMs))}</span><a class="tt" href="#calendar" data-fromtoday data-noauto>${esc(e.title||"Event")}</a><span class="sub">${!past&&!e.allDay&&e.startMs>now&&e.startMs-now<3*HOUR?untilChip(e.startMs):""}</span></div>`});
   const {due,plan}=tdTasks();
   const rts=tdRoutines(), hs=habitList().map(h=>({h,on:habitStats(h).today}));
   const rtRow=r=>`<div class="tdrow ${r.done?"done":""}"><span class="tdchk" aria-hidden="true">${r.done?"✓":""}</span><a class="tt" href="#habits" data-fromtoday data-noauto>${esc(r.l.emoji||"")} ${esc(r.l.name||"Routine")}</a><span class="sub">${r.done?`${r.n}/${r.total}`:`<button class="btn sm" data-tdroutine="${esc(r.l.id)}">Start</button>`}</span></div>`;
-  const hRow=x=>`<div class="tdrow ${x.on?"done":""}"><button class="tdchk" data-habit="${esc(x.h.id)}" role="checkbox" aria-checked="${x.on}" aria-label="${esc(x.h.name)}">${x.on?"✓":""}</button><a class="tt" href="#habits" data-fromtoday data-noauto>${esc(x.h.emoji||"🌱")} ${esc(x.h.name)}</a><span class="sub">${x.h.auto&&!x.on?"Checks itself when the record arrives":""}</span></div>`;
+  const hRow=x=>`<div class="tdrow ${x.on?"done":""}"><button class="tdchk" data-habit="${esc(x.h.id)}" role="checkbox" aria-checked="${x.on}" aria-label="${esc(x.h.name)}">${x.on?"✓":""}</button><a class="tt" href="#habits" data-fromtoday data-noauto>${esc(x.h.emoji||"🌱")} ${esc(x.h.name)}</a><span class="sub">${x.h.auto&&!x.on?(x.h.id==="goal-sleep"?"Checks itself at 7.5 h of sleep":x.h.id==="goal-steps"?"Checks itself at 10,000 steps":"Checks itself when the record arrives"):""}</span></div>`;
   const rh=[...rts.filter(r=>!r.done).map(rtRow),...hs.filter(x=>!x.on).map(hRow)], rhDone=[...rts.filter(r=>r.done).map(rtRow),...hs.filter(x=>x.on).map(hRow)];
   const news=tdNews(), items=(news?.items||[]);
   const newsRows=items.map(x=>`<div class="tdrow tdnews"><span class="tdchk" aria-hidden="true" style="border:0">·</span><span style="min-width:0"><a href="${esc(x.url)}" target="_blank" rel="noopener" data-noauto>${esc(x.title)}</a>${x.line?`<span class="sub">${esc(x.line)}</span>`:""}</span><span class="sub">${esc(x.site||"")}</span></div>`);
   const total=due.open.length+due.done.length+plan.open.length+plan.done.length+rts.length+hs.length;
   const done=due.done.length+plan.done.length+rts.filter(r=>r.done).length+hs.filter(x=>x.on).length;
   const body=[tdSection("Schedule",evRows,[]),tdSection("Due today",due.open.map(t=>tdTaskRow(t,false)),due.done.map(t=>tdTaskRow(t,true))),
-    tdSection("Routines & habits",rh,rhDone),tdSection("Planned today",plan.open.map(t=>tdTaskRow(t,false)),plan.done.map(t=>tdTaskRow(t,true))),tdSection("Anki",tdAnki(),[]),
+    tdSection("Routines & habits",rh,rhDone,"",true),tdSection("Planned today",plan.open.map(t=>tdTaskRow(t,false)),plan.done.map(t=>tdTaskRow(t,true))),tdSection("Anki",tdAnki(),[]),
     tdSection("News",newsRows,[],news?.day?` <span class="sub">Sift Daily · ${esc(news.day.slice(5).replace("-","/"))}</span>`:"")].join("");
-  return `<section class="card td" aria-label="Today"><div class="tdtop"><h2>Today</h2>${total?`<span class="sub">${done}/${total} done</span>`:""}</div>
+  return `<section class="card td" aria-label="Today"><div class="tdtop"><h2>Today</h2>${total?`<span class="sub tdcheer">${tdCheer(done)}</span>`:""}</div>
     ${body||`<div class="empty"><b>Nothing for today yet</b>Press T to add a task, or plan one for today on Tasks.</div>`}</section>`;
 }
 /* ---------- Claude's suggestions: the decision cards as one card on Home, one kind after another ---------- */
@@ -10924,7 +10927,7 @@ async function ccHabit(){
   const today=hcmcDate(), h=S.habits.find(x=>x.id===CCHABIT.id);
   let made=false;try{made=localStorage.getItem("desk-cc-habit")==="1"}catch(e){}
   if(!h&&made) return; // removed from 🌱 Habits on purpose: stop recording
-  if(h&&(h.done||[]).includes(today)) return;
+  if(h&&(h.deleted||(h.done||[]).includes(today))) return; // deleted on purpose (2026-11-29): stop recording
   try{await store.putHabit(h?{...h,done:[...(h.done||[]),today]}:{...CCHABIT,done:[today],createdAt:Date.now()});localStorage.setItem("desk-cc-habit","1")}catch(e){}
 }
 function ccManual(text){ // clipboard refused: show the text to copy by hand

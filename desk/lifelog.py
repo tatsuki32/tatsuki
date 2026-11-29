@@ -511,6 +511,27 @@ def month_usage():
 # Habits that tick themselves (2026-11-20): a sleep or meal record for a day puts that day into the habit's `done`.
 # They live in the Desk's habits (desk/data/habits.json) like any other habit; the owner can still tick or untick them.
 LOG_HABITS = (("log-sleep", "Log sleep", "😴", ("sleep",)), ("log-meals", "Log meals", "🍽️", ("meal_photo", "meal_screen")))
+# goals the record itself answers (2026-11-29): the day's record meets the number, the day gets its tick
+GOAL_HABITS = (("goal-sleep", "Sleep 7.5 hours", "🛌", "sleep", "total_min", 450),
+               ("goal-steps", "Walk 10,000 steps", "🚶", "steps", "steps", 10000))
+
+
+def goal_days(records):
+    """{habit id: set of dates} for records that reach their goal. Values that are not numbers are skipped."""
+    out = {}
+    for r in records:
+        if not isinstance(r, dict) or r.get("status") == "discarded" or not r.get("date"):
+            continue
+        for hid, _, _, kind, key, need in GOAL_HABITS:
+            if r.get("kind") != kind:
+                continue
+            try:
+                v = float((r.get("values") or {}).get(key))
+            except (TypeError, ValueError):
+                continue
+            if v >= need:
+                out.setdefault(hid, set()).add(r["date"])
+    return out
 
 
 def ensure_log_habits():
@@ -534,6 +555,8 @@ def mark_log_habits(records):
         for hid, _, _, kinds in LOG_HABITS:
             if r.get("kind") in kinds and r.get("date"):
                 days.setdefault(hid, set()).add(r["date"])
+    for hid, ds in goal_days(records).items():
+        days.setdefault(hid, set()).update(ds)
     if not days:
         return 0
     ensure_log_habits()

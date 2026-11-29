@@ -74,8 +74,35 @@ def add_helpfeel_task(tasks, now_ms):
     return 1
 
 
+def habits_1129(items, now):
+    """2026-11-29: the Claude-command habit leaves (done every day already); Sleep 7.5 hours and Walk 10,000 steps tick
+    themselves from the body records; Log spending is ticked by hand. A habit deleted on purpose stays deleted."""
+    import lifelog
+    n = 0
+    have = {h.get("id"): h for h in items if isinstance(h, dict)}
+    cc = have.get("claude-cmd")
+    if cc and not cc.get("deleted"):
+        cc["deleted"], cc["updatedAt"] = True, now
+        n += 1
+    try:
+        days = lifelog.goal_days(list(lifelog.read_json(lifelog.bp("records.json"), {}).values()))
+    except Exception:
+        days = {}
+    new = [(hid, name, emoji, "body") for hid, name, emoji, *_ in lifelog.GOAL_HABITS] + [("log-spend", "Log spending", "🧾", None)]
+    for i, (hid, name, emoji, auto) in enumerate(new):
+        if hid in have:
+            continue
+        h = {"id": hid, "name": name, "emoji": emoji, "done": sorted(days.get(hid, ())), "createdAt": now + i, "updatedAt": now}
+        if auto:
+            h["auto"] = auto
+        items.append(h)
+        n += 1
+    return n
+
+
 STEPS = [("2026-11-24-drop-old-nudges", "tasks", drop_old_nudges),
-         ("2026-11-24-helpfeel-task", "tasks", add_helpfeel_task)]
+         ("2026-11-24-helpfeel-task", "tasks", add_helpfeel_task),
+         ("2026-11-29-habits", "habits", habits_1129)]
 
 
 def run(load, save, lock, plan=False):
