@@ -1,4 +1,5 @@
 <title>Tatsuki's Desk</title>
+<script>try{var dt=localStorage.getItem("desk-theme");if(dt==="paper"||dt==="warm")document.documentElement.dataset.dtheme=dt}catch(e){}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Design rules: memory/semantic/patterns/design-nondesigner.md (from "The Non-Designer's Design Book").
@@ -20,6 +21,48 @@
   --tabbar:0px;
   color-scheme:dark;
 }
+/* three looks (2026-11-29): Night (the charcoal above, the default), Paper (light, for the day) and Warm (book paper, for long reading).
+   Only the tokens change. The choice stays on this Mac (localStorage "desk-theme"). */
+html[data-dtheme="paper"]{--bg:#f7f7f5;--rail:#efefeb;--surface:#ffffff;--surface-2:#f0f0ec;--line:#dddeD8;--line-2:#c6c7c0;
+  --ink:#1f2024;--ink-2:#3c3e44;--muted:#5f616a;--accent:#8a6212;--accent-2:#a8843c;--accent-soft:rgba(138,98,18,.10);--accent-ink:#ffffff;
+  --red:#b3402d;--red-soft:rgba(179,64,45,.10);--green:#2b7748;--green-soft:rgba(43,119,72,.10);--blue:#2d5cb3;--blue-soft:rgba(45,92,179,.10);color-scheme:light}
+html[data-dtheme="warm"]{--bg:#f3ead8;--rail:#ebe0c8;--surface:#faf4e6;--surface-2:#efe5cf;--line:#dccdb0;--line-2:#c6b38f;
+  --ink:#352a1d;--ink-2:#4f412d;--muted:#6e5f49;--accent:#87520b;--accent-2:#a47a3e;--accent-soft:rgba(135,82,11,.10);--accent-ink:#fffaf0;
+  --red:#a83c28;--red-soft:rgba(168,60,40,.10);--green:#2f6e43;--green-soft:rgba(47,110,67,.10);--blue:#2f568f;--blue-soft:rgba(47,86,143,.10);color-scheme:light}
+/* screen groups by what you do; the small colored square is the landmark (no emoji in the menu) */
+:root{--vg-do:#c2872b;--vg-body:#3f8a6a;--vg-learn:#4f73b8;--vg-make:#8a5bb0;--vg-mac:#5f7f8f;--vg-look:#b8584f}
+.nav .gdot{width:8px;height:8px;border-radius:2px;flex:none;margin:0 6px}
+.nav .allbtn{display:flex;align-items:center;gap:10px;width:100%;margin-top:var(--s3);padding:6px var(--s2);border:1px solid var(--line);border-radius:var(--r-s);background:transparent;cursor:pointer;font-size:var(--t2);color:var(--ink-2);text-align:left}
+.nav .allbtn:hover{border-color:var(--line-2);color:var(--ink)}
+.nav .allbtn kbd{margin-left:auto}
+.thseg{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:var(--r-s)}
+@media (max-width:760px){.rail .thseg{display:none}} /* on a phone the switch sits in More */
+.thseg button{flex:1;border:0;background:transparent;border-radius:6px;padding:4px 0;font-size:var(--t1);color:var(--muted);cursor:pointer}
+.thseg button[aria-pressed="true"]{background:var(--surface-2);color:var(--ink);font-weight:700}
+.pop.allpop{width:min(960px,100%);max-height:min(88vh,900px);overflow-y:auto;display:grid;gap:var(--s4);align-content:start}
+.allpop .allq{width:100%;height:40px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface-2);color:var(--ink);font:inherit;font-size:var(--t3);padding:0 var(--s3)}
+.allpop section{display:grid;gap:var(--s2)}
+.allpop .agh{display:flex;align-items:center;gap:var(--s2);font-size:var(--t1);color:var(--muted);margin:0}
+.allpop .agh i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:var(--s2)}
+.atile{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px var(--s2);align-items:start;padding:10px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);text-decoration:none;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.atile:hover,.atile.sel{border-color:var(--line-2);background:var(--surface-2)}
+.atile .ic{grid-row:span 2;width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:var(--t1)}
+.atile b{font-size:var(--t2);overflow-wrap:anywhere;padding-right:24px}
+.atile .s{font-size:var(--t1);color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.apin{position:absolute;top:6px;right:6px;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;font-size:var(--t2);line-height:1}
+.apin:hover{background:var(--surface)}.apin[aria-pressed="true"]{color:var(--accent)}
+.hrows{display:grid;gap:var(--s4)}
+.hrow{display:grid;gap:var(--s2)}
+.hrail{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--s2)}
+.hcard{display:grid;gap:2px;padding:10px var(--s3);border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);text-decoration:none;color:var(--ink);min-width:0}
+.hcard:hover{border-color:var(--line-2)}
+.hcard .t{display:flex;align-items:center;gap:var(--s2);font-weight:700;overflow-wrap:anywhere}
+.hcard .t i{width:8px;height:8px;border-radius:2px;flex:none}
+.hcard .s{font-size:var(--t1);color:var(--muted)}
+.htry{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface)}
+.htry .w{flex:1 1 240px;min-width:0;display:grid;gap:2px}
+.htry .w .s{color:var(--muted);font-size:var(--t1)}
 *{box-sizing:border-box}
 html,body{background:var(--bg)}
 body{margin:0;color:var(--ink);font-family:var(--font);font-size:var(--t2);line-height:1.6;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
@@ -2372,6 +2415,7 @@ body.sffull{overflow:hidden}
       <button class="railbtn" id="nextBtn" aria-label="Stuck? The Desk picks one task and Claude starts it"><span class="e">🧭</span><span class="label">Stuck? Start</span><kbd>G</kbd></button>
       <button class="railbtn" id="noteBtn" aria-label="Write a note"><span class="e">📝</span><span class="label">Notes</span><kbd>N</kbd></button>
       <button class="railbtn" id="aiBtn" aria-label="Ask Claude (command list)"><span class="e">🤖</span><span class="label">Ask Claude</span><kbd>C</kbd></button>
+      <div class="thseg" role="group" aria-label="Look"><button type="button" data-dtheme="paper">Paper</button><button type="button" data-dtheme="warm">Warm</button><button type="button" data-dtheme="night">Night</button></div>
       <p class="hint"><kbd>T</kbd> Add a task · <kbd>/</kbd><kbd>/</kbd> Commands</p>
     </div>
   </aside>
@@ -5958,17 +6002,110 @@ function navCount(id){
   const repN=id==="replies"&&replyOpen()?replyList().length:0;
   return id==="replies"&&repN?`<span class="count" title="To answer">${repN}</span>`:id==="presents"&&fresh?`<span class="count" title="New">${fresh}</span>`:id==="wins"&&winsN?`<span class="count" title="Today">${winsN}</span>`:id==="tasks"&&taskN?`<span class="count" title="In progress">${taskN}</span>`:id==="log"&&S.reports[0]?.pending?.length?`<span class="count" title="Pending">${S.reports[0].pending.length}</span>`:"";
 }
-function navHtml(){
-  const cur=viewId(), has=id=>id!=="home"&&VIEWS.some(v=>v.id===id);
-  const hid=new Set((S.layout?.hidden||[]).filter(has)), tryL=(S.layout?.tryList||[]).filter(id=>has(id)&&!hid.has(id));
-  const fav=(S.layout?.nav?.fav||[]).filter(id=>has(id)&&!hid.has(id)&&!tryL.includes(id)), rare=(S.layout?.nav?.rare||[]).filter(id=>has(id)&&!fav.includes(id)&&!hid.has(id)&&!tryL.includes(id)), out=new Set([...fav,...rare,...tryL,...hid]);
-  const link=v=>`<a href="#${v.id}" ${cur===v.id?'aria-current="page"':''}><span class="e">${v.e}</span><span class="label">${v.label}</span>${navCount(v.id)}</a>`;
-  const list=(l,ids)=>ids.length?`<div class="gh">${l}</div>`+ids.map(id=>link(VIEWS.find(v=>v.id===id))).join(""):"";
-  return (fav.length||tryL.length?link(VIEWS[0]):"")+(fav.length?list("Frequently used",fav):"")+(tryL.length?list(`Not tried yet (${tryL.length})`,tryL.slice(0,6))+(tryL.length>6?`<details class="navhid"><summary class="gh">+${tryL.length-6} more not tried</summary>${tryL.slice(6).map(id=>link(VIEWS.find(v=>v.id===id))).join("")}</details>`:""):"")
-    +NAVGROUPS.map(([g,l])=>list(l,VIEWS.filter(v=>v.g===g&&!out.has(v.id)&&!((fav.length||tryL.length)&&v.id==="home")).map(v=>v.id))+(g==="today"?projNavHtml():"")).join("")
-    +list("Rarely used",rare)
-    +(hid.size?`<details class="navhid"><summary class="gh">Hidden (${hid.size})</summary>${[...hid].map(id=>{const v=VIEWS.find(x=>x.id===id);return `<div class="navhidrow">${link(v)}<button class="btn sm" data-ulay="unhide::${esc(id)}">Show</button></div>`}).join("")}</details>`:"")+toolsNavHtml();
+/* ---------- the menu (2026-11-29, plan: https://claude.ai/artifact/4tUMvWEnVc6cEdfwcpZnab) ----------
+   The rail holds about ten rows: the four daily screens, Pinned, Recent and Projects. Everything else (all 60-odd screens,
+   Not tried yet, Rarely used, Hidden, Tools) is one press away in "All screens" (A key), grouped by what you do. */
+const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make & share"],["mac","Money & Mac"],["look","Look back"]];
+const VG_OF={home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
+  footprint:"body",workoutboard:"body",
+  reader:"learn",translate:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
+  notes:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",
+  money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
+  wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
+const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
+const CORE_NAV=["home","tasks","replies","calendar"];
+const vDesc=id=>String(FDESC?.[id]||"").split(/[぀-ヿ一-鿿]/)[0].trim().replace(/[;,:]\s*$/,"");
+const navViews=()=>VIEWS.filter(v=>v.g!=="hidden"&&v.g!=="tool"); // Bank, Accounts, Showcase stay out of menus (Tools page and / only)
+function deskPins(){try{const v=JSON.parse(localStorage.getItem("desk-pins"));if(Array.isArray(v))return v}catch(e){}return null}
+function setDeskPins(ids){try{localStorage.setItem("desk-pins",JSON.stringify(ids))}catch(e){}}
+function deskRecent(){try{const v=JSON.parse(localStorage.getItem("desk-recent"));if(Array.isArray(v))return v.filter(x=>x&&x.id)}catch(e){}return []}
+function noteRecent(){const id=viewId();if(!id||id==="project"||!VIEWS.some(v=>v.id===id&&v.g!=="hidden"))return;
+  const list=[{id,at:Date.now()},...deskRecent().filter(x=>x.id!==id)].slice(0,12);try{localStorage.setItem("desk-recent",JSON.stringify(list))}catch(e){}}
+window.addEventListener("hashchange",noteRecent);
+function navSets(){
+  const has=id=>navViews().some(v=>v.id===id), hid=new Set((S.layout?.hidden||[]).filter(has));
+  const auto=(S.layout?.nav?.fav||[]);
+  const pinned=(deskPins()??auto).filter(id=>has(id)&&!hid.has(id)&&!CORE_NAV.includes(id)).slice(0,6);
+  const recent=deskRecent().map(x=>x.id).filter(id=>has(id)&&!hid.has(id)&&!CORE_NAV.includes(id)&&!pinned.includes(id)).slice(0,3);
+  return {hid,pinned,recent,manual:!!deskPins()};
 }
+function navHtml(){
+  const cur=viewId(), {pinned,recent}=navSets();
+  const link=v=>`<a href="#${v.id}" ${cur===v.id?'aria-current="page"':''}><span class="gdot" style="background:var(--vg-${vgOf(v)})"></span><span class="label">${v.label}</span>${navCount(v.id)}</a>`;
+  const list=(l,ids)=>ids.length?`<div class="gh">${l}</div>`+ids.map(id=>link(VIEWS.find(v=>v.id===id))).join(""):"";
+  return CORE_NAV.map(id=>VIEWS.find(v=>v.id===id)).filter(Boolean).map(link).join("")
+    +list("Pinned",pinned)+list("Recent",recent)+projNavHtml()
+    +`<button type="button" class="allbtn" data-allscreens><span class="label">All screens (${navViews().length})</span><kbd>A</kbd></button>`;
+}
+/* All screens: one board, six groups by what you do. Type to filter, Enter opens the first, the star pins to the menu. */
+function openAll(){
+  $("#modal").innerHTML="";
+  const lay=S.layout||{}, has=id=>navViews().some(v=>v.id===id);
+  const {hid,pinned}=navSets(), tryL=(lay.tryList||[]).filter(id=>has(id)&&!hid.has(id)), rare=(lay.nav?.rare||[]).filter(id=>has(id)&&!hid.has(id));
+  const tile=v=>{const on=pinned.includes(v.id);return `<div class="atile" data-aid="${v.id}" data-ak="${esc(norm(v.label+" "+v.id+" "+(FDESC?.[v.id]||"")))}"><a href="#${v.id}" style="display:contents;color:inherit;text-decoration:none" data-aclose><span class="ic" style="background:var(--vg-${vgOf(v)})">${esc(v.label.slice(0,1))}</span><b>${esc(v.label)}</b><span class="s">${esc(vDesc(v.id))}</span></a>${CORE_NAV.includes(v.id)?"":`<button type="button" class="apin" data-apin="${v.id}" aria-pressed="${on}" aria-label="${on?"Unpin":"Pin"} ${esc(v.label)} in the menu" title="${on?"Pinned in the menu":"Pin in the menu"}">${on?"★":"☆"}</button>`}</div>`};
+  const sec=(label,color,vs)=>vs.length?`<section data-asec><h3 class="agh">${color?`<i style="background:var(--vg-${color})"></i>`:""}${esc(label)} · ${vs.length}</h3><div class="agrid">${vs.map(tile).join("")}</div></section>`:"";
+  const vs=navViews().filter(v=>!hid.has(v.id)), byId=id=>VIEWS.find(v=>v.id===id);
+  const tools=(S.tools||[]).filter(t=>!t.deleted);
+  $("#modal").innerHTML=`<div class="scrim${matchMedia("(max-width:760px)").matches?" bottom":""}" id="scrim"><div class="pop allpop" role="dialog" aria-modal="true" aria-label="All screens">
+    <div class="top"><h2>All screens</h2><button class="ibtn" id="xAll" aria-label="Close">✕</button></div>
+    <input class="allq" id="allQ" type="search" placeholder="Type to find a screen, Enter to open" aria-label="Find a screen" autocomplete="off">
+    ${tryL.length?sec("Not tried yet","",tryL.map(byId)):""}
+    ${VGROUPS.map(([g,l])=>sec(l,g,vs.filter(v=>vgOf(v)===g))).join("")}
+    ${rare.length?sec("Rarely used","",rare.map(byId)):""}
+    ${hid.size?`<section data-asec><h3 class="agh">Hidden · ${hid.size}</h3><div class="agrid">${[...hid].map(id=>{const v=byId(id);return `<div class="atile" data-aid="${id}" data-ak="${esc(norm(v.label+" "+id))}"><a href="#${id}" style="display:contents;color:inherit;text-decoration:none" data-aclose><span class="ic" style="background:var(--vg-${vgOf(v)})">${esc(v.label.slice(0,1))}</span><b>${esc(v.label)}</b><span class="s">Hidden from the menu</span></a><button class="apin" data-ulay="unhide::${esc(id)}" aria-label="Show ${esc(v.label)} again" title="Show again">↺</button></div>`}).join("")}</div></section>`:""}
+    ${tools.length?`<section data-asec><h3 class="agh">Tools · ${tools.length}</h3><div class="agrid">${tools.sort((a,b)=>(a.order??99)-(b.order??99)).map(t=>`<button type="button" class="atile" data-toolpop="${esc(t.id)}" data-ak="${esc(norm((t.name||"")+" "+(t.desc||"")+" tool"))}"><span class="ic" style="background:var(--vg-mac)">${esc((t.name||"?").slice(0,1))}</span><b>${esc(t.name)}</b><span class="s">${esc(t.desc||t.group||"")}</span></button>`).join("")}</div></section>`:""}
+    <p class="hint">The ☆ pins a screen to the menu. ${navSets().manual?`<button class="btn sm" data-apinreset>Use the automatic list again</button>`:"Until you pin something, the menu shows your most used screens."}</p>
+  </div></div>`;
+  const close=()=>{$("#modal").innerHTML="";document.removeEventListener("keydown",key,true)};
+  const shown=()=>[...document.querySelectorAll("#modal .atile")].filter(x=>!x.hidden);
+  const filter=()=>{const w=norm($("#allQ").value.trim());document.querySelectorAll("#modal .atile").forEach(x=>{x.hidden=!!w&&!(x.dataset.ak||"").includes(w);x.classList.remove("sel")});
+    document.querySelectorAll("#modal [data-asec]").forEach(sx=>{sx.hidden=!sx.querySelector(".atile:not([hidden])")});const f=shown()[0];if(w&&f)f.classList.add("sel")};
+  const key=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close()}
+    else if(e.key==="Enter"&&e.target.id==="allQ"){e.preventDefault();const f=shown()[0];if(!f)return;const a=f.querySelector("a");close();if(a)location.hash=a.getAttribute("href").slice(1);else f.click()}};
+  document.addEventListener("keydown",key,true);
+  $("#allQ").addEventListener("input",filter);
+  $("#xAll").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
+  $("#modal").querySelectorAll("[data-aclose]").forEach(a=>a.addEventListener("click",()=>setTimeout(close,0)));
+  $("#modal").querySelectorAll("[data-toolpop]").forEach(b=>b.addEventListener("click",()=>{document.removeEventListener("keydown",key,true)}));
+  $("#modal").querySelectorAll("[data-apin]").forEach(b=>b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();
+    const id=b.dataset.apin, cur=navSets().pinned, on=cur.includes(id), next=on?cur.filter(x=>x!==id):[...cur,id];
+    if(!on&&cur.length>=6){toast("The menu holds 6 pinned screens. Unpin one first");return}
+    setDeskPins(next);b.setAttribute("aria-pressed",String(!on));b.textContent=on?"☆":"★";renderNav();toast(on?"Unpinned":"Pinned in the menu")}));
+  $("#modal").querySelector("[data-apinreset]")?.addEventListener("click",()=>{try{localStorage.removeItem("desk-pins")}catch(e){}renderNav();close();toast("The menu shows your most used screens again")});
+  setTimeout(()=>$("#allQ")?.focus(),0);
+}
+document.addEventListener("click",e=>{const b=e.target.closest?.("[data-allscreens]");if(!b)return;e.preventDefault();openAll()});
+/* the three looks */
+function deskTheme(){return document.documentElement.dataset.dtheme||"night"}
+function setDeskTheme(t){if(t==="night")delete document.documentElement.dataset.dtheme;else document.documentElement.dataset.dtheme=t;
+  try{localStorage.setItem("desk-theme",t)}catch(e){}markTheme()}
+function markTheme(){document.querySelectorAll("[data-dtheme]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.dtheme===deskTheme())))}
+document.addEventListener("click",e=>{const b=e.target.closest?.("button[data-dtheme]");if(b){e.preventDefault();setDeskTheme(b.dataset.dtheme)}});
+setTimeout(markTheme,0);
+/* Home rows: pick up where you left off (the last screens you opened) and one screen to try today */
+const agoText=ms=>{const m=Math.round(ms/60000);return m<2?"Just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"};
+function tryToday(){
+  const {hid}=navSets(), has=id=>navViews().some(v=>v.id===id)&&!hid.has(id)&&!CORE_NAV.includes(id);
+  let skip={};try{skip=JSON.parse(localStorage.getItem("desk-trynot"))||{}}catch(e){}
+  const seen=new Set(deskRecent().filter(x=>Date.now()-x.at<7*864e5).map(x=>x.id));
+  let pool=[...new Set([...(S.layout?.tryList||[]),...(S.layout?.nav?.rare||[])])].filter(id=>has(id)&&!seen.has(id)&&!(skip[id]>Date.now()));
+  if(!pool.length&&S.tryUse){const n=id=>S.tryUse[id]?.n||0; // fallback: screens opened 5 times or fewer in 30 days
+    pool=navViews().map(v=>v.id).filter(id=>has(id)&&!seen.has(id)&&!(skip[id]>Date.now())&&n(id)<=5).sort((x,y)=>n(x)-n(y))}
+  if(!pool.length&&S.tryUse===undefined&&LOCALAPI){S.tryUse=null;fetch("/api/usage?period=30").then(r=>r.json()).then(d=>{S.tryUse=d.views||{};if(viewId()==="home")render()}).catch(()=>{S.tryUse={}})}
+  if(!pool.length) return null;
+  const day=Math.floor((Date.now()+7*36e5)/864e5); return VIEWS.find(v=>v.id===pool[day%pool.length]);
+}
+function homeRows(){
+  const {hid}=navSets(), rec=deskRecent().filter(x=>x.id!=="home"&&!hid.has(x.id)&&VIEWS.some(v=>v.id===x.id)).slice(0,4), t=tryToday();
+  if(!rec.length&&!t) return "";
+  return `<section class="hrows" aria-label="Pick up and try">
+    ${rec.length?`<div class="hrow"><div class="section-title">Pick up where you left off</div><div class="hrail">${rec.map(x=>{const v=VIEWS.find(y=>y.id===x.id);return `<a class="hcard" href="#${v.id}"><span class="t"><i style="background:var(--vg-${vgOf(v)})"></i>${esc(v.label)}</span><span class="s">${agoText(Date.now()-x.at)}</span></a>`}).join("")}</div></div>`:""}
+    ${t?`<div class="hrow"><div class="section-title">Try one today</div><div class="htry"><div class="w"><b>${esc(t.label)}</b><span class="s">${esc(vDesc(t.id)||"A screen you have rarely opened")}</span></div><a class="btn primary" href="#${t.id}">Open</a><button class="btn" data-trynot="${t.id}">Not now</button></div></div>`:""}
+  </section>`;
+}
+document.addEventListener("click",e=>{const b=e.target.closest?.("[data-trynot]");if(!b)return;e.preventDefault();
+  let skip={};try{skip=JSON.parse(localStorage.getItem("desk-trynot"))||{}}catch(x){}
+  skip[b.dataset.trynot]=Date.now()+7*864e5;try{localStorage.setItem("desk-trynot",JSON.stringify(skip))}catch(x){}render();toast("It won't come up for 7 days")});
 /* Tools in the menu: every tool from the Tools page, by group, folded. Which groups are open stays on this Mac. */
 const TOOLNAV_KEY="desk-toolnav-open";
 function toolNavOpen(){try{const v=JSON.parse(localStorage.getItem(TOOLNAV_KEY));if(Array.isArray(v))return v}catch(e){}return ["Work"]}
@@ -6029,12 +6166,14 @@ function openMore(){
     <nav class="nav">${navHtml()}</nav>
     <button class="railbtn" id="moreNext"><span class="e">🧭</span>Stuck? Start with Claude</button>
     <button class="railbtn" id="moreAsk"><span class="e">🤖</span>Ask Claude</button>
+    <div class="thseg" role="group" aria-label="Look"><button type="button" data-dtheme="paper">Paper</button><button type="button" data-dtheme="warm">Warm</button><button type="button" data-dtheme="night">Night</button></div>
   </div></div>`;
   const close=()=>{$("#modal").innerHTML=""};
   $("#xMore").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
   $("#modal").querySelectorAll(".nav a").forEach(a=>a.addEventListener("click",close));
   $("#moreAsk").onclick=()=>{close();openAsk()};
   $("#moreNext").onclick=()=>{close();openStuck()};
+  markTheme();
 }
 
 /* ---------- notes shown on a page ---------- */
@@ -6058,6 +6197,7 @@ function home(){
   ${rflHome()}
   ${todayBlock()}
   ${suggCard()}
+  ${homeRows()}
   ${uTag(progressCard(),"wins")}
   ${homeOrder().filter(id=>id!=="wins").map(id=>uTag(cards[id]||"",id)).join("\n  ")}`;
 }
@@ -10925,6 +11065,7 @@ function palItems(){
     {e:"☑️",name:"Add a task",key:"T",kw:"たすく task",run:()=>openTask(null)},
     {e:"⌨️",name:"Ask Claude",key:"C",kw:"くろーど claude",run:()=>openAsk()},
     {e:"⚡",name:"Command list (this one)",key:"/ /",kw:"こまんど command palette",run:()=>{const q=$("#q");q.value="/";S.q="/";S.palSel=0;render();q.focus()}},
+    {e:"🗂️",name:"All screens",key:"A",kw:"ぜんぶ 一覧 めにゅー all screens menu launcher apps",run:()=>openAll()},
     {e:"🔎",name:"Search",key:"/",kw:"けんさく search",run:()=>setTimeout(()=>$("#q")?.focus(),0)},
     {e:"❓",name:"Ask Desk where something is",key:"?",kw:"どこ さがす ask where find AI",run:()=>setTimeout(()=>{const q=$("#q");q.value="?";S.q="?";S.ask.focus=true;render()},0)},
     {e:"📒",name:"Words I looked up and learned",kw:"たんご 単語帳 覚えた 調べた words vocabulary anki",run:()=>{location.hash="words"}},
@@ -10948,6 +11089,7 @@ function palItems(){
   const set=[
     {e:S.mute?"🔕":"🔔",name:S.mute?"Turn notification sound on":"Turn notification sound off",kw:"つうちおん おと sound mute 設定 せってい settings",run:()=>{S.mute=!S.mute;try{localStorage.setItem("desk-mute",S.mute?"1":"0")}catch(e){}toast(S.mute?"🔕 Notification sound off":"🔔 Notification sound on")}},
     ...(LOCALAPI?[{e:"🔔",name:"Pause Mac notifications for 1 hour",kw:"つうち とめる おしらせ pause 設定 せってい notifications settings",run:()=>ntSend("POST","/api/notify/pause",{minutes:60},"Notifications paused for 1 hour")}]:[]),
+    ...[["paper","Paper (light)"],["warm","Warm (book paper)"],["night","Night (dark)"]].map(([t,l])=>({e:"🎨",name:"Look: "+l,kw:"いろ テーマ 白 黒 ダーク ライト theme color light dark warm sepia",run:()=>setDeskTheme(t)})),
   ].map(x=>({...x,g:"Settings"}));
   return [...cc,...act,...nav,...set]; // Claude commands first: they are the ones to learn
 }
@@ -10981,6 +11123,7 @@ document.addEventListener("keydown",e=>{const t=e.target.tagName;if(t==="INPUT"|
   if(e.key==="c"||e.key==="C"){if(e.metaKey||e.ctrlKey)return;e.preventDefault();openAsk()}
   if(e.key==="t"||e.key==="T"){if(e.metaKey||e.ctrlKey)return;e.preventDefault();const sel=(window.getSelection?.()?.toString()||"").trim();if(LOCALAPI&&sel&&$("#rdBody")?.contains(window.getSelection()?.anchorNode))rdSelCheck(true);else if(LOCALAPI&&sel&&sel.length<=5000)xlOpen(sel);else openTask(null)} // T with text selected: translate it
   if(e.key==="g"||e.key==="G"){if(e.metaKey||e.ctrlKey)return;e.preventDefault();openStuck()}
+  if(e.key==="a"||e.key==="A"){if(e.metaKey||e.ctrlKey||e.altKey||$("#modal").firstChild)return;e.preventDefault();openAll()}
   if(e.key==="/"){e.preventDefault();$("#q").focus()}
   if(e.key==="Escape"&&S.fromToday&&viewId()!=="home"&&!$("#modal").firstChild){e.preventDefault();location.hash="home"}});
 /* ---------- 📖 Desk Reader (#reader, #reader/<id>) and 🃏 Cards (#cards, #cards/review). Requirements: https://claude.ai/artifact/Fwbbr8qiQ3wJnud21NPuJb
