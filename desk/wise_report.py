@@ -26,7 +26,7 @@ TOOL = os.path.expanduser("~/Library/Application Support/TatsukiDesk/htmlpdf")
 PERIODS = ("week", "month", "3m", "6m", "all", "custom")
 UNSORTED = "未分類"  # ids stay Japanese: they are what categories.json, guess.json and budgets.json hold; English labels are wise_analysis.CATEGORY_EN
 # 2026-11-29: 航空券 and 宿泊 split out of 旅行・宿泊 (kept for old choices), and 年払い・ツール out of サブスク・ツール (now monthly only)
-CATEGORIES = ("食料品", "外食・カフェ", "コンビニ", "交通", "航空券", "宿泊", "旅行・宿泊", "通信", "買い物", "日用品・薬", "医療", "サブスク・ツール", "年払い・ツール", "娯楽・文化", "学び", "手続き・手数料", "現金", "送金", "カード", UNSORTED)
+CATEGORIES = ("家賃・住まい", "食料品", "外食・カフェ", "コンビニ", "交通", "航空券", "宿泊", "旅行・宿泊", "通信", "買い物", "日用品・薬", "医療", "サブスク・ツール", "年払い・ツール", "娯楽・文化", "学び", "手続き・手数料", "現金", "送金", "カード", UNSORTED)
 BY_TYPE = {"CASH_WITHDRAWAL": "現金", "TRANSFER": "送金", "CARD_ORDER": "カード"}
 RULES = (
     ("コンビニ", ("7-eleven", "lawson", "ローソン", "familymart", "ファミリーマート", "circle k", "ministop", "gs25")),

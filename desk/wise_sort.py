@@ -120,7 +120,7 @@ def income_needed(budget_total, saving_monthly):
 # Templates are rules of thumb from their authors or a government, not research results; the page says so.
 # Each gives shares of the monthly total: set-aside lines first, then buckets that are split over categories
 # by the owner's own last six months (wise_goals budget lines "_saving" and "_investing").
-NEEDS = ("食料品", "コンビニ", "交通", "宿泊", "通信", "日用品・薬", "医療", "サブスク・ツール")
+NEEDS = ("家賃・住まい", "食料品", "コンビニ", "交通", "宿泊", "通信", "日用品・薬", "医療", "サブスク・ツール")
 WANTS = ("外食・カフェ", "買い物", "娯楽・文化", "学び", "年払い・ツール", "航空券")
 DEFAULT_NEEDS = ("食料品", "交通", "宿泊")
 DEFAULT_WANTS = ("外食・カフェ", "買い物")
