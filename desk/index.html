@@ -52,6 +52,23 @@ html[data-dtheme="warm"]{--bg:#f3ead8;--rail:#ebe0c8;--surface:#faf4e6;--surface
 .atile .s{font-size:var(--t1);color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .apin{position:absolute;top:6px;right:6px;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;font-size:var(--t2);line-height:1}
 .apin:hover{background:var(--surface)}.apin[aria-pressed="true"]{color:var(--accent)}
+.setpage{display:grid;gap:var(--s3);max-width:720px}
+.setsec{display:grid;gap:var(--s3)}
+.setsec h2{font-size:var(--t3);margin:0}
+.setrow{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.setw{flex:1 1 240px;min-width:0;display:grid;gap:2px}
+.setw .sub{color:var(--muted);font-size:var(--t1)}
+.setsw{width:44px;height:26px;border-radius:13px;border:1px solid var(--line-2);background:var(--surface-2);position:relative;cursor:pointer;flex:none;padding:0}
+.setsw span{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:left .15s}
+.setsw[aria-checked="true"]{background:var(--accent);border-color:var(--accent)}
+.setsw[aria-checked="true"] span{left:20px;background:var(--accent-ink)}
+@media (prefers-reduced-motion:reduce){.setsw span{transition:none}}
+.setpins{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.setx{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0 2px}
+.thseg.big button{padding:8px 0;font-size:var(--t2)}
+.setkeys{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--s2)}
+.setkeys div{display:flex;gap:var(--s2);align-items:center}
+.setkeys kbd{min-width:32px;text-align:center}
 .hrows{display:grid;gap:var(--s4)}
 .hrow{display:grid;gap:var(--s2)}
 .hrail{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--s2)}
@@ -2415,7 +2432,7 @@ body.sffull{overflow:hidden}
       <button class="railbtn" id="nextBtn" aria-label="Stuck? The Desk picks one task and Claude starts it"><span class="e">🧭</span><span class="label">Stuck? Start</span><kbd>G</kbd></button>
       <button class="railbtn" id="noteBtn" aria-label="Write a note"><span class="e">📝</span><span class="label">Notes</span><kbd>N</kbd></button>
       <button class="railbtn" id="aiBtn" aria-label="Ask Claude (command list)"><span class="e">🤖</span><span class="label">Ask Claude</span><kbd>C</kbd></button>
-      <div class="thseg" role="group" aria-label="Look"><button type="button" data-dtheme="paper">Paper</button><button type="button" data-dtheme="warm">Warm</button><button type="button" data-dtheme="night">Night</button></div>
+      <a class="railbtn" href="#settings" style="text-decoration:none"><span class="e">⚙️</span><span class="label">Settings</span></a>
       <p class="hint"><kbd>T</kbd> Add a task · <kbd>/</kbd><kbd>/</kbd> Commands</p>
     </div>
   </aside>
@@ -6010,10 +6027,11 @@ const VG_OF={home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlin
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
   notes:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",
-  money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
+  settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
 const CORE_NAV=["home","tasks","replies","calendar"];
+VIEWS.push({id:"settings",e:"⚙️",label:"Settings",g:"write"});
 const vDesc=id=>String(FDESC?.[id]||"").split(/[぀-ヿ一-鿿]/)[0].trim().replace(/[;,:]\s*$/,"");
 const navViews=()=>VIEWS.filter(v=>v.g!=="hidden"&&v.g!=="tool"); // Bank, Accounts, Showcase stay out of menus (Tools page and / only)
 function deskPins(){try{const v=JSON.parse(localStorage.getItem("desk-pins"));if(Array.isArray(v))return v}catch(e){}return null}
@@ -6070,7 +6088,7 @@ function openAll(){
   $("#modal").querySelectorAll("[data-apin]").forEach(b=>b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();
     const id=b.dataset.apin, cur=navSets().pinned, on=cur.includes(id), next=on?cur.filter(x=>x!==id):[...cur,id];
     if(!on&&cur.length>=6){toast("The menu holds 6 pinned screens. Unpin one first");return}
-    setDeskPins(next);b.setAttribute("aria-pressed",String(!on));b.textContent=on?"☆":"★";renderNav();toast(on?"Unpinned":"Pinned in the menu")}));
+    setDeskPins(next);b.setAttribute("aria-pressed",String(!on));b.textContent=on?"☆":"★";render();toast(on?"Unpinned":"Pinned in the menu")}));
   $("#modal").querySelector("[data-apinreset]")?.addEventListener("click",()=>{try{localStorage.removeItem("desk-pins")}catch(e){}renderNav();close();toast("The menu shows your most used screens again")});
   setTimeout(()=>$("#allQ")?.focus(),0);
 }
@@ -6082,6 +6100,48 @@ function setDeskTheme(t){if(t==="night")delete document.documentElement.dataset.
 function markTheme(){document.querySelectorAll("[data-dtheme]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.dtheme===deskTheme())))}
 document.addEventListener("click",e=>{const b=e.target.closest?.("button[data-dtheme]");if(b){e.preventDefault();setDeskTheme(b.dataset.dtheme)}});
 setTimeout(markTheme,0);
+/* ---------- ⚙️ Settings (#settings, 2026-11-29): the look, the menu, Home rows, sound and keys in one place. Everything here stays on this Mac. ---------- */
+function settingsView(){
+  const v=id=>VIEWS.find(x=>x.id===id), {pinned,manual,hid}=navSets();
+  const sw=(id,on,label,sub)=>`<div class="setrow"><div class="setw"><b>${label}</b>${sub?`<span class="sub">${sub}</span>`:""}</div><button type="button" class="setsw" data-setsw="${id}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"><span></span></button></div>`;
+  const keys=[["A","All screens"],["G","Stuck? Start with Claude"],["N","Write a note"],["T","Add a task (or translate the selected words)"],["C","Ask Claude"],["/","Search"],["/ /","Command list"],["?","Ask Desk where something is"],["Esc","Close, or back to Today"]];
+  return `<header class="head"><div><p class="eyebrow">This Mac</p><h1>Settings</h1></div></header>
+  <div class="setpage">
+  <section class="card setsec"><h2>Look</h2>
+    <div class="thseg big" role="group" aria-label="Look"><button type="button" data-dtheme="paper">Paper</button><button type="button" data-dtheme="warm">Warm</button><button type="button" data-dtheme="night">Night</button></div>
+    <p class="sub">Paper is white for the day. Warm is book paper for long reading. Night is the dark charcoal.</p></section>
+  <section class="card setsec"><h2>Menu</h2>
+    <div class="setrow"><div class="setw"><b>Pinned screens · ${pinned.length} of 6</b><span class="sub">${manual?"Chosen by you.":"Until you pin something, these are your most used screens."} Pin with the star in All screens.</span></div><button type="button" class="btn" data-allscreens>Open All screens</button></div>
+    ${pinned.length?`<div class="setpins">${pinned.map(id=>`<span class="pill">${esc(v(id)?.label||id)}${manual?` <button type="button" class="setx" data-setunpin="${id}" aria-label="Unpin ${esc(v(id)?.label||id)}">×</button>`:""}</span>`).join("")}</div>`:""}
+    ${manual?`<div><button type="button" class="btn sm" data-apinreset2>Use the automatic list again</button></div>`:""}
+    <div class="setrow"><div class="setw"><b>Recent screens</b><span class="sub">The last screens you opened, under Pinned and on Home.</span></div><button type="button" class="btn sm" data-setclear="recent">Clear</button></div>
+    ${LOCALAPI&&S.layout?sw("auto",!!S.layout.auto,"Rearrange by use once a week","Moves often used screens up and Home cards by how much you press them."):""}
+    ${hid.size?`<div class="setrow"><div class="setw"><b>Hidden screens · ${hid.size}</b><span class="sub">${[...hid].map(id=>esc(v(id)?.label||id)).join(", ")}</span></div><button type="button" class="btn sm" data-allscreens>Show them</button></div>`:""}
+  </section>
+  <section class="card setsec"><h2>Home</h2>
+    ${sw("pickup",!homeRowOff("pickup"),"Pick up where you left off","The last 4 screens you opened.")}
+    ${sw("try",!homeRowOff("try"),"Try one today","One screen you rarely open, once a day.")}
+  </section>
+  <section class="card setsec"><h2>Sound and notifications</h2>
+    ${sw("sound",!S.mute,"Sound for new items","A short sound when something new comes in.")}
+    ${LOCALAPI?`<div class="setrow"><div class="setw"><b>Mac notifications</b><span class="sub">What comes when, quiet hours, Telegram.</span></div><a class="btn sm" href="#notices">Open</a></div>`:""}
+  </section>
+  <section class="card setsec"><h2>Keys</h2>
+    <div class="setkeys">${keys.map(([k,l])=>`<div><kbd>${esc(k)}</kbd><span>${esc(l)}</span></div>`).join("")}</div>
+  </section>
+  </div>`;
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest?.("[data-setsw]"),u=e.target.closest?.("[data-setunpin]"),c=e.target.closest?.("[data-setclear]"),r=e.target.closest?.("[data-apinreset2]");
+  if(t){e.preventDefault();const id=t.dataset.setsw,on=t.getAttribute("aria-checked")!=="true";
+    if(id==="pickup"||id==="try"){try{localStorage.setItem("desk-row-"+id,on?"on":"off")}catch(x){}render();return}
+    if(id==="sound"){S.mute=!on;try{localStorage.setItem("desk-mute",S.mute?"1":"0")}catch(x){}render();return}
+    if(id==="auto"){t.dataset.ulay=on?"auto:on":"auto:off";return} // the layout handler below saves it
+  }
+  if(u){e.preventDefault();setDeskPins(navSets().pinned.filter(x=>x!==u.dataset.setunpin));render();toast("Unpinned");return}
+  if(c){e.preventDefault();try{localStorage.removeItem("desk-recent")}catch(x){}render();toast("Recent screens cleared");return}
+  if(r){e.preventDefault();try{localStorage.removeItem("desk-pins")}catch(x){}render();toast("The menu shows your most used screens again")}
+},true);
 /* Home rows: pick up where you left off (the last screens you opened) and one screen to try today */
 const agoText=ms=>{const m=Math.round(ms/60000);return m<2?"Just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"};
 function tryToday(){
@@ -6095,8 +6155,9 @@ function tryToday(){
   if(!pool.length) return null;
   const day=Math.floor((Date.now()+7*36e5)/864e5); return VIEWS.find(v=>v.id===pool[day%pool.length]);
 }
+const homeRowOff=k=>{try{return localStorage.getItem("desk-row-"+k)==="off"}catch(e){return false}};
 function homeRows(){
-  const {hid}=navSets(), rec=deskRecent().filter(x=>x.id!=="home"&&!hid.has(x.id)&&VIEWS.some(v=>v.id===x.id)).slice(0,4), t=tryToday();
+  const {hid}=navSets(), rec=homeRowOff("pickup")?[]:deskRecent().filter(x=>x.id!=="home"&&!hid.has(x.id)&&VIEWS.some(v=>v.id===x.id)).slice(0,4), t=homeRowOff("try")?null:tryToday();
   if(!rec.length&&!t) return "";
   return `<section class="hrows" aria-label="Pick up and try">
     ${rec.length?`<div class="hrow"><div class="section-title">Pick up where you left off</div><div class="hrail">${rec.map(x=>{const v=VIEWS.find(y=>y.id===x.id);return `<a class="hcard" href="#${v.id}"><span class="t"><i style="background:var(--vg-${vgOf(v)})"></i>${esc(v.label)}</span><span class="s">${agoText(Date.now()-x.at)}</span></a>`}).join("")}</div></div>`:""}
@@ -6166,14 +6227,14 @@ function openMore(){
     <nav class="nav">${navHtml()}</nav>
     <button class="railbtn" id="moreNext"><span class="e">🧭</span>Stuck? Start with Claude</button>
     <button class="railbtn" id="moreAsk"><span class="e">🤖</span>Ask Claude</button>
-    <div class="thseg" role="group" aria-label="Look"><button type="button" data-dtheme="paper">Paper</button><button type="button" data-dtheme="warm">Warm</button><button type="button" data-dtheme="night">Night</button></div>
+    <a class="railbtn" href="#settings" id="moreSet" style="text-decoration:none"><span class="e">⚙️</span>Settings</a>
   </div></div>`;
   const close=()=>{$("#modal").innerHTML=""};
   $("#xMore").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
   $("#modal").querySelectorAll(".nav a").forEach(a=>a.addEventListener("click",close));
   $("#moreAsk").onclick=()=>{close();openAsk()};
   $("#moreNext").onclick=()=>{close();openStuck()};
-  markTheme();
+  $("#moreSet").onclick=close;
 }
 
 /* ---------- notes shown on a page ---------- */
@@ -7249,6 +7310,7 @@ function render(){
   if(viewId()==="study"){if(!S.sfLoaded&&!S.sfErr&&!S.sfAsked){S.sfAsked=true;sfLoad()}const key=sfKey(); // the forest keeps moving: a refresh with nothing new only updates the numbers
     if($("#sfCanvas")&&S.sfShown===key&&!S.q){sfPanels();return}S.sfShown=key;$("#view").innerHTML=searchResults()+studyView();wire();wireSf();sfPanels();sfCanvasStart();return}
   S.sfShown=null;
+  if(viewId()==="settings"){$("#view").innerHTML=searchResults()+settingsView();wire();markTheme();return}
   if(viewId()==="langmap"){lgmLoad();lgmDraw();return}
   if(viewId()==="words"){wbkLoad();const f=document.activeElement,keep=f?.id==="wbkQ"?{s:f.selectionStart}:null;$("#view").innerHTML=searchResults()+`<div class="wbk">${wbkView()}</div>`;wire();wireWbk();if(keep){const q=$("#wbkQ");q.focus();try{q.setSelectionRange(keep.s,keep.s)}catch(e){}}return}
   if(viewId()==="translate"){xlLoad();const f=document.activeElement, keep=f?.classList?.contains("xlfield")&&f.id?{id:f.id,v:f.value,s:f.selectionStart,e:f.selectionEnd}:null;
@@ -10927,6 +10989,7 @@ function openAsk(){ // 🤖 button / C key: the same list as the Home card
 const isAsk=q=>/^[?？]/.test(q.trim());
 const askQ=q=>q.trim().replace(/^[?？]+/,"").trim();
 const FDESC={ // what each screen is for, in plain words (English and Japanese keywords help the word matches too)
+  settings:"look (Paper, Warm, Night), menu pins, Home rows, sound, keys せってい 設定 テーマ 白 黒",
   home:"overview of today: today's 3, progress, next event ホーム 今日",
   tasks:"all tasks by timing, add, sort, triage, filter by genre and type タスク やること",
   replies:"emails, WhatsApp and LINE that need an answer, reply drafts; opens at 5:00 and 16:00 返信 メール返信",

@@ -16,3 +16,7 @@
 
 ## 次の一手
 - 使ってみて、まとまりの分け方（`VG_OF`）と Try one today の出方を直す。
+
+## 追記：Settings
+- `#settings` を足し、見た目の切り替えを左下からここへ移した。Pinned の外し方、Home の2列のオンオフ、音、キーの一覧も。
+- 表示の言語切り替え（Google 翻訳）と、コードと仕様の ZIP 書き出しは `tool-urge.md` に従い `memory/semantic/parked-tools.md` に置いた（12/6 に見る）。
