@@ -193,3 +193,19 @@ test('the money bot never asks the 4:00 question', () => {
   assert.equal(w.said().length, 0);
   assert.ok(w.sent.some(s => s.bot === 'sleep' && s.method === 'sendMessage'));
 });
+
+test('words from a receipt never become a formula; only the image link is one', () => {
+  const w = world();
+  let raw;
+  const sh = w.ctx.SpreadsheetApp.openById().getSheetByName('outcome');
+  w.claudeAnswers.push({ ...HANSUM, shop: '=IMPORTXML("http://x")', items: ['+1', '@a', 'tea'] });
+  const orig = w.ctx.SpreadsheetApp.openById;
+  w.ctx.SpreadsheetApp.openById = () => ({ ...orig(), getSheetByName: n => { const s = orig().getSheetByName(n); return { ...s, appendRow: row => { raw = row; s.appendRow(row); } }; } });
+  w.send(PHOTO);
+  w.tick();
+  const head = w.sheets.get('outcome')[0];
+  assert.equal(raw[head.indexOf('店名')], `'=IMPORTXML("http://x")`);
+  assert.equal(raw[head.indexOf('品目')], "'+1; @a; tea");
+  assert.match(raw[head.indexOf('画像')], /^=HYPERLINK\(/);
+  void sh;
+});

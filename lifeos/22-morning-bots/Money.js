@@ -149,7 +149,7 @@ function onMoney(text, photo) {
     '画像': file ? '=HYPERLINK("' + file.url + '","画像を確認")' : '', '元の金額': amount, '通貨': cur, '払い方': d.pay, '用途': '',
     '品目': d.items.join('; '), '写真': '', 'id': id, 'saved_at': now().toISOString(), 'imported_at': '', 'deleted': ''
   };
-  outcome().appendRow(head.map(function (c) { var v = row[c]; return v === undefined ? '' : c === '日付' ? dateCell(v) : v; }));
+  outcome().appendRow(head.map(function (c) { var v = row[c]; return v === undefined ? '' : c === '日付' ? dateCell(v) : c === '画像' ? v : plainText(v); }));
   if (file && photo.thumb) {
     try { // a small picture in the cell; a failure leaves the link in 画像
       var img = SpreadsheetApp.newCellImage().setSourceUrl(photo.thumb).setAltTextTitle(d.shop).build();
@@ -166,6 +166,9 @@ function onMoney(text, photo) {
   if (!d.pay) return say('money', 'Card or cash?', PAYS.map(function (p) { return [p[1], 'r:pay:' + id + ':' + p[0]]; }));
   return askNext(id);
 }
+// words read from a receipt or typed by anyone stay words: a leading ' keeps =, +, - and @ from becoming a formula.
+// The 画像 link is the only formula, and the code makes it.
+function plainText(v) { return typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : v; }
 function dateCell(iso) { return new Date(iso + 'T12:00:00'); } // a real date, so the old pivot by 日付 keeps working
 function lastRowOf(id) { var r = receiptRows().filter(function (x) { return String(x.id) === id; })[0]; return r ? r._row : 0; }
 function askNext(id) {
