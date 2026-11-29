@@ -87,9 +87,9 @@ function money(amount, cur) {
 // ---------- reading ----------
 
 var RECEIPT_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['receipt', 'date', 'shop', 'amount', 'currency', 'category', 'category_sure', 'cafe', 'pay', 'items'],
+  type: 'object', additionalProperties: false, required: ['purchase', 'date', 'shop', 'amount', 'currency', 'category', 'category_sure', 'cafe', 'pay', 'items'],
   properties: {
-    receipt: { type: 'boolean' }, date: { type: 'string' }, shop: { type: 'string' }, amount: { type: 'number' },
+    purchase: { type: 'boolean' }, date: { type: 'string' }, shop: { type: 'string' }, amount: { type: 'number' },
     currency: { type: 'string' }, category: { type: 'string', enum: CATS.map(function (c) { return c[0]; }) }, category_sure: { type: 'boolean' },
     cafe: { type: 'boolean' }, pay: { type: 'string', enum: ['card', 'cash', 'unknown'] },
     items: { type: 'array', items: { type: 'string' } }
@@ -105,7 +105,7 @@ function readReceipt(text, image) {
     'Grab, taxi, bus, train go to 交通; plane tickets to 航空券; hotels and hostels to 宿泊. category_sure=false when the shop name alone does not tell.\n' +
     'cafe: true when it is a cafe or coffee shop. pay: card when the receipt shows a card payment, cash when it shows cash or the message says so, else unknown.\n' +
     'items: what was bought, short, in English or as printed. Never copy card numbers, names, phone numbers or addresses.\n' +
-    'receipt=false when the message is not a purchase at all.';
+    'purchase=true for any message or photo about something paid for, typed or photographed ("Highlands coffee 45k cash" is a purchase). purchase=false only when it is not about paying for anything.';
   var content = [];
   if (image) content.push(image);
   content.push({ type: 'text', text: 'Today: ' + t + '.\nMessage: ' + (text || '(photo only)') });
@@ -134,7 +134,7 @@ function lastReceipt() { try { return JSON.parse(prop('LAST_RECEIPT') || 'null')
 function onMoney(text, photo) {
   if (!text && !photo) return say('money', 'Send a photo of the receipt, or type it ("street food 30k cash").');
   var r = readReceipt(text, photo ? photo.image : null);
-  if (!r.receipt) return say('money', 'That doesn\'t look like a purchase. Send a receipt photo or "what, how much, card or cash".');
+  if (!r.purchase && !(Number(r.amount) > 0)) return say('money', 'That doesn\'t look like a purchase. Send a receipt photo or "what, how much, card or cash".');
   var amount = Number(r.amount), cur = String(r.currency || '').toUpperCase();
   if (!(amount > 0) || amount > 1e10 || !/^[A-Z]{3}$/.test(cur)) return say('money', 'I couldn\'t read the total. Could you type it, like "Highlands 45k card"?');
   var d = { date: okDate(r.date) ? r.date : localDate(), shop: String(r.shop || 'Unknown').slice(0, 60), amount: amount, currency: cur,

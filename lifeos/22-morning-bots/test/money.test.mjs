@@ -98,7 +98,7 @@ function world({ at = '2026-11-29T05:00:00Z' } = {}) {
   };
 }
 const PHOTO = { photo: [{ file_id: 'small', width: 90, height: 120 }, { file_id: 'big', width: 1200, height: 1600 }] };
-const HANSUM = { receipt: true, date: '2026-11-27', shop: 'Hansum Saigon', amount: 675584, currency: 'VND', category: '外食・カフェ', category_sure: true, cafe: false, pay: 'card', items: ['Shisha', 'Tea'] };
+const HANSUM = { purchase: true, date: '2026-11-27', shop: 'Hansum Saigon', amount: 675584, currency: 'VND', category: '外食・カフェ', category_sure: true, cafe: false, pay: 'card', items: ['Shisha', 'Tea'] };
 
 test('a receipt photo goes to Drive and the outcome sheet, in USD, keeping the old rows and columns', () => {
   const w = world();
@@ -179,7 +179,7 @@ test('the Desk gets the receipt rows through export and marks them through ack',
 
 test('one rate table a day; not a purchase gets a plain answer and saves nothing', () => {
   const w = world();
-  w.claudeAnswers.push(HANSUM, HANSUM, { ...HANSUM, receipt: false });
+  w.claudeAnswers.push(HANSUM, HANSUM, { ...HANSUM, purchase: false, amount: 0 });
   w.send(PHOTO); w.send(PHOTO); w.send({ text: 'hello' });
   w.tick();
   assert.equal(w.fx(), 1);
@@ -208,4 +208,12 @@ test('words from a receipt never become a formula; only the image link is one', 
   assert.equal(raw[head.indexOf('品目')], "'+1; @a; tea");
   assert.match(raw[head.indexOf('画像')], /^=HYPERLINK\(/);
   void sh;
+});
+
+test('a typed purchase is saved even if the model calls it "not a purchase" but read a total', () => {
+  const w = world();
+  w.claudeAnswers.push({ ...HANSUM, purchase: false, shop: 'Highlands Coffee', amount: 45000, pay: 'cash' });
+  w.send({ text: 'Highlands coffee 45k cash' });
+  w.tick();
+  assert.equal(w.table()[1]['店名'], 'Highlands Coffee');
 });
