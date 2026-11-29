@@ -157,6 +157,15 @@ class Cleanup(Base):
             v = igfans.put_cleanup({'account': A, 'op': op, 'u': 'mid'})[1]
             self.assertEqual((v['gone'], v['done'], 'mid' in v['keep']), (['mid'], 1, False))
 
+    def test_skipped_and_deleted_leave_the_list(self):
+        now = igfans.now_ms()
+        self.bring({'old': now - 900 * igfans.DAY, 'mid': now - 400 * igfans.DAY, '__deleted__abc': now - 800 * igfans.DAY})
+        self.assertEqual(self.names(), ['old', 'mid'])
+        v = igfans.put_cleanup({'account': A, 'op': 'skip', 'u': 'old'})[1]
+        self.assertEqual(([r['u'] for r in v['queue']], v['skipped'], v['done'], v['today']), (['mid'], 1, 0, 0))
+        igfans.put_cleanup({'account': A, 'op': 'undo', 'u': 'old'})
+        self.assertEqual(self.names(), ['old', 'mid'])
+
     def test_unfollowed_stays_away_from_a_newer_export(self):
         self.bring()
         igfans.put_cleanup({'account': A, 'op': 'done', 'u': 'old'})

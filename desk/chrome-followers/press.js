@@ -13,9 +13,11 @@ async function pressUnfollow(handle, own, wait = 10000) {
   const until = async (look, ms) => { for (const end = Date.now() + ms; ;) { const v = look(); if (v || Date.now() > end) return v || null; await sleep(200); } };
   if (blocked()) return "blocked";
   if (location.pathname.replace(/\/$/, "") !== "/" + handle) return "other-page";
+  const GONE = /Sorry, this page isn.t available|このページはご利用いただけません/i;
+  const missing = () => !document.querySelector("header") && GONE.test(text(document.body));  // deleted, banned or renamed
   const header = () => [...document.querySelectorAll("header")].find(h => text(h).split(/\s+/).includes(handle));
-  const ready = await until(() => blocked() ? "blocked" : header() && (named(header(), FOLLOWING) || named(header(), FOLLOW)) && "ok", wait);
-  if (ready === "blocked") return "blocked";
+  const ready = await until(() => blocked() ? "blocked" : missing() ? "missing" : header() && (named(header(), FOLLOWING) || named(header(), FOLLOW)) && "ok", wait);
+  if (ready === "blocked" || ready === "missing") return ready;
   if (!ready) return "no-button";
   if (![...document.querySelectorAll("a[href]")].some(a => a.getAttribute("href") === "/" + own + "/" && !a.closest("main"))) return "other-account";
   if (!named(header(), FOLLOWING)) return "already";

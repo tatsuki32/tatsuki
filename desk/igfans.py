@@ -725,7 +725,7 @@ def cleanup(wanted=""):
     """Who comes next. A person marked Unfollowed never comes back, also when an export still lists them, unless the owner
     followed them again after that."""
     a = current(wanted)
-    out = {"account": a, "accounts": accounts(), "queue": [], "left": 0, "today": 0, "perDay": PER_DAY, "hour": 0, "perHour": PER_HOUR, "hourFrom": 0, "panel": _read(os.path.join(ROOT, "chrome-followers", "manifest.json"), {}).get("version", ""), "gone": [], "remind": True, "pausedUntil": 0, "over": 365, "keep": [], "done": 0, "later": 0, "ready": False, "list": "notback", "exports": 0}
+    out = {"account": a, "accounts": accounts(), "queue": [], "left": 0, "today": 0, "perDay": PER_DAY, "hour": 0, "perHour": PER_HOUR, "hourFrom": 0, "panel": _read(os.path.join(ROOT, "chrome-followers", "manifest.json"), {}).get("version", ""), "gone": [], "remind": True, "pausedUntil": 0, "over": 365, "keep": [], "skipped": 0, "done": 0, "later": 0, "ready": False, "list": "notback", "exports": 0}
     if not a:
         return out
     c = _cleanup(a)
@@ -743,16 +743,17 @@ def cleanup(wanted=""):
     newest = good[-1]["following"] if good else {}
     out["gone"] = sorted(n for n, m in marks.items() if m["s"] == "done" and newest.get(n, 0) <= m["at"])
     out["keep"] = sorted(n for n, m in marks.items() if m["s"] == "keep")
+    out["skipped"] = sum(1 for m in marks.values() if m["s"] == "skip")
     if not good or not good[-1].get("hasFollowing"):
         return out
     x, hidden, mine = good[-1], _hidden(), set(accounts())
     stopped = _stopped(good, now - 30 * DAY) if c["list"] == "left" else set()
     rows = []
     for n, since in x["following"].items():
-        if n in x["followers"] or n in mine or hidden(n):
-            continue
+        if n in x["followers"] or n in mine or hidden(n) or n.startswith("__deleted__"):
+            continue  # a deleted account has no page to unfollow on
         m = marks.get(n)
-        if m and (m["s"] == "keep" or m["s"] == "done" and since <= m["at"] or m["s"] == "later" and now - m["at"] < LATER):
+        if m and (m["s"] in ("keep", "skip") or m["s"] == "done" and since <= m["at"] or m["s"] == "later" and now - m["at"] < LATER):
             out["later"] += m["s"] == "later"
             continue
         if c["list"] == "left" and n not in stopped or c["list"] == "new" and now - since > 30 * DAY:
@@ -838,7 +839,7 @@ def put_cleanup(rec):
             c.update(perDay=p, perHour=h, over=o, list=which, remind=rec.get("remind", c["remind"]))
         elif op == "pause":  # Instagram asked to slow down: the panel stops for a day, and so do the reminders
             c["pausedUntil"] = now_ms() + DAY
-        elif op in ("keep", "done", "later", "undo"):
+        elif op in ("keep", "done", "later", "undo", "skip"):  # skip: the panel could not unfollow there (gone, no button)
             n = clean(rec.get("u"))
             good = [x for x in imports(account) if not x.get("partial")]
             if not n or not good or n not in good[-1]["following"] or _hidden()(n):

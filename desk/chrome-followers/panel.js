@@ -6,11 +6,13 @@ const KEYS = {done: "unfollow", keep: "keep", later: "later", undo: "undo"};  //
 const $ = id => document.getElementById(id);
 const num = n => Number(n || 0).toLocaleString("en-US");
 const DAY = 86400000, GAP = 3000;  // between two people
+const SKIP = ["missing", "no-button", "no-menu"];  // nothing to press there: taken off the list by itself (Back puts it back), and the rest goes on
 const WHY = {
   "other-page": "Instagram opened another page. Nothing was pressed.",
   "other-account": "Instagram is not signed in as this account. Nothing was pressed.",
-  "no-button": "No Following button on this page. The account may be gone. Press Keep or Later.",
-  "no-menu": "The Following menu did not open. Nothing was unfollowed. Do this one by hand.",
+  "missing": "The page is not there any more (deleted or renamed).",
+  "no-button": "No Following button on the page.",
+  "no-menu": "The Following menu did not open. Nothing was unfollowed.",
   "not-sure": "The page did not confirm it. Look at Instagram, then press the by-hand button if it worked.",
   "blocked": "Instagram asked to slow down or sign in. The panel stops for a day.",
   "no-tab": "The Instagram tab was closed. Nothing was pressed."
@@ -100,10 +102,15 @@ async function pump() {
       try { r = await unfollow(u); } catch { r = "not-sure"; }
       if (r === "ok" || r === "already") gone.add(u);
       if (r === "ok" || r === "already") { if (!await save("done", u)) { waiting.length = 0; } }
+      else if (SKIP.includes(r)) {
+        gone.add(u);
+        if (await save("skip", u)) stop = "Took @" + u + " off the list. " + WHY[r];
+        else waiting.length = 0;
+      }
       else {
         stop = "@" + u + ": " + (WHY[r] || WHY["not-sure"]); failed = u;
         if (r === "blocked") { pause = Date.now() + DAY; await chrome.storage.local.set({pause}); await call({account, op: "pause"}).catch(() => {}); }
-        if (r !== "no-button" && r !== "no-menu") { if (waiting.length) stop += " The other " + num(waiting.length) + " were not started."; waiting.length = 0; }
+        { if (waiting.length) stop += " The other " + num(waiting.length) + " were not started."; waiting.length = 0; }
       }
       busy = "";
       draw();
@@ -121,7 +128,8 @@ async function save(op, u) {
     const v = await call({account, op, u});
     view = v;
     if (op === "done") gone.add(u);
-    else if (op !== "undo") undo.push(u);
+    else if (op === "undo") gone.delete(u);  // Back after a skip brings the person in again
+    else undo.push(u);
     if (failed === u) { failed = ""; stop = ""; }
     ticked.delete(u);
     if (op !== "undo" && waiting.includes(u)) waiting.splice(waiting.indexOf(u), 1);
