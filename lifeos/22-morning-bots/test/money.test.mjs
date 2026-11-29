@@ -98,11 +98,11 @@ function world({ at = '2026-11-29T05:00:00Z' } = {}) {
   };
 }
 const PHOTO = { photo: [{ file_id: 'small', width: 90, height: 120 }, { file_id: 'big', width: 1200, height: 1600 }] };
-const HANSUM = { purchase: true, date: '2026-11-27', shop: 'Hansum Saigon', amount: 675584, currency: 'VND', category: '外食・カフェ', category_sure: true, cafe: false, pay: 'card', items: ['Shisha', 'Tea'] };
+const LOUNGE = { purchase: true, date: '2026-11-27', shop: 'Sample Lounge', amount: 650000, currency: 'VND', category: '外食・カフェ', category_sure: true, cafe: false, pay: 'card', items: ['Shisha', 'Tea'] };
 
 test('a receipt photo goes to Drive and the outcome sheet, in USD, keeping the old rows and columns', () => {
   const w = world();
-  w.claudeAnswers.push(HANSUM);
+  w.claudeAnswers.push(LOUNGE);
   w.send(PHOTO);
   w.tick();
   const t = w.table();
@@ -110,23 +110,23 @@ test('a receipt photo goes to Drive and the outcome sheet, in USD, keeping the o
   assert.equal(t[0]['店名'], 'Woolworths');               // the old row is untouched
   assert.equal(t[0]['画像'], '画像を確認');               // the unnamed fifth column got the name 画像
   const r = t[1];
-  assert.equal(r['店名'], 'Hansum Saigon');
-  assert.equal(r['金額'], 26.29);
-  assert.equal(r['元の金額'], 675584);
+  assert.equal(r['店名'], 'Sample Lounge');
+  assert.equal(r['金額'], 25.29);
+  assert.equal(r['元の金額'], 650000);
   assert.equal(r['通貨'], 'VND');
   assert.equal(r['払い方'], 'card');
   assert.match(r['画像'], /HYPERLINK\("https:\/\/drive\.google\.com\/file\/d\/F\d+\/view","画像を確認"\)/);
   assert.equal(typeof r['日付'].getTime, 'function');        // a real date (from the script's own realm)
   const file = w.drive.find(f => f.name);
-  assert.equal(file.name, '2026-11-27_Hansum_Saigon_675584VND.jpg');
+  assert.equal(file.name, '2026-11-27_Sample_Lounge_650000VND.jpg');
   assert.equal(file.folder, 'root/Receipts/2026-11');
-  assert.match(w.said()[0].payload.text, /Saved: Hansum Saigon — 675,584 VND \(\$26\.29\)/);
+  assert.match(w.said()[0].payload.text, /Saved: Sample Lounge — 650,000 VND \(\$25\.29\)/);
   assert.equal(w.said().length, 1);                        // card and category known, not a cafe: nothing to ask
 });
 
 test('asks card or cash, then what a cafe was for, with buttons; the answers land in the row', () => {
   const w = world();
-  w.claudeAnswers.push({ ...HANSUM, shop: 'Highlands Coffee', amount: 45000, pay: 'unknown', cafe: true });
+  w.claudeAnswers.push({ ...LOUNGE, shop: 'Corner Coffee', amount: 45000, pay: 'unknown', cafe: true });
   w.send(PHOTO);
   w.tick();
   assert.equal(w.said()[1].payload.text, 'Card or cash?');
@@ -142,10 +142,10 @@ test('asks card or cash, then what a cafe was for, with buttons; the answers lan
 
 test('an unknown shop is asked about, not guessed', () => {
   const w = world();
-  w.claudeAnswers.push({ ...HANSUM, shop: 'Ab World', category: '未分類', category_sure: false });
-  w.send({ text: 'Ab World 500k card' });
+  w.claudeAnswers.push({ ...LOUNGE, shop: 'Sample Shop', category: '未分類', category_sure: false });
+  w.send({ text: 'Sample Shop 500k card' });
   w.tick();
-  assert.match(w.said().at(-1).payload.text, /What was "Ab World" for\?/);
+  assert.match(w.said().at(-1).payload.text, /What was "Sample Shop" for\?/);
   w.press('r:cat:' + w.table()[1].id + ':医療');
   w.tick();
   assert.equal(w.table()[1]['カテゴリ'], '医療');
@@ -154,7 +154,7 @@ test('an unknown shop is asked about, not guessed', () => {
 
 test('Undo marks the row deleted and trashes the photo', () => {
   const w = world();
-  w.claudeAnswers.push(HANSUM);
+  w.claudeAnswers.push(LOUNGE);
   w.send(PHOTO);
   w.tick();
   w.press('r:undo:' + w.table()[1].id);
@@ -165,7 +165,7 @@ test('Undo marks the row deleted and trashes the photo', () => {
 
 test('the Desk gets the receipt rows through export and marks them through ack', () => {
   const w = world();
-  w.claudeAnswers.push(HANSUM);
+  w.claudeAnswers.push(LOUNGE);
   w.send(PHOTO);
   w.tick();
   const out = JSON.parse(w.ctx.doGet({ parameter: { key: 'desk-secret', op: 'export' } }).text);
@@ -179,7 +179,7 @@ test('the Desk gets the receipt rows through export and marks them through ack',
 
 test('one rate table a day; not a purchase gets a plain answer and saves nothing', () => {
   const w = world();
-  w.claudeAnswers.push(HANSUM, HANSUM, { ...HANSUM, purchase: false, amount: 0 });
+  w.claudeAnswers.push(LOUNGE, LOUNGE, { ...LOUNGE, purchase: false, amount: 0 });
   w.send(PHOTO); w.send(PHOTO); w.send({ text: 'hello' });
   w.tick();
   assert.equal(w.fx(), 1);
@@ -198,7 +198,7 @@ test('words from a receipt never become a formula; only the image link is one', 
   const w = world();
   let raw;
   const sh = w.ctx.SpreadsheetApp.openById().getSheetByName('outcome');
-  w.claudeAnswers.push({ ...HANSUM, shop: '=IMPORTXML("http://x")', items: ['+1', '@a', 'tea'] });
+  w.claudeAnswers.push({ ...LOUNGE, shop: '=IMPORTXML("http://x")', items: ['+1', '@a', 'tea'] });
   const orig = w.ctx.SpreadsheetApp.openById;
   w.ctx.SpreadsheetApp.openById = () => ({ ...orig(), getSheetByName: n => { const s = orig().getSheetByName(n); return { ...s, appendRow: row => { raw = row; s.appendRow(row); } }; } });
   w.send(PHOTO);
@@ -212,8 +212,8 @@ test('words from a receipt never become a formula; only the image link is one', 
 
 test('a typed purchase is saved even if the model calls it "not a purchase" but read a total', () => {
   const w = world();
-  w.claudeAnswers.push({ ...HANSUM, purchase: false, shop: 'Highlands Coffee', amount: 45000, pay: 'cash' });
-  w.send({ text: 'Highlands coffee 45k cash' });
+  w.claudeAnswers.push({ ...LOUNGE, purchase: false, shop: 'Corner Coffee', amount: 45000, pay: 'cash' });
+  w.send({ text: 'Corner coffee 45k cash' });
   w.tick();
-  assert.equal(w.table()[1]['店名'], 'Highlands Coffee');
+  assert.equal(w.table()[1]['店名'], 'Corner Coffee');
 });

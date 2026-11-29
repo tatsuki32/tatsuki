@@ -105,7 +105,7 @@ function readReceipt(text, image) {
     'Grab, taxi, bus, train go to 交通; plane tickets to 航空券; hotels and hostels to 宿泊. category_sure=false when the shop name alone does not tell.\n' +
     'cafe: true when it is a cafe or coffee shop. pay: card when the receipt shows a card payment, cash when it shows cash or the message says so, else unknown.\n' +
     'items: what was bought, short, in English or as printed. Never copy card numbers, names, phone numbers or addresses.\n' +
-    'purchase=true for any message or photo about something paid for, typed or photographed ("Highlands coffee 45k cash" is a purchase). purchase=false only when it is not about paying for anything.';
+    'purchase=true for any message or photo about something paid for, typed or photographed ("coffee 45k cash" is a purchase). purchase=false only when it is not about paying for anything.';
   var content = [];
   if (image) content.push(image);
   content.push({ type: 'text', text: 'Today: ' + t + '.\nMessage: ' + (text || '(photo only)') });
