@@ -72,6 +72,7 @@ import words
 import cards_sync
 import card_media  # flashcard photos from Wikimedia Commons (desk/card_media.py)
 import reader
+import reader_pages  # Reader "Pages": a PDF as printed, with notes written on top (app/pdfpages.swift)
 import reader_parallel  # Reader side by side: a chapter and its translation (sent to Claude only when asked)
 import langmap  # Language Map: countries, languages, regions and peoples from public data (desk/langmap.py, langmap_build.py)
 import translate  # Translate: lookups, concepts across languages, card candidates (desk/translate.py)
@@ -1169,6 +1170,25 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/parallel/(\d+)", path)
         if m:
             return self.send(*reader_parallel.state(m.group(1), int(m.group(2))))
+        m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/pdfinfo", path)
+        if m:
+            return self.send(*reader_pages.info(m.group(1)))
+        m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/page/(\d+)/words", path)
+        if m:
+            return self.send(*reader_pages.words(m.group(1), int(m.group(2))))
+        m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/page/(\d+)\.png", path)
+        if m:  # a page of a PDF as a picture, made once per sharpness and kept 30 days after it was last opened
+            code, out = reader_pages.render(m.group(1), int(m.group(2)), parse_qs(urlsplit(self.path).query).get("scale", ["2"])[0])
+            if code != 200:
+                return self.send(code, out)
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(out)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=86400")
+            self.end_headers()
+            self.wfile.write(out)
+            return
         if path.startswith("/api/reader/books/") and path.count("/") == 4:
             return self.send(*reader.get(path.rsplit("/", 1)[1]))
         if path == "/api/reader/gvoices":  # Google's natural voices for a language (desk/gtts.py); empty without a key
@@ -1860,6 +1880,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(code, out)
             if method == "POST" and len(step) == 5 and step[1] == "books" and step[3] == "parallel" and step[4].isdigit():
                 return self.send(*reader_parallel.start(step[2], int(step[4]), again=bool(rec.get("again"))))
+            if method == "POST" and len(step) == 4 and step[1] == "books" and step[3] == "export":  # the PDF with its notes, as a copy
+                return self.send(*reader_pages.export(step[2], load_locked("readmarks")))
             if method == "POST" and len(step) == 4 and step[1] == "books" and step[3] == "remove":
                 return self.send(*reader.remove(step[2]))
             if method == "POST" and step[1:] == ["speak"]:
@@ -2086,6 +2108,7 @@ if __name__ == "__main__":
         threading.Thread(target=book.watch, daemon=True).start()  # bookings from tany.im/book every 5 minutes (notify.py tells about new ones)
         forms.STORE.update(load=load, upsert=upsert)  # a form for yourself can write a line into the day's note
         threading.Thread(target=forms.watch, daemon=True).start()  # answers to tany.im forms pulled every 5 minutes
+        threading.Thread(target=lambda: (time.sleep(600), reader_pages.sweep()), daemon=True).start()  # Reader page pictures not opened for 30 days
         threading.Thread(target=langmap.watch, daemon=True).start()  # Language Map: fetch the public data again once a month
         threading.Thread(target=translate.watch, daemon=True).start()  # Google Translate pages and 「〜とは」 searches from the web history, hourly; concepts at night
     try:

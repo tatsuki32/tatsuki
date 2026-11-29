@@ -1,0 +1,281 @@
+"""The Reader's "Pages" view of a PDF book: the pages as they are printed, with notes written on top.
+
+The original PDF stays where the Reader keeps it (data/reader/books/<id>.pdf) and is never changed. A small Swift helper
+(app/pdfpages.swift, built once on this Mac with PDFKit) turns a page into a PNG, tells where each word sits, and writes a
+copy with the notes as PDF annotations. Pictures are kept in data/reader/pages/<book>/<page>@<scale>.png (not backed up,
+like the books) and the ones not opened for 30 days are removed. Nothing here goes off this Mac.
+
+The notes themselves are the collection "readmarks" (the page reads and writes them through /api/readmarks/<id>), with
+   kind  text | sticky | bookmark | shape | highlight | underline | strike | lookup
+   pdf   {page, rects:[[x,y,w,h]]} for marks on words, {page, box:[x,y,w,h]} for notes, stickies and bookmarks,
+         {page, from:[x,y], to:[x,y]} for shapes — all from 0 to 1, measured from the top left of the page as it is seen.
+"""
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import time
+
+import reader
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SOURCE = os.path.join(ROOT, "app", "pdfpages.swift")
+TOOL = os.path.expanduser("~/Library/Application Support/TatsukiDesk/pdfpages")
+PAGES = os.path.join(reader.DIR, "pages")
+SCALES = (1.0, 1.5, 2.0, 3.0, 4.0)  # pixels per point; the page asks for the smallest one sharp enough
+KEEP_DAYS = 30
+_lock = threading.Lock()
+_info = {}  # book id -> (mtime of the pdf, info)
+
+
+class Unavailable(Exception):
+    pass
+
+
+def tool():
+    with _lock:
+        if os.path.exists(TOOL) and os.path.getmtime(TOOL) >= os.path.getmtime(SOURCE):
+            return TOOL
+        os.makedirs(os.path.dirname(TOOL), exist_ok=True)
+        try:
+            subprocess.run(["swiftc", "-O", "-framework", "Cocoa", "-framework", "PDFKit", SOURCE, "-o", TOOL],
+                           check=True, capture_output=True, timeout=300)
+        except (OSError, subprocess.SubprocessError):
+            raise Unavailable("The PDF helper could not be built. Run xcode-select --install, then try again")
+        return TOOL
+
+
+def _pdf(book_id):
+    if not re.fullmatch(r"[a-z0-9]{1,40}", book_id or ""):
+        return None
+    p = os.path.join(reader.BOOKS, book_id + ".pdf")
+    return p if os.path.exists(p) else None
+
+
+def _run(args, timeout=120):
+    r = subprocess.run([tool(), *args], capture_output=True, timeout=timeout)
+    if r.returncode == 2:
+        raise ValueError("This PDF is locked with a password")
+    if r.returncode != 0:
+        raise ValueError("Could not read this PDF")
+    return r.stdout
+
+
+def info(book_id):
+    """GET /api/reader/books/<id>/pdfinfo → {pages: [[w, h], …]} in points."""
+    p = _pdf(book_id)
+    if not p:
+        return 404, {"error": "This book has no PDF"}
+    mt = os.path.getmtime(p)
+    hit = _info.get(book_id)
+    if hit and hit[0] == mt:
+        return 200, hit[1]
+    try:
+        v = json.loads(_run(["info", p]))
+    except Unavailable as e:
+        return 503, {"error": str(e)}
+    except (ValueError, subprocess.SubprocessError) as e:
+        return 400, {"error": str(e) or "Could not read this PDF"}
+    _info[book_id] = (mt, v)
+    return 200, v
+
+
+def _page_no(book_id, n):
+    code, v = info(book_id)
+    if code != 200:
+        return code, v
+    if not 0 <= n < len(v["pages"]):
+        return 404, {"error": "No such page"}
+    return 200, v
+
+
+def pick_scale(want):
+    try:
+        want = float(want)
+    except (TypeError, ValueError):
+        want = 2.0
+    for s in SCALES:
+        if s >= want - 0.01:
+            return s
+    return SCALES[-1]
+
+
+def render(book_id, n, scale):
+    """The page as a PNG (bytes), made once per scale. Returns (code, bytes or error dict)."""
+    code, v = _page_no(book_id, n)
+    if code != 200:
+        return code, v
+    s = pick_scale(scale)
+    folder = os.path.join(PAGES, book_id)
+    out = os.path.join(folder, f"{n}@{s:g}.png")
+    if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(_pdf(book_id)):
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        tmp = out + f".{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            _run(["render", _pdf(book_id), str(n), f"{s:g}", tmp], timeout=120)
+            os.replace(tmp, out)
+        except Unavailable as e:
+            return 503, {"error": str(e)}
+        except (ValueError, subprocess.SubprocessError, OSError):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            return 500, {"error": "Could not draw this page"}
+    try:
+        os.utime(out)  # "opened lately": sweep() keeps it
+        with open(out, "rb") as f:
+            return 200, f.read()
+    except OSError:
+        return 500, {"error": "Could not draw this page"}
+
+
+def words(book_id, n):
+    """GET /api/reader/books/<id>/page/<n>/words → {words: [{t, r: [x, y, w, h], l: line}]}; kept next to the pictures."""
+    code, v = _page_no(book_id, n)
+    if code != 200:
+        return code, v
+    cache = os.path.join(PAGES, book_id, f"{n}.words.json")
+    try:
+        if os.path.getmtime(cache) >= max(os.path.getmtime(_pdf(book_id)), os.path.getmtime(SOURCE)):  # a newer helper reads again
+            with open(cache, encoding="utf-8") as f:
+                return 200, json.load(f)
+    except (OSError, ValueError):
+        pass
+    try:
+        out = json.loads(_run(["words", _pdf(book_id), str(n)]))
+    except Unavailable as e:
+        return 503, {"error": str(e)}
+    except (ValueError, subprocess.SubprocessError) as e:
+        return 400, {"error": str(e) or "Could not read this page"}
+    out = {"words": [w for w in out.get("words") or [] if isinstance(w, dict) and w.get("t")]}
+    try:
+        os.makedirs(os.path.dirname(cache), mode=0o700, exist_ok=True)
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False)
+    except OSError:
+        pass
+    return 200, out
+
+
+def _nums(a, n):
+    if not isinstance(a, list) or len(a) != n:
+        return None
+    try:
+        return [round(float(x), 5) for x in a]
+    except (TypeError, ValueError):
+        return None
+
+
+def export_marks(marks, book_id, pages):
+    """The readmarks of one book, flattened to what pdfpages export reads; anything odd is left out."""
+    out = []
+    for m in marks:
+        if not isinstance(m, dict) or m.get("deleted") or m.get("bookId") != book_id:
+            continue
+        pdf = m.get("pdf") if isinstance(m.get("pdf"), dict) else None
+        if not pdf:
+            continue
+        try:
+            page = int(pdf.get("page"))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= page < pages:
+            continue
+        kind = m.get("kind")
+        rec = {"page": page, "color": str(m.get("color") or "")[:12]}
+        if kind in ("highlight", "underline", "strike", "lookup"):
+            rects = [r for r in (_nums(x, 4) for x in (pdf.get("rects") or [])[:200]) if r]
+            if not rects:
+                continue
+            if kind == "lookup":  # a translation left on the page as a note is exported as that note; the word itself is not marked
+                continue
+            rec.update(kind=kind, rects=rects, note=str(m.get("note") or "")[:4000])
+        elif kind in ("text", "sticky", "bookmark"):
+            box = _nums(pdf.get("box"), 4) or _nums(pdf.get("box"), 2)
+            if not box and kind != "bookmark":
+                continue
+            text = str((m.get("note") if kind == "sticky" else m.get("name") if kind == "bookmark" else m.get("text")) or "")[:4000]
+            rec.update(kind=kind, box=box or [0, 0], text=text)
+            if kind == "text":
+                try:
+                    rec["size"] = float(m.get("size") or 14)
+                except (TypeError, ValueError):
+                    rec["size"] = 14
+        elif kind == "shape":
+            a, b = _nums(pdf.get("from"), 2), _nums(pdf.get("to"), 2)
+            if not a or not b:
+                continue
+            try:
+                width = float(m.get("width") or 3)
+            except (TypeError, ValueError):
+                width = 3
+            rec.update(kind="shape", shape=m.get("shape") if m.get("shape") in ("line", "arrow", "rect", "oval") else "line",
+                       **{"from": a, "to": b}, width=width)
+        else:
+            continue
+        out.append(rec)
+    return out
+
+
+def export(book_id, marks):
+    """POST /api/reader/books/<id>/export → {file: token}: a copy of the PDF with the notes in, saved by the default browser."""
+    p = _pdf(book_id)
+    if not p:
+        return 404, {"error": "This book has no PDF"}
+    code, v = info(book_id)
+    if code != 200:
+        return code, v
+    flat = export_marks(marks, book_id, len(v["pages"]))
+    import utilities
+    with tempfile.TemporaryDirectory() as tmp:
+        mf, of = os.path.join(tmp, "marks.json"), os.path.join(tmp, "out.pdf")
+        with open(mf, "w", encoding="utf-8") as f:
+            json.dump(flat, f, ensure_ascii=False)
+        try:
+            _run(["export", p, mf, of], timeout=300)
+            with open(of, "rb") as f:
+                data = f.read()
+        except Unavailable as e:
+            return 503, {"error": str(e)}
+        except (ValueError, subprocess.SubprocessError, OSError):
+            return 500, {"error": "Could not write the PDF"}
+    try:
+        title = (reader.read_book(book_id) or {}).get("title") or "book"
+    except ValueError:
+        title = "book"
+    base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", title).strip()[:80] or "book"
+    return 200, {"file": utilities._token({"data": data, "name": f"{base} (with notes).pdf", "ctype": "application/pdf"}), "marks": len(flat)}
+
+
+def sweep(now=None):
+    """Pictures not opened for 30 days go (they are made again when a page is opened)."""
+    now = now or time.time()
+    gone = 0
+    if not os.path.isdir(PAGES):
+        return 0
+    for book in os.listdir(PAGES):
+        folder = os.path.join(PAGES, book)
+        if not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            f = os.path.join(folder, name)
+            try:
+                if name.endswith(".png") and now - os.path.getmtime(f) > KEEP_DAYS * 86400:
+                    os.unlink(f)
+                    gone += 1
+            except OSError:
+                pass
+        if not _pdf(book):  # the book was removed
+            for name in os.listdir(folder):
+                try:
+                    os.unlink(os.path.join(folder, name))
+                except OSError:
+                    pass
+            try:
+                os.rmdir(folder)
+            except OSError:
+                pass
+    return gone

@@ -2165,6 +2165,55 @@ body.rdth-paper main .btn.primary:hover,body.rdth-sepia main .btn.primary:hover{
 .rdhl{color:inherit;border-radius:2px;padding:0 1px;background:var(--hl)}
 .c-yellow{--hl:var(--rd-hl-yellow)}.c-green{--hl:var(--rd-hl-green)}.c-blue{--hl:var(--rd-hl-blue)}
 .rdflash{outline:3px solid var(--accent);outline-offset:2px;border-radius:3px}
+:root{--rpg-yellow:#ffd84a;--rpgi-yellow:#8a6a00;--rpg-green:#8fdc8f;--rpgi-green:#1e7d3a;--rpg-blue:#8cc0ff;--rpgi-blue:#1d5fc4;--rpg-pink:#ffa3c6;--rpgi-pink:#c2185b;--rpg-red:#ff9a8f;--rpgi-red:#d32f2f;--rpg-sel:rgba(66,133,244,.28)}
+.rpgf-yellow{fill:var(--rpg-yellow)}.rpgs-yellow{stroke:var(--rpgi-yellow)}.rpgah.rpgs-yellow{fill:var(--rpgi-yellow)}.rpgi-yellow{color:var(--rpgi-yellow)}.rpgb-yellow{--hl:var(--rpg-yellow);background:var(--rpg-yellow)}.rpgli-yellow{--hl:var(--rpg-yellow)}.rpgf-green{fill:var(--rpg-green)}.rpgs-green{stroke:var(--rpgi-green)}.rpgah.rpgs-green{fill:var(--rpgi-green)}.rpgi-green{color:var(--rpgi-green)}.rpgb-green{--hl:var(--rpg-green);background:var(--rpg-green)}.rpgli-green{--hl:var(--rpg-green)}.rpgf-blue{fill:var(--rpg-blue)}.rpgs-blue{stroke:var(--rpgi-blue)}.rpgah.rpgs-blue{fill:var(--rpgi-blue)}.rpgi-blue{color:var(--rpgi-blue)}.rpgb-blue{--hl:var(--rpg-blue);background:var(--rpg-blue)}.rpgli-blue{--hl:var(--rpg-blue)}.rpgf-pink{fill:var(--rpg-pink)}.rpgs-pink{stroke:var(--rpgi-pink)}.rpgah.rpgs-pink{fill:var(--rpgi-pink)}.rpgi-pink{color:var(--rpgi-pink)}.rpgb-pink{--hl:var(--rpg-pink);background:var(--rpg-pink)}.rpgli-pink{--hl:var(--rpg-pink)}.rpgf-red{fill:var(--rpg-red)}.rpgs-red{stroke:var(--rpgi-red)}.rpgah.rpgs-red{fill:var(--rpgi-red)}.rpgi-red{color:var(--rpgi-red)}.rpgb-red{--hl:var(--rpg-red);background:var(--rpg-red)}.rpgli-red{--hl:var(--rpg-red)}
+/* Reader Pages: a PDF as printed, with notes on top */
+.wrap:has(> .rdread.rpgv){max-width:1480px}
+@media (min-width:1180px){.rdread.rpgv .rdmain{grid-template-columns:minmax(0,1160px) minmax(232px,272px)}}
+.rpgbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;padding:var(--s2);background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.rpgtools{flex-wrap:wrap}
+body:has(#tabBar:not([hidden])) .rpgbar{top:40px}
+.rpgcolors{display:flex;gap:var(--s1);align-items:center}
+.rpgdot{width:24px;height:24px}
+.rpgdot.on{outline:2px solid var(--accent);outline-offset:2px}
+.rpgnav{gap:var(--s1);align-items:center}
+.rpggo{width:56px;text-align:center;padding:4px var(--s1)}
+.rpgnote0{margin:0}
+.rpgcol{display:grid;gap:var(--s3);justify-items:center;overflow-x:auto;padding:var(--s1) 0 var(--s4);min-width:0}
+.rpgpage{position:relative;width:var(--pw,100%);max-width:none;background:#fff;box-shadow:0 1px 0 var(--line),0 12px 32px rgba(0,0,0,.16);border-radius:2px;container-type:inline-size;user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden}
+.rpgt-select .rpgpage{touch-action:pan-x pan-y pinch-zoom}
+.rpgimg{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.rpgsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.rpghtml{position:absolute;inset:0;pointer-events:none}
+.rpgno{position:absolute;right:8px;bottom:6px;font-size:12px;color:#777;pointer-events:none}
+.rpgt-select .rpgpage,.rpgt-highlight .rpgpage,.rpgt-underline .rpgpage,.rpgt-strike .rpgpage{cursor:text}
+.rpgt-text .rpgpage{cursor:text}.rpgt-line .rpgpage,.rpgt-arrow .rpgpage,.rpgt-rect .rpgpage,.rpgt-oval .rpgpage,.rpgt-sticky .rpgpage{cursor:crosshair}
+.rpghl{mix-blend-mode:multiply;opacity:.75}
+.rpgln{stroke-width:2.4;stroke-linecap:round}
+.rpgtr{stroke:#555;stroke-width:1.6;stroke-dasharray:2 3}
+.rpgsh{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.rpghit{fill:none;stroke:transparent}
+.rpghitf{fill:transparent}
+.rpgt-select .rpghit{pointer-events:stroke;cursor:move}
+.rpgt-select .rpghl,.rpgt-select .rpghitf{pointer-events:fill;cursor:pointer}
+.rpgpick{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4}
+.rpgpick.fl{stroke-width:4;stroke-dasharray:none}
+.rpgselr{fill:var(--rpg-sel)}
+.rpgghost{fill:none;stroke:#1d5fc4;stroke-width:3;stroke-dasharray:6 4}
+.rpgtext{position:absolute;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.3;font-weight:700;pointer-events:auto;cursor:text;padding:1px 2px;border-radius:2px;background:rgba(255,255,255,.85)}
+.rpgt-select .rpgtext{cursor:move}
+.rpgtext:hover{outline:1px dashed currentColor}
+.rpgtext.hid{visibility:hidden}
+.rpgedit{position:absolute;z-index:2;pointer-events:auto;font:inherit;font-weight:700;line-height:1.3;padding:1px 2px;margin:0;background:rgba(255,255,255,.92);border:1px solid #1d5fc4;border-radius:2px;resize:none;overflow:hidden;min-height:1.4em;max-width:none}
+.rpgstk{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;padding:4px 3px;border:1px solid rgba(0,0,0,.25);border-radius:3px;box-shadow:0 2px 6px rgba(0,0,0,.25);display:grid;gap:2px;align-content:center;pointer-events:auto;cursor:pointer}
+.rpgstk i{display:block;height:2px;background:rgba(0,0,0,.45);border-radius:1px}
+.rpgbmk{position:absolute;top:0;right:28px;width:18px;height:30px;background:var(--rpgi-red);clip-path:polygon(0 0,100% 0,100% 100%,50% 72%,0 100%)}
+.rpgstkpop{position:fixed;z-index:36;width:min(320px,calc(100vw - 16px));display:grid;gap:var(--s2);padding:var(--s2);background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.rpgstkpop textarea{width:100%;max-width:none}
+.rpgstkpop .row{justify-content:flex-end;align-items:center}.rpgstkpop .row .sub{margin-right:auto}
+.rpgbmli{display:flex;gap:var(--s1);align-items:center}.rpgbmli input{flex:1;min-width:0}
+@media (max-width:560px){.rpgbar{position:static}.rpgtools .btn{padding:4px 8px}}
+
 .rdside{position:sticky;top:var(--s3);max-height:calc(100vh - 112px);overflow-y:auto;display:grid;gap:var(--s2);align-content:start;padding:var(--s3);background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
 .rdstats{margin:0;font-size:var(--t1);color:var(--muted)}
 .rdstats div{display:grid;gap:2px}
@@ -7322,6 +7371,8 @@ function render(){
   rdThemeBody(); // a book's page color covers the screen only while the book is open // Wi-Fi QR: leaving the screen drops the code
   if(S.ed){if(viewId()==="notes"&&S.noteId===S.ed.id)return;edClose();return}
   if($("#view .inedit"))return;
+  if($("#rpgCol")&&viewId()==="reader"&&S.rd.book&&S.rd.pg.for===S.rd.book.id&&rdBookId()===S.rd.book.id&&rdIsPages()){ // Pages: a background refresh keeps the pages, the scroll and what is being written
+    if(!S.rd.pgRedraw){renderNav();return}S.rd.pgRedraw=false}
   if(document.activeElement?.id==="winText"&&S.winView===viewId())return; // a background refresh must not wipe what is being typed
   applyNoteCss();
   const mails=deadlines();S.all=boardTasks(mails);S.board=S.all.filter(t=>!isReply(t)&&t.by!=="claude");S.dlMap=Object.fromEntries(mails.map(x=>[x.uid,x]));
@@ -11606,17 +11657,17 @@ function readerView(){
   if(!LOCALAPI)return wrap(`<p class="due">The Reader works in the Desk app on the Mac.</p>`);
   if(S.rd.err&&!books)return wrap(`<p class="due">Could not load the books. Is the server running?</p>`);
   if(!books)return wrap(`<p class="due">Loading…</p>`);
-  if(!books.length)return wrap(`<section class="card mfocus"><p class="mtalk">No books yet. Paste text, or add a .txt, .epub or a PDF with text.</p><p class="sub">Bought e-books with a lock (Kindle and the like) cannot be read here.</p></section>`);
+  if(!books.length)return wrap(`<section class="card mfocus"><p class="mtalk">No books yet. Paste text, or add a .txt, .epub or a PDF.</p><p class="sub">Bought e-books with a lock (Kindle and the like) cannot be read here.</p></section>`);
   const last=books.find(b=>b.lastReadAt)||null;
   const pct=b=>Math.round((b.progress||0)*100);
-  const card=b=>`<a class="card rdbook" href="#reader/${esc(b.id)}" data-noauto><b>${esc(b.title)}</b>${b.author?`<span class="sub">${esc(b.author)}</span>`:""}<span class="sub rdmeta">${esc(RD_LANGS[b.lang]||b.lang)} · ${b.chapters.length} chapter${b.chapters.length===1?"":"s"} · ${pct(b)}% read${rdCardsOf(b.id)?` · ${rdCardsOf(b.id)} card${rdCardsOf(b.id)===1?"":"s"}`:""}</span><span class="rdprog"><i style="width:${pct(b)}%"></i></span></a>`;
+  const card=b=>`<a class="card rdbook" href="#reader/${esc(b.id)}" data-noauto><b>${esc(b.title)}</b>${b.author?`<span class="sub">${esc(b.author)}</span>`:""}<span class="sub rdmeta">${esc(RD_LANGS[b.lang]||b.lang)} · ${b.file===".pdf"&&b.pages?`${b.pages} pages`:`${b.chapters.length} chapter${b.chapters.length===1?"":"s"}`} · ${pct(b)}% read${rdCardsOf(b.id)?` · ${rdCardsOf(b.id)} card${rdCardsOf(b.id)===1?"":"s"}`:""}</span><span class="rdprog"><i style="width:${pct(b)}%"></i></span></a>`;
   return wrap(`${last?`<a class="card rdcont" href="#reader/${esc(last.id)}" data-noauto><span class="sub">Continue reading</span><b>${esc(last.title)}</b><span class="sub">${esc(last.chapters[last.pos?.ch||0]?.title||`Chapter ${(last.pos?.ch||0)+1}`)} · ${pct(last)}%</span></a>`:""}
     <div class="rdgrid">${books.map(card).join("")}</div>`);
 }
 function rdAddPrompt(){
   if($("#modal").firstChild)return;
   $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop cdpop" role="dialog" aria-modal="true" aria-label="Add a book"><div class="top"><h2>Add a book</h2><button class="ibtn" id="cdX" aria-label="Close">✕</button></div>
-    <div class="row"><button class="btn primary" id="rdFileBtn">Choose a file</button><span class="sub">.txt, .epub, or a PDF with text (up to 50 MB)</span><input type="file" id="rdFile" accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden></div>
+    <div class="row"><button class="btn primary" id="rdFileBtn">Choose a file</button><span class="sub">.txt, .epub or a PDF (up to 50 MB). A PDF opens as its pages, to write on.</span><input type="file" id="rdFile" accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden></div>
     <p class="sub" style="margin:0">Or paste the text:</p><textarea class="wd-field" id="rdText" rows="6" placeholder="Paste a chapter, an article, anything"></textarea>
     <div class="row"><input class="wd-field" id="rdTitle" placeholder="Title (optional)" style="flex:1"><input class="wd-field" id="rdAuthor" placeholder="Author (optional)" style="flex:1"></div>
     <div class="row"><select class="wd-field cdsel" id="rdLang" aria-label="Language"><option value="">Language: auto</option>${Object.entries(RD_LANGS).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select><button class="btn primary" id="rdPasteGo">Add the text</button></div>
@@ -11666,6 +11717,7 @@ function rdReadView(id){
   if(!b||b.id!==id){rdOpen(id);return `<div class="money rdv" id="rdView"><p class="due">Opening…</p></div>`}
   if(b.loading)return `<div class="money rdv" id="rdView"><p class="due">Opening…</p></div>`;
   if(b.error)return `<div class="money rdv" id="rdView"><a class="btn" href="#reader">← Books</a><p class="due">Could not open this book.</p></div>`;
+  if(rdIsPages())return rpgView(b);
   const chs=b.chapters_full||[], ch=Math.min(S.rd.ch,Math.max(0,chs.length-1)), c=chs[ch]||{paras:[]}, known=rdKnown(b.lang);
   let si=0;
   const par=rdIsPar(), pst=par?rdParCur():null;
@@ -11675,7 +11727,7 @@ function rdReadView(id){
   const voices=rdVoiceList(b.lang), vsel=rdVoicePick(b.lang), turn=S.rd.turn?` turnin-${S.rd.turn}`:"";
   return `<div class="rdread f${S.rd.font}${par?" rdpar":""}" id="rdView" lang="${esc(b.lang)}">
     <div class="rdtop"><a class="btn sm" href="#reader">← Books</a><b class="rdtitle" data-noauto>${esc(b.title)}</b>
-      <span class="row"><span class="rdseg" role="group" aria-label="Reading mode"><button class="btn sm${par?"":" on"}" data-rdmode="read" aria-pressed="${!par}">Read</button><button class="btn sm${par?" on":""}" data-rdmode="par" aria-pressed="${par}">Parallel</button></span><span class="rdseg" role="group" aria-label="Page color">${RD_THEMES.map(([k,l])=>`<button class="btn sm${S.rd.theme===k?" on":""}" data-rdtheme="${k}" aria-pressed="${S.rd.theme===k}">${l}</button>`).join("")}</span>
+      <span class="row">${rdModeSeg(b,par?"par":"read")}<span class="rdseg" role="group" aria-label="Page color">${RD_THEMES.map(([k,l])=>`<button class="btn sm${S.rd.theme===k?" on":""}" data-rdtheme="${k}" aria-pressed="${S.rd.theme===k}">${l}</button>`).join("")}</span>
       <button class="btn sm" id="rdFontDn" aria-label="Smaller text" ${S.rd.font<=1?"disabled":""}>A−</button><button class="btn sm" id="rdFontUp" aria-label="Larger text" ${S.rd.font>=3?"disabled":""}>A+</button><button class="btn sm" id="rdEdit" aria-label="Book details">Details</button></span></div>
     <div class="rdmain">
       <div class="rdcol">
@@ -11704,7 +11756,9 @@ function rdGoCh(i,dir){
 function wireRd(){
   const on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn};
   on("#rdAdd",rdAddPrompt);
-  const b=S.rd.book;if(!b||!$("#rdBody"))return;
+  const b=S.rd.book;
+  if($("#rpgCol")||(b&&!b.loading&&!b.error&&$("#rdView.rpgv"))){rpgWire();return}
+  if(!b||!$("#rdBody"))return;
   S.rd.turn=null;
   const setLang=async lang=>{try{const m=await api("PUT","/api/reader/books/"+encodeURIComponent(b.id),{lang});const was=b.lang;Object.assign(b,{lang:m.lang,langSure:true});S.rd.at=0;
     if(m.moved)await cdLoad();toast(was===m.lang?"Kept as "+(RD_LANGS[m.lang]||m.lang):`Now ${RD_LANGS[m.lang]||m.lang}${m.moved?` · ${m.moved} card${m.moved===1?"":"s"} moved with it`:""}`);render()}catch(e){toast("Could not save")}};
@@ -11753,7 +11807,7 @@ function rdEditPrompt(){
     <p class="sub">${b.words?b.words.toLocaleString("en-US")+" words · ":""}${(b.chapters_full||[]).length} chapters${b.file?" · from a "+esc(b.file.slice(1))+" file":""}</p>
     <div class="row"><button class="btn primary" id="rdESave">Save</button><button class="btn" id="rdERemove">Remove from the list</button></div></div></div>`;
   const close=()=>{$("#modal").innerHTML=""};$("#cdX").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};$("#scrim").onkeydown=e=>{if(e.key==="Escape"){e.stopPropagation();close()}};
-  $("#rdESave").onclick=async()=>{try{const m=await api("PUT","/api/reader/books/"+encodeURIComponent(b.id),{title:$("#rdETitle").value,author:$("#rdEAuthor").value,lang:$("#rdELang").value});Object.assign(b,{title:m.title,author:m.author,lang:m.lang,langSure:true});if(m.moved)cdLoad();S.rd.at=0;close();render()}catch(e){toast("Could not save")}};
+  $("#rdESave").onclick=async()=>{try{const m=await api("PUT","/api/reader/books/"+encodeURIComponent(b.id),{title:$("#rdETitle").value,author:$("#rdEAuthor").value,lang:$("#rdELang").value});Object.assign(b,{title:m.title,author:m.author,lang:m.lang,langSure:true});if(m.moved)cdLoad();S.rd.at=0;close();S.rd.pgRedraw=true;render()}catch(e){toast("Could not save")}};
   $("#rdERemove").onclick=async()=>{try{await api("POST",`/api/reader/books/${encodeURIComponent(b.id)}/remove`,{});close();S.rd.book=null;S.rd.at=0;location.hash="reader";toast("Removed. Its cards stay.")}catch(e){toast("Could not remove")}};
   $("#rdETitle").focus();
 }
@@ -11781,6 +11835,7 @@ function rdApplyMarks(){
 }
 async function rdPutMark(m){
   m={...m,updatedAt:Date.now()};S.rd.marks=[...S.rd.marks.filter(x=>x.id!==m.id),m];
+  if(m.pdf&&$("#rpgCol"))rpgDraw(m.pdf.page); // Pages: the page shows the change at once
   if(!LOCALAPI)return m;
   const {id,...rec}=m;
   try{await api("PUT","/api/readmarks/"+encodeURIComponent(id),rec)}catch(e){toast("Could not save. Try again in a moment.")}
@@ -11861,8 +11916,8 @@ function rdCurHtml(){
   if(c.mode==="word"){const i=c.info||{}, have=S.cards.find(k=>!k.deleted&&(k.lang||"en")===b.lang&&[k.term,k.lemma].map(rdNorm).includes(rdNorm(c.text)));
     return `<div class="rdcur" data-noauto>${head(esc(i.lemma&&rdNorm(i.lemma)!==rdNorm(c.text)?`${c.text} → ${i.lemma}`:c.text)+(i.ipa?` <span class="sub">/${esc(i.ipa)}/</span>`:""))}
       ${c.busy?`<p class="sub">Looking it up…</p>`:c.err?`<p class="sub">${esc(c.err)}</p>`:`${i.meaning_ja?`<p class="rdres">${esc(i.meaning_ja)}</p>`:""}${i.meaning_en?`<p class="rdres en">${esc(i.meaning_en)}</p>`:""}`}
-      ${c.busy||c.err?"":`<div class="row">${have||c.added?`<span class="sub">✓ ${esc(have?ankiMark(have):"On its way to Anki")}</span>`:`<button class="btn primary sm" data-rdcadd>Add to Anki</button>`}</div>`}</div>`}
-  return `<div class="rdcur" data-noauto>${head("Sentence")}<p class="rdsrc">${esc(c.text)}</p>${c.busy?`<p class="sub">Translating…</p>`:c.err?`<p class="sub">${esc(c.err)}</p>`:`<p class="rdres">${esc(c.result||"")}</p>`}</div>`;
+      ${c.busy||c.err?"":`<div class="row">${have||c.added?`<span class="sub">✓ ${esc(have?ankiMark(have):"On its way to Anki")}</span>`:`<button class="btn primary sm" data-rdcadd>Add to Anki</button>`}${c.pdf?`<button class="btn sm" data-rdcpin>Pin to page</button>`:""}</div>`}</div>`}
+  return `<div class="rdcur" data-noauto>${head("Sentence")}<p class="rdsrc">${esc(c.text)}</p>${c.busy?`<p class="sub">Translating…</p>`:c.err?`<p class="sub">${esc(c.err)}</p>`:`<p class="rdres">${esc(c.result||"")}</p>${c.pdf&&c.result?`<div class="row"><button class="btn sm" data-rdcpin>Pin to page</button></div>`:""}`}</div>`;
 }
 function rdDrawCur(){
   const box=rdWide()?$("#rdCur"):$("#rdCurSheet"), other=rdWide()?$("#rdCurSheet"):null;
@@ -11873,8 +11928,9 @@ function rdDrawCur(){
   const q=s=>box.querySelector(s);
   q("[data-rdcx]")&&(q("[data-rdcx]").onclick=()=>{S.rd.cur=null;rdDrawCur()});
   q("[data-rdcsay]")&&(q("[data-rdcsay]").onclick=()=>rdSay(c.info?.lemma||c.text,b.lang));
+  q("[data-rdcpin]")&&(q("[data-rdcpin]").onclick=e=>{e.currentTarget.disabled=true;rpgPin(c)});
   const add=q("[data-rdcadd]");if(add)add.onclick=async()=>{add.disabled=true;add.textContent="Adding…";
-    const k=await cdAdd({term:c.text,lang:b.lang,context:c.context,info:c.info||undefined,source:{kind:"book",ref:b.id},book:{id:b.id,title:b.title,chapter:rdChLabel(b,c.ch)}});
+    const k=await cdAdd({term:c.text,lang:b.lang,context:c.context,info:c.info||undefined,source:{kind:"book",ref:b.id},book:{id:b.id,title:b.title,chapter:c.pdf?`Page ${c.pdf.page+1}`:rdChLabel(b,c.ch)}});
     if(k){c.added=true;rdRemark()}rdDrawCur()};
 }
 /* after a card is added, the word gets its thin underline without a redraw (a playing voice is not cut) */
@@ -11884,6 +11940,7 @@ function rdRemark(){const b=S.rd.book;if(!b||!$("#rdBody"))return;const known=rd
 function rdFlash(id){const el=$(`#rdBody [data-rm="${id}"]`);if(!el)return;el.scrollIntoView({block:"center",behavior:"smooth"});el.classList.add("rdflash");setTimeout(()=>el.classList.remove("rdflash"),1600)}
 function rdGoMark(id){
   const m=S.rd.marks.find(x=>x.id===id);if(!m)return;
+  if(m.pdf){if($("#rpgCol"))rpgGoMark(m);return}
   if(m.kind==="lookup")rdShowCur(m);
   if(m.ch!==S.rd.ch){S.rd.jumpMark=m.kind==="note"?null:id;if(m.kind==="note")S.rd.jump=m.para||0;rdGoCh(m.ch);return}
   if(m.kind==="note"){$(`#rdBody .rdp[data-p="${m.para||0}"]`)?.scrollIntoView({block:"start",behavior:"smooth"});return}
@@ -11900,7 +11957,8 @@ const rdIsPar=()=>{const b=S.rd.book;if(!b?.id)return false;try{return localStor
 const rdParKey=(id,ch)=>id+":"+ch;
 const rdParCur=()=>S.rd.book?S.rd.par[rdParKey(S.rd.book.id,S.rd.ch)]:null;
 function rdSetMode(m){const b=S.rd.book;if(!b)return;try{localStorage.setItem("desk-rd-mode-"+b.id,m)}catch(e){}
-  rdStop();S.rd.cur=null;S.rd.lit=null;rdSelBar(null);S.rd.tab=m==="par"?"par":(S.rd.tab==="par"?"look":S.rd.tab);render()}
+  rdStop();S.rd.cur=null;S.rd.lit=null;rdSelBar(null);$("#rpgMkBar")?.remove();S.rd.pg.picked=null;S.rd.pg.for=null;
+  S.rd.tab=m==="par"?"par":(S.rd.tab==="par"||S.rd.tab==="bm"?"look":S.rd.tab);render()}
 function rdParText(st,pi){
   if(!st)return "";const d=(st.paras||[])[pi];
   if(d&&d.err)return `<button class="btn sm" data-rdpretry>Try again</button>`;
@@ -12023,11 +12081,453 @@ async function rdParUnmark(id){
   if(rdIsPar()){rdUnwrap(".rdlit");rdUnwrap(".rdpm");rdParMarks()}rdDrawSide();
 }
 
+/* ---------- Pages: a PDF as it is printed, with notes written on top (desk/reader_pages.py) ----------
+   The pages come from the Mac as pictures; the words on them come with their places, so a drag over the page selects words.
+   Notes are readmarks with a `pdf` part (0–1 from the top left of the page as it is seen):
+     highlight | underline | strike | lookup   pdf {page, rects:[[x,y,w,h]], a, z}  (a–z: the words, in reading order)
+     text {pdf:{page, box:[x,y,w,h]}, text, size}  sticky {pdf:{page, box:[x,y]}, note}  bookmark {pdf:{page, box}, name}
+     shape {pdf:{page, from:[x,y], to:[x,y]}, shape line|arrow|rect|oval, width}
+   Undo (⌘Z) keeps what each change replaced; nothing is ever removed for good (deleted:true). */
+const PG_TOOLS=[["select","Select","V"],["text","Text","T"],["highlight","Highlight","H"],["underline","Underline","U"],["strike","Strike","X"],["line","Line","L"],["arrow","Arrow","A"],["rect","Box","R"],["oval","Circle","O"],["sticky","Sticky","S"]];
+const PG_COLORS=["yellow","green","blue","pink","red"];
+const PG_ZOOMS=[.5,.75,1,1.25,1.5,2,3];
+const PG_SIZES=[["14","S"],["18","M"],["24","L"]];
+const PG_SCALES=[1,1.5,2,3,4];
+S.rd.pg={tool:"select",color:"yellow",size:18,zoom:1,words:{},info:null,page:0,undo:[],redo:[],picked:null,ghost:null,act:null};
+try{const z=+localStorage.getItem("desk-pg-zoom");if(PG_ZOOMS.includes(z))S.rd.pg.zoom=z}catch(e){}
+const rdModeOf=b=>{try{const v=localStorage.getItem("desk-rd-mode-"+b.id);if(v)return v}catch(e){}return b.file===".pdf"?"pages":"read"};
+const rdIsPages=()=>{const b=S.rd.book;return !!(b?.id&&b.file===".pdf"&&rdModeOf(b)==="pages")};
+function rdModeSeg(b,mode){
+  const opts=[["read","Read"],["par","Parallel"],...(b.file===".pdf"?[["pages","Pages"]]:[])];
+  return `<span class="rdseg" role="group" aria-label="Reading mode">${opts.map(([k,l])=>`<button class="btn sm${mode===k?" on":""}" data-rdmode="${k}" aria-pressed="${mode===k}">${l}</button>`).join("")}</span>`;
+}
+const rpgMarks=n=>rdBookMarks().filter(m=>m.pdf&&m.pdf.page===n);
+async function rpgLoadInfo(id){
+  const P=S.rd.pg;
+  try{P.info=await api("GET",`/api/reader/books/${encodeURIComponent(id)}/pdfinfo`);P.err=null}catch(e){P.info=null;P.err="Could not open the pages of this PDF."}
+  if(rdBookId()===id&&S.rd.book?.id===id)render();
+}
+function rpgView(b){
+  const P=S.rd.pg;
+  if(P.for!==b.id){Object.assign(P,{for:b.id,info:null,err:null,words:{},undo:[],redo:[],picked:null,ghost:null,act:null,page:b.pos?.page||0,jump:b.pos?.page||0});if(LOCALAPI)rpgLoadInfo(b.id);else P.err="Pages open in the Desk app on the Mac."}
+  const top=`<div class="rdtop"><a class="btn sm" href="#reader">← Books</a><b class="rdtitle" data-noauto>${esc(b.title)}</b>
+    <span class="row">${rdModeSeg(b,"pages")}<span class="rdseg" role="group" aria-label="Background">${RD_THEMES.map(([k,l])=>`<button class="btn sm${S.rd.theme===k?" on":""}" data-rdtheme="${k}" aria-pressed="${S.rd.theme===k}">${l}</button>`).join("")}</span><button class="btn sm" id="rdEdit" aria-label="Book details">Details</button></span></div>`;
+  if(!P.info)return `<div class="rdread rpgv" id="rdView" lang="${esc(b.lang)}">${top}<p class="due">${esc(P.err||"Opening the pages… The first time on this Mac takes up to a minute.")}</p></div>`;
+  const pages=P.info.pages||[], maxW=Math.max(1,...pages.map(p=>p[0]));
+  const tools=`<div class="rpgbar" role="toolbar" aria-label="Writing tools">
+    <span class="rdseg rpgtools">${PG_TOOLS.map(([k,l,key])=>`<button class="btn sm${P.tool===k?" on":""}" data-rpgtool="${k}" aria-pressed="${P.tool===k}" title="${l} (${key})">${l}</button>`).join("")}</span>
+    <span class="rpgcolors" role="group" aria-label="Color">${PG_COLORS.map(c=>`<button class="rddot rpgdot rpgb-${c}${P.color===c?" on":""}" data-rpgcol="${c}" aria-pressed="${P.color===c}" aria-label="${c[0].toUpperCase()+c.slice(1)}" title="${c}"></button>`).join("")}</span>
+    <span class="rdseg" role="group" aria-label="Text size">${PG_SIZES.map(([v,l])=>`<button class="btn sm${String(P.size)===v?" on":""}" data-rpgsize="${v}" aria-pressed="${String(P.size)===v}" title="Text size">${l}</button>`).join("")}</span>
+    <span class="row rpgnav"><button class="btn sm" id="rpgZo" aria-label="Zoom out" ${P.zoom<=PG_ZOOMS[0]?"disabled":""}>−</button><span class="sub" id="rpgZv">${Math.round(P.zoom*100)}%</span><button class="btn sm" id="rpgZi" aria-label="Zoom in" ${P.zoom>=PG_ZOOMS.at(-1)?"disabled":""}>+</button>
+      <input class="wd-field rpggo" id="rpgGo" inputmode="numeric" aria-label="Page" value="${P.page+1}"><span class="sub">/ ${pages.length}</span></span>
+    <span class="row rpgnav"><button class="btn sm" id="rpgBm" aria-pressed="${!!rpgMarks(P.page).some(m=>m.kind==="bookmark")}">Bookmark page</button><button class="btn sm" id="rpgUndo" title="Undo (⌘Z)" ${P.undo.length?"":"disabled"}>Undo</button><button class="btn sm primary" id="rpgSave">Save PDF with notes</button></span></div>`;
+  const sheets=pages.map(([w,h],n)=>`<div class="rpgpage" data-pg="${n}" style="--pw:${(w/maxW*P.zoom*100).toFixed(3)}%;aspect-ratio:${w}/${h}"><img class="rpgimg" alt="Page ${n+1}" draggable="false"><svg class="rpgsvg" viewBox="0 0 1000 ${(1000*h/w).toFixed(1)}" preserveAspectRatio="none" aria-hidden="true"></svg><div class="rpghtml"></div><span class="rpgno">${n+1}</span></div>`).join("");
+  return `<div class="rdread rpgv" id="rdView" lang="${esc(b.lang)}">${top}${tools}
+    ${b.scanned?`<p class="sub rpgnote0">This PDF has no text layer (a scan). You can write on it; selecting and translating words needs text.</p>`:""}
+    <div class="rdmain"><div class="rpgcol rpgt-${P.tool}" id="rpgCol" data-noauto>${sheets}</div><aside class="rdside" id="rdSide" aria-label="Translations, marks, notes and bookmarks">${rdSideHtml()}</aside></div>
+    <div class="rdcursheet" id="rdCurSheet" hidden></div></div>`;
+}
+
+/* ---------- loading pages as they come near the screen ---------- */
+function rpgScaleFor(el,n){const w=S.rd.pg.info.pages[n][0], need=el.clientWidth*(window.devicePixelRatio||1)/w;return PG_SCALES.find(s=>s>=need-.01)||PG_SCALES.at(-1)}
+async function rpgWords(n){
+  const P=S.rd.pg, id=S.rd.book?.id;if(P.words[n]!==undefined)return P.words[n];
+  P.words[n]=null;
+  try{const v=await api("GET",`/api/reader/books/${encodeURIComponent(id)}/page/${n}/words`);if(S.rd.book?.id===id)P.words[n]=v.words||[]}catch(e){if(S.rd.book?.id===id)P.words[n]=[]}
+  return P.words[n];
+}
+function rpgShow(el){
+  const n=+el.dataset.pg, img=el.querySelector(".rpgimg"), s=rpgScaleFor(el,n);
+  if(+el.dataset.sc!==s&&(!el.dataset.sc||s>+el.dataset.sc)){el.dataset.sc=s;img.src=`/api/reader/books/${encodeURIComponent(S.rd.book.id)}/page/${n}.png?scale=${s}`}
+  if(!el.dataset.drawn){el.dataset.drawn="1";rpgDraw(n)}
+  if(!S.rd.book.scanned)rpgWords(n);
+}
+function rpgObserve(){
+  S.rd.pgObs?.disconnect();
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)rpgShow(e.target)}),{rootMargin:"1400px 0px"});
+  S.rd.pgObs=io;document.querySelectorAll("#rpgCol .rpgpage").forEach(el=>io.observe(el));
+}
+function rpgPageEl(n){return $(`#rpgCol .rpgpage[data-pg="${n}"]`)}
+function rpgGoPage(n,y,smooth){
+  const P=S.rd.pg, N=P.info?.pages.length||0;n=Math.max(0,Math.min(N-1,n|0));const el=rpgPageEl(n);if(!el)return;
+  const r=el.getBoundingClientRect();const off=($(".rpgbar")?.getBoundingClientRect().bottom||64)+8;
+  window.scrollTo({top:window.scrollY+r.top+(y||0)*r.height-(y?innerHeight/3:off),behavior:smooth?"smooth":"auto"});
+  P.page=n;const g=$("#rpgGo");if(g)g.value=n+1;
+  clearTimeout(S.rd.pgPosT);S.rd.pgPosT=setTimeout(rpgSavePos,1200);
+}
+/* the page whose top half is on screen is "this page": saved a little after the scrolling stops */
+function rpgTrack(){
+  const P=S.rd.pg;if(!$("#rpgCol")||!P.info)return;
+  const els=[...document.querySelectorAll("#rpgCol .rpgpage")], el=els.find(x=>x.getBoundingClientRect().bottom>innerHeight*.4)||els[0];if(!el)return;
+  const n=+el.dataset.pg;if(n===P.page)return;
+  P.page=n;const g=$("#rpgGo");if(g&&document.activeElement!==g)g.value=n+1;
+  const bm=$("#rpgBm");if(bm)bm.setAttribute("aria-pressed",rpgMarks(n).some(m=>m.kind==="bookmark"));
+  clearTimeout(S.rd.pgPosT);S.rd.pgPosT=setTimeout(rpgSavePos,1200);
+  const st=$("#rdSide .rdstats");if(st)st.textContent=rpgStats();
+}
+async function rpgSavePos(){
+  const b=S.rd.book, P=S.rd.pg;if(!b||!LOCALAPI||!P.info||!$("#rpgCol"))return;
+  const pos={ch:b.pos?.ch||0,para:b.pos?.para||0,page:P.page,pages:P.info.pages.length};
+  try{const m=await api("PUT",`/api/reader/books/${encodeURIComponent(b.id)}/pos`,pos);b.pos=m.pos;if(S.rd.books)S.rd.books=S.rd.books.map(x=>x.id===m.id?m:x)}catch(e){}
+}
+
+/* ---------- drawing the marks of one page ---------- */
+const rpgN=v=>(+v).toFixed(1);
+function rpgBounds(m){
+  const p=m.pdf;
+  if(p.rects?.length){const xs=p.rects.map(r=>r[0]),ys=p.rects.map(r=>r[1]),x2=p.rects.map(r=>r[0]+r[2]),y2=p.rects.map(r=>r[1]+r[3]);return [Math.min(...xs),Math.min(...ys),Math.max(...x2)-Math.min(...xs),Math.max(...y2)-Math.min(...ys)]}
+  if(p.from&&p.to)return [Math.min(p.from[0],p.to[0]),Math.min(p.from[1],p.to[1]),Math.abs(p.from[0]-p.to[0]),Math.abs(p.from[1]-p.to[1])];
+  if(p.box)return [p.box[0],p.box[1],p.box[2]||.03,p.box[3]||.03];
+  return [0,0,0,0];
+}
+function rpgDraw(n){
+  const P=S.rd.pg, el=rpgPageEl(n);if(!el||!P.info)return;
+  const [w,h]=P.info.pages[n], H=1000*h/w, X=v=>rpgN(v*1000), Y=v=>rpgN(v*H);
+  const ms=rpgMarks(n).map(m=>P.ghost&&P.ghost.id===m.id?P.ghost:m).filter(m=>!m.deleted);
+  let svg="",html="";
+  for(const m of ms){
+    const c=PG_COLORS.includes(m.color)?m.color:"yellow", id=esc(m.id), p=m.pdf, rects=(p.rects||[]).filter(r=>r&&r.length===4);
+    const hitR=rects.map(r=>`<rect class="rpghitf" data-mk="${id}" x="${X(r[0])}" y="${Y(r[1])}" width="${X(r[2])}" height="${Y(r[3])}"/>`).join("");
+    if(m.kind==="highlight")svg+=rects.map(r=>`<rect class="rpghl rpgf-${c}" data-mk="${id}" x="${X(r[0])}" y="${Y(r[1])}" width="${X(r[2])}" height="${Y(r[3])}" rx="2"/>`).join("");
+    else if(m.kind==="underline"||m.kind==="strike"){const at=m.kind==="underline"?.96:.55;svg+=rects.map(r=>`<line class="rpgln rpgs-${c}" x1="${X(r[0])}" x2="${X(r[0]+r[2])}" y1="${Y(r[1]+r[3]*at)}" y2="${Y(r[1]+r[3]*at)}"/>`).join("")+hitR}
+    else if(m.kind==="lookup")svg+=rects.map(r=>`<line class="rpgtr" x1="${X(r[0])}" x2="${X(r[0]+r[2])}" y1="${Y(r[1]+r[3]+.002)}" y2="${Y(r[1]+r[3]+.002)}"/>`).join("")+hitR;
+    else if(m.kind==="shape"&&p.from&&p.to){
+      const [x1,y1]=[p.from[0]*1000,p.from[1]*H],[x2,y2]=[p.to[0]*1000,p.to[1]*H], sw=Math.max(1,Math.min(12,+m.width||3)), cls=`rpgsh rpgs-${c}`;
+      let d="";
+      if(m.shape==="rect")d=`<rect class="${cls}" x="${rpgN(Math.min(x1,x2))}" y="${rpgN(Math.min(y1,y2))}" width="${rpgN(Math.abs(x2-x1))}" height="${rpgN(Math.abs(y2-y1))}" stroke-width="${sw}"/>`;
+      else if(m.shape==="oval")d=`<ellipse class="${cls}" cx="${rpgN((x1+x2)/2)}" cy="${rpgN((y1+y2)/2)}" rx="${rpgN(Math.abs(x2-x1)/2)}" ry="${rpgN(Math.abs(y2-y1)/2)}" stroke-width="${sw}"/>`;
+      else{d=`<line class="${cls}" x1="${rpgN(x1)}" y1="${rpgN(y1)}" x2="${rpgN(x2)}" y2="${rpgN(y2)}" stroke-width="${sw}"/>`;
+        if(m.shape==="arrow"){const a=Math.atan2(y2-y1,x2-x1), L=6+sw*3.2, s=.45, pt=t=>`${rpgN(x2-L*Math.cos(a+t))},${rpgN(y2-L*Math.sin(a+t))}`;d+=`<polygon class="rpgah rpgs-${c}" points="${rpgN(x2)},${rpgN(y2)} ${pt(s)} ${pt(-s)}"/>`}}
+      svg+=d+d.replace(/class="[^"]*"/,`class="rpghit" data-mk="${id}"`).replace(/stroke-width="[^"]*"/,`stroke-width="18"`).replace(/<polygon[^>]*>/,"");
+    }
+    else if(m.kind==="text"&&p.box){
+      html+=`<div class="rpgtext rpgi-${c}" data-mk="${id}" style="left:${(p.box[0]*100).toFixed(3)}%;top:${(p.box[1]*100).toFixed(3)}%;width:${((p.box[2]||.3)*100).toFixed(3)}%;font-size:${((+m.size||18)*.1).toFixed(2)}cqw">${esc(m.text||"")}</div>`}
+    else if(m.kind==="sticky"&&p.box)html+=`<button class="rpgstk rpgb-${c}" data-mk="${id}" style="left:${(p.box[0]*100).toFixed(3)}%;top:${(p.box[1]*100).toFixed(3)}%" aria-label="Sticky note${m.note?": "+esc(m.note.slice(0,60)):""}" title="${esc((m.note||"Sticky note").slice(0,300))}"><i></i><i></i><i></i></button>`;
+    else if(m.kind==="bookmark")html+=`<span class="rpgbmk" title="${esc(m.name||"Bookmark")}" aria-label="Bookmark: ${esc(m.name||"")}"></span>`;
+    if((P.picked===m.id||P.flash===m.id)&&m.kind!=="bookmark"){const b=rpgBounds(m), pad=.006;svg+=`<rect class="rpgpick${P.flash===m.id?" fl":""}" x="${X(b[0]-pad)}" y="${Y(b[1]-pad)}" width="${X(b[2]+pad*2)}" height="${Y(b[3]+pad*2)}" rx="4"/>`}
+  }
+  el.querySelector(".rpgsvg").innerHTML=`<g>${svg}</g><g class="rpgselg"></g>`;
+  const box=el.querySelector(".rpghtml"), ed=box.querySelector(".rpgedit");box.innerHTML=html;if(ed)box.append(ed);
+  if(ed&&ed.dataset.mk)box.querySelector(`.rpgtext[data-mk="${CSS.escape(ed.dataset.mk)}"]`)?.classList.add("hid");
+}
+function rpgDrawSel(n,rects,shape){
+  const el=rpgPageEl(n);if(!el)return;const g=el.querySelector(".rpgselg");if(!g)return;
+  const [w,h]=S.rd.pg.info.pages[n], H=1000*h/w;
+  if(shape){const {kind,from,to}=shape, [x1,y1,x2,y2]=[from[0]*1000,from[1]*H,to[0]*1000,to[1]*H];
+    g.innerHTML=kind==="rect"?`<rect class="rpgghost" x="${rpgN(Math.min(x1,x2))}" y="${rpgN(Math.min(y1,y2))}" width="${rpgN(Math.abs(x2-x1))}" height="${rpgN(Math.abs(y2-y1))}"/>`
+      :kind==="oval"?`<ellipse class="rpgghost" cx="${rpgN((x1+x2)/2)}" cy="${rpgN((y1+y2)/2)}" rx="${rpgN(Math.abs(x2-x1)/2)}" ry="${rpgN(Math.abs(y2-y1)/2)}"/>`
+      :`<line class="rpgghost" x1="${rpgN(x1)}" y1="${rpgN(y1)}" x2="${rpgN(x2)}" y2="${rpgN(y2)}"/>`;return}
+  g.innerHTML=(rects||[]).map(r=>`<rect class="rpgselr" x="${rpgN(r[0]*1000)}" y="${rpgN(r[1]*H)}" width="${rpgN(r[2]*1000)}" height="${rpgN(r[3]*H)}"/>`).join("");
+}
+
+/* ---------- words under the pointer ---------- */
+function rpgPt(e,el){const r=el.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}}
+function rpgWordAt(n,pt){const ws=S.rd.pg.words[n];if(!ws)return -1;const px=.003,py=.002;
+  return ws.findIndex(w=>pt.x>=w.r[0]-px&&pt.x<=w.r[0]+w.r[2]+px&&pt.y>=w.r[1]-py&&pt.y<=w.r[1]+w.r[3]+py)}
+function rpgNearWord(n,pt,fallback){const ws=S.rd.pg.words[n];if(!ws||!ws.length)return fallback;let best=fallback,bd=1e9;
+  ws.forEach((w,i)=>{const dx=pt.x<w.r[0]?w.r[0]-pt.x:pt.x>w.r[0]+w.r[2]?pt.x-w.r[0]-w.r[2]:0, dy=pt.y<w.r[1]?w.r[1]-pt.y:pt.y>w.r[1]+w.r[3]?pt.y-w.r[1]-w.r[3]:0, d=dx+dy*4;if(d<bd){bd=d;best=i}});return best}
+function rpgRects(ws,a,z){const out=[];let cur=null;
+  for(let i=a;i<=z;i++){const w=ws[i];if(!w)continue;const r=w.r;
+    if(cur&&cur.l===w.l&&r[0]>=cur.x-.002){cur.x2=Math.max(cur.x2,r[0]+r[2]);cur.y=Math.min(cur.y,r[1]);cur.y2=Math.max(cur.y2,r[1]+r[3])}
+    else{if(cur)out.push(cur);cur={l:w.l,x:r[0],y:r[1],x2:r[0]+r[2],y2:r[1]+r[3]}}}
+  if(cur)out.push(cur);
+  return out.map(c=>[+c.x.toFixed(4),+c.y.toFixed(4),+(c.x2-c.x).toFixed(4),+(c.y2-c.y).toFixed(4)]);
+}
+function rpgText(ws,a,z){const sp=rdSpaced(S.rd.book.lang);let t="";
+  for(let i=a;i<=z;i++){const w=ws[i];if(!w)continue;const prev=ws[i-1], broken=i>a&&prev&&prev.l!==w.l&&/\p{L}-$/u.test(prev.t)&&/^\p{Ll}/u.test(w.t);
+    if(broken)t=t.slice(0,-1)+w.t;else t+=(t&&sp?" ":"")+w.t} // a word broken at the end of a line comes back whole
+  return t.trim()}
+function rpgSentence(ws,a,z){const end=/[.!?。！？…]["”’)\]]*$/u;let i=a,j=z;
+  while(i>0&&a-i<40&&!end.test(ws[i-1].t))i--;while(j<ws.length-1&&j-z<40&&!end.test(ws[j].t))j++;return rpgText(ws,i,j)}
+
+/* ---------- saving, with undo ---------- */
+async function rpgSave(m,before){
+  const P=S.rd.pg;P.undo.push({before:before?{...before}:null,after:{...m}});if(P.undo.length>200)P.undo.shift();P.redo=[];
+  const u=$("#rpgUndo");if(u)u.disabled=false;
+  const saved=await rdPutMark(m);rdDrawSide();return saved;
+}
+async function rpgUndo(){const P=S.rd.pg, s=P.undo.pop();if(!s){toast("Nothing to undo");return}P.redo.push(s);P.picked=null;
+  await rdPutMark(s.before?{...s.before}:{...s.after,deleted:true});rdDrawSide();const u=$("#rpgUndo");if(u)u.disabled=!P.undo.length}
+async function rpgRedo(){const P=S.rd.pg, s=P.redo.pop();if(!s)return;P.undo.push(s);await rdPutMark({...s.after});rdDrawSide();const u=$("#rpgUndo");if(u)u.disabled=false}
+function rpgNew(kind,n,pdf,extra){const b=S.rd.book;return {id:rdMarkId(),bookId:b.id,kind,pdf:{page:n,...pdf},color:S.rd.pg.color,at:Date.now(),deleted:false,...extra}}
+async function rpgAddMark(kind,n,pdf,text,color){
+  const ws=S.rd.pg.words[n]||[];
+  return rpgSave(rpgNew(kind,n,pdf,{text:text||"",note:"",lang:S.rd.book.lang,...(color?{color}:{}),...(pdf.a!=null?{context:rpgSentence(ws,pdf.a,pdf.z).slice(0,400)}:{})}),null);
+}
+function rpgShift(m,dx,dy){const p={...m.pdf}, c=v=>Math.max(0,Math.min(1,v));
+  if(p.box)p.box=[c(p.box[0]+dx),c(p.box[1]+dy),...p.box.slice(2)];
+  if(p.from)p.from=[c(p.from[0]+dx),c(p.from[1]+dy)];if(p.to)p.to=[c(p.to[0]+dx),c(p.to[1]+dy)];
+  return {...m,pdf:p}}
+async function rpgDelete(id){const m=S.rd.marks.find(x=>x.id===id);if(!m)return;S.rd.pg.picked=null;rpgMkBar(null);await rpgSave({...m,deleted:true},m)}
+
+/* ---------- the pointer on a page ---------- */
+const PG_TEXTMARKS=["highlight","underline","strike","lookup"];
+function rpgDown(e){
+  const pg=e.target.closest(".rpgpage");if(!pg||e.button>0||e.target.closest(".rpgedit"))return;
+  const P=S.rd.pg, n=+pg.dataset.pg, pt=rpgPt(e,pg), tool=P.tool, mkEl=e.target.closest("[data-mk]"), mk=mkEl?S.rd.marks.find(m=>m.id===mkEl.dataset.mk&&!m.deleted):null;
+  rpgSelBar(null);
+  const a={n,pg,start:pt,last:pt,tool,mk,moved:false,id:e.pointerId};
+  if(mk&&(tool==="select"||mk.kind==="sticky"||(tool==="text"&&mk.kind==="text")))a.kind="mark";
+  else if(["select","highlight","underline","strike"].includes(tool)){const wi=rpgWordAt(n,pt);a.kind=wi>=0?"words":(tool==="select"?"none":"box");a.a=a.z=wi}
+  else if(["line","arrow","rect","oval"].includes(tool))a.kind="shape";
+  else a.kind="place";
+  if(a.kind==="none"&&e.pointerType==="touch")return; // a finger on an empty part of the page scrolls
+  P.act=a;try{pg.setPointerCapture(e.pointerId)}catch(x){}
+  if(e.pointerType!=="touch"||a.kind!=="none")e.preventDefault();
+}
+function rpgMove(e){
+  const P=S.rd.pg, a=P.act;if(!a||e.pointerId!==a.id)return;
+  const pt=rpgPt(e,a.pg);a.last=pt;
+  if(!a.moved&&Math.hypot((pt.x-a.start.x)*a.pg.clientWidth,(pt.y-a.start.y)*a.pg.clientHeight)>4)a.moved=true;
+  if(!a.moved)return;
+  if(a.kind==="mark"&&PG_TEXTMARKS.includes(a.mk.kind)){const wi=rpgWordAt(a.n,a.start);if(wi<0)return;a.kind="words";a.a=a.z=wi}
+  if(a.kind==="mark"){P.ghost=rpgShift(a.mk,pt.x-a.start.x,pt.y-a.start.y);rpgDraw(a.n);return}
+  const ws=P.words[a.n]||[];
+  if(a.kind==="words"){a.z=rpgNearWord(a.n,pt,a.z);rpgDrawSel(a.n,rpgRects(ws,Math.min(a.a,a.z),Math.max(a.a,a.z)));return}
+  if(a.kind==="box"){rpgDrawSel(a.n,[rpgBox(a.start,pt)]);return}
+  if(a.kind==="shape"){rpgDrawSel(a.n,null,{kind:a.tool,from:[a.start.x,a.start.y],to:rpgSnap(a,pt,e.shiftKey)});return}
+}
+function rpgBox(s,l){return [Math.min(s.x,l.x),Math.min(s.y,l.y),Math.abs(s.x-l.x),Math.abs(s.y-l.y)].map(v=>+v.toFixed(4))}
+function rpgSnap(a,pt,shift){
+  if(!shift)return [+pt.x.toFixed(4),+pt.y.toFixed(4)];
+  const [w,h]=S.rd.pg.info.pages[a.n], dx=(pt.x-a.start.x)*w, dy=(pt.y-a.start.y)*h;
+  if(a.tool==="rect"||a.tool==="oval"){const s=Math.max(Math.abs(dx),Math.abs(dy));return [+(a.start.x+Math.sign(dx||1)*s/w).toFixed(4),+(a.start.y+Math.sign(dy||1)*s/h).toFixed(4)]}
+  const ang=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4), len=Math.hypot(dx,dy);
+  return [+(a.start.x+Math.cos(ang)*len/w).toFixed(4),+(a.start.y+Math.sin(ang)*len/h).toFixed(4)];
+}
+async function rpgUp(e){
+  const P=S.rd.pg, a=P.act;if(!a||e.pointerId!==a.id)return;P.act=null;
+  const n=a.n, ws=P.words[n]||[], l=a.last;
+  if(a.kind==="mark"){
+    if(a.moved&&P.ghost){const g=P.ghost;P.ghost=null;P.picked=g.id;await rpgSave({...g},a.mk);rpgMkBar(g.id);return}
+    P.ghost=null;const m=a.mk;
+    if(m.kind==="sticky"){rpgStickyOpen(m.id);return}
+    if(m.kind==="text"&&a.tool==="text"){rpgEditText(m.id);return}
+    if(m.kind==="lookup"){rdShowCur(m);return}
+    rpgPick(m.id);return;
+  }
+  if(P.picked){const was=P.picked;P.picked=null;rpgMkBar(null);const om=S.rd.marks.find(x=>x.id===was);if(om?.pdf)rpgDraw(om.pdf.page)}
+  if(a.kind==="words"&&a.a>=0){
+    const lo=Math.min(a.a,a.z), hi=Math.max(a.a,a.z), rects=rpgRects(ws,lo,hi), text=rpgText(ws,lo,hi);rpgDrawSel(n,null);
+    if(a.tool==="select"){if(a.moved){rpgDrawSel(n,rects);rpgSelBar({n,a:lo,z:hi,rects,text},e)}rpgLookup(n,lo,hi);return}
+    await rpgAddMark(a.tool,n,{rects,a:lo,z:hi},text);return;
+  }
+  if(a.kind==="box"){rpgDrawSel(n,null);const r=rpgBox(a.start,l);if(r[2]<.008||r[3]<.004)return;await rpgAddMark(a.tool,n,{rects:[r]},"");return}
+  if(a.kind==="shape"){rpgDrawSel(n,null);const to=rpgSnap(a,l,e.shiftKey);if(Math.hypot(to[0]-a.start.x,to[1]-a.start.y)<.008)return;
+    await rpgSave(rpgNew("shape",n,{from:[+a.start.x.toFixed(4),+a.start.y.toFixed(4)],to},{shape:a.tool,width:3}),null);return}
+  if(a.kind==="place"){if(a.tool==="text")rpgNewText(n,l);else if(a.tool==="sticky")rpgNewSticky(n,l)}
+}
+
+/* ---------- picking a mark: a small bar to recolor, edit or remove it ---------- */
+function rpgPick(id){const P=S.rd.pg, m=S.rd.marks.find(x=>x.id===id);if(!m?.pdf)return;
+  const old=P.picked&&S.rd.marks.find(x=>x.id===P.picked);P.picked=id;if(old?.pdf&&old.pdf.page!==m.pdf.page)rpgDraw(old.pdf.page);rpgDraw(m.pdf.page);rpgMkBar(id)}
+function rpgMkBar(id){
+  $("#rpgMkBar")?.remove();const m=id&&S.rd.marks.find(x=>x.id===id);if(!m?.pdf)return;
+  const el=rpgPageEl(m.pdf.page);if(!el)return;const r=el.getBoundingClientRect(), b=rpgBounds(m);
+  const bar=document.createElement("div");bar.className="rdselbar";bar.id="rpgMkBar";bar.setAttribute("role","toolbar");bar.setAttribute("aria-label","This mark");
+  bar.innerHTML=`${PG_COLORS.map(c=>`<button class="rddot rpgdot rpgb-${c}" data-c="${c}" aria-label="${c}"></button>`).join("")}${m.kind==="text"?`<button class="btn sm" data-ed>Edit</button>`:""}${PG_TEXTMARKS.includes(m.kind)&&m.text?`<button class="btn sm" data-tr>Translate</button>`:""}${["highlight","underline","strike"].includes(m.kind)?`<button class="btn sm" data-nt>Note</button>`:""}<button class="btn sm" data-del>Delete</button>`;
+  ($("#rdView")||document.body).appendChild(bar);
+  const x=Math.max(8,Math.min(innerWidth-bar.offsetWidth-8,r.left+(b[0]+b[2]/2)*r.width-bar.offsetWidth/2)), top=r.top+b[1]*r.height;
+  bar.style.left=x+"px";bar.style.top=(top>90?top-bar.offsetHeight-10:r.top+(b[1]+b[3])*r.height+10)+"px";
+  bar.onmousedown=e=>e.preventDefault();
+  bar.querySelectorAll("[data-c]").forEach(x=>x.onclick=()=>rpgRecolor(id,x.dataset.c));
+  bar.querySelector("[data-ed]")?.addEventListener("click",()=>{rpgMkBar(null);rpgEditText(id)});
+  bar.querySelector("[data-tr]")?.addEventListener("click",()=>{rpgMkBar(null);if(m.pdf.a!=null)rpgLookup(m.pdf.page,m.pdf.a,m.pdf.z)});
+  bar.querySelector("[data-nt]")?.addEventListener("click",()=>{rpgMkBar(null);rpgNoteFocus(id)});
+  bar.querySelector("[data-del]").onclick=()=>rpgDelete(id);
+}
+async function rpgRecolor(id,c){const m=S.rd.marks.find(x=>x.id===id);if(!m||m.color===c)return;await rpgSave({...m,color:c},m);if(S.rd.pg.picked===id)rpgMkBar(id)}
+function rpgNoteFocus(id){S.rd.tab="hl";rdDrawSide();setTimeout(()=>{const t=$(`#rdSide [data-rdnote="${CSS.escape(id)}"]`);if(t){t.focus();t.scrollIntoView({block:"nearest"})}},0)}
+
+/* ---------- a selection with the Select tool: mark it, or keep reading the translation on the right ---------- */
+function rpgSelBar(sel,e){
+  $("#rdSelBar")?.remove();if(!sel)return;
+  const bar=document.createElement("div");bar.className="rdselbar";bar.id="rdSelBar";bar.setAttribute("role","toolbar");bar.setAttribute("aria-label","Mark the selection");
+  bar.innerHTML=`${PG_COLORS.map(c=>`<button class="rddot rpgdot rpgb-${c}" data-hl="${c}" aria-label="Highlight ${c}" title="Highlight"></button>`).join("")}<button class="btn sm" data-k="underline">Underline</button><button class="btn sm" data-k="strike">Strike</button><button class="btn sm" data-k="note">Note</button>`;
+  ($("#rdView")||document.body).appendChild(bar);
+  const pr=rpgPageEl(sel.n)?.getBoundingClientRect(), top=pr?pr.top+sel.rects[0][1]*pr.height:e.clientY, bot=pr?pr.top+(sel.rects.at(-1)[1]+sel.rects.at(-1)[3])*pr.height:e.clientY;
+  const x=Math.max(8,Math.min(innerWidth-bar.offsetWidth-8,e.clientX-bar.offsetWidth/2)), y=top-bar.offsetHeight-10>150?top-bar.offsetHeight-10:bot+10;
+  bar.style.left=x+"px";bar.style.top=y+"px";bar.onmousedown=ev=>ev.preventDefault();
+  const done=()=>{bar.remove();rpgDrawSel(sel.n,null)};
+  const pdf={rects:sel.rects,a:sel.a,z:sel.z};
+  bar.querySelectorAll("[data-hl]").forEach(b=>b.onclick=()=>{done();rpgAddMark("highlight",sel.n,pdf,sel.text,b.dataset.hl)});
+  bar.querySelectorAll("[data-k]").forEach(b=>b.onclick=async()=>{done();const k=b.dataset.k;
+    if(k==="note"){const m=await rpgAddMark("highlight",sel.n,pdf,sel.text,"yellow");rpgNoteFocus(m.id)}else rpgAddMark(k,sel.n,pdf,sel.text)});
+}
+
+/* ---------- translating words on the page: the same lookups as the Reader, with the place on the page ---------- */
+async function rpgLookup(n,a,z){
+  const b=S.rd.book, ws=S.rd.pg.words[n]||[];if(a<0||!ws[a])return;
+  const text=rpgText(ws,a,z);if(!text||text.length>600)return;
+  const lang=b.lang, word=rdIsWord(text,lang);
+  const same=rdBookMarks().find(m=>m.kind==="lookup"&&m.pdf?.page===n&&m.pdf.a===a&&m.pdf.z===z);
+  if(same&&(same.result||same.info)){rdShowCur(same);return}
+  const cur={id:same?.id||rdMarkId(),bookId:b.id,kind:"lookup",pdf:{page:n,rects:rpgRects(ws,a,z),a,z},text,context:(word?rpgSentence(ws,a,z):text).slice(0,400),lang,mode:word?"word":"sent",busy:true};
+  S.rd.cur=cur;S.rd.tab="look";rdDrawSide();rdDrawCur();
+  if(!LOCALAPI){cur.busy=false;cur.err="Translating needs the Desk app on the Mac";rdDrawCur();return}
+  try{
+    if(word){const i=await api("POST","/api/cards/lookup",{term:text,context:cur.context,lang});
+      cur.info={lemma:i.lemma||"",meaning_ja:i.meaning_ja||"",meaning_en:i.meaning_en||"",ipa:i.ipa||"",pos:i.pos||"",example:i.example||""};cur.result=i.meaning_ja||i.meaning_en||""}
+    else{const v=await xlPost("/api/translate",{text,via:"reader",from:lang});cur.result=v.lookup?.result||"";cur.to=v.lookup?.to||"";
+      if(v.lookup&&Array.isArray(S.lookups)&&!S.lookups.some(x=>x.id===v.lookup.id))S.lookups.unshift(v.lookup)}
+    cur.busy=false;cur.at=Date.now();
+    const {busy,err,...rec}=cur;const saved=await rdPutMark(rec);if(S.rd.cur===cur)S.rd.cur=saved;
+  }catch(e){cur.busy=false;cur.err=word?"Claude could not answer now. Tap the word again in a moment.":(e.message||"Could not translate")}
+  if(S.rd.cur?.id===cur.id)rdDrawCur();rdDrawSide();
+}
+/* "Pin to page": the translation becomes a text note just under the words */
+async function rpgPin(c){
+  const p=c.pdf;if(!p?.rects?.length)return;
+  const first=p.rects[0], last=p.rects.at(-1), ws=S.rd.pg.words[p.page]||[];
+  const right=ws.length?Math.max(...ws.map(w=>w.r[0]+w.r[2])):1, left=ws.length?Math.min(...ws.map(w=>w.r[0])):0;
+  // in the margin beside the words when there is room; otherwise just under them
+  let x,y=Math.max(0,first[1]-.002),w;
+  if(1-right>=.1){x=right+.01;w=.98-x}else if(left>=.1){x=.01;w=left-.02}else{x=Math.min(first[0],.86);y=Math.min(.97,last[1]+last[3]+.004);w=Math.min(.45,.99-x)}
+  const i=c.info||{}, text=c.mode==="word"?[i.meaning_ja,i.meaning_en].filter(Boolean).join(" / ")||c.result:c.result;if(!text)return;
+  await rpgSave(rpgNew("text",p.page,{box:[+x.toFixed(4),+y.toFixed(4),+w.toFixed(4),0]},{text:text.slice(0,600),size:14,color:"blue",from:c.id}),null);
+  toast("Pinned to the page");
+}
+
+/* ---------- text notes: typed straight onto the page ---------- */
+function rpgNewText(n,pt){const w=Math.min(.32,.99-pt.x);if(w<.05)return;
+  rpgEditText(null,rpgNew("text",n,{box:[+pt.x.toFixed(4),+Math.max(0,pt.y-.01).toFixed(4),+w.toFixed(4),0]},{text:"",size:S.rd.pg.size}))}
+function rpgEditText(id,fresh){
+  const P=S.rd.pg, m=fresh||S.rd.marks.find(x=>x.id===id);if(!m?.pdf?.box)return;
+  document.querySelectorAll(".rpgedit").forEach(x=>x.blur());
+  const el=rpgPageEl(m.pdf.page);if(!el)return;P.picked=null;rpgMkBar(null);
+  const box=el.querySelector(".rpghtml"), b=m.pdf.box, ta=document.createElement("textarea");
+  ta.className=`rpgedit rpgi-${PG_COLORS.includes(m.color)?m.color:"yellow"}`;ta.dataset.mk=fresh?"":m.id;ta.value=m.text||"";ta.rows=1;ta.setAttribute("aria-label","Text on the page");
+  ta.style.cssText=`left:${b[0]*100}%;top:${b[1]*100}%;width:${(b[2]||.3)*100}%;font-size:${((+m.size||18)*.1).toFixed(2)}cqw`;
+  box.append(ta);box.querySelector(`.rpgtext[data-mk="${CSS.escape(m.id)}"]`)?.classList.add("hid");
+  const grow=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};grow();ta.oninput=grow;ta.focus();
+  let closed=false;
+  const close=async keep=>{if(closed)return;closed=true;const v=ta.value.replace(/\s+$/,""), h=+(ta.offsetHeight/el.clientHeight).toFixed(4);ta.remove();
+    if(!keep||v===(m.text||"")){rpgDraw(m.pdf.page);return}
+    if(!v){if(!fresh)await rpgSave({...m,deleted:true},m);else rpgDraw(m.pdf.page);return}
+    const next={...m,text:v.slice(0,4000),pdf:{...m.pdf,box:[b[0],b[1],b[2]||.3,h]}};
+    await rpgSave(next,fresh?null:m)};
+  ta.onblur=()=>close(true);
+  ta.onkeydown=e=>{e.stopPropagation();if(e.key==="Escape"){e.preventDefault();close(false)}if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();ta.blur()}};
+}
+
+/* ---------- stickies: a small square on the page that opens to a longer note ---------- */
+async function rpgNewSticky(n,pt){const m=await rpgSave(rpgNew("sticky",n,{box:[+Math.min(pt.x,.96).toFixed(4),+Math.min(pt.y,.97).toFixed(4)]},{note:""}),null);rpgStickyOpen(m.id)}
+function rpgStickyOpen(id){
+  $("#rpgStk")?.remove();const m=S.rd.marks.find(x=>x.id===id);if(!m?.pdf?.box)return;
+  const el=rpgPageEl(m.pdf.page);if(!el)return;const r=el.getBoundingClientRect();
+  const pop=document.createElement("div");pop.className="rpgstkpop";pop.id="rpgStk";pop.setAttribute("role","dialog");pop.setAttribute("aria-label","Sticky note");
+  pop.innerHTML=`<textarea class="wd-field" rows="5" placeholder="Write the note">${esc(m.note||"")}</textarea><div class="row"><span class="sub">Page ${m.pdf.page+1}</span><button class="btn sm" data-del>Delete</button><button class="btn sm primary" data-ok>Done</button></div>`;
+  ($("#rdView")||document.body).appendChild(pop);
+  const x=r.left+m.pdf.box[0]*r.width, y=r.top+m.pdf.box[1]*r.height;
+  pop.style.left=Math.max(8,Math.min(innerWidth-pop.offsetWidth-8,x+28))+"px";pop.style.top=Math.max(8,Math.min(innerHeight-pop.offsetHeight-8,y))+"px";
+  const ta=pop.querySelector("textarea");ta.focus();
+  let shut=false;
+  const close=async()=>{if(shut)return;shut=true;const v=ta.value.trim();pop.remove();document.removeEventListener("mousedown",out,true);
+    const cur=S.rd.marks.find(x=>x.id===id);if(cur&&!cur.deleted&&v!==(cur.note||""))await rpgSave({...cur,note:v.slice(0,4000)},cur)};
+  const out=e=>{if(!pop.contains(e.target))close()};setTimeout(()=>document.addEventListener("mousedown",out,true),0);
+  pop.querySelector("[data-ok]").onclick=close;
+  pop.querySelector("[data-del]").onclick=()=>{shut=true;pop.remove();document.removeEventListener("mousedown",out,true);rpgDelete(id)};
+  ta.onkeydown=e=>{e.stopPropagation();if(e.key==="Escape"||(e.key==="Enter"&&(e.metaKey||e.ctrlKey))){e.preventDefault();close()}};
+}
+
+/* ---------- bookmarks: "I got this far" ---------- */
+async function rpgBookmark(){
+  const P=S.rd.pg, n=P.page, have=rpgMarks(n).find(m=>m.kind==="bookmark");
+  if(have){await rpgSave({...have,deleted:true},have);toast("Bookmark removed")}
+  else{await rpgSave(rpgNew("bookmark",n,{box:[0,0]},{name:`Page ${n+1}`,color:"red"}),null);toast(`Bookmarked page ${n+1}`)}
+  const bm=$("#rpgBm");if(bm)bm.setAttribute("aria-pressed",!have);
+}
+
+/* ---------- the panel on the right in Pages ---------- */
+const rpgY=m=>m.pdf.rects?.[0]?.[1]??m.pdf.box?.[1]??m.pdf.from?.[1]??0;
+function rpgStats(){const P=S.rd.pg, N=P.info?.pages.length||0;return N?`Page ${P.page+1} of ${N} · ${Math.round((P.page+1)/N*100)}%`:""}
+function rpgSideHtml(){
+  const b=S.rd.book, t=S.rd.tab, short=(s,n)=>{s=String(s||"");return s.length>n?s.slice(0,n-1)+"…":s};
+  const ms=rdBookMarks().filter(m=>m.pdf), byPlace=(x,y)=>(x.pdf.page-y.pdf.page)||(rpgY(x)-rpgY(y));
+  const lk=ms.filter(m=>m.kind==="lookup").sort((x,y)=>(y.at||0)-(x.at||0)), hl=ms.filter(m=>["highlight","underline","strike"].includes(m.kind)).sort(byPlace),
+    nt=ms.filter(m=>m.kind==="text"||m.kind==="sticky").sort(byPlace), bm=ms.filter(m=>m.kind==="bookmark").sort(byPlace);
+  const pn=m=>`<span class="sub">p. ${m.pdf.page+1}</span>`;
+  const tabs=`<div class="rdtabs" role="tablist">${[["look","Words"],["hl","Marks"],["notes","Notes"],["bm","Bookmarks"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
+  let body="";
+  if(t==="look"||!["hl","notes","bm"].includes(t)){const seen=new Map();for(const m of lk){const k=rdNorm(m.text);if(seen.has(k))seen.get(k).n++;else seen.set(k,{m,n:1})}
+    body=`<div id="rdCur"></div>${seen.size?`<div class="rdlist">${[...seen.values()].slice(0,300).map(({m,n})=>`<button class="rdli rdli1" data-rdgo="${esc(m.id)}" data-noauto><b>${esc(short(m.text,40))}</b><span class="rdlr">${esc(short(m.info?.meaning_ja||m.result||m.info?.meaning_en||"",80))}</span>${n>1?`<span class="sub">×${n}</span>`:pn(m)}</button>`).join("")}</div>`:`<p class="sub">${b.scanned?"This scan has no text to translate.":"Click a word on the page, or drag over words, to translate."}</p>`}`}
+  if(t==="hl")body=hl.length?`<div class="rdlist">${hl.map(m=>`<div class="rdli rdhli rpgli-${esc(m.color||"yellow")}" data-noauto><span class="rdhlbar" aria-hidden="true"></span><div class="rdhlmain"><button class="rdlink" data-rdgo="${esc(m.id)}">${m.text?esc(short(m.text,220)):`<i>An area of the page</i>`}</button><span class="sub">p. ${m.pdf.page+1}${m.kind!=="highlight"?" · "+m.kind:""}</span><textarea class="wd-field rdnote" data-rdnote="${esc(m.id)}" rows="1" placeholder="Add a note">${esc(m.note||"")}</textarea></div><button class="ibtn" data-rddel="${esc(m.id)}" aria-label="Remove">✕</button></div>`).join("")}</div>`:`<p class="sub">Pick Highlight, Underline or Strike and drag over words. Off the words, Highlight marks an area.</p>`;
+  if(t==="notes")body=nt.length?`<div class="rdlist">${nt.map(m=>`<div class="rdli rdnoteli" data-noauto><button class="rdlink" data-rdgo="${esc(m.id)}">${esc(short(m.kind==="sticky"?(m.note||"Empty sticky"):m.text,200))}</button><div class="row"><span class="sub">p. ${m.pdf.page+1} · ${m.kind==="sticky"?"sticky":"text"}</span><button class="btn sm" data-rddel="${esc(m.id)}">Delete</button></div></div>`).join("")}</div>`:`<p class="sub">Pick Text and click anywhere on a page to write there. Sticky puts a small note you open with a click.</p>`;
+  if(t==="bm")body=`<button class="btn sm" id="rpgBmSide">${rpgMarks(S.rd.pg.page).some(m=>m.kind==="bookmark")?"Remove the bookmark on this page":"Bookmark this page"}</button>
+    ${bm.length?`<div class="rdlist">${bm.map(m=>`<div class="rdli rpgbmli" data-noauto><button class="btn sm" data-rdgo="${esc(m.id)}">p. ${m.pdf.page+1}</button><input class="wd-field" data-rpgbmname="${esc(m.id)}" value="${esc(m.name||"")}" aria-label="Bookmark name"><button class="ibtn" data-rddel="${esc(m.id)}" aria-label="Remove bookmark">✕</button></div>`).join("")}</div>`:`<p class="sub">Mark where you stopped. Press B on a page.</p>`}`;
+  return `<p class="rdstats">${rpgStats()}</p>${tabs}<div class="rdtabbody">${body}</div>`;
+}
+function rpgWireSide(){
+  const el=$("#rdSide");if(!el)return;
+  const bs=$("#rpgBmSide");if(bs)bs.onclick=async()=>{await rpgBookmark();rdDrawSide()};
+  el.querySelectorAll("[data-rpgbmname]").forEach(x=>{x.onkeydown=e=>{e.stopPropagation();if(e.key==="Enter")x.blur()};x.onblur=async()=>{const m=S.rd.marks.find(y=>y.id===x.dataset.rpgbmname);const v=x.value.trim().slice(0,120);if(!m||v===(m.name||""))return;await rpgSave({...m,name:v||`Page ${m.pdf.page+1}`},m)}});
+}
+function rpgGoMark(m){
+  const P=S.rd.pg;rpgGoPage(m.pdf.page,rpgY(m),true);
+  if(m.kind==="lookup")rdShowCur(m);
+  if(m.kind==="sticky"){setTimeout(()=>rpgStickyOpen(m.id),400);return}
+  P.flash=m.id;rpgDraw(m.pdf.page);setTimeout(()=>{if(P.flash===m.id){P.flash=null;rpgDraw(m.pdf.page)}},1600);
+}
+
+/* ---------- wiring ---------- */
+function rpgTool(k){const P=S.rd.pg;P.tool=k;const col=$("#rpgCol");if(col)col.className=`rpgcol rpgt-${k}`;
+  document.querySelectorAll("[data-rpgtool]").forEach(x=>{const on=x.dataset.rpgtool===k;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)});
+  rpgSelBar(null);if(P.picked){const m=S.rd.marks.find(x=>x.id===P.picked);P.picked=null;rpgMkBar(null);if(m?.pdf)rpgDraw(m.pdf.page)}}
+function rpgZoom(d){
+  const P=S.rd.pg, i=PG_ZOOMS.indexOf(P.zoom), z=PG_ZOOMS[Math.max(0,Math.min(PG_ZOOMS.length-1,(i<0?2:i)+d))];if(z===P.zoom)return;
+  const keep=P.page;P.zoom=z;try{localStorage.setItem("desk-pg-zoom",z)}catch(e){}
+  const pages=P.info.pages, maxW=Math.max(1,...pages.map(p=>p[0]));
+  document.querySelectorAll("#rpgCol .rpgpage").forEach(el=>el.style.setProperty("--pw",(pages[+el.dataset.pg][0]/maxW*z*100).toFixed(3)+"%"));
+  $("#rpgZv").textContent=Math.round(z*100)+"%";$("#rpgZo").disabled=z<=PG_ZOOMS[0];$("#rpgZi").disabled=z>=PG_ZOOMS.at(-1);
+  rpgMkBar(null);rpgSelBar(null);rpgGoPage(keep);setTimeout(()=>{rpgObserve()},0);
+}
+function rpgWire(){
+  const P=S.rd.pg, b=S.rd.book, col=$("#rpgCol");
+  const on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn};
+  document.querySelectorAll("[data-rdmode]").forEach(x=>x.onclick=()=>rdSetMode(x.dataset.rdmode));
+  document.querySelectorAll("[data-rdtheme]").forEach(x=>x.onclick=()=>{S.rd.theme=x.dataset.rdtheme;try{localStorage.setItem("desk-rd-theme",S.rd.theme)}catch(e){}rdThemeBody();
+    document.querySelectorAll("[data-rdtheme]").forEach(y=>{const k=y.dataset.rdtheme===S.rd.theme;y.classList.toggle("on",k);y.setAttribute("aria-pressed",k)})});
+  on("#rdEdit",rdEditPrompt);
+  if(!col)return;
+  document.querySelectorAll("[data-rpgtool]").forEach(x=>x.onclick=()=>rpgTool(x.dataset.rpgtool));
+  document.querySelectorAll("[data-rpgcol]").forEach(x=>x.onclick=()=>{P.color=x.dataset.rpgcol;document.querySelectorAll("[data-rpgcol]").forEach(y=>{const k=y.dataset.rpgcol===P.color;y.classList.toggle("on",k);y.setAttribute("aria-pressed",k)});if(P.picked)rpgRecolor(P.picked,P.color)});
+  document.querySelectorAll("[data-rpgsize]").forEach(x=>x.onclick=async()=>{P.size=+x.dataset.rpgsize;document.querySelectorAll("[data-rpgsize]").forEach(y=>{const k=+y.dataset.rpgsize===P.size;y.classList.toggle("on",k);y.setAttribute("aria-pressed",k)});
+    const m=P.picked&&S.rd.marks.find(y=>y.id===P.picked);if(m&&m.kind==="text")await rpgSave({...m,size:P.size},m)});
+  on("#rpgZo",()=>rpgZoom(-1));on("#rpgZi",()=>rpgZoom(1));on("#rpgUndo",rpgUndo);on("#rpgBm",rpgBookmark);
+  on("#rpgSave",async()=>{const btn=$("#rpgSave");btn.disabled=true;btn.textContent="Writing the PDF…";
+    try{const v=await xlPost(`/api/reader/books/${encodeURIComponent(b.id)}/export`,{});const a=document.createElement("a");a.href="/api/utilities/file/"+v.file;a.download="";document.body.append(a);a.click();a.remove();toast(`Saving to Downloads · ${v.marks} note${v.marks===1?"":"s"}`)}
+    catch(e){toast(e.message||"Could not write the PDF")}btn.disabled=false;btn.textContent="Save PDF with notes"});
+  const go=$("#rpgGo");go.onkeydown=e=>{e.stopPropagation();if(e.key==="Enter"){const n=parseInt(go.value,10);if(n>0)rpgGoPage(n-1);go.blur()}};go.onfocus=()=>go.select();
+  col.addEventListener("pointerdown",rpgDown);col.addEventListener("pointermove",rpgMove);col.addEventListener("pointerup",rpgUp);
+  col.addEventListener("pointercancel",()=>{const a=P.act;P.act=null;P.ghost=null;if(a){rpgDrawSel(a.n,null);rpgDraw(a.n)}});
+  col.addEventListener("dblclick",e=>{const t=e.target.closest(".rpgtext[data-mk]");if(t)rpgEditText(t.dataset.mk)});
+  rpgObserve();rdWireSide();rdDrawCur();
+  if(P.jump!=null){const j=P.jump;P.jump=null;setTimeout(()=>rpgGoPage(j),0)}
+  if(!S.rd.pgScroll){S.rd.pgScroll=true;let t=0;window.addEventListener("scroll",()=>{if(!$("#rpgCol"))return;$("#rdSelBar")?.remove();$("#rpgMkBar")?.remove();clearTimeout(t);t=setTimeout(rpgTrack,120)},{passive:true})}
+}
+/* keys in Pages: V T H U X L A R O S pick a tool, B bookmarks the page, ← → turn pages, ⌘Z undoes, Delete removes the picked mark */
+document.addEventListener("keydown",e=>{
+  if(viewId()!=="reader"||!$("#rpgCol")||$("#modal").firstChild)return;
+  const t=e.target.tagName;if(t==="INPUT"||t==="TEXTAREA"||t==="SELECT"||e.target.isContentEditable)return;
+  const P=S.rd.pg, stop=()=>{e.preventDefault();e.stopPropagation()};
+  if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==="z"){stop();e.shiftKey?rpgRedo():rpgUndo();return}
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase(), tool=PG_TOOLS.find(x=>x[2].toLowerCase()===k);
+  if(tool){stop();rpgTool(tool[0]);return}
+  if(k==="b"){stop();rpgBookmark().then(()=>rdDrawSide());return}
+  if(e.key==="ArrowRight"){stop();rpgGoPage(P.page+1);return}
+  if(e.key==="ArrowLeft"){stop();rpgGoPage(P.page-1);return}
+  if((e.key==="Delete"||e.key==="Backspace")&&P.picked){stop();rpgDelete(P.picked);return}
+  if(e.key==="Escape"){stop();rpgSelBar(null);S.rd.cur=null;rdDrawCur();if(P.picked){const m=S.rd.marks.find(x=>x.id===P.picked);P.picked=null;rpgMkBar(null);if(m?.pdf)rpgDraw(m.pdf.page)}document.querySelectorAll("#rpgCol .rpgselg").forEach(g=>g.innerHTML="")}
+},true);
+document.addEventListener("mousedown",e=>{if($("#rpgMkBar")&&!e.target.closest("#rpgMkBar")&&!e.target.closest("[data-mk]")&&!e.target.closest(".rpgbar"))$("#rpgMkBar").remove()});
+
 /* ---------- the panel on the right: counts, then Translations / Highlights / Notes ---------- */
 function rdPct(b){const chs=b.chapters_full||[];let total=0,done=0;chs.forEach((c,i)=>{const n=(c.paras||[]).length;total+=n;if(i<S.rd.ch)done+=n});
   if(b.pos?.ch===S.rd.ch)done+=b.pos.para||0;return total?Math.min(100,Math.round(done/total*100)):0}
 function rdSideHtml(){
   const b=S.rd.book;if(!b||!b.chapters_full)return "";
+  if(rdIsPages())return rpgSideHtml();
   const ms=rdBookMarks().sort((x,y)=>(y.at||0)-(x.at||0)), lk=ms.filter(m=>m.kind==="lookup"), hl=ms.filter(m=>m.kind==="highlight"), nt=ms.filter(m=>m.kind==="note"||(m.kind==="highlight"&&m.note));
   const t=S.rd.tab, short=(s,n)=>{s=String(s||"");return s.length>n?s.slice(0,n-1)+"…":s};
   const stats=`<p class="rdstats">${rdPct(b)}% read · ${lk.length} looked up${hl.length?` · ${hl.length} highlight${hl.length===1?"":"s"}`:""}</p>`;
@@ -12061,6 +12561,7 @@ function rdWireSide(){
     const top=[...document.querySelectorAll("#rdBody .rdp")].find(p=>p.getBoundingClientRect().bottom>72);
     t.value="";t.blur();await rdPutMark({id:rdMarkId(),bookId:S.rd.book.id,kind:"note",ch:S.rd.ch,para:top?+top.dataset.p:0,text:"",note:v,at:Date.now(),deleted:false});rdDrawSide()};
   if(S.rd.tab==="look")rdDrawCur();
+  if(rdIsPages())rpgWireSide();
 }
 /* keys in a book: ← → turn the chapter, Esc closes the translation */
 document.addEventListener("keydown",e=>{

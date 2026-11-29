@@ -73,7 +73,8 @@ def meta(book):
     before = sum(len(c.get("paras") or []) for c in chapters[: int(pos.get("ch") or 0)]) + int(pos.get("para") or 0)
     return {"id": book["id"], "title": book.get("title") or "Untitled", "author": book.get("author") or "", "lang": book.get("lang") or "en",
             "langSure": book.get("langSure", True), "chapters": [{"title": c.get("title") or "", "n": len(c.get("paras") or [])} for c in chapters], "paras": total,
-            "pos": pos, "progress": round(before / total, 3) if total else 0, "addedAt": book.get("addedAt") or 0,
+            "pos": pos, "progress": round(min(1, (int(pos["page"]) + 1) / int(book["pages"])), 3) if pos.get("page") is not None and book.get("pages")
+            else round(before / total, 3) if total else 0, "pages": book.get("pages") or 0, "scanned": bool(book.get("scanned")), "addedAt": book.get("addedAt") or 0,
             "lastReadAt": book.get("lastReadAt") or 0, "words": book.get("words") or 0, "file": book.get("file") or ""}
 
 
@@ -415,6 +416,13 @@ def pdf_text(path):
     return "\f".join(fix_mirrored(pg[1:]) if pg.startswith("\x01") else pg for pg in r.stdout.split("\f"))
 
 
+class NoText(ValueError):
+    """A PDF with no text at all (a scan): it is still kept, to be read and written on as pages."""
+
+
+SCANNED = [{"title": "", "paras": ["This PDF has no text to read here (it looks like a scan). Open it in Pages to read it and write on it."]}]
+
+
 def chapters_from_pdf(text):
     """Pages come apart with form feeds. Lines are joined into paragraphs: a line ending a sentence ends a paragraph when the
     page has no blank lines of its own. A page with text after an empty page starts a chapter, its first short paragraph the
@@ -456,7 +464,7 @@ def chapters_from_pdf(text):
         blank_before = False
     keep = [(i, " ".join(p.split())) for i, p in enumerate(paras) if p.strip()]
     if not keep:
-        raise ValueError("No text in this PDF (a scan has none; this reader does not do OCR)")
+        raise NoText("No text in this PDF (a scan has none; this reader does not do OCR)")
     cur = {"title": "", "paras": []}
     for i, p in keep:
         head = is_heading(p) or i in heads
@@ -491,7 +499,7 @@ def _count_words(chapters):
     return n
 
 
-def _save_new(title, author, lang, chapters, ext=None, raw=None):
+def _save_new(title, author, lang, chapters, ext=None, raw=None, scanned=False):
     text_len = sum(len(p) for c in chapters for p in c["paras"])
     if text_len > TEXT_MAX:
         raise ValueError("This book is too long for the reader (3 million characters)")
@@ -501,7 +509,9 @@ def _save_new(title, author, lang, chapters, ext=None, raw=None):
     guess, sure = detect_lang_sure(sample)
     rec = {"title": (title or "").strip()[:200] or (chapters[0]["paras"][0][:60] if chapters and chapters[0]["paras"] else "Untitled"),
            "author": (author or "").strip()[:120], "lang": lang or guess, "langSure": bool(lang) or sure, "chapters": chapters,
-           "pos": {"ch": 0, "para": 0}, "addedAt": now_ms(), "lastReadAt": 0, "updatedAt": now_ms(), "words": _count_words(chapters), "file": ""}
+           "pos": {"ch": 0, "para": 0}, "addedAt": now_ms(), "lastReadAt": 0, "updatedAt": now_ms(), "words": 0 if scanned else _count_words(chapters), "file": ""}
+    if scanned:
+        rec["scanned"] = True
     book_id = "b" + format(now_ms(), "x") + os.urandom(2).hex()
     if raw is not None and ext:
         os.makedirs(BOOKS, mode=0o700, exist_ok=True)
@@ -540,11 +550,14 @@ def add_file(data, filename=""):
             with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
                 f.write(data)
                 tmp = f.name
+            scanned = False
             try:
                 chapters = chapters_from_pdf(pdf_text(tmp))
+            except NoText:
+                chapters, scanned = SCANNED, True
             finally:
                 os.unlink(tmp)
-            return 200, _save_new(name, "", "", chapters, ".pdf", data)
+            return 200, _save_new(name, "", "", chapters, ".pdf", data, scanned=scanned)
         if b"\0" in data[:4096]:
             return 415, {"error": "Only text, .epub and PDFs with text can be read"}
         return 200, _save_new(name, "", "", chapters_from_text(_decode(data)), ".txt", data)
@@ -573,7 +586,17 @@ def set_pos(book_id, rec):
     chapters = b.get("chapters") or []
     ch = max(0, min(ch, len(chapters) - 1))
     para = max(0, min(para, len(chapters[ch].get("paras") or []) - 1)) if chapters else 0
-    b.update(pos={"ch": ch, "para": para}, lastReadAt=now_ms(), updatedAt=now_ms())
+    pos = {"ch": ch, "para": para}
+    if rec.get("page") is not None:  # the Pages view of a PDF: the page on screen, and how many there are
+        try:
+            pages = max(1, min(int(rec.get("pages") or b.get("pages") or 1), 100000))
+            pos["page"] = max(0, min(int(rec.get("page")), pages - 1))
+            b["pages"] = pages
+        except (TypeError, ValueError):
+            pass
+    elif (b.get("pos") or {}).get("page") is not None:
+        pos["page"] = b["pos"]["page"]
+    b.update(pos=pos, lastReadAt=now_ms(), updatedAt=now_ms())
     _write(_path(book_id), {k: v for k, v in b.items() if k != "id"})
     return 200, meta(b)
 
