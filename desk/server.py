@@ -79,6 +79,7 @@ import translate  # Translate: lookups, concepts across languages, card candidat
 import chrome_web_sync
 import gmail_clean
 import unimail  # the university Gmail in Replies (desk/unimail.py)
+import mail_replied  # Replies: mail you answered in Gmail closes by itself (desk/mail_replied.py)
 import deadlines  # deadlines found in mail -> the "Deadlines" Google calendar, one mail to his own inbox (desk/deadlines.py)
 import lifelog
 import utilities
@@ -2099,6 +2100,7 @@ if __name__ == "__main__":
         except Exception as e:
             print("log habits:", e, file=sys.stderr)
         threading.Thread(target=lifebots.watch, daemon=True).start()  # Morning Log Bots: the spreadsheet's rows once a day after 5:00, the Mac's time zone to the bots
+        threading.Thread(target=mail_replied.watch, daemon=True).start()  # Replies: a mail you answered in Gmail closes by itself, every 10 minutes
         threading.Thread(target=news_sync.watch, daemon=True).start()  # Sift Daily's "Make it a task" -> Desk tasks, every 5 minutes
         threading.Thread(target=rhizomebox_backup.watch, daemon=True).start()  # a daily copy of Rhizome Box (all pages and pictures)
         threading.Thread(target=transcribe_desk.watch, daemon=True).start()  # the transcriber on 8791, kept running

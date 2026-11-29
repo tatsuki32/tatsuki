@@ -4389,7 +4389,7 @@ function repliesView(){
   <div class="card empty rwclosed"><b>${xs.length} waiting · opens at ${esc(rwTime(rwNext()))}</b>Replies open at 5:00 and 16:00. Until then, nothing here needs you.</div>`;
   const groups=RSRC.map(([k,e,l])=>[e,l,xs.filter(t=>replyKind(t)===k)]).filter(g=>g[2].length);
   return `<header class="head"><div><p class="eyebrow">Today</p><h1>Replies</h1></div><button class="btn primary" id="rwDone">Replies done</button></header>
-  <p class="sub">Email, WhatsApp, LINE and follow-ups that need an answer. They stay here, off your task board. Press “Done” when answered, “Archive” for one that needs no answer, or “Make it a task” for one that is real work. “Replies done” hides them until ${esc(rwTime(rwNext()))}.</p>
+  <p class="sub">Email, WhatsApp and LINE that need an answer. They stay here, off your task board. Email you answer in Gmail leaves by itself within 10 minutes. Press “Done” when answered elsewhere, “Archive” for one that needs no answer, or “Make it a task” for one that is real work. “Replies done” hides them until ${esc(rwTime(rwNext()))}.</p>
   ${uniLine(false)}
   ${all.length?findBox("rFind",S.rq,"Search replies (email, name, subject)",xs.length):""}
   ${groups.length?groups.map(([e,l,ts])=>`<section class="card dpanel" aria-label="${l}"><div class="dhead"><h2><span class="e">${e}</span>${l}</h2><span class="sub">${ts.length}</span></div><div>${ts.map(replyRow).join("")}</div></section>`).join(""):`${S.rq&&all.length?`<div class="card empty"><b>Nothing matches “${esc(S.rq)}”</b>Try another word, or press Clear.</div>`:`<div class="card empty"><b>No replies waiting</b>New email, WhatsApp and LINE messages show up here after each import.</div>`}`}
