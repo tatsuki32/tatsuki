@@ -167,6 +167,130 @@ def talk(said, history=None):
     return 200, {"reply": reply, "sentences": sentences(reply), "lang": lang, "usd": round(usd, 5), "spent": round(spent(), 4)}
 
 
+def _lang(text):
+    return "ja" if re.search(r"[぀-ヿ一-鿿]", text) else "en"
+
+
+class _Splitter:
+    """Cuts streamed text into finished sentences (the same cuts as sentences()); a piece under 4 characters waits to join."""
+
+    def __init__(self):
+        self.buf = ""
+        self.hold = ""
+
+    def feed(self, text):
+        self.buf += text
+        clean = re.sub(r"[*#`_>\[\]]", "", self.buf)
+        parts = re.split(r"(?<=[。！？!?])\s*|(?<=[.])\s+|\n+", clean)
+        if len(parts) < 2:
+            return []
+        done, last = parts[:-1], parts[-1]
+        # keep the unfinished tail (in the raw buffer's terms: just restart from the cleaned tail)
+        self.buf = last
+        out = []
+        for d in done:
+            d = d.strip()
+            if not d:
+                continue
+            d = (self.hold + (" " if self.hold and self.hold[-1].isascii() else "") + d) if self.hold else d
+            self.hold = ""
+            if len(d) < 4:
+                self.hold = d
+            else:
+                out.append(d)
+        return out
+
+    def end(self):
+        rest = (self.hold + re.sub(r"[*#`_>\[\]]", "", self.buf)).strip()
+        self.buf = self.hold = ""
+        return [rest] if rest else []
+
+
+def _ask_stream(messages, model):
+    """Yields ("text", piece) while Claude writes, then ("usd", cost). Raises TalkError before the first piece."""
+    import lifelog
+    key = lifelog.api_key()
+    if not key:
+        raise TalkError("No Anthropic API key on this Mac")
+    body = {"model": model, "max_tokens": 1000, "system": _system(), "output_config": {"effort": "low"},
+            "messages": messages, "stream": True}
+    req = urllib.request.Request(API, data=json.dumps(body).encode(), headers={
+        "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "user-agent": "tatsuki-desk"})
+    try:
+        r = urllib.request.urlopen(req, timeout=60)
+    except urllib.error.HTTPError as e:
+        raise TalkError(f"Claude is not available ({e.code})") from None
+    except OSError:
+        raise TalkError("Couldn't reach Claude") from None
+    usage = {}
+    with r:
+        for raw in r:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue
+            try:
+                ev = json.loads(line[5:].strip())
+            except ValueError:
+                continue
+            t = ev.get("type")
+            if t == "message_start":
+                usage.update((ev.get("message") or {}).get("usage") or {})
+            elif t == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":
+                yield "text", ev["delta"].get("text") or ""
+            elif t == "message_delta":
+                usage.update(ev.get("usage") or {})
+                if (ev.get("delta") or {}).get("stop_reason") == "refusal":
+                    yield "refusal", ""
+            elif t == "error":
+                raise TalkError("Claude stopped answering")
+    pin, pout, pcache = PRICES.get(model, PRICES["claude-sonnet-5-5"])
+    usd = ((usage.get("input_tokens") or 0) * pin + (usage.get("cache_creation_input_tokens") or 0) * pin * 1.25
+           + (usage.get("cache_read_input_tokens") or 0) * pcache + (usage.get("output_tokens") or 0) * pout) / 1e6
+    yield "usd", usd
+
+
+def talk_stream(said, history=None):
+    """Like talk(), but yields events as Claude writes: {"s": sentence, "lang"} for each finished sentence, then
+    {"done": true, "reply", "spent"}, or {"error"} — so the page can start the voice on the first sentence."""
+    said = " ".join(str(said or "").split())[:4000]
+    if not said:
+        yield {"error": "Nothing was said"}
+        return
+    st = settings()
+    if spent() >= st["cap"]:
+        yield {"error": f"This month's limit (${st['cap']:.2f}) is used up. Raise it in Settings to keep talking."}
+        return
+    model = MODELS[st["model"]]
+    messages = _clean_history(history) + [{"role": "user", "content": said}]
+    cut, text, usd, lang = _Splitter(), "", 0.0, None
+    try:
+        for kind, val in _ask_stream(messages, model):
+            if kind == "text":
+                text += val
+                for sen in cut.feed(val):
+                    lang = lang or _lang(text)
+                    yield {"s": sen, "lang": lang}
+            elif kind == "refusal":
+                text = "ごめん、それはちょっと答えられない。"
+            elif kind == "usd":
+                usd = val
+    except TalkError as e:
+        if not text:
+            yield {"error": str(e)}
+            return
+    _add_spend(usd)
+    text = text.strip()
+    if not text:
+        text = "ごめん、うまく考えられなかった。もう一回言って。" if _lang(said) == "ja" else "Sorry, I lost that. Say it again?"
+        cut = _Splitter()
+        cut.feed(text)
+    lang = lang or _lang(text)
+    for sen in cut.end():
+        yield {"s": sen, "lang": lang}
+    _log({"at": time.time(), "said": said, "reply": text, "model": model, "usd": round(usd, 5)})
+    yield {"done": True, "reply": text, "lang": lang, "usd": round(usd, 5), "spent": round(spent(), 4)}
+
+
 def _log(rec):
     d = os.path.join(aitatsuki.DATA, "talks")
     os.makedirs(d, mode=0o700, exist_ok=True)

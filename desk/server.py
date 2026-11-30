@@ -1722,7 +1722,8 @@ class Handler(BaseHTTPRequestHandler):
                                                              "/api/aitatsuki/length", "/api/aitatsuki/remove-file",
                                                              "/api/aitatsuki/persona", "/api/aitatsuki/persona-build",
                                                              "/api/aitatsuki/chat", "/api/aitatsuki/talk",
-                                                             "/api/aitatsuki/steps", "/api/aitatsuki/warm"):
+                                                             "/api/aitatsuki/steps", "/api/aitatsuki/warm",
+                                                             "/api/aitatsuki/chat-stream"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             sub = urlsplit(self.path).path.rsplit("/", 1)[1]
@@ -1742,6 +1743,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if sub == "chat":
                 return self.send(*aitatsuki_talk.talk(rec.get("text"), rec.get("history")))
+            if sub == "chat-stream":  # one JSON line per finished sentence, so the voice starts before Claude is done
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                try:
+                    for ev in aitatsuki_talk.talk_stream(rec.get("text"), rec.get("history")):
+                        self.wfile.write((json.dumps(ev, ensure_ascii=False) + "\n").encode("utf-8"))
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
             if sub == "talk":
                 return self.send(*aitatsuki_talk.set_settings(rec))
             if sub == "persona-build":

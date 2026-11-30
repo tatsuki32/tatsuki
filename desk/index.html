@@ -8174,13 +8174,47 @@ function aitFiller(text){
   fetch("/api/aitatsuki/filler?lang="+lang).then(r=>r.ok?r.blob():null).then(b=>{if(!b||S.aitPlaying)return;
     try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(URL.createObjectURL(b));avAttach(aitAudio);aitAudio.play().catch(()=>{})}).catch(()=>{});
 }
+// speaks sentences in order while more are still arriving. The voice engine makes one sentence at a time, so only the
+// sentence being played and the one after it are asked for (asking for all at once made the first one wait).
+function aitPlayer(gen){
+  const texts=[],blobs=[];let ended=false,wake=null,cur=0,curReady=false;const poke=()=>{const w=wake;wake=null;if(w)w()};
+  const blob=i=>{if(!blobs[i]){blobs[i]=aitSayBlob(texts[i].t,texts[i].lang);blobs[i].catch(()=>{})}return blobs[i]};
+  (async()=>{
+    while(true){
+      while(cur>=texts.length&&!ended){await new Promise(r=>wake=r);if(gen!==aitGen)return}
+      if(cur>=texts.length)break;
+      if(!S.aitPlaying){S.aitPlaying=true;render()}aitStatus(cur?"Making the next sentence…":"Making the voice…");
+      curReady=false;let url;try{url=await blob(cur)}catch(e){aitStatus(e.message);break}
+      if(gen!==aitGen)return;curReady=true;if(cur+1<texts.length)blob(cur+1);
+      aitStatus("Speaking…");
+      await new Promise(res=>{try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);avAttach(aitAudio);aitAudio.onended=aitAudio.onerror=res;aitAudio.play().catch(res)});
+      if(gen!==aitGen)return;cur++}
+    if(gen===aitGen){S.aitPlaying=false;aitStatus("");render()}})();
+  return {push(t,lang){if(gen!==aitGen)return;texts.push({t,lang});if(curReady&&texts.length-1===cur+1)blob(cur+1);poke()},end(){ended=true;poke()}};
+}
 async function aitSend(text){
   text=String(text||"").trim();if(!text)return;
-  aitHush();if(Object.keys(S.ait?.voices||{}).length)aitFiller(text);S.aitChat=[...(S.aitChat||[]),{role:"user",content:text}];S.aitThinking=true;S.aitSt="Thinking…";render();
-  try{const out=await rflApi("POST","/api/aitatsuki/chat",{text,history:S.aitChat.slice(0,-1)});
-    S.aitChat=[...S.aitChat,{role:"assistant",content:out.reply}];S.aitThinking=false;if(S.aitT)S.aitT.spent=out.spent;S.aitSt="";render();
-    if(Object.keys(S.ait?.voices||{}).length)aitSpeak(out.sentences||[],out.lang)}
-  catch(e){S.aitThinking=false;S.aitChat=S.aitChat.slice(0,-1);S.aitSt=(e&&e.message)||"Could not answer";render()}
+  const voiced=Object.keys(S.ait?.voices||{}).length>0;
+  aitHush();if(voiced)aitFiller(text);S.aitChat=[...(S.aitChat||[]),{role:"user",content:text}];S.aitThinking=true;S.aitSt="Thinking…";render();
+  const gen=aitGen,player=voiced?aitPlayer(gen):null,said=[];let out=null;
+  try{
+    // the answer comes one sentence per line (desk/aitatsuki_talk.py talk_stream), so the first voice starts early
+    const r=await fetch("/api/aitatsuki/chat-stream",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,history:S.aitChat.slice(0,-1)})});
+    if(!r.ok||!r.body)throw new Error("Could not answer");
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+    while(true){const {value,done}=await rd.read();if(value)buf+=dec.decode(value,{stream:true});
+      let k;while((k=buf.indexOf("\n"))>=0){const line=buf.slice(0,k).trim();buf=buf.slice(k+1);if(!line)continue;let ev;try{ev=JSON.parse(line)}catch(e){continue}
+        if(ev.error)throw new Error(ev.error);
+        if(ev.s){said.push(ev.s);if(player)player.push(ev.s,ev.lang);
+          // show the words as they come
+          const tmp=[...S.aitChat.filter(m=>!m.partial),{role:"assistant",content:said.join(""),partial:true}];S.aitChat=tmp;S.aitThinking=false;if(!S.aitPlaying)render()}
+        if(ev.done)out=ev}
+      if(done)break}
+    if(!out)throw new Error("The answer was cut off");
+    S.aitChat=[...S.aitChat.filter(m=>!m.partial),{role:"assistant",content:out.reply}];S.aitThinking=false;if(S.aitT)S.aitT.spent=out.spent;
+    if(!player)S.aitSt="";render();if(player)player.end()}
+  catch(e){if(player)player.end();S.aitThinking=false;S.aitChat=S.aitChat.filter(m=>!m.partial);
+    if(!said.length)S.aitChat=S.aitChat.slice(0,-1);S.aitSt=(e&&e.message)||"Could not answer";render()}
 }
 async function aitTalkPress(){
   if(!S.aitRec){aitHush();aitStatus("Starting the microphone…");

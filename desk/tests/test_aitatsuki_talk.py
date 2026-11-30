@@ -55,5 +55,53 @@ class Limits(unittest.TestCase):
         self.assertEqual(at.set_settings({"cap": "x"})[0], 400)
 
 
+class Stream(unittest.TestCase):
+    def setUp(self):
+        self.old = (aitatsuki.DATA, aitatsuki_persona.DATA, at._ask_stream)
+        aitatsuki.DATA = aitatsuki_persona.DATA = tempfile.mkdtemp()
+        at.set_settings({"cap": 5})
+
+    def tearDown(self):
+        aitatsuki.DATA, aitatsuki_persona.DATA, at._ask_stream = self.old
+
+    def test_splitter_cuts_as_text_arrives(self):
+        c, out = at._Splitter(), []
+        for piece in ["おけ、", "こんにちは！俺も", "今日は作業", "だった。\nなんか", "楽しい。", "君は？"]:
+            out += c.feed(piece)
+        self.assertEqual(out, ["おけ、こんにちは！", "俺も今日は作業だった。", "なんか楽しい。"])
+        self.assertEqual(c.end(), ["君は？"])
+
+    def test_tiny_english_piece_keeps_its_space(self):
+        c, out = at._Splitter(), []
+        for piece in ["Hi. ", "Sure, I was coding all ", "day. What about you?"]:
+            out += c.feed(piece)
+        self.assertEqual(out + c.end(), ["Hi. Sure, I was coding all day.", "What about you?"])
+
+    def test_events_in_order_and_spend(self):
+        def fake(messages, model):
+            yield "text", "いいね。まず"
+            yield "text", "3件に絞ろう！それで"
+            yield "text", "いく？"
+            yield "usd", 0.001
+        at._ask_stream = fake
+        evs = list(at.talk_stream("やること多い"))
+        self.assertEqual([e.get("s") for e in evs if "s" in e], ["いいね。", "まず3件に絞ろう！", "それでいく？"])
+        self.assertTrue(evs[-1]["done"])
+        self.assertEqual(evs[-1]["lang"], "ja")
+        self.assertGreater(at.spent(), 0)
+
+    def test_errors(self):
+        self.assertIn("error", next(at.talk_stream("")))
+        at.set_settings({"cap": 0})
+        self.assertIn("limit", next(at.talk_stream("hi"))["error"])
+
+    def test_claude_down_before_any_text(self):
+        def fake(messages, model):
+            raise at.TalkError("Couldn't reach Claude")
+            yield  # noqa
+        at._ask_stream = fake
+        self.assertEqual(list(at.talk_stream("hi")), [{"error": "Couldn't reach Claude"}])
+
+
 if __name__ == "__main__":
     unittest.main()
