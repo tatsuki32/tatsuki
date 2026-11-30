@@ -6,7 +6,9 @@ import Cocoa
 
 let port = ProcessInfo.processInfo.environment["DESK_PORT"] ?? "4747"
 let apiURL = URL(string: "http://127.0.0.1:\(port)/api/menubar")!
-let titleMax = 20          // characters of a title in the menu bar
+// characters of a title in the menu bar, longest first. When the line does not fit beside the front app's menus,
+// macOS hides it, so it steps down to a shorter form (0 = only the time) and tries a longer one again later.
+let titleSteps = [20, 12, 6, 0]
 let menuTitleMax = 48      // characters of a title in the list
 let flipSeconds = 10.0
 let fetchSeconds = 60.0
@@ -58,6 +60,8 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var loaded = false
     var deskOff = false
     var showTask = false
+    var step = 0               // index into titleSteps
+    var lastGrow = Date()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -66,7 +70,14 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         draw()
         fetch()
         Timer.scheduledTimer(withTimeInterval: fetchSeconds, repeats: true) { _ in self.fetch() }
-        Timer.scheduledTimer(withTimeInterval: flipSeconds, repeats: true) { _ in self.showTask.toggle(); self.draw() }
+        Timer.scheduledTimer(withTimeInterval: flipSeconds, repeats: true) { _ in
+            self.showTask.toggle()
+            if self.step > 0 && Date().timeIntervalSince(self.lastGrow) > 180 { self.step = 0; self.lastGrow = Date() }
+            self.draw()
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
+            self.step = 0; self.draw()
+        }
         // waking from sleep: read again at once, the old numbers are stale
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in self.fetch() }
     }
@@ -117,18 +128,30 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func lineText() -> String {
+        let n = titleSteps[step]
         let ev = nextEvent(), tk = due.first ?? plan.first
-        if ev == nil && tk == nil { return loaded ? "Nothing next" : (deskOff ? "Desk is off" : "…") }
+        if ev == nil && tk == nil { return loaded ? (n > 0 ? "Nothing next" : "–") : (deskOff ? (n > 0 ? "Desk is off" : "Off") : "…") }
         let useTask = (showTask && tk != nil) || ev == nil
-        if useTask, let t = tk { return cut(t.title, titleMax) + " · " + taskWhen(t) }
+        if useTask, let t = tk { return n > 0 ? cut(t.title, n) + " · " + taskWhen(t) : "Task " + taskWhen(t) }
         let e = ev!
-        return cut(e.title, titleMax) + " " + eventWhen(e)
+        return n > 0 ? cut(e.title, n) + " " + eventWhen(e) : "Next " + eventWhen(e)
+    }
+
+    /// macOS hides a status item that collides with the front app's menus: shorten until it shows
+    func fit() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            guard let w = self.item.button?.window else { return }
+            if !w.occlusionState.contains(.visible) && self.step < titleSteps.count - 1 {
+                self.step += 1; self.draw()
+            }
+        }
     }
 
     func draw() {
         guard let b = item.button else { return }
         let f = NSFont.menuBarFont(ofSize: 0)
         b.attributedTitle = NSAttributedString(string: lineText(), attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: f.pointSize, weight: .regular)])
+        fit()
     }
 
     // MARK: the list
