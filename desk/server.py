@@ -75,6 +75,7 @@ import cards_sync
 import card_media  # flashcard photos from Wikimedia Commons (desk/card_media.py)
 import reader
 import reader_pages  # Reader "Pages": a PDF as printed, with notes written on top (app/pdfpages.swift)
+import reader_drive  # Reader: books picked from Google Drive (read only, the Transcribe connection)
 import reader_parallel  # Reader side by side: a chapter and its translation (sent to Claude only when asked)
 import langmap  # Language Map: countries, languages, regions and peoples from public data (desk/langmap.py, langmap_build.py)
 import translate  # Translate: lookups, concepts across languages, card candidates (desk/translate.py)
@@ -1170,6 +1171,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, menubar.state(DATA, load))
         if path == "/api/news/today":  # Sift Daily's headlines, kept by news_sync every 5 minutes
             return self.send(200, news_sync.today())
+        if path == "/api/reader/drive":  # Reader: one folder, the recent files or a search in Google Drive (not saved)
+            q = parse_qs(urlsplit(self.path).query)
+            return self.send(*reader_drive.listing((q.get("folder") or [""])[0], (q.get("view") or ["mine"])[0], (q.get("q") or [""])[0]))
         if path == "/api/reader/books":  # Desk Reader: the books on this Mac (desk/reader.py); titles and progress only
             return self.send(200, reader.list_books())
         m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/parallel/(\d+)", path)
@@ -1914,6 +1918,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*reader_pages.export(step[2], load_locked("readmarks")))
             if method == "POST" and len(step) == 4 and step[1] == "books" and step[3] == "remove":
                 return self.send(*reader.remove(step[2]))
+            if method == "POST" and step[1:] == ["drive", "import"]:  # a file from Google Drive becomes a book (once)
+                return self.send(*reader_drive.take(rec.get("id")))
+            if method == "POST" and step[1:] == ["drive", "connect"]:
+                return self.send(*reader_drive.connect())
             if method == "POST" and step[1:] == ["speak"]:
                 code, out = reader.speak(rec)
                 kind = "audio/mpeg" if code == 200 and (out[:3] == b"ID3" or out[:1] == b"\xff") else "audio/mp4"  # Google sends MP3, say makes m4a

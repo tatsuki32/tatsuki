@@ -2036,6 +2036,17 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
 .cdimport{padding:var(--s2) 0}
 .cdcode{margin:var(--s1) 0;padding:var(--s2) var(--s3);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-s);font-size:var(--t1);overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .cdpop{width:min(560px,100%)}
+.rddrv{width:min(640px,100%)}
+.rddpath{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center;min-height:24px}
+.rddpath .lnk{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit}
+.rddlist{display:grid;gap:4px;max-height:min(420px,55vh);overflow:auto}
+.rddrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--s2);text-align:left;padding:var(--s1) var(--s2);background:var(--surface-2);border:1px solid transparent;border-radius:var(--r);color:var(--ink);cursor:pointer;font:inherit}
+.rddrow b{overflow-wrap:anywhere;font-weight:400}
+.rddrow .sub{grid-column:1}
+.rddrow .rddin,.rddrow .sub:last-child:not(:nth-child(2)){grid-column:2;grid-row:1;align-self:center}
+.rddrow.on,.rddrow:hover{border-color:var(--accent)}
+.rddin{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px}
+.rddconn{display:grid;gap:var(--s2);justify-items:start}
 .cdcard{display:grid;gap:var(--s2);padding:var(--s4) var(--s3);min-height:200px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);align-content:center;cursor:pointer}
 .cdcard.flip{cursor:default}
 .cdfront{display:grid;gap:var(--s1);justify-items:start}
@@ -11950,7 +11961,7 @@ const rdCardsOf=id=>cdLive().filter(c=>c.book?.id===id).length;
 function readerView(){
   const id=rdBookId();if(id)return rdReadView(id);
   const books=S.rd.books;
-  const wrap=x=>`<div class="money rdv" id="rdView"><header class="head"><div><h1>Reader</h1><p class="sub">Books and pasted text, read aloud. Tap a word for its meaning and make it a card.</p></div><button class="btn primary" id="rdAdd">Add a book</button></header>${x}</div>`;
+  const wrap=x=>`<div class="money rdv" id="rdView"><header class="head"><div><h1>Reader</h1><p class="sub">Books and pasted text, read aloud. Tap a word for its meaning and make it a card.</p></div><span class="row"><button class="btn" id="rdDrive">From Google Drive</button><button class="btn primary" id="rdAdd">Add a book</button></span></header>${x}</div>`;
   if(!LOCALAPI)return wrap(`<p class="due">The Reader works in the Desk app on the Mac.</p>`);
   if(S.rd.err&&!books)return wrap(`<p class="due">Could not load the books. Is the server running?</p>`);
   if(!books)return wrap(`<p class="due">Loading…</p>`);
@@ -11964,7 +11975,7 @@ function readerView(){
 function rdAddPrompt(){
   if($("#modal").firstChild)return;
   $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop cdpop" role="dialog" aria-modal="true" aria-label="Add a book"><div class="top"><h2>Add a book</h2><button class="ibtn" id="cdX" aria-label="Close">✕</button></div>
-    <div class="row"><button class="btn primary" id="rdFileBtn">Choose a file</button><span class="sub">.txt, .epub or a PDF (up to 50 MB). A PDF opens as its pages, to write on.</span><input type="file" id="rdFile" accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden></div>
+    <div class="row"><button class="btn primary" id="rdFileBtn">Choose a file</button><button class="btn" id="rdFromDrive">From Google Drive</button><span class="sub">.txt, .epub or a PDF (up to 50 MB). A PDF opens as its pages, to write on.</span><input type="file" id="rdFile" accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf" hidden></div>
     <p class="sub" style="margin:0">Or paste the text:</p><textarea class="wd-field" id="rdText" rows="6" placeholder="Paste a chapter, an article, anything"></textarea>
     <div class="row"><input class="wd-field" id="rdTitle" placeholder="Title (optional)" style="flex:1"><input class="wd-field" id="rdAuthor" placeholder="Author (optional)" style="flex:1"></div>
     <div class="row"><select class="wd-field cdsel" id="rdLang" aria-label="Language"><option value="">Language: auto</option>${Object.entries(RD_LANGS).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select><button class="btn primary" id="rdPasteGo">Add the text</button></div>
@@ -11972,13 +11983,61 @@ function rdAddPrompt(){
   const close=()=>{$("#modal").innerHTML=""};$("#cdX").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};$("#scrim").onkeydown=e=>{if(e.key==="Escape"){e.stopPropagation();close()}};
   const msg=t=>{const m=$("#rdAddMsg");if(m)m.textContent=t};
   const done=b=>{close();S.rd.at=0;rdLoad(true).then(()=>{location.hash="reader/"+b.id});toast("Added: "+(b.title||"book"))};
-  $("#rdFileBtn").onclick=()=>$("#rdFile").click();
+  $("#rdFileBtn").onclick=()=>$("#rdFile").click();$("#rdFromDrive").onclick=()=>{close();rdDrivePrompt()};
   $("#rdFile").onchange=async()=>{const f=$("#rdFile").files[0];if(!f)return;msg("Reading "+f.name+"…");$("#rdFileBtn").disabled=true;
     try{const r=await fetch("/api/reader/books",{method:"POST",headers:{"X-Desk-Upload":"1","X-File-Name":encodeURIComponent(f.name)},body:f});const v=await r.json();if(!r.ok)throw new Error(v.error||r.status);done(v)}
     catch(e){msg(String(e.message||"Could not read the file"));$("#rdFileBtn").disabled=false}};
   $("#rdPasteGo").onclick=async()=>{const text=$("#rdText").value;if(!text.trim()){$("#rdText").focus();return}$("#rdPasteGo").disabled=true;msg("Adding…");
     try{const v=await api("POST","/api/reader/books",{text,title:$("#rdTitle").value,author:$("#rdAuthor").value,lang:$("#rdLang").value});done(v)}catch(e){msg("Could not add the text");$("#rdPasteGo").disabled=false}};
   $("#rdText").focus();
+}
+
+/* ---------- Reader: a book from Google Drive (reader_drive.py; read only, the Transcribe connection) ---------- */
+function rdDrivePrompt(){
+  if($("#modal").firstChild)return;
+  const D={view:"mine",folder:"",q:"",path:[],files:[],sel:0,busy:"",msg:"",conn:true,loading:true};let seq=0,qt=0;
+  $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop cdpop rddrv" role="dialog" aria-modal="true" aria-label="Add a book from Google Drive"><div class="top"><h2>From Google Drive</h2><button class="ibtn" id="cdX" aria-label="Close">✕</button></div>
+    <input class="wd-field" id="rddQ" type="search" placeholder="Search Drive by name" aria-label="Search Drive by name" autocomplete="off">
+    <span class="rdseg" role="group" aria-label="Where">${[["mine","My Drive"],["recent","Recent"],["shared","Shared with me"]].map(([k,l])=>`<button class="btn sm" data-rddv="${k}">${l}</button>`).join("")}</span>
+    <div id="rddBody"></div><p class="sub" id="rddMsg">PDF, EPUB, text and Google Docs. The book is copied to this Mac; nothing is changed in Drive.</p></div></div>`;
+  const close=()=>{$("#modal").innerHTML=""};
+  const size=n=>!n?"":n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+  const day=t=>{if(!t)return"";const d=new Date(t);return d.toLocaleDateString("en-US",{month:"short",day:"numeric",...(d.getFullYear()!==new Date().getFullYear()?{year:"numeric"}:{})})};
+  const draw=()=>{
+    document.querySelectorAll("[data-rddv]").forEach(b=>{const on=!D.q&&b.dataset.rddv===D.view;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});
+    const body=$("#rddBody");if(!body)return;
+    if(!D.conn){body.innerHTML=`<div class="rddconn"><p>Connect Google Drive once to pick books from it. It is the same read-only connection Transcribe uses.</p><button class="btn primary" id="rddConnect">Connect Google Drive</button></div>`;
+      $("#rddConnect").onclick=async()=>{$("#rddConnect").disabled=true;D.msg="Finish the sign-in in the browser, then come back here.";draw();
+        try{await api("POST","/api/reader/drive/connect",{});let n=0;const t=setInterval(async()=>{n++;await load();if(D.conn||n>60||!$("#rddBody"))clearInterval(t)},5000)}catch(e){D.msg="Could not start the sign-in";draw()}};
+      $("#rddMsg").textContent=D.msg||"Nothing is changed in Drive.";return}
+    const crumbs=D.q?`<span class="sub">Results for “${esc(D.q)}”</span>`:D.view==="mine"?[`<button class="lnk" data-rddgo="">My Drive</button>`,...D.path.map(p=>p.id?`<button class="lnk" data-rddgo="${esc(p.id)}">${esc(p.name)}</button>`:`<span class="sub">…</span>`)].join(`<span class="sub" aria-hidden="true">›</span>`):"";
+    const rows=D.files.map((f,i)=>`<button class="rddrow${i===D.sel?" on":""}" data-rddi="${i}"${D.busy?" disabled":""}><b data-noauto>${esc(f.name)}</b><span class="sub">${f.kind==="Folder"?"Folder":[f.kind,day(f.modified),size(f.size)].filter(Boolean).join(" · ")}</span>${D.busy===f.id?`<span class="sub">Adding…</span>`:f.book?`<span class="rddin">In Reader</span>`:""}</button>`).join("");
+    body.innerHTML=`<div class="rddpath">${crumbs}</div><div class="rddlist" role="listbox" aria-label="Files">${D.loading?`<p class="sub">Loading…</p>`:rows||`<p class="sub">${D.q?"Nothing with that name.":"No books here."}</p>`}</div>`;
+    body.querySelectorAll("[data-rddgo]").forEach(b=>b.onclick=()=>open1({kind:"Folder",id:b.dataset.rddgo}));
+    body.querySelectorAll("[data-rddi]").forEach(b=>b.onclick=()=>open1(D.files[+b.dataset.rddi]));
+    $("#rddMsg").textContent=D.msg||"PDF, EPUB, text and Google Docs. The book is copied to this Mac; nothing is changed in Drive.";
+  };
+  const load=async()=>{const my=++seq;D.loading=true;draw();
+    try{const v=await api("GET","/api/reader/drive?"+new URLSearchParams({view:D.view,folder:D.folder,q:D.q}));if(my!==seq)return;
+      D.conn=v.connected!==false;D.files=v.files||[];D.path=v.path||[];D.sel=0;D.msg=v.error||(v.more?"Showing the first 200. Search to find others.":"")}
+    catch(e){if(my!==seq)return;D.files=[];D.msg="Can't reach Google Drive. Check the internet connection"}
+    D.loading=false;draw()};
+  const open1=async f=>{if(!f||D.busy)return;
+    if(f.kind==="Folder"){D.q="";$("#rddQ").value="";D.view="mine";D.folder=f.id;return load()}
+    if(f.book){close();location.hash="reader/"+f.book;return}
+    D.busy=f.id;D.msg="";draw();
+    try{const r=await fetch("/api/reader/drive/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:f.id})});const v=await r.json();
+      if(!r.ok){if(v.connect)D.conn=false;throw new Error(v.error||"Could not add this file")}
+      close();S.rd.at=0;rdLoad(true).then(()=>{location.hash="reader/"+v.id});toast((v.existing?"Already in the Reader: ":"Added: ")+(v.title||"book"))}
+    catch(e){D.busy="";D.msg=String(e.message||"Could not add this file");draw()}};
+  document.querySelectorAll("[data-rddv]").forEach(b=>b.onclick=()=>{D.view=b.dataset.rddv;D.folder="";D.q="";$("#rddQ").value="";load()});
+  $("#rddQ").oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{D.q=$("#rddQ").value.trim();load()},300)};
+  $("#cdX").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
+  $("#scrim").onkeydown=e=>{
+    if(e.key==="Escape"){e.stopPropagation();close();return}
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!D.files.length)return;D.sel=Math.max(0,Math.min(D.files.length-1,D.sel+(e.key==="ArrowDown"?1:-1)));draw();$(`[data-rddi="${D.sel}"]`)?.scrollIntoView({block:"nearest"});return}
+    if(e.key==="Enter"&&e.target.id==="rddQ"){e.preventDefault();open1(D.files[D.sel])}};
+  $("#rddQ").focus();load();
 }
 
 /* ---------- Reader: one book ---------- */
@@ -12052,7 +12111,7 @@ function rdGoCh(i,dir){
 }
 function wireRd(){
   const on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn};
-  on("#rdAdd",rdAddPrompt);
+  on("#rdAdd",rdAddPrompt);on("#rdDrive",rdDrivePrompt);
   const b=S.rd.book;
   if($("#rpgCol")||(b&&!b.loading&&!b.error&&$("#rdView.rpgv"))){rpgWire();return}
   if(!b||!$("#rdBody"))return;

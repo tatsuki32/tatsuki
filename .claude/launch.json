@@ -146,6 +146,12 @@
       "port": 4786
     },
     {
+      "name": "desk-readerdrive-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "python3 desk/tests/fake_drive.py 8788 & mkdir -p /tmp/claude/desk-readerdrive-test/data && cd desk && READER_DRIVE_URL=http://127.0.0.1:8788 DESK_DATA_DIR=/tmp/claude/desk-readerdrive-test/data DESK_READER_DIR=/tmp/claude/desk-readerdrive-test DESK_PORT=${PORT:-4770} exec python3 server.py"],
+      "port": 4770
+    },
+    {
       "name": "desk-pages-test",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": ["-c", "mkdir -p /tmp/claude/desk-pages-test/data && cd desk && DESK_DATA_DIR=/tmp/claude/desk-pages-test/data DESK_READER_DIR=/tmp/claude/desk-pages-test DESK_PORT=${PORT:-4771} exec python3 server.py"],
