@@ -32,6 +32,12 @@
       "port": 4773
     },
     {
+      "name": "desk-people-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "T=/tmp/claude/desk-people-test && rm -rf $T && mkdir -p $T && cd desk && export DESK_DATA_DIR=$T PEOPLE_DIR=$T/people PEOPLE_SOURCE=$T/source.xlsx PEOPLE_IG_DIR=$T/ig && python3 tests/people_fixture.py $T && DESK_PORT=${PORT:-4769} exec python3 server.py"],
+      "port": 4769
+    },
+    {
       "name": "desk-test",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": ["-c", "cd desk && DESK_PORT=${PORT:-4791} exec python3 server.py"],

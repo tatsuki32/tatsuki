@@ -1238,6 +1238,20 @@ body.cpfocus .cp{grid-template-columns:minmax(0,1fr)}
 .mdlmain{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
 .mdlrow .unacts{margin-left:auto}
 .mdledit{display:flex;flex-wrap:wrap;gap:var(--s2);width:100%}
+.ppltabs{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) 0}
+.pplbar{display:flex;flex-wrap:wrap;gap:var(--s2);margin-bottom:var(--s3)}.pplbar input{flex:1 1 240px;min-width:0}.pplbar select{flex:0 1 180px;min-width:0}
+.pplrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s3);padding:var(--s2) 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.pplrow:first-of-type{border-top:0}.pplrow:hover .pplname{text-decoration:underline}
+.pplname{font-weight:700;min-width:9em}.pplrole{flex:1 1 240px;min-width:0;color:var(--ink-2);overflow-wrap:anywhere}
+.pplwhy{flex:1 1 100%;font-size:var(--t2);color:var(--ink-2)}
+.pplrels{display:flex;flex-wrap:wrap;gap:var(--s1)}.pplrel{font-size:var(--t1);border:1px solid var(--line);border-radius:999px;padding:0 var(--s2);color:var(--muted)}
+.pplok{font-size:var(--t1);color:var(--muted)}
+.pplacts{flex-wrap:wrap;margin-top:var(--s2)}
+.pplform{display:grid;gap:var(--s2)}.pplf{display:grid;gap:var(--s1)}.pplf>span{font-size:var(--t2);color:var(--muted)}.pplf input,.pplf textarea,.pplf select{width:100%;min-width:0;box-sizing:border-box}
+.pplmode{margin-bottom:var(--s2)}
+.pplcard p{margin:0 0 var(--s1)}
+.ppldup{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center;padding:var(--s2) 0;border-top:1px solid var(--line)}.pplside{flex:1 1 200px;min-width:0;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+.pplco{border-top:1px solid var(--line);padding:var(--s2) 0}.pplco summary{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s3);cursor:pointer}
 .mdledit input{min-width:0;flex:1 1 160px}
 @media (max-width:760px){.urow{grid-template-columns:minmax(0,1fr) 3em 5em 4.5em}.urow .uw{display:none}.urow.ucards{grid-template-columns:minmax(0,1fr) 3em 5.5em 4.5em}.urow.ubtns{grid-template-columns:minmax(0,1fr) 3em 5.5em}}
 .pcline,.rflline{justify-self:start;text-decoration:none}
@@ -2630,7 +2644,7 @@ S.projects=[];S.sections=[];S.okrs=[];S.krOpen={};S.projFilter="all";S.pDone=fal
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const okUrl=u=>/^(https:\/\/|file:\/\/|#)/.test(u||"");
-const viewId=()=>{const h=(location.hash||"").slice(1);if(h==="mail")return "tasks";if(h==="inbox")return "presents";if(/^project\//.test(h))return "project";if(/^minutes\//.test(h))return "minutes";if(/^meetcheck\//.test(h))return "meetcheck";if(/^reflect\//.test(h))return "reflect";if(/^forms\//.test(h))return "forms";if(/^task\//.test(h))return "tasks";if(/^concept\//.test(h))return "translate";if(/^langmap[\/?]/.test(h)||/^language\//.test(h))return "langmap";if(/^reader\//.test(h))return "reader";if(/^words\//.test(h))return "words";if(h==="cards/review")return "cards";return VIEWS.some(v=>v.id===h&&v.g!=="hidden")?h:"home"}; // the morning mail screen moved into the tasks
+const viewId=()=>{const h=(location.hash||"").slice(1);if(h==="mail")return "tasks";if(h==="inbox")return "presents";if(/^project\//.test(h))return "project";if(/^minutes\//.test(h))return "minutes";if(/^people\//.test(h))return "people";if(/^meetcheck\//.test(h))return "meetcheck";if(/^reflect\//.test(h))return "reflect";if(/^forms\//.test(h))return "forms";if(/^task\//.test(h))return "tasks";if(/^concept\//.test(h))return "translate";if(/^langmap[\/?]/.test(h)||/^language\//.test(h))return "langmap";if(/^reader\//.test(h))return "reader";if(/^words\//.test(h))return "words";if(h==="cards/review")return "cards";return VIEWS.some(v=>v.id===h&&v.g!=="hidden")?h:"home"}; // the morning mail screen moved into the tasks
 const viewLabel=id=>(VIEWS.find(v=>v.id===id)||{}).label||id;
 /* Old mail data has Japanese topics: keep those titles in Japanese, new ones in English */
 const JA_RE=/[ぁ-んァ-ン一-龥]/;
@@ -2659,7 +2673,8 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="focus")+1,0,{id:"study",e:"
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="focus")+1,0,{id:"notices",e:"🔔",label:"Notifications",g:"today"}); // Mac notifications: desk/notify.py decides, this page lists and sets
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notices")+1,0,{id:"glance",e:"👀",label:"Glance",g:"today"}); // focus in numbers (video mode) or a remark every 15 minutes (photo mode), and the bedtime reminder (desk/glance.py, desk/bedtime.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"book",e:"🗓️",label:"Bookings",g:"today"}); // the rules and the list behind tany.im/book; the page runs in the tany.im Worker (desk/book.py)
-if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"deadlines",e:"📅",label:"Deadlines",g:"today"}); // deadlines found in mail, on the Google calendar "Deadlines" (desk/deadlines.py)
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"deadlines",e:"📅",label:"Deadlines",g:"today"}); 
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"people",e:"🧑‍🤝‍🧑",label:"People",g:"today"}); // who to ask, who fits an introduction, one person a week to say hi to (desk/people.py) // deadlines found in mail, on the Google calendar "Deadlines" (desk/deadlines.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notes"),0,{id:"reflect",e:"🪞",label:"Reflections",g:"write"}); // late or missed things, written up and published to Rhizome Box (desk/reflect.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"meetcheck",e:"🤝",label:"Meeting check",g:"today"}); // four questions decide whether a meeting earns its place (desk/meetcheck.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="memolink")+1,0,{id:"money",e:"💰",label:"Money",g:"write"}); // statements stay on this Mac
@@ -6203,7 +6218,7 @@ function navCount(id){
    The rail holds about ten rows: the four daily screens, Pinned, Recent and Projects. Everything else (all 60-odd screens,
    Not tried yet, Rarely used, Hidden, Tools) is one press away in "All screens" (A key), grouped by what you do. */
 const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make & share"],["mac","Money & Mac"],["look","Look back"]];
-const VG_OF={home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
+const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
   notes:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",
@@ -6437,6 +6452,7 @@ function home(){
   ${mdlLine()}
   ${mtgHomeLine()}
   ${rflHome()}
+  ${pplHome()}
   ${todayBlock()}
   ${suggCard()}
   ${homeRows()}
@@ -7524,6 +7540,7 @@ function render(){
     {const st=mn();if(!st.force&&st.docView&&st.docView===mnId()&&$(".mnframe"))return;st.force=false} /* the embedded Google Doc loads once: a redraw would reload it (a new visit in the browser each time) */$("#view").innerHTML=searchResults()+mnView();wire();wireMn();return}
   if(viewId()==="post"){if(!ps().data&&!ps().loading)psLoad();if(!document.activeElement?.closest?.(".psedit")||!$("#psView"))psDraw();return} // a redraw from elsewhere never takes the text being typed
   if(viewId()==="forms"){fmSync();if(!document.activeElement?.closest?.(".fmed,.fmbox,.fmtitle")||!$("#fmView"))fmDraw();return} // a redraw from elsewhere never takes the text being typed
+  if(viewId()==="people"){pplLoad();if(!document.activeElement?.closest?.("#pplView input,#pplView textarea,#pplView select")||!$("#pplView"))pplDraw();return} // a redraw never takes the words being typed
   if(viewId()==="deadlines"){mdlLoad();if(!document.activeElement?.closest?.(".mdledit")||!$("#mdlView")){$("#view").innerHTML=searchResults()+mdlView();wire();wireMdl()}return} // a redraw never takes a date being typed
   if(viewId()==="book"){if(!bkg().data&&!bkg().loading)bkgLoad();if(!document.activeElement?.closest?.(".bkgedit")||!$("#bkgView"))bkgDraw();return} // a redraw from elsewhere never takes the rules being typed
   if(viewId()!=="campus")document.body.classList.remove("cpfocus");
@@ -10393,6 +10410,134 @@ document.addEventListener("click",async e=>{
     let n=0;const iv=setInterval(async()=>{await mdlLoad(true);if(++n>60||!S.mdl?.connecting)clearInterval(iv)},5000)}else b.disabled=false;
 });
 if(LOCALAPI){mdlLoad();setInterval(()=>{if(["home","deadlines"].includes(viewId())&&!document.hidden)mdlLoad()},10*60000)}
+/* People (#people, #people/<id>; desk/people.py): business cards, Facebook, Instagram and friends as one list, kept in the
+   Google Sheet "People DB". Ask = who could help / who fits an introduction request (Claude sees no names or contacts).
+   Edits here go to the sheet; edits in the sheet come back within 5 minutes. Requirements: https://claude.ai/artifact/DJC3KQpqi4jJB2sd1qSS3J */
+S.ppl={data:null,at:0,tab:(()=>{try{return localStorage.getItem("desk-ppltab")||"ask"}catch(e){return "ask"}})(),q:"",rel:"",field:"",country:"",more:1,ask:null,asking:false,askText:"",askMode:"help",home:null};
+const PPLREL={card:"Card",facebook:"Facebook",instagram:"Instagram",friend:"Friend",sns:"SNS",x:"X",linkedin:"LinkedIn",line:"LINE"};
+const PPLSURE={public:"Checked online",card:"From the card",you:"Set by you",friend:"From Friends DB"};
+const pplId=()=>{const h=(location.hash||"").slice(1);return /^people\//.test(h)?decodeURIComponent(h.slice(7)):""};
+async function pplLoad(force){
+  if(!LOCALAPI||S.ppl.loading||(!force&&S.ppl.at&&Date.now()-S.ppl.at<60000))return;S.ppl.loading=true;
+  try{const v=await api("GET","/api/people");S.ppl.data=v;S.ppl.at=Date.now();S.ppl.map=Object.fromEntries(v.people.map(p=>[p.id,p]));if(viewId()==="people")pplDraw()}catch(e){}
+  S.ppl.loading=false;
+}
+function pplLinks(p){
+  const u=(h,base)=>/^https?:/.test(h)?h:base+encodeURIComponent(h.replace(/^@/,""));
+  return [p.ig&&["Instagram",u(p.ig,"https://www.instagram.com/")],p.fb&&["Facebook",u(p.fb,"https://www.facebook.com/")],p.li&&["LinkedIn",u(p.li,"https://www.linkedin.com/in/")],
+    p.x&&["X",u(p.x,"https://x.com/")],p.web&&["Web",/^https?:/.test(p.web)?p.web:"https://"+p.web]].filter(Boolean)
+    .map(([t,h])=>`<a class="btn sm" href="${esc(h)}" target="_blank" rel="noopener">${t}</a>`).join("");
+}
+function pplRels(p){return (p.relations||[]).map(r=>`<span class="pplrel">${esc(PPLREL[r]||r)}</span>`).join("")}
+function pplRow(p,why){
+  const role=[p.company,p.title].filter(Boolean).join(" · ");
+  return `<a class="pplrow" href="#people/${encodeURIComponent(p.id)}"><span class="pplname">${esc(p.name)}</span><span class="pplrole">${esc(role||(p.igOnly?"Instagram only":""))}${p.titleSure==="public"?` <span class="pplok">Checked online</span>`:""}</span>${why?`<span class="pplwhy">${esc(why)}</span>`:""}<span class="pplrels">${pplRels(p)}</span></a>`;
+}
+function pplCopy(label,val){return val?`<button class="btn sm" data-pplcopy="${esc(val)}">Copy ${label}</button>`:""}
+function pplPerson(p){
+  const v=S.ppl.data,dups=(v.duplicates||[]).filter(d=>d.a===p.id||d.b===p.id);
+  const f=(k,label,ph,area)=>`<label class="pplf"><span>${label}</span>${area?`<textarea name="${k}" rows="2" placeholder="${esc(ph||"")}">${esc(p[k]||"")}</textarea>`:`<input name="${k}" value="${esc(p[k]||"")}" placeholder="${esc(ph||"")}">`}</label>`;
+  const roles=(p.roles||[]).length>1?mpanel("Titles over time","",(p.roles||[]).map(r=>`<p class="sub">${esc([r.company,r.dept,r.title].filter(Boolean).join(" · "))}${r.since?` · card from ${esc(r.since)}`:""}</p>`).join("")):"";
+  const sure=PPLSURE[p.titleSure]||"";
+  return `<div id="pplView" data-noauto><header class="head"><div><p class="eyebrow"><a href="#people">People</a></p><h1>${esc(p.name)}</h1></div></header>
+  <section class="card mpanel pplcard"><p><b>${esc([p.company,p.dept].filter(Boolean).join(" · ")||"No company")}</b></p><p>${esc(p.title||"")}</p>
+    <p class="sub">${sure?esc(sure):""}${p.titleUrl?` · <a href="${esc(p.titleUrl)}" target="_blank" rel="noopener">source</a>`:""}${p.checked?` · looked up ${esc(p.checked)}`:""}${p.titleSure==="card"?" · may be out of date: ask before you introduce":""}</p>
+    <p class="pplrels">${pplRels(p)}</p>
+    <div class="unacts pplacts">${pplLinks(p)}${pplCopy("email",(p.emails||[])[0])}${pplCopy("phone",(p.phones||[])[0]?.replace(/^[^:]+:\s*/,""))}</div>
+    ${p.emails?.length>1||p.phones?.length>1?`<p class="sub">${esc([...(p.emails||[]),...(p.phones||[])].join(" · "))}</p>`:""}
+    ${(p.badMails||[]).length?`<p class="due">Mail as read from the card, check it: ${esc(p.badMails.join(", "))}</p>`:""}</section>
+  ${dups.map(d=>{const o=S.ppl.map[d.a===p.id?d.b:d.a];return o?`<div class="unote"><span>Maybe the same person: <a href="#people/${encodeURIComponent(o.id)}">${esc(o.name)}</a> · ${esc(o.company||"")}</span><span class="unacts"><button class="btn sm" data-pplmerge="${esc(d.a)}|${esc(d.b)}|merge">Merge</button><button class="btn sm" data-pplmerge="${esc(d.a)}|${esc(d.b)}|no">Not same</button></span></div>`:""}).join("")}
+  ${roles}
+  <form class="card mpanel pplform" data-pplform="${esc(p.id)}"><div class="mpanelh"><h2>Details</h2><span class="sub">Saved to the People DB sheet</span></div>
+    ${f("company","Company")}${f("title","Title")}${f("expertise","Can help with","Taxes in Vietnam, hiring, TV sales…",1)}${f("genre","Field")}${f("country","Country")}${f("langs","Languages")}
+    ${f("where","Where we met")}${f("lastContact","Last contact","2026-11-30")}
+    <label class="pplf"><span>OK to introduce</span><select name="okIntro">${[["","Not asked yet"],["yes","Yes"],["no","No"]].map(([k,t])=>`<option value="${k}" ${p.okIntro===k?"selected":""}>${t}</option>`).join("")}</select></label>
+    ${f("note","Notes","",1)}
+    <div class="unacts"><button class="btn primary">Save</button><button class="btn sm" type="button" data-pplforget="${esc(p.id)}">Forget this person</button></div></form>
+  <p class="sub">From: ${esc((p.sources||[]).join(", "))}</p></div>`;
+}
+function pplAsk(){
+  const s=S.ppl,a=s.ask;
+  return `<section class="card mpanel"><div class="seg pplmode">${[["help","I'm stuck with something"],["intro","Introduction request"]].map(([k,t])=>`<button class="chip" type="button" data-pplmode="${k}" aria-pressed="${s.askMode===k}">${t}</button>`).join("")}</div>
+    <label class="pplf"><span>${s.askMode==="intro"?"Paste the request (who they want to meet)":"What do you need help with?"}</span><textarea id="pplAskText" rows="3" placeholder="${s.askMode==="intro"?"A company asks for heads of customer support at large companies…":"I want to set up a company in Vietnam and don't know the taxes…"}">${esc(s.askText)}</textarea></label>
+    <div class="unacts"><button class="btn primary" data-pplask ${s.asking?"disabled":""}>${s.asking?"Looking…":"Find people"}</button></div>
+    <p class="sub">Claude sees only companies, titles and fields, never names or contacts.${S.ppl.data&&!S.ppl.data.ai?" Claude is not available, so words are matched instead.":""}</p></section>
+  ${a?mpanel(a.mode==="intro"?"Fits the request":"Could help",String(a.picks.length),a.picks.length?a.picks.map(x=>pplRow(S.ppl.map[x.id]||x.person,x.why)).join(""):`<p class="due">${esc(a.error||"Nobody fits yet. Add what people can help with on their pages.")}</p>`):""}
+  ${a&&a.mode==="intro"&&a.picks.length?`<p class="sub">Before you pass on anyone's contact, ask them first. Titles marked “From the card” may be old.</p>`:""}`;
+}
+function pplFilter(list){
+  const s=S.ppl,q=s.q.trim().toLowerCase();
+  return list.filter(p=>(!s.rel||(p.relations||[]).includes(s.rel))&&(!s.field||p.genre===s.field)&&(!s.country||p.country===s.country)&&
+    (!q||[p.name,p.company,p.title,p.dept,p.expertise,p.ig,p.nick,p.where,p.note].join(" ").toLowerCase().includes(q)));
+}
+function pplPeople(){
+  const s=S.ppl,v=s.data,all=v.people;
+  const opts=(vals,cur,label)=>`<option value="">${label}</option>`+[...new Set(vals.filter(Boolean))].sort().map(x=>`<option ${x===cur?"selected":""}>${esc(x)}</option>`).join("");
+  const list=pplFilter(all).sort((a,b)=>(!!a.igOnly-!!b.igOnly)||(!(a.relations||[]).includes("card"))-(!(b.relations||[]).includes("card"))||a.name.localeCompare(b.name,"ja"));
+  const show=list.slice(0,s.more*150);
+  return `<div class="pplbar"><input id="pplQ" type="search" placeholder="Name, company, title, what they know…" value="${esc(s.q)}" aria-label="Search people">
+    <select id="pplRel" aria-label="How we know each other"><option value="">Everyone (${all.length})</option>${Object.entries(PPLREL).map(([k,t])=>`<option value="${k}" ${s.rel===k?"selected":""}>${t} (${all.filter(p=>(p.relations||[]).includes(k)).length})</option>`).join("")}</select>
+    <select id="pplField" aria-label="Field">${opts(all.map(p=>p.genre),s.field,"Any field")}</select>
+    <select id="pplCountry" aria-label="Country">${opts(all.map(p=>p.country),s.country,"Any country")}</select></div>
+  ${mpanel("People",String(list.length),show.map(p=>pplRow(p)).join("")+(list.length>show.length?`<button class="btn sm" data-pplmore>Show more</button>`:""))}`;
+}
+function pplCompanies(){
+  const s=S.ppl,q=s.q.trim().toLowerCase(),v=s.data;
+  const list=v.companies.filter(c=>!q||[c.name,c.type,c.country,c.about].join(" ").toLowerCase().includes(q)).sort((a,b)=>b.people.length-a.people.length||a.name.localeCompare(b.name,"ja"));
+  return `<div class="pplbar"><input id="pplQ" type="search" placeholder="Company, field, country…" value="${esc(s.q)}" aria-label="Search companies"></div>
+  ${mpanel("Companies",String(list.length),list.slice(0,s.more*150).map(c=>`<details class="pplco"><summary><span class="pplname">${esc(c.name)}</span><span class="pplrole">${esc([c.type,c.country].filter(Boolean).join(" · "))} · ${c.people.length} ${c.people.length===1?"person":"people"}</span></summary>
+    ${c.about?`<p class="sub">${esc(c.about)}</p>`:""}${c.web?`<p><a href="${esc(/^https?:/.test(c.web)?c.web:"https://"+c.web)}" target="_blank" rel="noopener">${esc(c.web)}</a></p>`:""}${c.people.map(id=>S.ppl.map[id]).filter(Boolean).map(p=>pplRow(p)).join("")}</details>`).join("")+(list.length>s.more*150?`<button class="btn sm" data-pplmore>Show more</button>`:""))}`;
+}
+function pplDups(){
+  const v=S.ppl.data,M=S.ppl.map;
+  const pair=d=>{const a=M[d.a],b=M[d.b];if(!a||!b)return "";const side=p=>`<a class="pplside" href="#people/${encodeURIComponent(p.id)}"><b>${esc(p.name)}</b><br><span class="sub">${esc([p.company,p.title].filter(Boolean).join(" · "))}</span><br><span class="sub">${esc((p.emails||[])[0]||"")}</span></a>`;
+    return `<div class="ppldup">${side(a)}${side(b)}<span class="unacts"><button class="btn sm" data-pplmerge="${esc(d.a)}|${esc(d.b)}|merge">Merge</button><button class="btn sm" data-pplmerge="${esc(d.a)}|${esc(d.b)}|no">Not same</button></span></div>`};
+  return `${mpanel("Maybe the same person",String(v.duplicates.length),v.duplicates.length?`<p class="sub">Same name at different companies: often a job change. Merge keeps both titles in the history.</p>`+v.duplicates.map(pair).join(""):`<p class="due">Nothing to check.</p>`)}
+  ${mpanel("Cards without a readable name",String(v.check.length),v.check.length?v.check.map(c=>`<p class="sub">${esc(c.src)} row ${c.row}: ${esc(c.raw||"(empty)")}${c.company?" · "+esc(c.company):""}${c.title?" · "+esc(c.title):""}</p>`).join("")+`<p class="sub">Fix these in the Life Dashboard; they come in with the next import.</p>`:`<p class="due">None.</p>`)}`;
+}
+function pplView(){
+  const s=S.ppl,v=s.data;
+  const head=`<header class="head"><div><p class="eyebrow">Today</p><h1>People</h1></div></header>`;
+  if(!v)return `<div id="pplView" data-noauto>${head}<p class="due">Loading…</p></div>`;
+  const id=pplId();if(id){const p=S.ppl.map[id];return p?pplPerson(p):`<div id="pplView" data-noauto>${head}<p class="due">This person is not in the list any more.</p></div>`}
+  const when=t=>t?new Date(t).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"never";
+  const status=`<div class="unote"><span>${v.people.length} people · ${v.companies.length} companies · ${v.checkedOnline||0} titles checked online · sources read ${esc(when(v.lastImport))}${v.busy?" · "+esc(v.busy)+"…":""}${v.error?` · <span class="due">${esc(v.error)}</span>`:""}</span>
+    <span class="unacts">${v.sheetUrl?`<a class="btn sm" href="${esc(v.sheetUrl)}" target="_blank" rel="noopener">Open People DB</a>`:""}<button class="btn sm" data-pplimport ${v.busy?"disabled":""}>Update now</button></span></div>`;
+  const tabs=[["ask","Ask"],["people","People"],["companies","Companies"],["dups","Duplicates"+(v.duplicates.length?` (${v.duplicates.length})`:"")]];
+  const body=s.tab==="people"?pplPeople():s.tab==="companies"?pplCompanies():s.tab==="dups"?pplDups():pplAsk();
+  return `<div id="pplView" data-noauto>${head}${status}<div class="stabs ppltabs">${tabs.map(([k,t])=>`<button class="chip" data-ppltab="${k}" aria-pressed="${s.tab===k}">${t}</button>`).join("")}</div>${body}</div>`;
+}
+function pplDraw(){$("#view").innerHTML=searchResults()+pplView();wire();wirePpl()}
+function wirePpl(){
+  const s=S.ppl,set=(k,v)=>{s[k]=v;s.more=1;pplDraw()};
+  document.querySelectorAll("[data-ppltab]").forEach(b=>b.onclick=()=>{s.tab=b.dataset.ppltab;s.more=1;try{localStorage.setItem("desk-ppltab",s.tab)}catch(e){}pplDraw()});
+  const q=$("#pplQ");if(q){q.oninput=()=>{s.q=q.value;clearTimeout(s.qT);s.qT=setTimeout(()=>{const pos=q.selectionStart;set("q",q.value);const n=$("#pplQ");if(n){n.focus();n.setSelectionRange(pos,pos)}},250)}}
+  [["#pplRel","rel"],["#pplField","field"],["#pplCountry","country"]].forEach(([sel,k])=>{const el=$(sel);if(el)el.onchange=()=>set(k,el.value)});
+  document.querySelectorAll("[data-pplmore]").forEach(b=>b.onclick=()=>{s.more++;pplDraw()});
+  document.querySelectorAll("[data-pplmode]").forEach(b=>b.onclick=()=>{s.askText=$("#pplAskText")?.value||s.askText;s.askMode=b.dataset.pplmode;pplDraw()});
+  const at=$("#pplAskText");if(at)at.oninput=()=>{s.askText=at.value};
+  document.querySelectorAll("[data-pplask]").forEach(b=>b.onclick=async()=>{const text=($("#pplAskText")?.value||"").trim();if(!text){toast("Write what you need first");return}
+    s.askText=text;s.asking=true;pplDraw();
+    try{const r=await api("POST","/api/people/ask",{text,mode:s.askMode});s.ask={mode:s.askMode,picks:r.picks||[]}}catch(e){s.ask={mode:s.askMode,picks:[],error:e.message}}
+    s.asking=false;pplDraw()});
+  document.querySelectorAll("[data-pplcopy]").forEach(b=>b.onclick=async()=>toast(await copyText(b.dataset.pplcopy)?"Copied":"Couldn't copy"));
+  document.querySelectorAll("[data-pplmerge]").forEach(b=>b.onclick=async()=>{const [a,c,d]=b.dataset.pplmerge.split("|");b.disabled=true;
+    try{await api("POST","/api/people/merge",{a,b:c,decision:d});toast(d==="merge"?"Merged":"Kept apart. You won't be asked again");if(pplId())location.hash="#people";await pplLoad(true)}catch(e){toast(e.message);b.disabled=false}});
+  document.querySelectorAll("[data-pplform]").forEach(f=>f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f),body={};for(const [k,v] of fd.entries())body[k]=String(v);
+    try{const r=await api("PUT","/api/people/"+encodeURIComponent(f.dataset.pplform),body);if(r.person)S.ppl.map[r.person.id]=Object.assign(S.ppl.map[r.person.id]||{},r.person);document.activeElement?.blur?.();toast("Saved. The sheet updates in a moment");pplLoad(true)}catch(err){toast(err.message||"Couldn't save")}});
+  document.querySelectorAll("[data-pplforget]").forEach(b=>b.onclick=async()=>{if(!confirm("Forget this person? Their rows leave the People DB and won't come back with the next import."))return;
+    try{await api("POST","/api/people/forget",{id:b.dataset.pplforget});toast("Forgotten");location.hash="#people";await pplLoad(true)}catch(e){toast(e.message)}});
+  document.querySelectorAll("[data-pplimport]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api("POST","/api/people/import",{});toast("Reading the cards, Facebook and Instagram again…");
+    let n=0;const iv=setInterval(async()=>{await pplLoad(true);if(++n>40||!S.ppl.data?.busy)clearInterval(iv)},4000)}catch(e){toast(e.message);b.disabled=false}});
+}
+async function pplHomeLoad(){if(!LOCALAPI)return;try{const h=await api("GET","/api/people/home");const same=JSON.stringify(h)===JSON.stringify(S.ppl.home);S.ppl.home=h;if(!same&&viewId()==="home")render()}catch(e){}}
+function pplHome(){
+  const h=S.ppl.home&&S.ppl.home.hi;if(!LOCALAPI||!h)return "";
+  return `<div class="unote"><span>Say hi to <a href="#people/${encodeURIComponent(h.id)}">${esc(h.name)}</a>${h.company?" · "+esc(h.company):""}${h.lastContact?" · last contact "+esc(h.lastContact):""}. No reason needed.</span><span class="unacts"><button class="btn sm" data-pplhi="done">Did it</button><button class="btn sm" data-pplhi="notnow">Not now</button></span></div>`;
+}
+document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-pplhi]");if(!b)return;e.preventDefault();
+  try{await api("POST","/api/people/hi",{action:b.dataset.pplhi});toast(b.dataset.pplhi==="done"?"Nice. Noted as today":"Not for half a year");S.ppl.home=null;render()}catch(err){toast(err.message)}});
+if(LOCALAPI){pplHomeLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)pplHomeLoad()},30*60000)}
 async function scLoad(){
   if(!LOCALAPI||S.scBusy||(S.sc&&Date.now()-(S.scAt||0)<60000))return;
   S.scBusy=true;S.scAt=Date.now();
@@ -11514,6 +11659,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   notdoing:"tasks you decided not to do, bring them back やらないリスト",
   genres:"task genres: rename, merge, undo merges ジャンル",
   calendar:"Google Calendar events and task due dates カレンダー 予定",
+  people:"people I know: business cards, Facebook friends, Instagram mutuals; who to ask when stuck, who fits an introduction request 人脈 名刺 紹介 友達 相談 誰に聞く",
   deadlines:"deadlines found in mail: reports, exams, paperwork, put on the Deadlines calendar 締め切り 期限 レポート 課題 試験",
   reflect:"Reflections: write about what ran late or did not happen (past due, done late, due date moved, slow reply, promise, money); causes, if-then plan, publish to Rhizome Box 反省文 振り返り 遅れ",
   meetcheck:"Meeting check (Does this need a meeting?, was Should we meet?). Paste a proposal before you agree to meet. Check if a meeting is needed: decision, decider, cost; pre-read Google Doc or an alternative 会議 判定 事前資料 会議しない",
