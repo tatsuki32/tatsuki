@@ -8225,7 +8225,10 @@ async function aitSend(text){
 }
 async function aitTalkPress(){
   if(!S.aitRec){aitHush();aitStatus("Starting the microphone…");
-    try{S.aitRec=(await rflApi("POST","/api/voice/start",{})).id}catch(e){aitStatus(e.message);return}
+    // the Mac's live recognizer needs the language: the one the talk is in (Japanese until English is used)
+    const lastLang=[...(S.aitChat||[])].reverse().find(m=>m.role==="user")?.content||"";
+    const talkLang=lastLang&&!/[\u3040-\u30ff\u4e00-\u9fff]/.test(lastLang)?"en":"ja";
+    try{S.aitRec=(await rflApi("POST","/api/voice/start",{lang:talkLang})).id}catch(e){aitStatus(e.message);return}
     render();aitStatus("Listening… it sends when you stop talking.");
     // end of speech: the mic app reports the loudest sample of each second. After you have spoken, about 1.8 s under the
     // room's own noise level sends it by itself (pressing again still works).

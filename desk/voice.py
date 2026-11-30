@@ -23,6 +23,10 @@ import wave
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BASE = os.environ.get("VOICE_DIR") or os.path.join(ROOT, "data", "reflect", "transcribe-voice")
 APP = os.environ.get("VOICE_APP") or os.path.expanduser("~/Applications/TatsukiMeetWatch.app")
+# macOS's own speech recognition, run while the recording grows (desk/app/speechtail.swift, built by desk/voice-setup.sh):
+# the words are ready when the speaker stops, so whisper is only the fallback
+SPEECH_APP = os.environ.get("VOICE_SPEECH_APP") or os.path.expanduser("~/Applications/TatsukiSpeech.app")
+LOCALES = {"ja": "ja-JP", "en": "en-US"}
 ENGINE = os.path.join(ROOT, "transcribe", "engine")
 WHISPER = os.path.join(ENGINE, "whisper-cli")
 MODEL = os.path.join(ENGINE, "models", "ggml-large-v3-turbo.bin")
@@ -78,7 +82,7 @@ def _sweep():
             pass
 
 
-def start():
+def start(lang="ja"):
     why = ready()
     if why:
         raise VoiceError(why)
@@ -94,7 +98,23 @@ def start():
     if r.returncode != 0:
         shutil.rmtree(folder, ignore_errors=True)
         raise VoiceError("The microphone could not start.")
+    if os.path.exists(os.path.join(SPEECH_APP, "Contents", "MacOS", "TatsukiSpeech")) and lang in LOCALES:
+        subprocess.run(["/usr/bin/open", "-n", "-g", "-a", SPEECH_APP, "--args", folder, LOCALES[lang]], capture_output=True, timeout=20)
     return {"id": vid}
+
+
+def _live_text(folder, wait=3.0):
+    """The words the live recognizer wrote, once it says they are final (or its latest words when it is slow);
+    "" when it is not there or failed, and whisper is used."""
+    path = os.path.join(folder, "speech.json")
+    end = time.time() + wait
+    d = {}
+    while time.time() < end and os.path.exists(path):
+        d = _read(path, {}) or {}
+        if d.get("final"):
+            break
+        time.sleep(0.1)
+    return "" if d.get("error") else str(d.get("text") or "").strip()
 
 
 def status(vid):
@@ -153,8 +173,11 @@ def stop(vid, language="auto"):
     _touch(os.path.join(folder, "mic-stop"))
     _wait_stopped(folder)
     try:
+        live = _live_text(folder)
+        if live:
+            return {"text": live, "via": "mac"}
         with _lock:  # one whisper at a time
-            return {"text": transcribe(os.path.join(folder, "audio.pcm"), language)}
+            return {"text": transcribe(os.path.join(folder, "audio.pcm"), language), "via": "whisper"}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -172,7 +195,8 @@ def handle(method, parts, rec):
     """/api/voice/... -> (code, body)."""
     try:
         if method == "POST" and parts == ["start"]:
-            return 200, start()
+            lang = str((rec or {}).get("lang") or "ja")
+            return 200, start(lang if lang in LOCALES else "ja")
         if method == "GET" and len(parts) == 1:
             return 200, status(parts[0])
         if method == "POST" and len(parts) == 2 and parts[1] == "stop":
