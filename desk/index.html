@@ -8085,9 +8085,9 @@ async function vrmMount(canvas,stamp){
     const gltf=await loader.loadAsync("/api/aitatsuki/model.vrm?v="+encodeURIComponent(stamp));
     const vrm=gltf.userData.vrm;VRM.vrm=vrm;VRM.lib.VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);
     const h=vrm.humanoid;const arm=(n,z)=>{const b=h.getNormalizedBoneNode(n);if(b)b.rotation.z=z};
-    arm("leftUpperArm",-1.15);arm("rightUpperArm",1.15);arm("leftLowerArm",-0.15);arm("rightLowerArm",0.15);
-    vrm.update(0);const head=h.getNormalizedBoneNode("head");const hp=new T.Vector3();head.getWorldPosition(hp);
-    cam.position.set(0,hp.y+0.02,hp.y*0.0+0.95);cam.lookAt(0,hp.y-0.12,0);VRM.headY=hp.y;
+    arm("leftUpperArm",1.2);arm("rightUpperArm",-1.2);arm("leftLowerArm",0.12);arm("rightLowerArm",-0.12);
+    vrm.update(0);vrm.springBoneManager?.reset();const head=h.getNormalizedBoneNode("head");const hp=new T.Vector3();head.getWorldPosition(hp);
+    cam.position.set(0,hp.y+0.05,1.38);cam.lookAt(0,hp.y+0.02,0);VRM.headY=hp.y; // head, hat and shoulders
     vrmResize();VRM.clock=new T.Clock();VRM.blinkAt=1;cancelAnimationFrame(VRM.raf);vrmTick();
   }catch(e){console.error(e);const box=document.getElementById("aitAv");if(box)box.innerHTML=aitAvatar();avLoop()}
 }
@@ -8095,7 +8095,7 @@ function vrmResize(){const c=VRM.canvas;if(!c||!VRM.r)return;const w=c.clientWid
 function vrmTick(){
   VRM.raf=requestAnimationFrame(vrmTick);
   if(!VRM.canvas||!document.body.contains(VRM.canvas)||!VRM.vrm)return;
-  const dt=VRM.clock.getDelta(),t=VRM.clock.elapsedTime,v=VRM.vrm,em=v.expressionManager,h=v.humanoid;
+  const dt=Math.min(VRM.clock.getDelta(),1/30),t=VRM.clock.elapsedTime,v=VRM.vrm,em=v.expressionManager,h=v.humanoid;
   let lv=0;
   if(avAnalyser&&S.aitPlaying){avAnalyser.getByteTimeDomainData(avBuf);let sum=0;for(let i=0;i<avBuf.length;i++){const x=(avBuf[i]-128)/128;sum+=x*x}const rms=Math.sqrt(sum/avBuf.length);lv=rms<.012?0:Math.min(1,(rms-.012)*10)}
   avLevel+=(lv-avLevel)*(lv>avLevel?.55:.25);
@@ -8103,7 +8103,7 @@ function vrmTick(){
     em.setValue("aa",Math.min(1,avLevel*1.1));em.setValue("oh",Math.max(0,avLevel-.5)*.6);
     if(t>VRM.blinkAt+0.14)VRM.blinkAt=t+2+Math.random()*3.5;
     em.setValue("blink",t>VRM.blinkAt&&t<VRM.blinkAt+0.14?1:0);
-    em.setValue("happy",S.aitThinking?0:0.25+(S.aitPlaying?0.15:0));
+    em.setValue("happy",S.aitThinking?0:0.12+(S.aitPlaying?0.08:0));
   }
   const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const neck=h.getNormalizedBoneNode("neck"),head=h.getNormalizedBoneNode("head"),spine=h.getNormalizedBoneNode("chest")||h.getNormalizedBoneNode("spine");
