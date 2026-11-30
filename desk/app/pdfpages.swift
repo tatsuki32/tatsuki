@@ -6,10 +6,13 @@
 //   pdfpages render <pdf> <page> <scale> <png>  → the page (0-based) at <scale> pixels per point, on white
 //   pdfpages words <pdf> <page>                 → {"words":[{"t":"word","r":[x,y,w,h],"l":line}]}, x y w h from 0 to 1,
 //                                                  measured from the top left of the page as it is seen
+//   pdfpages ocr <pdf> <page> <langs>           → the same {"words":…} for a scan, read by Vision on this Mac
+//                                                  (<langs> like "ja-JP,en-US"; nothing leaves the Mac)
 //   pdfpages export <pdf> <marks.json> <out>    → a copy with the marks as PDF annotations (the original is not touched)
 // Exit 2: the PDF is locked with a password. Exit 1: it cannot be opened or written. Only <png> and <out> are written.
 import Cocoa
 import PDFKit
+import Vision
 
 let args = CommandLine.arguments
 func fail(_ code: Int32) -> Never { exit(code) }
@@ -145,6 +148,49 @@ case "words":
         words.append(["t": t, "r": [r4(r.minX), r4(r.minY), r4(r.width), r4(r.height)], "l": line])
     }
     out(["words": words])
+
+case "ocr":
+    // A scanned page has no text: it is drawn as seen (rotation applied) about 2400 px wide and read line by line.
+    // Each line's words keep their own boxes; Chinese, Japanese and Korean characters are a word each, as in "words".
+    guard args.count >= 4, let n = Int(args[3]), let page = doc.page(at: n) else { fail(1) }
+    let v = View(page)
+    let k = min(4, max(1, 2400 / max(1, v.size.width)))
+    let img = page.thumbnail(of: CGSize(width: v.size.width * k, height: v.size.height * k), for: .cropBox)
+    guard let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { fail(1) }
+    let req = VNRecognizeTextRequest()
+    req.recognitionLevel = .accurate
+    req.usesLanguageCorrection = false  // textbooks mix languages (and Esperanto is not one Vision knows): no "fixing" of words
+    if args.count >= 5 { req.recognitionLanguages = args[4].split(separator: ",").map(String.init) }
+    do { try VNImageRequestHandler(cgImage: cg, options: [:]).perform([req]) } catch { fail(1) }
+    func cjk(_ u: UInt32) -> Bool { (0x3040...0x30FF).contains(u) || (0x3400...0x9FFF).contains(u) || (0xAC00...0xD7AF).contains(u) || (0xF900...0xFAFF).contains(u) || (0xFF01...0xFF9F).contains(u) || (0x3000...0x303F).contains(u) }
+    var words: [[String: Any]] = []
+    let lines = (req.results ?? []).sorted { a, b in
+        abs(a.boundingBox.midY - b.boundingBox.midY) > min(a.boundingBox.height, b.boundingBox.height) * 0.5
+            ? a.boundingBox.midY > b.boundingBox.midY : a.boundingBox.minX < b.boundingBox.minX }
+    for (line, obs) in lines.enumerated() {
+        guard let cand = obs.topCandidates(1).first else { continue }
+        let s = cand.string as NSString
+        var ranges: [NSRange] = [], k2 = 0, start = -1
+        while k2 < s.length {
+            let r = s.rangeOfComposedCharacterSequence(at: k2)
+            let ch = s.substring(with: r)
+            let blank = ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let single = ch.unicodeScalars.first.map { cjk($0.value) } ?? false
+            if blank || single {
+                if start >= 0 { ranges.append(NSRange(location: start, length: r.location - start)); start = -1 }
+                if single { ranges.append(r) }
+            } else if start < 0 { start = r.location }
+            k2 = r.location + r.length
+        }
+        if start >= 0 { ranges.append(NSRange(location: start, length: s.length - start)) }
+        for r in ranges {
+            guard let sr = Range(r, in: cand.string), let box = try? cand.boundingBox(for: sr)?.boundingBox else { continue }
+            let x = box.minX, y = 1 - box.maxY  // Vision counts from the bottom left
+            if box.width <= 0 || box.height <= 0 || x < -0.02 || y < -0.02 || x + box.width > 1.02 { continue }
+            words.append(["t": s.substring(with: r), "r": [r4(x), r4(y), r4(box.width), r4(box.height)], "l": line])
+        }
+    }
+    out(["words": words, "ocr": true])
 
 case "export":
     guard args.count >= 5, let data = FileManager.default.contents(atPath: args[3]),

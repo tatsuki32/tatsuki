@@ -75,7 +75,8 @@ def meta(book):
             "langSure": book.get("langSure", True), "chapters": [{"title": c.get("title") or "", "n": len(c.get("paras") or [])} for c in chapters], "paras": total,
             "pos": pos, "progress": round(min(1, (int(pos["page"]) + 1) / int(book["pages"])), 3) if pos.get("page") is not None and book.get("pages")
             else round(before / total, 3) if total else 0, "pages": book.get("pages") or 0, "scanned": bool(book.get("scanned")), "addedAt": book.get("addedAt") or 0,
-            "lastReadAt": book.get("lastReadAt") or 0, "words": book.get("words") or 0, "file": book.get("file") or ""}
+            "lastReadAt": book.get("lastReadAt") or 0, "words": book.get("words") or 0, "file": book.get("file") or "",
+            "rbPage": book.get("rbPage") or ""}
 
 
 def list_books():

@@ -103,6 +103,38 @@ async function saveReflection(env, ctx, body) {
   }
   return json(out);
 }
+/* The Desk Reader's side panel (2026-11-30): one page at a time, read and written with its own key (NOTES_KEY).
+   It sees every page as the owner does, writes only the title and lines of a page (never pub, pin, files or deletes),
+   cannot rename a page, and makes a new page private. Writes keep the page's revision check, so nothing is overwritten. */
+const notesKeyOk = (req, env) => !!env.NOTES_KEY && safeEq((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, ''), env.NOTES_KEY);
+async function deskNote(env, ctx, req, url) {
+  if (req.method === 'GET' && url.pathname.endsWith('/titles')) {
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
+    const sql = q ? 'SELECT title, pub, updated FROM pages WHERE deleted = 0 AND instr(lower(title), ?) > 0 ORDER BY (lower(title) = ?) DESC, updated DESC LIMIT 20'
+      : 'SELECT title, pub, updated FROM pages WHERE deleted = 0 ORDER BY updated DESC LIMIT 20';
+    const { results } = await (q ? env.DB.prepare(sql).bind(q, q) : env.DB.prepare(sql)).all();
+    return json({ titles: results.map((r) => ({ title: r.title, pub: !!r.pub, updated: r.updated })) });
+  }
+  if (req.method === 'GET') {
+    const title = (url.searchParams.get('title') || '').trim();
+    if (!title) return json({ error: 'title' }, 400);
+    const r = await pageByTitle(env, title, true);
+    if (!r) return json({ error: 'not_found' }, 404);
+    const e = entry(r, true);
+    const there = await pagesByTitles(env, e.links, true);  // which links lead to a page (shown like Scrapbox's link colors)
+    return json({ page: e, have: e.links.filter((l) => there.has(l.toLowerCase())) });
+  }
+  if (req.method === 'PUT') {
+    const body = await req.json().catch(() => ({}));
+    const title = String(body.title || '').trim();
+    const lines = body.lines;
+    if (!title || !Array.isArray(lines) || !lines.length || String(lines[0]).trim() !== title) return json({ error: 'lines' }, 400);
+    const old = await env.DB.prepare('SELECT id, rev FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0').bind(title).first();
+    if (old && body.baseRev == null) return json({ error: 'base' }, 400);
+    return savePage(env, ctx, old ? old.id : randHex(12), { lines, baseRev: old ? body.baseRev : null, pub: old ? null : false });
+  }
+  return json({ error: 'not_found' }, 404);
+}
 const bearerOk = (req, env) => !!env.BACKUP_KEY && safeEq((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, ''), env.BACKUP_KEY);
 
 /* ---------- pages ---------- */
@@ -621,6 +653,10 @@ export async function handle(req, env, ctx, deps) {
     if (api === 'desk/words' && method === 'PUT') {
       if (!wordsKeyOk(req, env)) return json({ error: 'auth' }, 401);
       return saveWords(env, ctx, await req.json().catch(() => ({})));
+    }
+    if (api === 'desk/note' || api === 'desk/note/titles') {
+      if (!notesKeyOk(req, env)) return json({ error: 'auth' }, 401);
+      return deskNote(env, ctx, req, url);
     }
     if (api === 'desk/reflection' && method === 'PUT') {
       if (!reflectKeyOk(req, env)) return json({ error: 'auth' }, 401);

@@ -77,6 +77,7 @@ import card_media  # flashcard photos from Wikimedia Commons (desk/card_media.py
 import reader
 import reader_pages  # Reader "Pages": a PDF as printed, with notes written on top (app/pdfpages.swift)
 import reader_drive  # Reader: books picked from Google Drive (read only, the Transcribe connection)
+import reader_notes  # Reader: the Rhizome Box page beside a book (its own key; the page never sees it)
 import reader_parallel  # Reader side by side: a chapter and its translation (sent to Claude only when asked)
 import langmap  # Language Map: countries, languages, regions and peoples from public data (desk/langmap.py, langmap_build.py)
 import translate  # Translate: lookups, concepts across languages, card candidates (desk/translate.py)
@@ -1172,6 +1173,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, menubar.state(DATA, load))
         if path == "/api/news/today":  # Sift Daily's headlines, kept by news_sync every 5 minutes
             return self.send(200, news_sync.today())
+        if path == "/rb-notation.js":  # Rhizome Box's notation, so the Reader draws a page as Rhizome Box does
+            body = reader_notes.notation()
+            return self.send(200, body, "text/javascript; charset=utf-8") if body else self.send(404, {"error": "not found"})
+        if path == "/api/reader/rb/page":
+            return self.send(*reader_notes.page((parse_qs(urlsplit(self.path).query).get("title") or [""])[0]))
+        if path == "/api/reader/rb/titles":
+            return self.send(*reader_notes.titles((parse_qs(urlsplit(self.path).query).get("q") or [""])[0]))
         if path == "/api/reader/drive":  # Reader: one folder, the recent files or a search in Google Drive (not saved)
             q = parse_qs(urlsplit(self.path).query)
             return self.send(*reader_drive.listing((q.get("folder") or [""])[0], (q.get("view") or ["mine"])[0], (q.get("q") or [""])[0]))
@@ -1929,6 +1937,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*reader_pages.export(step[2], load_locked("readmarks")))
             if method == "POST" and len(step) == 4 and step[1] == "books" and step[3] == "remove":
                 return self.send(*reader.remove(step[2]))
+            if method == "PUT" and step[1:] == ["rb", "page"]:  # a Rhizome Box page written from the Reader's side panel
+                return self.send(*reader_notes.save(rec))
+            if method == "POST" and len(step) == 4 and step[1] == "books" and step[3] == "rbpage":
+                return self.send(*reader_notes.set_book_page(step[2], rec.get("title")))
             if method == "POST" and step[1:] == ["drive", "import"]:  # a file from Google Drive becomes a book (once)
                 return self.send(*reader_drive.take(rec.get("id")))
             if method == "POST" and step[1:] == ["drive", "connect"]:

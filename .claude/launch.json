@@ -4,7 +4,7 @@
     {
       "name": "rhizomebox-test",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd rhizomebox && D=/tmp/claude/rhizomebox-test && npx wrangler d1 execute rhizomebox --local --persist-to $D --file schema.sql -y >/dev/null && exec npx wrangler dev --local --persist-to $D --port ${PORT:-8794} --var REFLECT_KEY:test-reflect-key-0000000000 --var BASE_URL:http://localhost:${PORT:-8794}"],
+      "runtimeArgs": ["-c", "cd rhizomebox && D=/tmp/claude/rhizomebox-test && npx wrangler d1 execute rhizomebox --local --persist-to $D --file schema.sql -y >/dev/null && exec npx wrangler dev --local --persist-to $D --port ${PORT:-8794} --var REFLECT_KEY:test-reflect-key-0000000000 --var NOTES_KEY:test-notes-key-00000000000000 --var BASE_URL:http://localhost:${PORT:-8794}"],
       "port": 8794
     },
     {
@@ -148,7 +148,7 @@
     {
       "name": "desk-readerdrive-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "python3 desk/tests/fake_drive.py 8788 & mkdir -p /tmp/claude/desk-readerdrive-test/data && cd desk && READER_DRIVE_URL=http://127.0.0.1:8788 DESK_DATA_DIR=/tmp/claude/desk-readerdrive-test/data DESK_READER_DIR=/tmp/claude/desk-readerdrive-test DESK_PORT=${PORT:-4770} exec python3 server.py"],
+      "runtimeArgs": ["-c", "python3 desk/tests/fake_drive.py 8788 & mkdir -p /tmp/claude/desk-readerdrive-test/data && cd desk && READER_DRIVE_URL=http://127.0.0.1:8788 READER_NOTES_URL=http://localhost:8794 READER_NOTES_KEY=test-notes-key-00000000000000 DESK_DATA_DIR=/tmp/claude/desk-readerdrive-test/data DESK_READER_DIR=/tmp/claude/desk-readerdrive-test DESK_PORT=${PORT:-4770} exec python3 server.py"],
       "port": 4770
     },
     {

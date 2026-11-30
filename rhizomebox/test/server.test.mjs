@@ -293,6 +293,43 @@ test('the Desk reflections: own key, "Reflection: ..." pages written whole, the 
   assert.equal(ix2[ix2.length - 1], 'The Desk adds reflections below this line by itself.');
 });
 
+test('the Desk Reader notes: own key, any page read, lines written with the revision check, new pages private', async () => {
+  const NK = 'n'.repeat(40);
+  const t = makeEnv({ NOTES_KEY: NK, WORDS_KEY: 'w'.repeat(40) });
+  const tok = await t.signIn();
+  const H = { ...t.W, Authorization: 'Bearer ' + NK };
+  const get = (q) => t.call('GET', '/_/api/desk/note' + q, { headers: { Authorization: 'Bearer ' + NK } });
+  const put = (body, headers = H) => t.call('PUT', '/_/api/desk/note', { body, headers });
+  // other keys and no key are refused
+  assert.equal((await t.call('GET', '/_/api/desk/note?title=x', { headers: { Authorization: 'Bearer ' + 'w'.repeat(40) } })).status, 401);
+  assert.equal((await put({ title: 'Book notes', lines: ['Book notes'] }, t.W)).status, 401);
+  assert.equal((await put({ title: 'Book notes', lines: ['Book notes'] }, { Authorization: 'Bearer ' + NK })).status, 403, 'writes need the X-RB header');
+  // a new page is made private
+  assert.equal((await get('?title=Book%20notes')).status, 404);
+  const r = await put({ title: 'Book notes', lines: ['Book notes', 'first [Esperanto] line'] });
+  assert.equal(r.status, 200);
+  const id = (await r.json()).page.id;
+  assert.equal((await t.call('GET', '/_/api/page/' + id)).status, 404, 'a visitor cannot see it');
+  // the owner's private page is read in full, with which links lead to a page
+  await t.call('PUT', '/_/api/page/' + 'abcdef123456', { body: { lines: ['Esperanto', 'x'] }, cookie: tok, headers: t.W });
+  const g = await (await get('?title=book%20notes')).json();
+  assert.deepEqual(g.page.lines, ['Book notes', 'first [Esperanto] line']);
+  assert.deepEqual(g.have, ['Esperanto']);
+  // an existing page needs its revision; an old one is refused as a conflict
+  assert.equal((await put({ title: 'Book notes', lines: ['Book notes', 'two'] })).status, 400);
+  assert.equal((await put({ title: 'Book notes', lines: ['Book notes', 'two'], baseRev: g.page.rev })).status, 200);
+  assert.equal((await put({ title: 'Book notes', lines: ['Book notes', 'three'], baseRev: g.page.rev })).status, 409);
+  // no renaming through this door; a public page stays public
+  assert.equal((await put({ title: 'Book notes', lines: ['Other', 'x'], baseRev: g.page.rev + 1 })).status, 400);
+  const pubr = await t.call('PUT', '/_/api/page/' + 'fedcba654321', { body: { lines: ['Open page', 'x'], pub: true }, cookie: tok, headers: t.W });
+  const prev = (await pubr.json()).page.rev;
+  assert.equal((await put({ title: 'Open page', lines: ['Open page', 'x', 'y'], baseRev: prev })).status, 200);
+  assert.equal((await t.call('GET', '/_/api/page/fedcba654321')).status, 200);
+  // titles: a search inside the titles
+  const ts = await (await get('/titles?q=note')).json();
+  assert.deepEqual(ts.titles.map((x) => x.title), ['Book notes']);
+});
+
 /* ---------- files and storage ---------- */
 const PART = 16 * 1024 * 1024;
 async function send(t, name, buf) {

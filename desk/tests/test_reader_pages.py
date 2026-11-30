@@ -111,5 +111,34 @@ class ScaleAndSafetyTest(unittest.TestCase):
         self.assertEqual(code, 404)
 
 
+class OcrTest(unittest.TestCase):
+    """The parts of the scan reading that need no Vision: when to read, and how two passes are joined."""
+    def w(self, t, x=0.1, y=0.1):
+        return {"t": t, "r": [x, y, 0.05, 0.02], "l": 0}
+
+    def test_a_run_together_layer_is_read_again(self):
+        bad = [self.w(t) for t in ["Masao,cuvitrinkaskafon?", "Milegasnuntreinteresan", "Viamasdetektivajn", "Nunhieraumihazarde"] * 4]
+        good = [self.w(t) for t in ["Masao,", "cu", "vi", "trinkas", "kafon", "Jes,", "volonte", "Dankon"] * 3]
+        self.assertTrue(reader_pages.bad_layer(bad))
+        self.assertFalse(reader_pages.bad_layer(good))
+        self.assertFalse(reader_pages.bad_layer([self.w("猫")] * 40))
+
+    def test_merge_keeps_the_accents_and_the_first_punctuation(self):
+        base = [self.w("Cu"), self.w("Maria", x=0.3), self.w("猫", x=0.6)]
+        second = [self.w("êu".translate(reader_pages.EO_FIX)), self.w("Maria:", x=0.3), self.w("x", x=0.6)]
+        self.assertEqual([w["t"] for w in reader_pages._merge(base, second)], ["ĉu", "Maria", "猫"])
+
+    def test_a_different_word_in_the_same_place_is_not_taken(self):
+        self.assertEqual(reader_pages._merge([self.w("kato")], [self.w("hundo")])[0]["t"], "kato")
+
+    def test_esperanto_look_alikes(self):
+        self.assertEqual("Ôu hieraй fianêinon".translate(reader_pages.EO_FIX), "Ĉu hieraŭ fianĉinon")
+
+    def test_languages_for_vision(self):
+        self.assertEqual(reader_pages.ocr_langs("eo"), "ja-JP,en-US")
+        self.assertEqual(reader_pages.ocr_langs("de"), "de-DE,ja-JP,en-US")
+        self.assertEqual(reader_pages.ocr_langs("ja"), "ja-JP,en-US")
+
+
 if __name__ == "__main__":
     unittest.main()

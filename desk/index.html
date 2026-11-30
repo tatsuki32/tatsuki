@@ -2047,6 +2047,28 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
 .rddrow.on,.rddrow:hover{border-color:var(--accent)}
 .rddin{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px}
 .rddconn{display:grid;gap:var(--s2);justify-items:start}
+.rbpanel{display:grid;gap:var(--s2);min-width:0}
+.rbtop{display:flex;flex-wrap:wrap;gap:var(--s1);align-items:center}
+.rbtop .rbtitle{flex:1 1 100%;font-size:var(--t3);overflow-wrap:anywhere}
+.rbpage{display:grid;gap:2px;font-size:14px;line-height:1.6;overflow-wrap:anywhere;min-width:0}
+.rbpage h1{display:none}
+.rbpage .line{position:relative;cursor:text;border-radius:4px;padding-right:4px;min-height:1.6em}
+.rbpage .line:hover{background:var(--surface-2)}
+.rbpage .dot{position:absolute;top:.75em;width:5px;height:5px;border-radius:50%;background:var(--muted)}
+.rbpage .quote .q{display:block;border-left:3px solid var(--line-2,var(--line));padding-left:var(--s1);color:var(--muted)}
+.rbpage .image{max-width:100%;max-height:160px;border-radius:4px}
+.rbpage .code-block,.rbpage .code{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.rbpage .rbl{color:#6ea8ff;cursor:pointer;text-decoration:none}
+.rbpage .rbl.rbe{color:#ff8a80}
+.rbpage .ext{color:var(--accent)}
+.rbpage .row{display:flex;gap:var(--s1)}.rbpage .cell{flex:1;min-width:0}
+.rbedit,.rbnew{width:100%;max-width:none;resize:none;font-size:14px;line-height:1.6;padding:2px 6px;overflow:hidden}
+.rbchoose{display:grid;gap:var(--s2)}
+.rbcands{display:grid;gap:4px;max-height:280px;overflow:auto}
+.rbcand{display:flex;justify-content:space-between;gap:var(--s2);text-align:left;padding:6px var(--s2);background:var(--surface-2);border:1px solid transparent;border-radius:var(--r);color:var(--ink);cursor:pointer;font:inherit}
+.rbcand:hover{border-color:var(--accent)}.rbcand b{font-weight:400;overflow-wrap:anywhere}
+.rbstat{margin:0}
+@media (min-width:1180px){.rdread .rdmain:has(.rbpanel){grid-template-columns:minmax(0,1160px) minmax(300px,380px)}}
 .cdcard{display:grid;gap:var(--s2);padding:var(--s4) var(--s3);min-height:200px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);align-content:center;cursor:pointer}
 .cdcard.flip{cursor:default}
 .cdfront{display:grid;gap:var(--s1);justify-items:start}
@@ -2262,6 +2284,7 @@ html:has(.rdread.rpgv.fit){scroll-snap-type:y proximity}
 .rpgsvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .rpghtml{position:absolute;inset:0;pointer-events:none}
 .rpgno{position:absolute;right:8px;bottom:6px;font-size:12px;color:#777;pointer-events:none}
+.rpgocr{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:12px;color:#444;background:rgba(255,255,255,.9);border:1px solid rgba(0,0,0,.12);border-radius:999px;padding:2px 10px;pointer-events:none}
 .rpgt-select .rpgpage,.rpgt-highlight .rpgpage,.rpgt-underline .rpgpage,.rpgt-strike .rpgpage{cursor:text}
 .rpgt-text .rpgpage{cursor:text}.rpgt-line .rpgpage,.rpgt-arrow .rpgpage,.rpgt-rect .rpgpage,.rpgt-oval .rpgpage,.rpgt-sticky .rpgpage{cursor:crosshair}
 .rpghl{mix-blend-mode:multiply;opacity:.75}
@@ -2294,7 +2317,7 @@ html:has(.rdread.rpgv.fit){scroll-snap-type:y proximity}
 .rdstats{margin:0;font-size:var(--t1);color:var(--muted)}
 .rdstats div{display:grid;gap:2px}
 .rdstats b{font-size:var(--t4);line-height:1.2}
-.rdtabs{display:flex;gap:var(--s1);border-bottom:1px solid var(--line)}
+.rdtabs{display:flex;flex-wrap:wrap;gap:0 var(--s1);border-bottom:1px solid var(--line)}
 .rdtabs button{background:none;border:0;border-bottom:2px solid transparent;padding:var(--s2) var(--s1);margin-bottom:-1px;color:var(--muted);font:inherit;font-size:var(--t2);cursor:pointer}
 .rdtabs button[aria-selected="true"]{color:var(--ink);font-weight:700;border-color:var(--accent)}
 .rdtabbody{display:grid;gap:var(--s3)}
@@ -12060,6 +12083,112 @@ function rdDrivePrompt(){
   $("#rddQ").focus();load();
 }
 
+/* ---------- Reader: the Rhizome Box page beside the book (reader_notes.py; the Desk's own key, never in the page) ----------
+   The page is drawn by Rhizome Box's own notation.js. A line is edited where it is pressed; Enter starts the next line,
+   Backspace on an empty line removes it. Saved a second after typing stops, with the page's revision: a page changed
+   in Rhizome Box meanwhile is read again and nothing is overwritten. */
+S.rb={for:"",title:"",page:null,have:[],site:"",err:"",setup:false,loading:false,stack:[],edit:-1,timer:0,saving:false,again:false,q:"",cands:[],choose:false,notice:""};
+let RBN=null;
+const rbNotation=async()=>RBN||(RBN=await import("/rb-notation.js"));
+const rbUrl=t=>S.rb.site+"/"+encodeURIComponent(t).replace(/%20/g,"_");
+function rbReset(){const b=S.rd.book;if(!b||S.rb.for===b.id)return;Object.assign(S.rb,{for:b.id,title:b.rbPage||"",page:null,have:[],err:"",stack:[],edit:-1,notice:"",choose:!b.rbPage,q:"",cands:[]});if(S.rb.title)rbLoad()}
+async function rbLoad(){
+  const t=S.rb.title;if(!t)return;S.rb.loading=true;S.rb.err="";rbDraw();
+  try{const r=await fetch("/api/reader/rb/page?"+new URLSearchParams({title:t}));const v=await r.json();if(S.rb.title!==t)return;
+    if(r.status===404){S.rb.page={title:t,lines:[t],rev:null,missing:true};S.rb.have=[];S.rb.site=v.site||S.rb.site}
+    else if(!r.ok){S.rb.err=v.error||"Could not open the page";S.rb.setup=!!v.setup;S.rb.page=null}
+    else{S.rb.page=v.page;S.rb.have=(v.have||[]).map(x=>x.toLowerCase());S.rb.site=v.site||S.rb.site}}
+  catch(e){S.rb.err="Can't reach Rhizome Box. Check the internet connection"}
+  S.rb.loading=false;rbDraw();
+}
+function rbChanged(){clearTimeout(S.rb.timer);S.rb.timer=setTimeout(rbSave,1000)}
+async function rbSave(){
+  const R=S.rb, pg=R.page;if(!pg)return;if(R.saving){R.again=true;return}
+  R.saving=true;const lines=[...pg.lines], title=pg.title;
+  try{const r=await fetch("/api/reader/rb/page",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({title,lines,baseRev:pg.missing?null:pg.rev})});const v=await r.json();
+    if(R.page!==pg)return;
+    if(r.ok){pg.rev=v.page.rev;pg.pub=v.page.pub;pg.missing=false;R.notice=""}
+    else if(r.status===409){const mine=lines.slice(1).filter(x=>!(v.page?.lines||[]).includes(x));
+      R.notice=`Changed in Rhizome Box, so it was read again.${mine.length?" Your lines that were not saved: "+mine.slice(-3).join(" / "):""}`;R.edit=-1;await rbLoad()}
+    else R.notice=v.error||"Could not save"}
+  catch(e){R.notice="Can't reach Rhizome Box. The page will be saved when you type again."}
+  R.saving=false;if(R.again){R.again=false;rbSave()}
+  const st=$("#rbSaved");if(st)st.textContent=R.notice?"":"Saved";const nt=$("#rbNotice");if(nt)nt.textContent=R.notice;
+}
+async function rbChoose(title){
+  const b=S.rd.book;title=String(title||"").trim();if(!b||!title)return;
+  try{const v=await api("POST",`/api/reader/books/${encodeURIComponent(b.id)}/rbpage`,{title});b.rbPage=v.rbPage}catch(e){toast("Could not keep the page for this book")}
+  Object.assign(S.rb,{title,stack:[],choose:false,page:null,edit:-1});await rbLoad();
+  if(S.rb.page?.missing)rbSave(); // a new page: made private in Rhizome Box at once
+}
+/* "Add to note": always to the book's own page, at the end */
+async function rbAppend(add){
+  const b=S.rd.book;if(!b)return;
+  if(!b.rbPage){S.rd.tab="rb";rdDrawSide();toast("Choose a Rhizome Box page for this book first");return}
+  if(S.rb.title!==b.rbPage||!S.rb.page){S.rb.title=b.rbPage;S.rb.stack=[];await rbLoad()}
+  if(!S.rb.page){toast(S.rb.err||"Could not open the page");return}
+  S.rb.page.lines.push(...add.map(x=>String(x).replace(/\n+/g," ")));S.rb.edit=-1;
+  if(S.rb.page.pub)toast("Added. This page is public");else toast("Added to "+S.rb.page.title);
+  rbChanged();if(S.rd.tab==="rb")rbDraw();
+}
+async function rbDraw(){
+  const el=$("#rbPanel");if(!el)return;rbReset();const R=S.rb, b=S.rd.book;
+  if(R.choose||!R.title){
+    el.innerHTML=`<div class="rbchoose"><p class="sub">Choose the Rhizome Box page for notes on this book.</p><input class="wd-field" id="rbQ" type="search" placeholder="Search page titles or type a new one" value="${esc(R.q)}" autocomplete="off">
+      <div class="rbcands">${R.cands.map(c=>`<button class="rbcand" data-rbpick="${esc(c.title)}"><b data-noauto>${esc(c.title)}</b><span class="sub">${c.pub?"Public":"Private"}</span></button>`).join("")}${R.q&&!R.cands.some(c=>c.title.toLowerCase()===R.q.toLowerCase())?`<button class="rbcand" data-rbpick="${esc(R.q)}"><b data-noauto>New private page: ${esc(R.q)}</b></button>`:""}</div>
+      ${b.rbPage?`<button class="btn sm" id="rbBack">Keep “${esc(b.rbPage)}”</button>`:""}${R.err?`<p class="sub">${esc(R.err)}</p>`:""}</div>`;
+    const q=$("#rbQ");let t=0;
+    const find=async()=>{try{const v=await api("GET","/api/reader/rb/titles?"+new URLSearchParams({q:R.q}));R.cands=v.titles||[];R.err=""}catch(e){R.cands=[];R.err=e.message==="503"?"Rhizome Box is not connected yet. Run bash desk/notes_setup.sh once on the Mac.":"Can't reach Rhizome Box"}
+      const keep=q.selectionStart;rbDraw().then(()=>{const n=$("#rbQ");if(n){n.focus();n.setSelectionRange(keep,keep)}})};
+    q.oninput=()=>{R.q=q.value;clearTimeout(t);t=setTimeout(find,250)};
+    q.onkeydown=e=>{e.stopPropagation();if(e.key==="Enter"&&R.q.trim()){e.preventDefault();rbChoose((R.cands.find(c=>c.title.toLowerCase()===R.q.trim().toLowerCase())||{title:R.q}).title)}};
+    el.querySelectorAll("[data-rbpick]").forEach(x=>x.onclick=()=>rbChoose(x.dataset.rbpick));
+    const bk=$("#rbBack");if(bk)bk.onclick=()=>{R.choose=false;R.title=b.rbPage;rbLoad()};
+    if(!R.cands.length&&!R.q&&!R.err&&!R.asked){R.asked=true;find()}
+    return}
+  const top=`<div class="rbtop">${R.stack.length?`<button class="ibtn" id="rbUp" aria-label="Back">←</button>`:""}<b class="rbtitle" data-noauto>${esc(R.title)}</b>
+    ${R.site?`<a class="btn sm" href="${esc(rbUrl(R.title))}" target="_blank" rel="noopener">Open in Rhizome Box</a>`:""}${R.title===b.rbPage?`<button class="btn sm" id="rbChange">Change page</button>`:""}</div>`;
+  if(R.loading&&!R.page){el.innerHTML=top+`<p class="sub">Opening the page…</p>`;rbWireTop();return}
+  if(!R.page){el.innerHTML=top+`<p class="sub">${esc(R.err)}</p>${R.setup?`<p class="sub">Then come back here.</p>`:""}<button class="btn sm" id="rbRetry">Try again</button>`;rbWireTop();$("#rbRetry").onclick=rbLoad;return}
+  const N=await rbNotation();if(!$("#rbPanel"))return;
+  const have=new Set(R.have);
+  const ctx={link:(t,label)=>`<a class="rbl${have.has(t.toLowerCase())?"":" rbe"}" data-rblink="${esc(t)}">${esc(label)}</a>`,
+    img:(u,cls)=>`<img class="image ${esc(cls||"")}" src="${esc(N.ownFile(u)?R.site+N.resolveFile(u):u)}" alt="" loading="lazy">`,
+    icon:(n)=>`<a class="rbl" data-rblink="${esc(n)}">${esc(n)}</a>`,
+    ext:(u,l)=>`<a class="ext" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`,
+    file:f=>`<a class="ext" href="${esc(R.site+N.FILE_PATH+f.name)}" target="_blank" rel="noopener">${esc(f.label||f.name)}</a>`};
+  const lines=R.page.lines;
+  el.innerHTML=top+`<div class="rbpage" id="rbPage">${N.renderStatic(lines,ctx)}</div>
+    <textarea class="wd-field rbnew" id="rbNew" rows="1" placeholder="Add a line (Enter). [word] makes a link"></textarea>
+    <p class="sub rbstat"><span id="rbSaved">${R.page.missing?"New page":R.page.pub?"Public page":"Private page"}</span> <span id="rbNotice">${esc(R.notice)}</span></p>`;
+  rbWireTop();
+  const pageEl=$("#rbPage");let i=0;
+  [...pageEl.children].forEach(c=>{if(c.classList.contains("html-prev"))return;c.dataset.rbi=i++});
+  pageEl.onclick=e=>{const a=e.target.closest("[data-rblink]");if(a){e.preventDefault();R.stack.push(R.title);R.title=a.dataset.rblink;R.page=null;R.edit=-1;rbLoad();return}
+    if(e.target.closest("a"))return;const ln=e.target.closest("[data-rbi]");if(ln&&+ln.dataset.rbi>0)rbEditLine(+ln.dataset.rbi)};
+  const nw=$("#rbNew");
+  nw.onkeydown=e=>{e.stopPropagation();if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();const v=nw.value.replace(/\s+$/,"");if(!v)return;nw.value="";R.page.lines.push(v);rbChanged();rbDraw().then(()=>$("#rbNew")?.focus())}};
+  if(R.edit>0)rbEditLine(R.edit);
+}
+function rbWireTop(){
+  const R=S.rb;const up=$("#rbUp");if(up)up.onclick=()=>{R.title=R.stack.pop();R.page=null;R.edit=-1;rbLoad()};
+  const ch=$("#rbChange");if(ch)ch.onclick=()=>{R.choose=true;R.q="";R.cands=[];R.asked=false;rbDraw()};
+}
+function rbEditLine(i){
+  const R=S.rb, el=$(`#rbPage [data-rbi="${i}"]`);if(!el||!R.page)return;R.edit=i;
+  const ta=document.createElement("textarea");ta.className="wd-field rbedit";ta.rows=1;ta.value=R.page.lines[i]??"";el.replaceWith(ta);
+  const fit=()=>{ta.style.height="auto";ta.style.height=ta.scrollHeight+"px"};fit();ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);
+  let done=false;
+  const finish=(next)=>{if(done)return;done=true;const v=ta.value.replace(/\n/g," ");if(v!==R.page.lines[i]){R.page.lines[i]=v;rbChanged()}R.edit=next;ta.blur();rbDraw()};
+  ta.oninput=fit;
+  ta.onkeydown=e=>{e.stopPropagation();
+    if(e.key==="Enter"&&!e.isComposing){e.preventDefault();const ind=(ta.value.match(/^\s*/)||[""])[0];R.page.lines[i]=ta.value;R.page.lines.splice(i+1,0,ind);rbChanged();done=true;R.edit=i+1;rbDraw();return}
+    if(e.key==="Backspace"&&ta.value===""&&i>1){e.preventDefault();R.page.lines.splice(i,1);rbChanged();done=true;R.edit=i-1;rbDraw();return}
+    if(e.key==="Tab"){e.preventDefault();const p=ta.selectionStart;ta.value=e.shiftKey?ta.value.replace(/^ /,""):" "+ta.value;ta.setSelectionRange(Math.max(0,p+(e.shiftKey?-1:1)),Math.max(0,p+(e.shiftKey?-1:1)));return}
+    if(e.key==="Escape"){e.preventDefault();finish(-1)}};
+  ta.onblur=()=>setTimeout(()=>{if(!done)finish(-1)},0);
+}
+
 /* ---------- Reader: one book ---------- */
 function rdSentences(p,lang){
   const re=rdSpaced(lang)?/[^.!?…]+(?:[.!?…]+["”’)\]]*|$)\s*/g:/[^。！？!?]+(?:[。！？!?]+[」』”’)]*|$)\s*/g;
@@ -12250,13 +12379,14 @@ function rdSelCheck(force){
 function rdSelBar(sel,rect){
   $("#rdSelBar")?.remove();if(!sel||!rect)return;
   const bar=document.createElement("div");bar.className="rdselbar";bar.id="rdSelBar";bar.setAttribute("role","toolbar");bar.setAttribute("aria-label","Highlight");
-  bar.innerHTML=`${[["yellow","Yellow"],["green","Green"],["blue","Blue"]].map(([k,l])=>`<button class="rddot c-${k}" data-hl="${k}" aria-label="Highlight ${l}" title="Highlight"></button>`).join("")}<button class="btn sm" data-hlnote>Note</button>`;
+  bar.innerHTML=`${[["yellow","Yellow"],["green","Green"],["blue","Blue"]].map(([k,l])=>`<button class="rddot c-${k}" data-hl="${k}" aria-label="Highlight ${l}" title="Highlight"></button>`).join("")}<button class="btn sm" data-hlnote>Note</button><button class="btn sm" data-rbadd>Add to note</button>`;
   ($("#rdView")||document.body).appendChild(bar);
   const w=bar.offsetWidth, x=Math.max(8,Math.min(innerWidth-w-8,rect.left+rect.width/2-w/2)), y=rect.top>64?rect.top-bar.offsetHeight-8:rect.bottom+8;
   bar.style.left=x+"px";bar.style.top=y+"px";
   bar.onmousedown=e=>e.preventDefault();
   bar.querySelectorAll("[data-hl]").forEach(x=>x.onclick=()=>rdAddHighlight(sel,x.dataset.hl,false));
   bar.querySelector("[data-hlnote]").onclick=()=>rdAddHighlight(sel,"yellow",true);
+  bar.querySelector("[data-rbadd]").onclick=()=>{const t=String(sel.text||window.getSelection()?.toString()||"").trim();rdSelBar(null);if(t)rbAppend([`>${t} (${rdChLabel(S.rd.book,S.rd.ch)})`])};
 }
 async function rdAddHighlight(sel,color,withNote){
   const b=S.rd.book;rdSelBar(null);window.getSelection()?.removeAllRanges();
@@ -12292,8 +12422,8 @@ function rdCurHtml(){
   if(c.mode==="word"){const i=c.info||{}, have=S.cards.find(k=>!k.deleted&&(k.lang||"en")===b.lang&&[k.term,k.lemma].map(rdNorm).includes(rdNorm(c.text)));
     return `<div class="rdcur" data-noauto>${head(esc(i.lemma&&rdNorm(i.lemma)!==rdNorm(c.text)?`${c.text} → ${i.lemma}`:c.text)+(i.ipa?` <span class="sub">/${esc(i.ipa)}/</span>`:""))}
       ${c.busy?`<p class="sub">Looking it up…</p>`:c.err?`<p class="sub">${esc(c.err)}</p>`:`${i.meaning_ja?`<p class="rdres">${esc(i.meaning_ja)}</p>`:""}${i.meaning_en?`<p class="rdres en">${esc(i.meaning_en)}</p>`:""}`}
-      ${c.busy||c.err?"":`<div class="row">${have||c.added?`<span class="sub">✓ ${esc(have?ankiMark(have):"On its way to Anki")}</span>`:`<button class="btn primary sm" data-rdcadd>Add to Anki</button>`}${c.pdf?`<button class="btn sm" data-rdcpin>Pin to page</button>`:""}</div>`}</div>`}
-  return `<div class="rdcur" data-noauto>${head("Sentence")}<p class="rdsrc">${esc(c.text)}</p>${c.busy?`<p class="sub">Translating…</p>`:c.err?`<p class="sub">${esc(c.err)}</p>`:`<p class="rdres">${esc(c.result||"")}</p>${c.pdf&&c.result?`<div class="row"><button class="btn sm" data-rdcpin>Pin to page</button></div>`:""}`}</div>`;
+      ${c.busy||c.err?"":`<div class="row">${have||c.added?`<span class="sub">✓ ${esc(have?ankiMark(have):"On its way to Anki")}</span>`:`<button class="btn primary sm" data-rdcadd>Add to Anki</button>`}${c.pdf?`<button class="btn sm" data-rdcpin>Pin to page</button>`:""}<button class="btn sm" data-rdcrb>Add to note</button></div>`}</div>`}
+  return `<div class="rdcur" data-noauto>${head("Sentence")}<p class="rdsrc">${esc(c.text)}</p>${c.busy?`<p class="sub">Translating…</p>`:c.err?`<p class="sub">${esc(c.err)}</p>`:`<p class="rdres">${esc(c.result||"")}</p>${c.result?`<div class="row">${c.pdf?`<button class="btn sm" data-rdcpin>Pin to page</button>`:""}<button class="btn sm" data-rdcrb>Add to note</button></div>`:""}`}</div>`;
 }
 function rdDrawCur(){
   const box=rdWide()?$("#rdCur"):$("#rdCurSheet"), other=rdWide()?$("#rdCurSheet"):null;
@@ -12305,6 +12435,8 @@ function rdDrawCur(){
   q("[data-rdcx]")&&(q("[data-rdcx]").onclick=()=>{S.rd.cur=null;rdDrawCur()});
   q("[data-rdcsay]")&&(q("[data-rdcsay]").onclick=()=>rdSay(c.info?.lemma||c.text,b.lang));
   q("[data-rdcpin]")&&(q("[data-rdcpin]").onclick=e=>{e.currentTarget.disabled=true;rpgPin(c)});
+  q("[data-rdcrb]")&&(q("[data-rdcrb]").onclick=e=>{e.currentTarget.disabled=true;const where=c.pdf?`p.${c.pdf.page+1}`:rdChLabel(b,c.ch);
+    rbAppend(c.mode==="word"?[`[${c.info?.lemma||c.text}] — ${[c.info?.meaning_ja,c.info?.meaning_en].filter(Boolean).join(" / ")} (${where})`]:[`>${c.text} (${where})`,` ${c.result||""}`])});
   const add=q("[data-rdcadd]");if(add)add.onclick=async()=>{add.disabled=true;add.textContent="Adding…";
     const k=await cdAdd({term:c.text,lang:b.lang,context:c.context,info:c.info||undefined,source:{kind:"book",ref:b.id},book:{id:b.id,title:b.title,chapter:c.pdf?`Page ${c.pdf.page+1}`:rdChLabel(b,c.ch)}});
     if(k){c.added=true;rdRemark()}rdDrawCur()};
@@ -12501,7 +12633,7 @@ function rpgView(b){
     <span class="row rpgnav"><button class="btn sm" id="rpgBm" aria-pressed="${!!rpgMarks(P.page).some(m=>m.kind==="bookmark")}">Bookmark page</button><button class="btn sm" id="rpgUndo" title="Undo (⌘Z)" ${P.undo.length?"":"disabled"}>Undo</button><button class="btn sm primary" id="rpgSave">Save PDF with notes</button></span></div>`;
   const sheets=pages.map(([w,h],n)=>`<div class="rpgpage" data-pg="${n}" style="--pw:${(w/maxW*P.zoom*100).toFixed(3)}%;aspect-ratio:${w}/${h}"><img class="rpgimg" alt="Page ${n+1}" draggable="false"><svg class="rpgsvg" viewBox="0 0 1000 ${(1000*h/w).toFixed(1)}" preserveAspectRatio="none" aria-hidden="true"></svg><div class="rpghtml"></div><span class="rpgno">${n+1}</span></div>`).join("");
   return `<div class="rdread rpgv${P.fit?" fit":""}" id="rdView" lang="${esc(b.lang)}">${top}${tools}
-    ${b.scanned?`<p class="sub rpgnote0">This PDF has no text layer (a scan). You can write on it; selecting and translating words needs text.</p>`:""}
+    ${b.scanned?`<p class="sub rpgnote0">This PDF is a scan. Its words are read on this Mac as each page opens, so you can tap and translate them; they may be less exact than printed text.</p>`:""}
     <div class="rdmain"><div class="rpgcol rpgt-${P.tool}" id="rpgCol" data-noauto>${sheets}</div><aside class="rdside" id="rdSide" aria-label="Translations, marks, notes and bookmarks">${rdSideHtml()}</aside></div>
     <div class="rdcursheet" id="rdCurSheet" hidden></div></div>`;
 }
@@ -12518,7 +12650,9 @@ function rpgShow(el){
   const n=+el.dataset.pg, img=el.querySelector(".rpgimg"), s=rpgScaleFor(el,n);
   if(+el.dataset.sc!==s&&(!el.dataset.sc||s>+el.dataset.sc)){el.dataset.sc=s;img.src=`/api/reader/books/${encodeURIComponent(S.rd.book.id)}/page/${n}.png?scale=${s}`}
   if(!el.dataset.drawn){el.dataset.drawn="1";rpgDraw(n)}
-  if(!S.rd.book.scanned)rpgWords(n);
+  if(S.rd.pg.words[n]===undefined){ // a scan (or a text layer that runs words together) is read on this Mac by Vision: say so while it takes
+    const t=setTimeout(()=>{if(!el.querySelector(".rpgocr")&&S.rd.pg.words[n]===null)el.insertAdjacentHTML("beforeend",`<span class="rpgocr">Reading the text…</span>`)},400);
+    rpgWords(n).then(()=>{clearTimeout(t);el.querySelector(".rpgocr")?.remove()})}
 }
 function rpgObserve(){
   S.rd.pgObs?.disconnect();
@@ -12721,7 +12855,7 @@ function rpgNoteFocus(id){S.rd.tab="hl";rdDrawSide();setTimeout(()=>{const t=$(`
 function rpgSelBar(sel,e){
   $("#rdSelBar")?.remove();if(!sel)return;
   const bar=document.createElement("div");bar.className="rdselbar";bar.id="rdSelBar";bar.setAttribute("role","toolbar");bar.setAttribute("aria-label","Mark the selection");
-  bar.innerHTML=`${PG_COLORS.map(c=>`<button class="rddot rpgdot rpgb-${c}" data-hl="${c}" aria-label="Highlight ${c}" title="Highlight"></button>`).join("")}<button class="btn sm" data-k="underline">Underline</button><button class="btn sm" data-k="strike">Strike</button><button class="btn sm" data-k="note">Note</button>`;
+  bar.innerHTML=`${PG_COLORS.map(c=>`<button class="rddot rpgdot rpgb-${c}" data-hl="${c}" aria-label="Highlight ${c}" title="Highlight"></button>`).join("")}<button class="btn sm" data-k="underline">Underline</button><button class="btn sm" data-k="strike">Strike</button><button class="btn sm" data-k="note">Note</button><button class="btn sm" data-rbadd>Add to note</button>`;
   ($("#rdView")||document.body).appendChild(bar);
   const pr=rpgPageEl(sel.n)?.getBoundingClientRect(), top=pr?pr.top+sel.rects[0][1]*pr.height:e.clientY, bot=pr?pr.top+(sel.rects.at(-1)[1]+sel.rects.at(-1)[3])*pr.height:e.clientY;
   const x=Math.max(8,Math.min(innerWidth-bar.offsetWidth-8,e.clientX-bar.offsetWidth/2)), y=top-bar.offsetHeight-10>150?top-bar.offsetHeight-10:bot+10;
@@ -12729,6 +12863,7 @@ function rpgSelBar(sel,e){
   const done=()=>{bar.remove();rpgDrawSel(sel.n,null)};
   const pdf={rects:sel.rects,a:sel.a,z:sel.z};
   bar.querySelectorAll("[data-hl]").forEach(b=>b.onclick=()=>{done();rpgAddMark("highlight",sel.n,pdf,sel.text,b.dataset.hl)});
+  bar.querySelector("[data-rbadd]").onclick=()=>{done();rbAppend([`>${sel.text} (p.${sel.n+1})`])};
   bar.querySelectorAll("[data-k]").forEach(b=>b.onclick=async()=>{done();const k=b.dataset.k;
     if(k==="note"){const m=await rpgAddMark("highlight",sel.n,pdf,sel.text,"yellow");rpgNoteFocus(m.id)}else rpgAddMark(k,sel.n,pdf,sel.text)});
 }
@@ -12825,9 +12960,10 @@ function rpgSideHtml(){
   const lk=ms.filter(m=>m.kind==="lookup").sort((x,y)=>(y.at||0)-(x.at||0)), hl=ms.filter(m=>["highlight","underline","strike"].includes(m.kind)).sort(byPlace),
     nt=ms.filter(m=>m.kind==="text"||m.kind==="sticky").sort(byPlace), bm=ms.filter(m=>m.kind==="bookmark").sort(byPlace);
   const pn=m=>`<span class="sub">p. ${m.pdf.page+1}</span>`;
-  const tabs=`<div class="rdtabs" role="tablist">${[["look","Words"],["hl","Marks"],["notes","Notes"],["bm","Bookmarks"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
+  const tabs=`<div class="rdtabs" role="tablist">${[["look","Words"],["hl","Marks"],["notes","Notes"],["bm","Bookmarks"],["rb","Rhizome Box"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
   let body="";
-  if(t==="look"||!["hl","notes","bm"].includes(t)){const seen=new Map();for(const m of lk){const k=rdNorm(m.text);if(seen.has(k))seen.get(k).n++;else seen.set(k,{m,n:1})}
+  if(t==="rb")body=`<div class="rbpanel" id="rbPanel"></div>`;
+  else if(t==="look"||!["hl","notes","bm"].includes(t)){const seen=new Map();for(const m of lk){const k=rdNorm(m.text);if(seen.has(k))seen.get(k).n++;else seen.set(k,{m,n:1})}
     body=`<div id="rdCur"></div>${seen.size?`<div class="rdlist">${[...seen.values()].slice(0,300).map(({m,n})=>`<button class="rdli rdli1" data-rdgo="${esc(m.id)}" data-noauto><b>${esc(short(m.text,40))}</b><span class="rdlr">${esc(short(m.info?.meaning_ja||m.result||m.info?.meaning_en||"",80))}</span>${n>1?`<span class="sub">×${n}</span>`:pn(m)}</button>`).join("")}</div>`:`<p class="sub">${b.scanned?"This scan has no text to translate.":"Click a word on the page, or drag over words, to translate."}</p>`}`}
   if(t==="hl")body=hl.length?`<div class="rdlist">${hl.map(m=>`<div class="rdli rdhli rpgli-${esc(m.color||"yellow")}" data-noauto><span class="rdhlbar" aria-hidden="true"></span><div class="rdhlmain"><button class="rdlink" data-rdgo="${esc(m.id)}">${m.text?esc(short(m.text,220)):`<i>An area of the page</i>`}</button><span class="sub">p. ${m.pdf.page+1}${m.kind!=="highlight"?" · "+m.kind:""}</span><textarea class="wd-field rdnote" data-rdnote="${esc(m.id)}" rows="1" placeholder="Add a note">${esc(m.note||"")}</textarea></div><button class="ibtn" data-rddel="${esc(m.id)}" aria-label="Remove">✕</button></div>`).join("")}</div>`:`<p class="sub">Pick Highlight, Underline or Strike and drag over words. Off the words, Highlight marks an area.</p>`;
   if(t==="notes")body=nt.length?`<div class="rdlist">${nt.map(m=>`<div class="rdli rdnoteli" data-noauto><button class="rdlink" data-rdgo="${esc(m.id)}">${esc(short(m.kind==="sticky"?(m.note||"Empty sticky"):m.text,200))}</button><div class="row"><span class="sub">p. ${m.pdf.page+1} · ${m.kind==="sticky"?"sticky":"text"}</span><button class="btn sm" data-rddel="${esc(m.id)}">Delete</button></div></div>`).join("")}</div>`:`<p class="sub">Pick Text and click anywhere on a page to write there. Sticky puts a small note you open with a click.</p>`;
@@ -12929,12 +13065,13 @@ function rdSideHtml(){
   const t=S.rd.tab, short=(s,n)=>{s=String(s||"");return s.length>n?s.slice(0,n-1)+"…":s};
   const stats=`<p class="rdstats">${rdPct(b)}% read · ${lk.length} looked up${hl.length?` · ${hl.length} highlight${hl.length===1?"":"s"}`:""}</p>`;
   const pm=ms.filter(m=>m.kind==="par"), showPar=rdIsPar()||pm.length;
-  const tabs=`<div class="rdtabs" role="tablist">${[...(showPar?[["par","Translated"]]:[]),["look","Translations"],["hl","Highlights"],["notes","Notes"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
+  const tabs=`<div class="rdtabs" role="tablist">${[...(showPar?[["par","Translated"]]:[]),["look","Translations"],["hl","Highlights"],["notes","Notes"],["rb","Rhizome Box"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
   const chip=m=>`<span class="sub">${esc(rdChLabel(b,m.ch))}</span>`;
   let body="";
   if(t==="look"){const seen=new Map();for(const m of lk){const k=rdNorm(m.text);if(seen.has(k))seen.get(k).n++;else seen.set(k,{m,n:1})}
     body=`<div id="rdCur"></div>${seen.size?`<div class="rdlist">${[...seen.values()].slice(0,300).map(({m,n})=>`<button class="rdli rdli1" data-rdgo="${esc(m.id)}" data-noauto><b>${esc(short(m.text,40))}</b><span class="rdlr">${esc(short(m.info?.meaning_ja||m.result||m.info?.meaning_en||"",80))}</span>${n>1?`<span class="sub">×${n}</span>`:""}</button>`).join("")}</div>`:`<p class="sub">Nothing translated in this book yet.</p>`}`}
   if(t==="par")body=rdParListHtml(pm);
+  if(t==="rb")body=`<div class="rbpanel" id="rbPanel"></div>`;
   if(t==="hl")body=hl.length?`<div class="rdlist">${hl.map(m=>`<div class="rdli rdhli c-${esc(m.color||"yellow")}" data-noauto><span class="rdhlbar" aria-hidden="true"></span><div class="rdhlmain"><button class="rdlink" data-rdgo="${esc(m.id)}">${esc(short(m.text,220))}</button>${chip(m)}<textarea class="wd-field rdnote" data-rdnote="${esc(m.id)}" rows="1" placeholder="Add a note">${esc(m.note||"")}</textarea></div><button class="ibtn" data-rddel="${esc(m.id)}" aria-label="Remove highlight">✕</button></div>`).join("")}</div>`:`<p class="sub">Select words in the book, then pick a color.</p>`;
   if(t==="notes")body=`<div class="rdnew"><textarea class="wd-field rdnote" id="rdNoteNew" rows="3" placeholder="A note on ${esc(rdChLabel(b,S.rd.ch))}"></textarea><button class="btn sm primary" id="rdNoteAdd">Add note</button></div>
     ${nt.length?`<div class="rdlist">${nt.map(m=>`<div class="rdli rdnoteli" data-noauto>${m.kind==="highlight"?`<button class="rdlink rdq" data-rdgo="${esc(m.id)}">“${esc(short(m.text,160))}”</button>`:`<button class="rdlink" data-rdgo="${esc(m.id)}">${esc(rdChLabel(b,m.ch))}</button>`}<textarea class="wd-field rdnote" data-rdnote="${esc(m.id)}" rows="2">${esc(m.note||"")}</textarea><div class="row"><span class="sub">${new Date(m.at||0).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span><button class="btn sm" data-rddel="${esc(m.id)}">${m.kind==="highlight"?"Remove highlight":"Delete"}</button></div></div>`).join("")}</div>`:`<p class="sub">Notes stay with this book.</p>`}`;
@@ -12958,6 +13095,7 @@ function rdWireSide(){
     const top=[...document.querySelectorAll("#rdBody .rdp")].find(p=>p.getBoundingClientRect().bottom>72);
     t.value="";t.blur();await rdPutMark({id:rdMarkId(),bookId:S.rd.book.id,kind:"note",ch:S.rd.ch,para:top?+top.dataset.p:0,text:"",note:v,at:Date.now(),deleted:false});rdDrawSide()};
   if(S.rd.tab==="look")rdDrawCur();
+  if(S.rd.tab==="rb")rbDraw();
   if(rdIsPages())rpgWireSide();
 }
 /* keys in a book: ← → turn the chapter, Esc closes the translation */

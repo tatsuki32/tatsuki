@@ -40,7 +40,7 @@ def tool():
             return TOOL
         os.makedirs(os.path.dirname(TOOL), exist_ok=True)
         try:
-            subprocess.run(["swiftc", "-O", "-framework", "Cocoa", "-framework", "PDFKit", SOURCE, "-o", TOOL],
+            subprocess.run(["swiftc", "-O", "-framework", "Cocoa", "-framework", "PDFKit", "-framework", "Vision", SOURCE, "-o", TOOL],
                            check=True, capture_output=True, timeout=300)
         except (OSError, subprocess.SubprocessError):
             raise Unavailable("The PDF helper could not be built. Run xcode-select --install, then try again")
@@ -132,6 +132,71 @@ def render(book_id, n, scale):
         return 500, {"error": "Could not draw this page"}
 
 
+_ocr_lock = threading.Lock()
+# the book's language first, then Japanese and English (textbooks explain in them). Vision has no Esperanto: its letters
+# come through English and the Latin languages Vision reads.
+VISION_LANGS = {"en": "en-US", "de": "de-DE", "fr": "fr-FR", "es": "es-ES", "it": "it-IT", "pt": "pt-BR", "ru": "ru-RU",
+                "uk": "uk-UA", "zh": "zh-Hans", "ko": "ko-KR", "ja": "ja-JP", "vi": "vi-VT"}
+
+
+def ocr_langs(lang):
+    out = [VISION_LANGS.get(str(lang or "")), "ja-JP", "en-US"]
+    return ",".join(dict.fromkeys(x for x in out if x))
+
+
+LATIN = re.compile(r"[A-Za-zÀ-ɏ]")
+# Esperanto letters Vision has no name for come back as look-alikes that Esperanto never uses
+EO_FIX = str.maketrans({"ê": "ĉ", "Ê": "Ĉ", "ô": "ĉ", "Ô": "Ĉ", "й": "ŭ", "Й": "Ŭ", "ǔ": "ŭ", "Ǔ": "Ŭ", "ğ": "ĝ", "Ğ": "Ĝ",
+                        "ǧ": "ĝ", "Ǧ": "Ĝ", "š": "ŝ", "Š": "Ŝ", "ȟ": "ĥ", "Ȟ": "Ĥ", "ǰ": "ĵ", "ǩ": "ĵ"})
+
+
+def bad_layer(ws):
+    """A text layer whose Latin words run together ("Masao,cuvitrinkaskafon?"): a third of them 14 letters or more."""
+    latin = [w["t"] for w in ws if isinstance(w, dict) and len(LATIN.findall(w.get("t") or "")) >= 3]
+    return len(latin) >= 12 and sum(len(t) >= 14 for t in latin) >= len(latin) / 3
+
+
+def _bare(t):
+    import unicodedata
+    t = unicodedata.normalize("NFD", t.translate(EO_FIX))
+    return "".join(c for c in t if unicodedata.category(c) != "Mn" and c.isalnum()).lower().replace("й", "u")
+
+
+def _merge(base, latin):
+    """Vision reads Japanese and English best with Japanese first, but then drops accents. A second pass with the
+    book's language first keeps them: a Latin word of the first pass takes the second pass's spelling when the two
+    are the same word without accents and sit in the same place."""
+    out = []
+    for w in base:
+        t = w["t"]
+        if LATIN.search(t):
+            x, y, ww, hh = w["r"]
+            for o in latin:
+                ox, oy, ow, oh = o["r"]
+                cx, cy = ox + ow / 2, oy + oh / 2
+                if x - .005 <= cx <= x + ww + .005 and y - .005 <= cy <= y + hh + .005 and _bare(o["t"]) == _bare(t):
+                    core = re.sub(r"^\W+|\W+$", "", o["t"])  # the letters of the second pass, the punctuation of the first
+                    m = re.match(r"^(\W*).*?(\W*)$", t, re.S)
+                    t = (m.group(1) + core + m.group(2)) if core else t
+                    break
+        out.append({**w, "t": t})
+    return out
+
+
+def ocr(book_id, n, lang):
+    with _ocr_lock:  # Vision reads one page at a time on this Mac; nothing is sent anywhere
+        out = json.loads(_run(["ocr", _pdf(book_id), str(n), ocr_langs(lang)], timeout=180))
+        lang = str(lang or "")
+        if lang not in ("ja", "zh", "ko") and LATIN.search(" ".join(w.get("t", "") for w in out.get("words") or [])):
+            first = VISION_LANGS.get(lang, "en-US") if lang != "eo" else "en-US"
+            second = json.loads(_run(["ocr", _pdf(book_id), str(n), ",".join(dict.fromkeys([first, "en-US"]))], timeout=180))
+            fix = (lambda t: t.translate(EO_FIX)) if lang == "eo" else (lambda t: t)
+            out["words"] = _merge(out.get("words") or [], [{**w, "t": fix(w["t"])} for w in second.get("words") or []])
+        elif lang == "eo":
+            out["words"] = [{**w, "t": w["t"].translate(EO_FIX)} for w in out.get("words") or []]
+    return out
+
+
 def words(book_id, n):
     """GET /api/reader/books/<id>/page/<n>/words → {words: [{t, r: [x, y, w, h], l: line}]}; kept next to the pictures."""
     code, v = _page_no(book_id, n)
@@ -146,11 +211,14 @@ def words(book_id, n):
         pass
     try:
         out = json.loads(_run(["words", _pdf(book_id), str(n)]))
+        book = reader.read_book(book_id) or {}
+        if (not out.get("words") and book.get("scanned")) or bad_layer(out.get("words") or []):
+            out = ocr(book_id, n, book.get("lang"))  # a scan, or a text layer with its words run together: Vision reads it
     except Unavailable as e:
         return 503, {"error": str(e)}
     except (ValueError, subprocess.SubprocessError) as e:
         return 400, {"error": str(e) or "Could not read this page"}
-    out = {"words": [w for w in out.get("words") or [] if isinstance(w, dict) and w.get("t")]}
+    out = {"words": [w for w in out.get("words") or [] if isinstance(w, dict) and w.get("t")], **({"ocr": True} if out.get("ocr") else {})}
     try:
         os.makedirs(os.path.dirname(cache), mode=0o700, exist_ok=True)
         with open(cache, "w", encoding="utf-8") as f:
