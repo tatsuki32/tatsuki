@@ -400,6 +400,30 @@ def ig_lists():
                     put(a, kind, h)
             break
     src = p("sources")
+    # Meta's own export, zip as downloaded: instagram-<account>-<date>-<code>.zip (followers_*.json, following.json)
+    for f in sorted(os.listdir(src)) if os.path.isdir(src) else []:
+        m = re.match(r"instagram-(.+?)-\d{4}-\d{2}-\d{2}.*\.zip$", f, re.I)
+        if not m:
+            continue
+        try:
+            z = zipfile.ZipFile(os.path.join(src, f))
+        except (OSError, zipfile.BadZipFile):
+            continue
+        for name in z.namelist():
+            base = os.path.basename(name)
+            kind = "followers" if re.match(r"followers_\d+\.json$", base) else "following" if base == "following.json" else ""
+            if not kind:
+                continue
+            try:
+                data = json.loads(z.read(name))
+            except ValueError:
+                continue
+            items = data if isinstance(data, list) else data.get("relationships_following") or data.get("relationships_followers") or []
+            for it in items:
+                for sd in it.get("string_list_data") or []:
+                    put(m.group(1), kind, sd.get("value") or (sd.get("href") or "").rstrip("/").split("/")[-1] or it.get("title"))
+                if not it.get("string_list_data") and it.get("title"):
+                    put(m.group(1), kind, it["title"])
     for f in sorted(os.listdir(src)) if os.path.isdir(src) else []:
         m = re.match(r"IGExporter-(.+)-\d+-(followers|following)", f, re.I)
         m2 = re.match(r"IGExport_(Followers|Following)_(.+?)_\d+\.csv$", f, re.I)
@@ -432,6 +456,42 @@ def _csv_dicts(path, header_has=None):
         start = next((i for i, r in enumerate(rows) if header_has in r), 0)
     head = [norm(h) for h in rows[start]] if rows else []
     return [{head[j]: norm(r[j]) for j in range(min(len(head), len(r)))} for r in rows[start + 1:] if any(x.strip() for x in r)]
+
+
+FB_FILES = {"your_friends.json", "people_who_followed_you.json", "who_you've_followed.json", "synced_contacts_from_instagram.json",
+            "your_imported_contacts.json", "people_and_friends.json"}
+
+
+def x_lists():
+    """X (Twitter) archive dropped as it came (twitter-*.zip / x-*.zip, or data/follower.js and following.js):
+    {account id: {"followers": set, "following": set}}. The archive has no names, only account ids."""
+    out = {"followers": set(), "following": set()}
+    src = p("sources")
+    files = []
+    for f in sorted(os.listdir(src)) if os.path.isdir(src) else []:
+        path = os.path.join(src, f)
+        if re.match(r"(twitter|x)-.*\.zip$", f, re.I):
+            try:
+                z = zipfile.ZipFile(path)
+                files += [(n, z.read(n)) for n in z.namelist() if os.path.basename(n) in ("follower.js", "following.js")]
+            except (OSError, zipfile.BadZipFile):
+                continue
+        elif f in ("follower.js", "following.js"):
+            with open(path, "rb") as fh:
+                files.append((f, fh.read()))
+    for name, raw in files:
+        text = raw.decode("utf-8", "replace")
+        text = text[text.find("["):] if "[" in text else "[]"
+        try:
+            items = json.loads(text)
+        except ValueError:
+            continue
+        kind = "followers" if os.path.basename(name) == "follower.js" else "following"
+        for it in items:
+            acc = (it.get("follower") or it.get("following") or {}).get("accountId")
+            if acc:
+                out[kind].add(str(acc))
+    return out
 
 
 def _fb_text(s):
@@ -483,6 +543,17 @@ def parse_local():
                 recs.append({"src": "Facebook follows", "row": i, "rawName": _pick(d, "名前"), "name": clean_name(_pick(d, "名前")),
                              "fbTie": fb, "where": "", "relation": "fbfollow"})
     fb = os.path.join(src, "facebook")
+    for f in sorted(os.listdir(src)):  # a newer Meta export dropped as it came: unpack the files used here
+        if re.match(r"facebook-.*\.zip$", f, re.I):
+            try:
+                z = zipfile.ZipFile(os.path.join(src, f))
+                os.makedirs(fb, exist_ok=True)
+                for name in z.namelist():
+                    if os.path.basename(name) in FB_FILES:
+                        with open(os.path.join(fb, os.path.basename(name)), "wb") as out:
+                            out.write(z.read(name))
+            except (OSError, zipfile.BadZipFile):
+                pass
     for f, key, tie in (("your_friends.json", "friends_v2", ""), ("people_who_followed_you.json", "followers_v3", "follows you"),
                         ("who_you've_followed.json", "following_v3", "you follow")):
         try:
@@ -662,6 +733,11 @@ def build(recs, mutuals=None, edits=None, merges=None, enrich=None, forgot=None)
             pr["relations"].append("instagram")
         pr["igTie"] = ", ".join(e["ties"])
         pr["sources"] = pr.get("sources", []) + [f"instagram:{t.split('@')[-1]}" for t in e["ties"] if f"instagram:{t.split('@')[-1]}" not in pr.get("sources", [])]
+    xl = x_lists()
+    for acc in sorted(xl["followers"] & xl["following"]):  # only mutuals: the archive has no names, so one-way ties say little
+        pid = _pid("x:" + acc)
+        people[pid] = {"id": pid, "name": f"X account {acc}", "igOnly": True, "xOnly": True, "x": f"https://x.com/i/user/{acc}",
+                       "relations": ["x"], "xTie": "mutual", "roles": [], "sources": ["x archive"], "_members": []}
     for pid in list(people):
         if pid in forgot or _forget_hash(people[pid]) & forgot:
             people.pop(pid)
