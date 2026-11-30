@@ -906,6 +906,11 @@ button.hname:hover{color:var(--ink)}
 .mcbh{font-size:var(--t2);font-weight:700;margin:var(--s4) 0 var(--s1)}
 .mccode{display:block;max-width:100%;overflow-wrap:anywhere;font-size:var(--t1);color:var(--ink);background:var(--line);padding:var(--s2);border-radius:var(--r-s)}
 .nsgo{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.aitlog{display:flex;flex-direction:column;gap:var(--s2);margin:var(--s2) 0}
+.aitline{margin:0;padding:var(--s2);border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
+.aitline.user{align-self:flex-end;max-width:85%}
+.aitline.assistant{align-self:flex-start;max-width:85%;border:1px solid var(--line)}
+.aitline .sub{display:block}
 .aitrow{display:flex;gap:var(--s2);align-items:flex-start;padding:var(--s2) 0;border-top:1px solid var(--line)}
 .aitrow .aitw{flex:1;min-width:0;overflow-wrap:anywhere}
 .aitrow .aitw .sub{display:block}
@@ -7956,6 +7961,62 @@ async function aitPLoad(force){
   catch(e){S.aitPBusy=false}
 }
 function aitPWatch(){clearTimeout(S.aitPTimer);if(!S.aitP?.job?.running)return;S.aitPTimer=setTimeout(()=>aitLoad&&aitPLoad(true),4000)}
+/* Talking (desk/aitatsuki_talk.py): Talk records on this Mac (desk/voice.py), whisper writes the words, Claude answers
+   from the persona note, and each sentence is said in Tatsuki's voice, the first one first. */
+async function aitTLoad(){if(!LOCALAPI||S.aitT||S.aitTBusy)return;S.aitTBusy=true;try{S.aitT=await api("GET","/api/aitatsuki/talk");if(viewId()==="aitatsuki"&&!S.aitPEdit)render()}catch(e){}S.aitTBusy=false}
+function aitStatus(t){S.aitSt=t;const el=$("#aitSt");if(el)el.textContent=t}
+function aitTalk(){
+  aitTLoad();
+  const t=S.aitT,log=S.aitChat||[],note=!!S.aitP?.note,voice=Object.keys(S.ait?.voices||{}).length>0;
+  if(S.aitP&&!note)return mpanel("Talk","",`<p class="due">Make the persona note below first. AI Tatsuki talks from it.</p>`);
+  const lines=log.slice(-10).map(m=>`<p class="aitline ${m.role}"><span class="sub">${m.role==="user"?"You":"AI Tatsuki"}</span>${esc(m.content)}</p>`).join("");
+  const rec=!!S.aitRec,speaking=!!S.aitPlaying;
+  const talk=`<div class="nsgo"><button class="btn primary" id="aitTalkBtn"${S.aitThinking?" disabled":""}>${rec?"Stop and send":"Talk"}</button><span class="rfllevel" aria-hidden="true"><i id="aitLv"></i></span>${speaking?`<button class="btn" id="aitHush">Stop talking</button>`:""}${log.length?`<button class="btn" id="aitNew">New talk</button>`:""}</div>`;
+  const ask=`<div class="nsgo"><input id="aitAsk" class="inp" type="text" placeholder="Or type here" aria-label="Say something by typing" style="flex:1 1 220px;min-width:0;width:auto"><button class="btn" id="aitSend"${S.aitThinking?" disabled":""}>Send</button></div>`;
+  const st=`<p class="due" id="aitSt" role="status">${esc(S.aitSt||(voice?"Press Talk, speak, then press it again.":"No voice picked yet, so answers are text only."))}</p>`;
+  const set=t?`<div class="nsgo"><label class="sub" for="aitModel">Thinking</label><select id="aitModel" class="inp">${Object.entries(t.models).map(([k,v])=>`<option value="${k}"${k===t.model?" selected":""}>${esc(v)}</option>`).join("")}</select><label class="sub" for="aitCap">Monthly limit $</label><input id="aitCap" class="inp" type="number" min="0" max="100" step="1" value="${t.cap}" style="width:72px"><span class="due">This month $${Number(t.spent).toFixed(2)}</span></div>`:"";
+  return mpanel("Talk","Talk with AI Tatsuki",`<div class="aitlog" aria-live="polite">${lines}</div>`+talk+ask+st+set);
+}
+let aitGen=0;
+function aitHush(){aitGen++;try{aitAudio?.pause()}catch(e){}S.aitPlaying=false}
+async function aitSayBlob(text,lang){
+  const r=await fetch("/api/aitatsuki/say",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,lang})});
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||"Could not make the sound")}
+  return URL.createObjectURL(await r.blob());
+}
+async function aitSpeak(list,lang){
+  const gen=++aitGen;if(!list.length)return;
+  S.aitPlaying=true;render();aitStatus("Making the voice…");
+  let next=aitSayBlob(list[0],lang);
+  for(let i=0;i<list.length;i++){
+    let url;try{url=await next}catch(e){aitStatus(e.message);break}
+    if(gen!==aitGen)return;
+    next=i+1<list.length?aitSayBlob(list[i+1],lang):null;
+    aitStatus("Speaking…");
+    await new Promise(res=>{try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);aitAudio.onended=aitAudio.onerror=res;aitAudio.play().catch(res)});
+    if(gen!==aitGen)return;
+    if(next)aitStatus("Making the next sentence…");
+  }
+  if(gen===aitGen){S.aitPlaying=false;aitStatus("");render()}
+}
+async function aitSend(text){
+  text=String(text||"").trim();if(!text)return;
+  aitHush();S.aitChat=[...(S.aitChat||[]),{role:"user",content:text}];S.aitThinking=true;S.aitSt="Thinking…";render();
+  try{const out=await rflApi("POST","/api/aitatsuki/chat",{text,history:S.aitChat.slice(0,-1)});
+    S.aitChat=[...S.aitChat,{role:"assistant",content:out.reply}];S.aitThinking=false;if(S.aitT)S.aitT.spent=out.spent;S.aitSt="";render();
+    if(Object.keys(S.ait?.voices||{}).length)aitSpeak(out.sentences||[],out.lang)}
+  catch(e){S.aitThinking=false;S.aitChat=S.aitChat.slice(0,-1);S.aitSt=(e&&e.message)||"Could not answer";render()}
+}
+async function aitTalkPress(){
+  if(!S.aitRec){aitHush();aitStatus("Starting the microphone…");
+    try{S.aitRec=(await rflApi("POST","/api/voice/start",{})).id}catch(e){aitStatus(e.message);return}
+    render();aitStatus("Listening… press again when you finish.");
+    clearInterval(S.aitRecT);S.aitRecT=setInterval(async()=>{try{const v=await rflApi("GET","/api/voice/"+S.aitRec);const lv=$("#aitLv");if(lv)lv.style.width=Math.min(100,Math.round((v.level||0)*400))+"%"}catch(e){}},700);return}
+  const id=S.aitRec;clearInterval(S.aitRecT);S.aitRec=null;S.aitThinking=true;S.aitSt="Turning your voice into text…";render();
+  try{const {text}=await rflApi("POST","/api/voice/"+id+"/stop",{lang:"auto"});S.aitThinking=false;
+    if(text)await aitSend(text);else{S.aitSt="Nothing was heard. Try again a little closer.";render()}}
+  catch(e){S.aitThinking=false;S.aitSt=e.message;render()}
+}
 function aitPersona(){
   const p=S.aitP;if(!p)return mpanel("Persona note","How AI Tatsuki thinks and talks",`<p class="due">Loading…</p>`);
   const j=p.job||{},when=p.at?new Date(p.at*1000).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"";
@@ -7984,7 +8045,7 @@ function aitView(){
   const scan=d.scan?.running?`<span class="due" role="status">Looking through your recordings…</span>`:`<button class="btn" id="aitScan">Look again</button>`;
   const pick=mpanel("Your voice",`Clips where only you speak. Your voice is copied from the first ${len} seconds`,mine+(list||`<p class="due">No clips yet.</p>`)+`<div class="nsgo">${scan}</div>`+(d.scan?.error?`<p class="due" role="alert">${esc(d.scan.error)}</p>`:""));
   const note=`<p class="sub">The voice engine (OmniVoice) is for personal use only. Talking, the avatar and the phone come in the next steps.</p>`;
-  return `<div class="money nsp" data-noauto>${head}${hear}${aitPersona()}${pick}${lens}${vids}${note}</div>`;
+  return `<div class="money nsp" data-noauto>${head}${aitTalk()}${aitPersona()}${hear}${pick}${lens}${vids}${note}</div>`;
 }
 let aitAudio=null;
 function aitPlay(url,btn){try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);if(btn){btn.disabled=true;aitAudio.onended=aitAudio.onerror=()=>{btn.disabled=false}}aitAudio.play().catch(()=>{if(btn)btn.disabled=false})}
@@ -8001,6 +8062,13 @@ function wireAit(){
   document.querySelectorAll("[data-aitsay]").forEach(b=>b.onclick=()=>aitSay(S.ait.greeting[b.dataset.aitsay],b.dataset.aitsay,b));
   const any=$("#aitSayAny"),t=$("#aitText");
   if(any&&t){const go=()=>{const x=t.value.trim();if(x)aitSay(x,/[\u3040-\u30ff\u4e00-\u9fff]/.test(x)?"ja":"en",any)};any.onclick=go;t.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
+  const tb=$("#aitTalkBtn");if(tb)tb.onclick=aitTalkPress;
+  const hs=$("#aitHush");if(hs)hs.onclick=()=>{aitHush();aitStatus("");render()};
+  const nw=$("#aitNew");if(nw)nw.onclick=()=>{aitHush();S.aitChat=[];S.aitSt="";render()};
+  const sd=$("#aitSend"),ak=$("#aitAsk");if(sd&&ak){const go=()=>{const x=ak.value;ak.value="";aitSend(x)};sd.onclick=go;ak.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
+  const md=$("#aitModel");if(md)md.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{model:md.value});toast("Saved")}catch(e){toast("Could not save")}};
+  const cp=$("#aitCap");if(cp)cp.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{cap:Number(cp.value)});toast("Saved")}catch(e){toast("Could not save")}};
+  if(!S.aitHashHook){S.aitHashHook=true;addEventListener("hashchange",()=>{if(viewId()!=="aitatsuki"){aitHush();if(S.aitRec){rflApi("POST","/api/voice/"+S.aitRec+"/cancel",{}).catch(()=>{});clearInterval(S.aitRecT);S.aitRec=null}}})}
   const pb=$("#aitPBuild");if(pb)pb.onclick=async()=>{pb.disabled=true;try{S.aitP=await api("POST","/api/aitatsuki/persona-build",{});render();aitPWatch()}catch(e){pb.disabled=false;toast("Could not start")}};
   [["#aitPNote","note"],["#aitPMine","mine"]].forEach(([id,k])=>{const t=$(id);if(t){t.oninput=()=>{S.aitPEdit=true;S.aitPDraft={...(S.aitPDraft||{}),[k]:t.value}}}});
   const ps=$("#aitPSave");if(ps)ps.onclick=async()=>{ps.disabled=true;const body={mine:$("#aitPMine").value};const n=$("#aitPNote");if(n&&n.value!==(S.aitP.note||""))body.note=n.value;

@@ -36,6 +36,7 @@ import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import netspeed
 import aitatsuki
 import aitatsuki_persona
+import aitatsuki_talk
 import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, every round in the morning (desk/lifebots.py)
 import daily_mail  # yesterday's record (sleep, steps, meals, money, tasks, screen, focus) -> one Japanese mail in the own inbox each morning
 import music  # free songs for Study Focus: playlists and a song of the day (desk/music.py)
@@ -1249,6 +1250,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, netspeed.view())
         if path == "/api/aitatsuki":  # AI Tatsuki: the picked voice and the clips to pick from (desk/aitatsuki.py)
             return self.send(200, aitatsuki.view())
+        if path == "/api/aitatsuki/talk":  # which model talks, this month's spend and the cap (desk/aitatsuki_talk.py)
+            return self.send(200, aitatsuki_talk.view())
         if path == "/api/aitatsuki/persona":  # the persona note and Tatsuki's own notes (desk/aitatsuki_persona.py)
             return self.send(200, aitatsuki_persona.view())
         m = re.match(r"^/api/aitatsuki/clip/([0-9a-f]{32}-\d+)\.wav$", path)
@@ -1687,7 +1690,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, lifebots.view())
         if method == "POST" and urlsplit(self.path).path in ("/api/aitatsuki/scan", "/api/aitatsuki/voice", "/api/aitatsuki/say",
                                                              "/api/aitatsuki/length", "/api/aitatsuki/remove-file",
-                                                             "/api/aitatsuki/persona", "/api/aitatsuki/persona-build"):
+                                                             "/api/aitatsuki/persona", "/api/aitatsuki/persona-build",
+                                                             "/api/aitatsuki/chat", "/api/aitatsuki/talk"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             sub = urlsplit(self.path).path.rsplit("/", 1)[1]
@@ -1700,6 +1704,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*aitatsuki.set_length(rec.get("length")))
             if sub == "persona":
                 return self.send(*aitatsuki_persona.save(rec))
+            if sub == "chat":
+                return self.send(*aitatsuki_talk.talk(rec.get("text"), rec.get("history")))
+            if sub == "talk":
+                return self.send(*aitatsuki_talk.set_settings(rec))
             if sub == "persona-build":
                 aitatsuki_persona.start()
                 return self.send(200, aitatsuki_persona.view())
