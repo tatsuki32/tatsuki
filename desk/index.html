@@ -2222,6 +2222,8 @@ body:has(#tabBar:not([hidden])) .rpgbar{top:40px}
 .rpgnav{gap:var(--s1);align-items:center}
 .rpggo{width:56px;text-align:center;padding:4px var(--s1)}
 .rpgnote0{margin:0}
+.rdread.rpgv.fit .rpgpage{scroll-snap-align:start;scroll-margin-top:var(--rpgtop,64px)}
+html:has(.rdread.rpgv.fit){scroll-snap-type:y proximity}
 .rpgcol{display:grid;gap:var(--s3);justify-items:center;overflow-x:auto;padding:var(--s1) 0 var(--s4);min-width:0}
 .rpgpage{position:relative;width:var(--pw,100%);max-width:none;background:#fff;box-shadow:0 1px 0 var(--line),0 12px 32px rgba(0,0,0,.16);border-radius:2px;container-type:inline-size;user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden}
 .rpgt-select .rpgpage{touch-action:pan-x pan-y pinch-zoom}
@@ -12390,6 +12392,8 @@ const PG_SIZES=[["14","S"],["18","M"],["24","L"]];
 const PG_SCALES=[1,1.5,2,3,4];
 S.rd.pg={tool:"select",color:"yellow",size:18,zoom:1,words:{},info:null,page:0,undo:[],redo:[],picked:null,ghost:null,act:null};
 try{const z=+localStorage.getItem("desk-pg-zoom");if(PG_ZOOMS.includes(z))S.rd.pg.zoom=z}catch(e){}
+S.rd.pg.fit=true; // Fit: one whole page fills the height of the window, like a book (the default); − + leave it for a zoom
+try{if(localStorage.getItem("desk-pg-fit")==="0")S.rd.pg.fit=false}catch(e){}
 const rdModeOf=b=>{try{const v=localStorage.getItem("desk-rd-mode-"+b.id);if(v)return v}catch(e){}return b.file===".pdf"?"pages":"read"};
 const rdIsPages=()=>{const b=S.rd.book;return !!(b?.id&&b.file===".pdf"&&rdModeOf(b)==="pages")};
 function rdModeSeg(b,mode){
@@ -12413,11 +12417,11 @@ function rpgView(b){
     <span class="rdseg rpgtools">${PG_TOOLS.map(([k,l,key])=>`<button class="btn sm${P.tool===k?" on":""}" data-rpgtool="${k}" aria-pressed="${P.tool===k}" title="${l} (${key})">${l}</button>`).join("")}</span>
     <span class="rpgcolors" role="group" aria-label="Color">${PG_COLORS.map(c=>`<button class="rddot rpgdot rpgb-${c}${P.color===c?" on":""}" data-rpgcol="${c}" aria-pressed="${P.color===c}" aria-label="${c[0].toUpperCase()+c.slice(1)}" title="${c}"></button>`).join("")}</span>
     <span class="rdseg" role="group" aria-label="Text size">${PG_SIZES.map(([v,l])=>`<button class="btn sm${String(P.size)===v?" on":""}" data-rpgsize="${v}" aria-pressed="${String(P.size)===v}" title="Text size">${l}</button>`).join("")}</span>
-    <span class="row rpgnav"><button class="btn sm" id="rpgZo" aria-label="Zoom out" ${P.zoom<=PG_ZOOMS[0]?"disabled":""}>−</button><span class="sub" id="rpgZv">${Math.round(P.zoom*100)}%</span><button class="btn sm" id="rpgZi" aria-label="Zoom in" ${P.zoom>=PG_ZOOMS.at(-1)?"disabled":""}>+</button>
+    <span class="row rpgnav"><button class="btn sm${P.fit?" on":""}" id="rpgFit" aria-pressed="${!!P.fit}" title="One whole page fits the window">Fit page</button><button class="btn sm" id="rpgZo" aria-label="Zoom out" ${!P.fit&&P.zoom<=PG_ZOOMS[0]?"disabled":""}>−</button><span class="sub" id="rpgZv">${P.fit?"Fit":Math.round(P.zoom*100)+"%"}</span><button class="btn sm" id="rpgZi" aria-label="Zoom in" ${!P.fit&&P.zoom>=PG_ZOOMS.at(-1)?"disabled":""}>+</button>
       <input class="wd-field rpggo" id="rpgGo" inputmode="numeric" aria-label="Page" value="${P.page+1}"><span class="sub">/ ${pages.length}</span></span>
     <span class="row rpgnav"><button class="btn sm" id="rpgBm" aria-pressed="${!!rpgMarks(P.page).some(m=>m.kind==="bookmark")}">Bookmark page</button><button class="btn sm" id="rpgUndo" title="Undo (⌘Z)" ${P.undo.length?"":"disabled"}>Undo</button><button class="btn sm primary" id="rpgSave">Save PDF with notes</button></span></div>`;
   const sheets=pages.map(([w,h],n)=>`<div class="rpgpage" data-pg="${n}" style="--pw:${(w/maxW*P.zoom*100).toFixed(3)}%;aspect-ratio:${w}/${h}"><img class="rpgimg" alt="Page ${n+1}" draggable="false"><svg class="rpgsvg" viewBox="0 0 1000 ${(1000*h/w).toFixed(1)}" preserveAspectRatio="none" aria-hidden="true"></svg><div class="rpghtml"></div><span class="rpgno">${n+1}</span></div>`).join("");
-  return `<div class="rdread rpgv" id="rdView" lang="${esc(b.lang)}">${top}${tools}
+  return `<div class="rdread rpgv${P.fit?" fit":""}" id="rdView" lang="${esc(b.lang)}">${top}${tools}
     ${b.scanned?`<p class="sub rpgnote0">This PDF has no text layer (a scan). You can write on it; selecting and translating words needs text.</p>`:""}
     <div class="rdmain"><div class="rpgcol rpgt-${P.tool}" id="rpgCol" data-noauto>${sheets}</div><aside class="rdside" id="rdSide" aria-label="Translations, marks, notes and bookmarks">${rdSideHtml()}</aside></div>
     <div class="rdcursheet" id="rdCurSheet" hidden></div></div>`;
@@ -12445,7 +12449,7 @@ function rpgObserve(){
 function rpgPageEl(n){return $(`#rpgCol .rpgpage[data-pg="${n}"]`)}
 function rpgGoPage(n,y,smooth){
   const P=S.rd.pg, N=P.info?.pages.length||0;n=Math.max(0,Math.min(N-1,n|0));const el=rpgPageEl(n);if(!el)return;
-  const r=el.getBoundingClientRect();const off=($(".rpgbar")?.getBoundingClientRect().bottom||64)+8;
+  const r=el.getBoundingClientRect();const off=P.fit&&!y?parseFloat($("#rpgCol")?.style.getPropertyValue("--rpgtop"))||64:($(".rpgbar")?.getBoundingClientRect().bottom||64)+8; // Fit: the page sits just under the sticky bar, as the snap puts it
   window.scrollTo({top:window.scrollY+r.top+(y||0)*r.height-(y?innerHeight/3:off),behavior:smooth?"smooth":"auto"});
   P.page=n;const g=$("#rpgGo");if(g)g.value=n+1;
   clearTimeout(S.rd.pgPosT);S.rd.pgPosT=setTimeout(rpgSavePos,1200);
@@ -12768,12 +12772,32 @@ function rpgGoMark(m){
 function rpgTool(k){const P=S.rd.pg;P.tool=k;const col=$("#rpgCol");if(col)col.className=`rpgcol rpgt-${k}`;
   document.querySelectorAll("[data-rpgtool]").forEach(x=>{const on=x.dataset.rpgtool===k;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)});
   rpgSelBar(null);if(P.picked){const m=S.rd.marks.find(x=>x.id===P.picked);P.picked=null;rpgMkBar(null);if(m?.pdf)rpgDraw(m.pdf.page)}}
+/* the room one page may take in Fit: the window height under the sticky tool bar (and the tab bar), less a small margin */
+function rpgRoom(){
+  const bar=$(".rpgbar"), sticky=bar&&getComputedStyle(bar).position==="sticky";
+  const tabs=document.querySelector("#tabBar:not([hidden])")?40:0;
+  return Math.max(240,innerHeight-tabs-(sticky?bar.offsetHeight:0)-24);
+}
+/* each page's width: Fit = as tall as the window allows (never wider than the column), zoom = a share of the column */
+function rpgSizes(){
+  const P=S.rd.pg, col=$("#rpgCol");if(!col||!P.info)return;
+  const pages=P.info.pages, maxW=Math.max(1,...pages.map(p=>p[0])), cw=col.clientWidth, room=rpgRoom();
+  col.style.setProperty("--rpgtop",(($(".rpgbar")&&getComputedStyle($(".rpgbar")).position==="sticky"?$(".rpgbar").offsetHeight:0)+(document.querySelector("#tabBar:not([hidden])")?40:0)+12)+"px");
+  document.querySelectorAll("#rpgCol .rpgpage").forEach(el=>{const [w,h]=pages[+el.dataset.pg];
+    el.style.setProperty("--pw",P.fit?Math.floor(Math.min(cw,room*w/h))+"px":(w/maxW*P.zoom*100).toFixed(3)+"%")});
+}
+function rpgZoomUi(){const P=S.rd.pg;$("#rpgZv").textContent=P.fit?"Fit":Math.round(P.zoom*100)+"%";
+  $("#rpgZo").disabled=!P.fit&&P.zoom<=PG_ZOOMS[0];$("#rpgZi").disabled=!P.fit&&P.zoom>=PG_ZOOMS.at(-1);
+  const f=$("#rpgFit");if(f){f.classList.toggle("on",!!P.fit);f.setAttribute("aria-pressed",!!P.fit)}$("#rdView")?.classList.toggle("fit",!!P.fit)}
+function rpgSetFit(on){
+  const P=S.rd.pg;if(!!P.fit===on)return;const keep=P.page;P.fit=on;try{localStorage.setItem("desk-pg-fit",on?"1":"0")}catch(e){}
+  rpgSizes();rpgZoomUi();rpgMkBar(null);rpgSelBar(null);rpgGoPage(keep);setTimeout(()=>{rpgObserve()},0);
+}
 function rpgZoom(d){
-  const P=S.rd.pg, i=PG_ZOOMS.indexOf(P.zoom), z=PG_ZOOMS[Math.max(0,Math.min(PG_ZOOMS.length-1,(i<0?2:i)+d))];if(z===P.zoom)return;
-  const keep=P.page;P.zoom=z;try{localStorage.setItem("desk-pg-zoom",z)}catch(e){}
-  const pages=P.info.pages, maxW=Math.max(1,...pages.map(p=>p[0]));
-  document.querySelectorAll("#rpgCol .rpgpage").forEach(el=>el.style.setProperty("--pw",(pages[+el.dataset.pg][0]/maxW*z*100).toFixed(3)+"%"));
-  $("#rpgZv").textContent=Math.round(z*100)+"%";$("#rpgZo").disabled=z<=PG_ZOOMS[0];$("#rpgZi").disabled=z>=PG_ZOOMS.at(-1);
+  const P=S.rd.pg;
+  if(P.fit){P.fit=false;try{localStorage.setItem("desk-pg-fit","0")}catch(e){}} // − + leave Fit and step from the last zoom
+  else{const i=PG_ZOOMS.indexOf(P.zoom), z=PG_ZOOMS[Math.max(0,Math.min(PG_ZOOMS.length-1,(i<0?2:i)+d))];if(z===P.zoom)return;P.zoom=z;try{localStorage.setItem("desk-pg-zoom",z)}catch(e){}}
+  const keep=P.page;rpgSizes();rpgZoomUi();
   rpgMkBar(null);rpgSelBar(null);rpgGoPage(keep);setTimeout(()=>{rpgObserve()},0);
 }
 function rpgWire(){
@@ -12788,7 +12812,7 @@ function rpgWire(){
   document.querySelectorAll("[data-rpgcol]").forEach(x=>x.onclick=()=>{P.color=x.dataset.rpgcol;document.querySelectorAll("[data-rpgcol]").forEach(y=>{const k=y.dataset.rpgcol===P.color;y.classList.toggle("on",k);y.setAttribute("aria-pressed",k)});if(P.picked)rpgRecolor(P.picked,P.color)});
   document.querySelectorAll("[data-rpgsize]").forEach(x=>x.onclick=async()=>{P.size=+x.dataset.rpgsize;document.querySelectorAll("[data-rpgsize]").forEach(y=>{const k=+y.dataset.rpgsize===P.size;y.classList.toggle("on",k);y.setAttribute("aria-pressed",k)});
     const m=P.picked&&S.rd.marks.find(y=>y.id===P.picked);if(m&&m.kind==="text")await rpgSave({...m,size:P.size},m)});
-  on("#rpgZo",()=>rpgZoom(-1));on("#rpgZi",()=>rpgZoom(1));on("#rpgUndo",rpgUndo);on("#rpgBm",rpgBookmark);
+  on("#rpgZo",()=>rpgZoom(-1));on("#rpgZi",()=>rpgZoom(1));on("#rpgFit",()=>rpgSetFit(!P.fit));on("#rpgUndo",rpgUndo);on("#rpgBm",rpgBookmark);
   on("#rpgSave",async()=>{const btn=$("#rpgSave");btn.disabled=true;btn.textContent="Writing the PDF…";
     try{const v=await xlPost(`/api/reader/books/${encodeURIComponent(b.id)}/export`,{});const a=document.createElement("a");a.href="/api/utilities/file/"+v.file;a.download="";document.body.append(a);a.click();a.remove();toast(`Saving to Downloads · ${v.marks} note${v.marks===1?"":"s"}`)}
     catch(e){toast(e.message||"Could not write the PDF")}btn.disabled=false;btn.textContent="Save PDF with notes"});
@@ -12796,7 +12820,8 @@ function rpgWire(){
   col.addEventListener("pointerdown",rpgDown);col.addEventListener("pointermove",rpgMove);col.addEventListener("pointerup",rpgUp);
   col.addEventListener("pointercancel",()=>{const a=P.act;P.act=null;P.ghost=null;if(a){rpgDrawSel(a.n,null);rpgDraw(a.n)}});
   col.addEventListener("dblclick",e=>{const t=e.target.closest(".rpgtext[data-mk]");if(t)rpgEditText(t.dataset.mk)});
-  rpgObserve();rdWireSide();rdDrawCur();
+  rpgSizes();rpgObserve();rdWireSide();rdDrawCur();
+  if(!S.rd.pgResize){S.rd.pgResize=true;let t=0;window.addEventListener("resize",()=>{if(!$("#rpgCol"))return;clearTimeout(t);t=setTimeout(()=>{const k=S.rd.pg.page;rpgSizes();if(S.rd.pg.fit)rpgGoPage(k)},150)})}
   if(P.jump!=null){const j=P.jump;P.jump=null;setTimeout(()=>rpgGoPage(j),0)}
   if(!S.rd.pgScroll){S.rd.pgScroll=true;let t=0;window.addEventListener("scroll",()=>{if(!$("#rpgCol"))return;$("#rdSelBar")?.remove();$("#rpgMkBar")?.remove();clearTimeout(t);t=setTimeout(rpgTrack,120)},{passive:true})}
 }
