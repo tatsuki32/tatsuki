@@ -1123,6 +1123,38 @@ body.cpfocus .cp{grid-template-columns:minmax(0,1fr)}
 .glk{font-size:var(--t1);color:var(--muted);white-space:nowrap}
 .glk.drift,.glk.body{color:var(--accent)}
 .glm{grid-column:2/-1;font-size:var(--t1);color:var(--muted);overflow-wrap:anywhere}
+.glhead{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center;justify-content:space-between}
+.glhead h1{margin:0}
+.glhead .thseg button,.glset .nsgo .thseg button{padding:4px 12px;flex:0 0 auto}
+.glstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
+.glstat{padding:var(--s3);display:grid;gap:var(--s1);min-width:0}
+.glstat b{font-size:var(--t4);font-weight:700;font-variant-numeric:tabular-nums}
+.glnote{margin:0}
+.gltl{position:relative;height:96px;background:var(--surface-2);border-radius:var(--r-s);overflow:hidden}
+.gltlh{position:absolute;bottom:0;top:0;display:flex;flex-direction:column-reverse;padding:0 1px}
+.gltlh i{display:block;width:100%}
+.gltl i.work,.glkey i.work,.glbar.work{background:var(--green)}
+.gltl i.not,.glkey i.not,.glbar.not{background:var(--blue)}
+.gltl i.either,.glkey i.either,.glbar.either{background:var(--line-2)}
+.gltm{position:absolute;top:0;width:2px;height:12px;margin-left:-1px;background:var(--ink-2)}
+.glkey i.cam{background:var(--ink-2);width:2px}
+.gltlx{position:relative;height:16px;font-size:var(--t1);color:var(--muted)}
+.gltlx span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.gltlx span:first-child{transform:none}.gltlx span:last-child{transform:translateX(-100%)}
+.glkey{display:flex;flex-wrap:wrap;gap:var(--s3);font-size:var(--t1);color:var(--muted)}
+.glkey span{display:inline-flex;align-items:center;gap:var(--s1)}
+.glkey i{display:inline-block;width:10px;height:10px;border-radius:2px}
+.glrates{display:inline-flex;gap:2px}
+.glrate{min-width:28px;min-height:28px;border:1px solid var(--line);background:none;color:var(--muted);border-radius:var(--r-s);font-size:var(--t1);cursor:pointer}
+.glrate[aria-pressed="true"]{border-color:var(--accent);color:var(--ink)}
+.glheat{display:grid;grid-template-columns:repeat(3,1fr);aspect-ratio:16/10;gap:2px;background:var(--surface-2);border-radius:var(--r-s);overflow:hidden;max-width:720px}
+.glheat.fine{grid-template-columns:repeat(12,1fr)}
+.glheat i{background:var(--blue)}
+.glcal{position:fixed;inset:0;z-index:9999;background:var(--bg)}
+.glcalt{position:absolute;left:50%;top:50%;transform:translate(-50%,-160%);margin:0;color:var(--muted);font-size:var(--t3);text-align:center}
+.glcaldot{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;border:2px solid var(--accent);background:var(--accent-soft);cursor:pointer}
+.glcaldot::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--accent)}
+@media (max-width:760px){.glstats{grid-template-columns:repeat(2,minmax(0,1fr))}.glrow .glrates{grid-column:1/-1}}
 .glshots{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--s2);align-items:flex-start}
 .glshots img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--r-s)}
 .glshots .glface{max-width:200px}
@@ -2568,7 +2600,7 @@ VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"timelog",e:"⏱️",l
 if(LOCALAPI) VIEWS.splice(4,0,{id:"focus",e:"🎯",label:"Focus",g:"today"}); // blocks apps on this Mac, so the Mac version only
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="focus")+1,0,{id:"study",e:"🌲",label:"Study Focus",g:"today"}); // Pomodoro in a forest, a plant of my own, a food jar for study hours (studylog, wallet)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="focus")+1,0,{id:"notices",e:"🔔",label:"Notifications",g:"today"}); // Mac notifications: desk/notify.py decides, this page lists and sets
-if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notices")+1,0,{id:"glance",e:"👀",label:"Glance",g:"today"}); // camera + screen every 15 minutes with one remark, and the bedtime reminder (desk/glance.py, desk/bedtime.py)
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notices")+1,0,{id:"glance",e:"👀",label:"Glance",g:"today"}); // focus in numbers (video mode) or a remark every 15 minutes (photo mode), and the bedtime reminder (desk/glance.py, desk/bedtime.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"book",e:"🗓️",label:"Bookings",g:"today"}); // the rules and the list behind tany.im/book; the page runs in the tany.im Worker (desk/book.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"deadlines",e:"📅",label:"Deadlines",g:"today"}); // deadlines found in mail, on the Google calendar "Deadlines" (desk/deadlines.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notes"),0,{id:"reflect",e:"🪞",label:"Reflections",g:"write"}); // late or missed things, written up and published to Rhizome Box (desk/reflect.py)
@@ -6364,7 +6396,7 @@ function toolsView(){
   const tools=S.tools.filter(t=>!t.deleted), groups=GROUPS.filter(([g])=>tools.some(t=>t.group===g));
   return `<header class="head"><div><p class="eyebrow">Tools</p><h1>Tools & folders</h1></div></header>
   ${notesHere("tools")}
-  ${LOCALAPI?`<section><div class="section-title"><span class="e">🖥️</span>This Mac</div><div class="tiles"><a class="tile" href="#netspeed"><span class="ico">📶</span><span class="t">Internet Speed</span><span class="d">Test your Wi-Fi speed and see what it can handle</span></a><button class="tile" type="button" data-wl><span class="ico">🛜</span><span class="t">Wi-Fi Login</span><span class="d">Open the sign-in page for free Wi-Fi in Safari</span></button><a class="tile" href="#wifi"><span class="ico">📲</span><span class="t">Wi-Fi QR</span><span class="d">Show a code that joins the Wi-Fi this Mac is on</span></a><a class="tile" href="#glance"><span class="ico">👀</span><span class="t">Glance</span><span class="d">A remark every 15 minutes, and a bedtime reminder</span></a><a class="tile" href="#bank"><span class="ico">🏦</span><span class="t">Bank Accounts</span><span class="d">Copy account details to share</span></a><a class="tile" href="#accounts"><span class="ico">🔑</span><span class="t">Accounts</span><span class="d">Which sites you use, what for, and how you sign in</span></a><a class="tile" href="#utilities"><span class="ico">🧰</span><span class="t">Small Utilities</span><span class="d">QR codes, character count, URL shortener, PDF compression</span></a><a class="tile" href="#transcribe"><span class="ico">🎙️</span><span class="t">Transcribe</span><span class="d">Record meetings and get the text, on this Mac</span></a></div></section>`:""}
+  ${LOCALAPI?`<section><div class="section-title"><span class="e">🖥️</span>This Mac</div><div class="tiles"><a class="tile" href="#netspeed"><span class="ico">📶</span><span class="t">Internet Speed</span><span class="d">Test your Wi-Fi speed and see what it can handle</span></a><button class="tile" type="button" data-wl><span class="ico">🛜</span><span class="t">Wi-Fi Login</span><span class="d">Open the sign-in page for free Wi-Fi in Safari</span></button><a class="tile" href="#wifi"><span class="ico">📲</span><span class="t">Wi-Fi QR</span><span class="d">Show a code that joins the Wi-Fi this Mac is on</span></a><a class="tile" href="#glance"><span class="ico">👀</span><span class="t">Glance</span><span class="d">Your focus in numbers, and a bedtime reminder</span></a><a class="tile" href="#bank"><span class="ico">🏦</span><span class="t">Bank Accounts</span><span class="d">Copy account details to share</span></a><a class="tile" href="#accounts"><span class="ico">🔑</span><span class="t">Accounts</span><span class="d">Which sites you use, what for, and how you sign in</span></a><a class="tile" href="#utilities"><span class="ico">🧰</span><span class="t">Small Utilities</span><span class="d">QR codes, character count, URL shortener, PDF compression</span></a><a class="tile" href="#transcribe"><span class="ico">🎙️</span><span class="t">Transcribe</span><span class="d">Record meetings and get the text, on this Mac</span></a></div></section>`:""}
   ${LOCALAPI?`<section><div class="section-title"><span class="e">🌐</span>For others to see</div><div class="tiles"><a class="tile" href="#showcase"><span class="ico">🖼️</span><span class="t">Showcase</span><span class="d">View your portfolio site and PR photos</span></a></div></section>`:""}
   ${groups.length?groups.map(([g,e,l])=>`<section><div class="section-title"><span class="e">${e}</span>${l}</div><div class="tiles">${tools.filter(t=>t.group===g).sort((a,b)=>(a.order??99)-(b.order??99)).map(tile).join("")}</div></section>`).join(""):`<div class="card empty"><b>Loading tools</b>Your tools and folders will appear here.</div>`}`;
 }
@@ -9876,9 +9908,11 @@ async function glSend(method,path,body,done){
 async function glRun(what){
   if(S.glWork)return;
   S.glWork=what;render();
-  try{const v=await api("POST","/api/glance/"+what,{});S.gl=v;S.glAt=Date.now();
+  try{const r=await fetch("/api/glance/"+what,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}),v=await r.json().catch(()=>({}));
+    if(!r.ok)throw v;S.gl=v;S.glAt=Date.now();
     if(what==="now"){const t=v.took||{};toast(t.status==="ok"?"Took one":t.status==="skipped"?"Not taken: "+(t.why||""):"Could not finish: "+(t.why||""))}}
-  catch(e){toast(what==="now"?"Could not take one":"Could not finish. Try again.");await glLoad(true)}
+  catch(e){toast(what==="now"?"Could not take one":(e&&e.error)||"Could not finish. Try again.");await glLoad(true)}
+  if(what==="enroll"&&S.gl?.video?.ready?.face)toast("Face registered");
   S.glWork="";render();
 }
 function glRow(e,withDay){
@@ -9889,10 +9923,170 @@ function glRow(e,withDay){
   const shots=open&&pics?`<div class="glshots">${e.face?`<img class="glface" src="/glance-shots/${esc(e.face)}" alt="Camera photo">`:""}${e.screen?`<img src="/glance-shots/${esc(e.screen)}" alt="Picture of the screen">`:""}</div>`:"";
   return `<div class="glrow"><span class="glw">${when}</span><span class="glt">${esc(e.text)}</span><span class="glk ${esc(e.kind)}">${GLKIND[e.kind]||""}</span><span class="glm">${meta}</span>${shots}</div>`;
 }
+/* Glance video (desk/glance.py video mode, desk/glance_track.py, desk/glance_day.py): the whole day's apps without the
+   camera, twice an hour 5 minutes of camera + screen turned into numbers, one remark an hour, a 1-5 question, and a
+   daily mail. The page shows and sets; the server decides when to record. */
+const GLCLS={work:"Work",not:"Not work",either:"Either"};
+const GLTABS=[["today","Today"],["look","Where you look"],["pulls","What pulls you away"],["trends","Trends"],["acc","Accuracy"],["apps","Apps"],["set","Settings"]];
+const glPct=v=>v==null?"—":Math.round(v*100)+"%";
+const glMin=s=>{s=Math.round(s||0);return s>=3600?`${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`:`${Math.floor(s/60)}m`};
+const glHour=h=>{const ap=h<12?"AM":"PM",x=h%12||12;return `${x} ${ap}`};
+const glStat=(label,value,sub)=>`<div class="card glstat"><span class="sub">${esc(label)}</span><b>${value}</b>${sub?`<span class="sub">${sub}</span>`:""}</div>`;
+const glVs=(v,avg,pct)=>v==null||avg==null?"":(()=>{const d=(v-avg)*(pct?100:1);return Math.abs(d)<(pct?1:.1)?"same as your 30-day average":`${d>0?"+":"−"}${Math.abs(d).toFixed(pct?0:1)}${pct?" pts":""} vs your 30-day average`})();
+function glModeSeg(mode){
+  return `<div class="thseg" role="group" aria-label="Glance mode">${[["video","Video"],["photo","Photo"],["off","Off"]].map(([k,l])=>`<button type="button" data-glmode="${k}" aria-pressed="${mode===k}">${l}</button>`).join("")}</div>`;
+}
+function glVideoMain(d){
+  const v=d.video,r=v.ready,s=d.settings,w=S.glWork;
+  let talk,go="";
+  if(w==="setup"||w==="check"){talk="Waiting for macOS. If it asks about the camera or Screen Recording, answer there."}
+  else if(w==="enroll"){talk="Look at the camera for a few seconds. Only you in the picture, please."}
+  else if(!d.built||!r.app){talk="Video mode needs the newer capture app. Set up builds it, and macOS asks for Camera and Screen Recording again (once).";go=`<button class="btn primary" data-glrun="setup">${d.built?"Set up again":"Set up"}</button>`}
+  else if(d.permissions&&d.permissions.screen===false){talk="Screen Recording is off for TatsukiGlance. Turn it on in System Settings › Privacy & Security › Screen Recording, then press Check again.";go=`<button class="btn primary" data-glrun="check">Check again</button>`}
+  else if(!r.face){talk="Register your face once, so Glance records only when you are the one in front. It keeps numbers that describe the face, never the picture.";go=`<button class="btn primary" data-glrun="enroll">Register my face</button>`}
+  else if(!r.calibrated||v.calibDue){talk=r.calibrated?"A week since the last calibration. 45 seconds: look at each dot and click it.":"Last step, 45 seconds: look at each of nine dots and click it. This teaches Glance where your eyes are on the screen.";go=`<button class="btn primary" data-glcal>Calibrate</button>${r.calibrated?`<button class="btn" data-glcalskip>Later</button>`:""}`}
+  else if(d.paused){talk=`Paused until ${glWhen(s.pauseUntil)}.`;go=`<button class="btn primary" data-glpause="0">Resume</button>`}
+  else if(!v.inHours){talk=`Resting. Counting starts again at ${ntHM(s.vfrom)} by the Mac's clock.`}
+  else{const day=v.day?`Day ${v.day}. `:"";
+    talk=v.recording?`${day}Recording a 5-minute session now.`:`${day}Counting your apps${v.running?"":" (starting)"}. Next camera session around ${v.next?ntClock(v.next):"next hour"}, if you are at the Mac.`;
+    talk+=v.baselineLeft?` Nudges start after ${v.baselineLeft} more day${v.baselineLeft===1?"":"s"} of plain recording.`:v.nudgeWeek?" This is a nudge week.":" This is a week without nudges.";
+    go=`<button class="btn" data-glpause="60">Pause 1 hour</button><button class="btn" data-glpause="tomorrow">Pause until tomorrow</button>`}
+  return `<section class="card mfocus" aria-label="Current status"><p class="mtalk">${esc(talk)}</p>${go?`<div class="nsgo">${go}</div>`:""}${d.problem?`<p class="due" role="status">${esc(d.problem)}</p>`:""}</section>`;
+}
+function glTimeline(d){
+  const v=d.video,t=v.today,s=d.settings;
+  const segs=(t.hours||[]);if(!segs.length)return `<p class="due">Nothing counted yet today.</p>`;
+  const lo=s.vfrom/60,hi=s.vto/60,span=hi-lo;
+  const cols=segs.filter(r=>r.h>=lo&&r.h<hi).map(r=>{const tot=Math.max(1,r.work+r.not+r.either);
+    return `<div class="gltlh" style="left:${(r.h-lo)/span*100}%;width:${100/span}%" title="${glHour(r.h)} · work ${glMin(r.work)} · not work ${glMin(r.not)}"><i class="work" style="height:${r.work/3600*100}%"></i><i class="either" style="height:${r.either/3600*100}%"></i><i class="not" style="height:${r.not/3600*100}%"></i></div>`}).join("");
+  const marks=(v.sessions||[]).filter(x=>!x.calib).map(x=>{const dt=new Date(x.start*1000),h=dt.getHours()+dt.getMinutes()/60;return h>=lo&&h<hi?`<span class="gltm" style="left:${(h-lo)/span*100}%" title="Camera ${ntClock(x.start)}"></span>`:""}).join("");
+  const ticks=[...Array(span+1).keys()].filter(i=>i%4===0).map(i=>`<span style="left:${i/span*100}%">${glHour(lo+i)}</span>`).join("");
+  return `<div class="gltl" role="img" aria-label="Today's hours by kind of app">${cols}${marks}</div><div class="gltlx">${ticks}</div>
+    <div class="glkey"><span><i class="work"></i>Work</span><span><i class="either"></i>Either</span><span><i class="not"></i>Not work</span><span><i class="cam"></i>Camera session</span></div>`;
+}
+function glSessionRow(x){
+  const when=esc(ntClock(x.start));
+  if(x.calib)return `<div class="glrow off"><span class="glw">${when}</span><span class="glt">Calibration · ${x.clickSamples} dots</span><span></span></div>`;
+  const rate=[1,2,3,4,5].map(n=>`<button type="button" class="glrate" data-glrate="${x.start}" data-n="${n}" aria-pressed="${x.rating===n}" aria-label="Focus ${n} of 5">${n}</button>`).join("");
+  const apps=(x.apps||[]).slice(0,3).map(a=>esc(a.name||a.key)).join(", ");
+  const meta=[`on screen ${glPct(x.onShare)}`,`looked away ${x.offN}×`,`${x.switches} switch${x.switches===1?"":"es"}`,`${Math.round(x.blinksPerMin)} blinks/min`,apps,x.stop?`ended early: ${esc(x.stop)}`:""].filter(Boolean).join(" · ");
+  return `<div class="glrow"><span class="glw">${when}</span><span class="glt">${x.remark?esc(x.remark):`<span class="sub">${meta}</span>`}</span><span class="glrates" role="group" aria-label="How focused were you">${rate}</span>${x.remark?`<span class="glm">${meta}</span>`:""}</div>`;
+}
+function glToday(d){
+  const v=d.video,t=v.today,avg=(()=>{const ds=v.days.filter(x=>x.day!==t.day).slice(-30),m=k=>{const xs=ds.map(x=>x[k]).filter(x=>typeof x==="number");return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null};return {workShare:m("workShare"),switchesPerHour:m("switchesPerHour"),onShare:m("onShare"),offPer10:m("offPer10")}})();
+  const tiles=`<div class="glstats">${glStat("Work apps and sites",glPct(t.workShare),esc(glVs(t.workShare,avg.workShare,true)))}${glStat("App switches",t.switchesPerHour==null?"—":`${Math.round(t.switchesPerHour)}/hour`,esc(glVs(t.switchesPerHour,avg.switchesPerHour)))}${glStat("Looking at the screen",glPct(t.onShare),t.sessions?`${t.sessions} camera session${t.sessions===1?"":"s"}`:"no camera session yet")}${glStat("Looked away",t.offPer10==null?"—":`${Math.round(t.offPer10)} per 10 min`,esc(glVs(t.offPer10,avg.offPer10)))}${glStat("Your rating",t.rating==null?"—":`${t.rating} of 5`,t.ratedN?`${t.ratedN} answer${t.ratedN===1?"":"s"}`:"")}${glStat("Counted",glMin(t.usedS),`work ${glMin(t.work)} · not work ${glMin(t.not)}`)}</div>`;
+  const ss=(v.sessions||[]).slice().reverse();
+  return tiles+mpanel("Today by hour","",glTimeline(d))+mpanel("Camera sessions","Rate any of today's sessions here too",ss.length?ss.map(glSessionRow).join(""):`<p class="due">No camera session yet today.</p>`)
+    +mpanel("Most used today","",t.top.length?`<div class="strows">${t.top.slice(0,10).map(a=>`<div class="strow"><span class="uname">${esc(a.name)} <span class="sub">${GLCLS[a.c]}</span><span class="stbar glbar ${a.c}" style="width:${a.secs/t.top[0].secs*100}%"></span></span><span class="n">${glMin(a.secs)}</span></div>`).join("")}</div>`:`<p class="due">Nothing yet.</p>`);
+}
+function glHeat(d){
+  const v=d.video,range=S.glHeat||"today",fine=S.glFine!==false,cells=v.heat[range]||[];
+  const grid=fine?cells:(()=>{const g=Array(9).fill(0);cells.forEach((n,i)=>{const x=i%12,y=Math.floor(i/12);g[Math.floor(y/8*3)*3+Math.floor(x/12*3)]+=n});return g})();
+  const top=Math.max(1,...grid),total=grid.reduce((a,b)=>a+b,0);
+  const seg=`<div class="thseg" role="group" aria-label="Period">${[["today","Today"],["week","7 days"],["month","30 days"]].map(([k,l])=>`<button type="button" data-glheat="${k}" aria-pressed="${range===k}">${l}</button>`).join("")}</div><div class="thseg" role="group" aria-label="Grid">${[["1","12 × 8"],["0","3 × 3"]].map(([k,l])=>`<button type="button" data-glfine="${k}" aria-pressed="${String(+fine)===k}">${l}</button>`).join("")}</div>`;
+  const box=total?`<div class="glheat ${fine?"fine":""}" role="img" aria-label="Where your eyes were on the screen">${grid.map(n=>`<i style="opacity:${(.06+.94*n/top).toFixed(2)}" title="${Math.round(n/total*100)}%"></i>`).join("")}</div>`:`<p class="due">No gaze yet. It needs the calibration and a camera session.</p>`;
+  const acc=v.model.acc.slice(-1)[0];
+  return mpanel("Where your eyes were on the screen",acc?`The estimate is off by about ${acc.cm} cm (${acc.deg}°), so read it as areas, not words`:"",`<div class="nsgo">${seg}</div>${box}`);
+}
+function glPulls(d){
+  const v=d.video,t=v.today,why=t.pullWhy||{},words=v.pullWords||{},n=Object.values(why).reduce((a,b)=>a+b,0);
+  const week={};v.days.slice(-7).forEach(x=>Object.entries(x.pullWhy||{}).forEach(([k,c])=>week[k]=(week[k]||0)+c));const wn=Object.values(week).reduce((a,b)=>a+b,0);
+  const rows=(src,tot)=>tot?`<div class="strows">${Object.entries(src).filter(([,c])=>c).sort((a,b)=>b[1]-a[1]).map(([k,c])=>`<div class="strow"><span class="uname">${esc(words[k]||k)}<span class="stbar" style="width:${c/tot*100}%"></span></span><span class="n">${c}</span></div>`).join("")}</div>`:`<p class="due">No move from a Work app to a Not-work one yet.</p>`;
+  const to=t.pullTo.length?`<div class="strows">${t.pullTo.map(x=>`<div class="strow"><span class="uname">${esc(x.name)}</span><span class="n">${x.n}</span></div>`).join("")}</div>`:`<p class="due">Nothing yet today.</p>`;
+  return `<p class="sub glnote">Each time you go from a Work app or site to a Not-work one, Glance looks at the 30 seconds before it. Sorting your apps (Apps tab) makes this right.</p>`
+    +`<div class="stduo">`+mpanel("Today",n?`${n} time${n===1?"":"s"}`:"",rows(why,n))+mpanel("Last 7 days",wn?`${wn} times`:"",rows(week,wn))+`</div>`+mpanel("Where you went today","",to);
+}
+function glBarsDays(days,key,pct){
+  const xs=days.slice(-60);if(!xs.length)return `<p class="due">Not enough days yet.</p>`;
+  const vals=xs.map(x=>x[key]),top=Math.max(pct?1:0.0001,...vals.filter(v=>typeof v==="number"));
+  const md=s=>new Date(s+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  return `<div class="cubars">${xs.map(x=>`<div class="cubar" title="${x.day} · ${x[key]==null?"—":pct?glPct(x[key]):x[key]}"><span class="cur" style="height:${x[key]==null?0:x[key]/top*100}%"></span></div>`).join("")}</div><div class="cuaxis"><span>${md(xs[0].day)}</span><span></span><span>${md(xs[xs.length-1].day)}</span></div>`;
+}
+function glTrends(d){
+  const v=d.video,days=v.days;
+  const hr=Object.entries(v.byHour||{}).filter(([,x])=>x!=null);
+  const byH=hr.length?`<div class="strows">${hr.map(([h,x])=>`<div class="strow"><span class="uname">${glHour(+h)}<span class="stbar glbar work" style="width:${x*100}%"></span></span><span class="n">${glPct(x)}</span></div>`).join("")}</div>`:`<p class="due">Not enough yet.</p>`;
+  const WD=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],wd=Object.entries(v.byWeekday||{}).filter(([,x])=>x!=null);
+  const byW=wd.length?`<div class="strows">${wd.map(([w,x])=>`<div class="strow"><span class="uname">${WD[+w]}<span class="stbar glbar work" style="width:${x*100}%"></span></span><span class="n">${glPct(x)}</span></div>`).join("")}</div>`:`<p class="due">Not enough yet.</p>`;
+  const LBL={onShare:"Looking at the screen",offN:"Times you looked away",switches:"App switches",blinksPerMin:"Blinks a minute",spread:"How spread out your gaze was",keys:"Keys pressed"};
+  const links=Object.entries(v.links||{}).filter(([,r])=>r!=null).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
+  const lk=links.length?`<div class="strows">${links.map(([k,r])=>`<div class="strow"><span class="uname">${LBL[k]||k}</span><span class="n">${r>0?"goes up with":"goes down with"} · ${Math.abs(r).toFixed(2)}</span></div>`).join("")}</div><p class="sub">Each number is how closely it moved with your 1–5 rating over ${v.ratedN} rated sessions (0 = not at all, 1 = always). Not a cause.</p>`:`<p class="due">After about 8 rated sessions, this shows which numbers move with how focused you felt.</p>`;
+  const wk=v.weeks,nud=wk.nOn&&wk.nOff?`<p class="mtalk">Work share in nudge weeks: ${glPct(wk.on)} (${wk.nOn} days). Without: ${glPct(wk.off)} (${wk.nOff} days).</p><p class="sub">A rough guide: weeks differ in what is on them.</p>`:`<p class="due">${v.baselineLeft?`Nudges begin after ${v.baselineLeft} more day${v.baselineLeft===1?"":"s"}. Then weeks with and without them take turns.`:"After a week of each kind, the two are compared here."}</p>`;
+  return mpanel("Work share by day","Last 60 days",glBarsDays(days,"workShare",true))+mpanel("App switches by day","Per hour of use",glBarsDays(days,"switchesPerHour"))
+    +mpanel("Looked away by day","Per 10 minutes of camera session",glBarsDays(days,"offPer10"))
+    +`<div class="stduo">`+mpanel("By hour of the day","Work share",byH)+mpanel("By day of the week","Work share",byW)+`</div>`
+    +mpanel("What moves with your rating","",lk)+mpanel("Nudges or not","",nud);
+}
+function glAcc(d){
+  const m=d.video.model,acc=m.acc||[];
+  const top=Math.max(1,...acc.map(a=>a.cm));
+  const bars=acc.length?`<div class="cubars">${acc.map(a=>`<div class="cubar" title="${ntDay(a.at)} ${ntClock(a.at)} · ${a.cm} cm"><span class="cur" style="height:${a.cm/top*100}%"></span></div>`).join("")}</div><p class="sub">Each bar is one session: the median distance between where you clicked and where Glance thought you looked. Lower is better.</p>`:`<p class="due">After the calibration and a few sessions with clicks.</p>`;
+  return mpanel("How far off the gaze estimate is",acc.length?`Latest ${acc[acc.length-1].cm} cm · ${acc[acc.length-1].deg}°`:"",bars)
+    +mpanel("Calibration",m.calibAt?`Last on ${ntDay(m.calibAt)}`:"Not yet",`<p class="mtalk">${m.samples} learning points so far. Every click also teaches it a little.</p><div class="nsgo"><button class="btn primary" data-glcal>Calibrate now</button><button class="btn" data-glrun="enroll">Register my face again</button></div>`);
+}
+function glApps(d){
+  const v=d.video,sel=(k,c,name)=>`<select data-glapp="${esc(k)}" data-name="${esc(name)}" aria-label="Kind of ${esc(name)}">${["work","either","not"].map(x=>`<option value="${x}" ${x===c?"selected":""}>${GLCLS[x]}</option>`).join("")}</select>`;
+  const un=v.unsorted.length?mpanel("Not sorted yet","Used today; Claude suggests a kind within the hour",`<div class="strows">${v.unsorted.map(a=>`<div class="strow"><span class="uname">${esc(a.name)} <span class="sub">${glMin(a.secs)}</span></span><span class="n">${sel(a.key,"either",a.name)}</span></div>`).join("")}</div>`):"";
+  const all=v.apps.length?`<div class="strows">${v.apps.map(a=>`<div class="strow"><span class="uname">${esc(a.name||a.key)} <span class="sub">${a.key.startsWith("site:")?"site":"app"}${a.by==="claude"?" · Claude's guess":""}</span></span><span class="n">${sel(a.key,a.c,a.name||a.key)}</span></div>`).join("")}</div>`:`<p class="due">Nothing sorted yet.</p>`;
+  return `<p class="sub glnote">Work, Not work or Either decides what counts as moving away from work. Claude guesses from the name only; what you choose stays.</p>`+un+mpanel("All apps and sites","",all);
+}
+function glVideoSet(d){
+  const s=d.settings,chk=(key,label,on)=>`<label class="mcheck"><input type="checkbox" data-glflag="${key}" ${on?"checked":""}><span>${label}</span></label>`;
+  const time=(key,label,v)=>`<label>${label}<input type="time" data-gltime="${key}" value="${ntHM(Math.min(v,1439))}"></label>`;
+  return mpanel("Video mode","Changes save right away",
+    `<p class="ntgrp">When (Mac clock)</p><div class="mform nttimes">${time("vfrom","From",s.vfrom)}${time("vto","To",s.vto)}</div>`+
+    `<div class="mchecks">${chk("weekends","Weekends too",s.weekends)}${chk("rate","Ask \"How focused were you? 1–5\" once an hour",s.rate)}${chk("nudge","Nudges after 3 minutes away from work (from day 15, every other week)",s.nudge)}${chk("mic","Record nothing while any app is listening to a microphone (calls, recordings)",s.mic)}</div>`+
+    `<p class="ntgrp">Daily mail into your own Gmail inbox</p><div class="mchecks">${chk("mail","Send me the day's summary (and last week's on Mondays)",s.mail)}</div><div class="mform nttimes">${time("mailAt","At",s.mailAt)}</div>`+
+    `<p class="ntgrp">Remarks (Claude API, once an hour)</p><div class="mform nttimes"><label>Language<select data-glsel="lang">${[["ja","Japanese"],["en","English"]].map(([k,l])=>`<option value="${k}" ${s.lang===k?"selected":""}>${l}</option>`).join("")}</select></label><label>Monthly limit (USD)<input type="number" min="0" max="100" step="0.5" data-gllimit value="${esc(s.monthlyLimitUsd)}"></label></div>`+
+    `<p class="due">This month: $${d.month.usd.toFixed(d.month.usd<1?3:2)} for ${d.month.count} request${d.month.count===1?"":"s"}.</p>`+
+    `<p class="sub">Kept on this Mac: numbers, app names, window titles. Never a video. The three screen and three camera pictures of each hour go to Claude once and are deleted.</p>`);
+}
+function glVideoView(d){
+  const tab=S.glTab||"today";
+  const tabs=`<div class="mtabs" role="tablist" aria-label="Glance">${GLTABS.map(([k,l])=>`<button role="tab" class="mtab" data-gltab="${k}" aria-selected="${k===tab}">${l}</button>`).join("")}</div>`;
+  const body={today:glToday,look:glHeat,pulls:glPulls,trends:glTrends,acc:glAcc,apps:glApps,set:glVideoSet}[tab](d);
+  return glVideoMain(d)+tabs+body;
+}
+/* Calibration: the Desk window fills the screen and shows nine dots one after another. The capture app records the
+   camera and the clicks for 45 seconds; each click on a dot is a moment when the eyes are known to be there. */
+async function glCalibrate(){
+  if($("#glcal"))return;
+  try{await api("POST","/api/glance/calibrate",{})}catch(e){toast("Could not start the calibration");return}
+  sfWindowFull(true);
+  const el=document.createElement("div");el.id="glcal";el.className="glcal";el.setAttribute("role","dialog");el.setAttribute("aria-label","Calibration");
+  el.innerHTML=`<p class="glcalt">Get ready. Look at each dot and click it.</p><button type="button" class="glcaldot" hidden aria-label="Dot"></button>`;
+  document.body.appendChild(el);
+  const dot=el.querySelector(".glcaldot"),msg=el.querySelector(".glcalt");
+  const spots=[[10,10],[50,10],[90,10],[90,50],[50,50],[10,50],[10,90],[50,90],[90,90]];
+  let i=0;const esc=e=>{if(e.key==="Escape")end()};
+  const end=()=>{if(!el.isConnected)return;el.remove();window.removeEventListener("keydown",esc,true);sfWindowFull(false);toast("Thank you. Saving the calibration");setTimeout(()=>glLoad(true),15000);setTimeout(()=>glLoad(true),40000)};
+  window.addEventListener("keydown",esc,true);
+  const next=()=>{if(i>=spots.length){msg.textContent="Done.";setTimeout(end,600);return}
+    const [x,y]=spots[i];dot.style.left=x+"%";dot.style.top=y+"%";dot.hidden=false;msg.textContent=`${i+1} of 9`;i++};
+  dot.onclick=()=>{dot.hidden=true;setTimeout(next,350)};
+  setTimeout(next,10000); // the capture app checks the face first
+  setTimeout(()=>{if(document.body.contains(el))end()},44000);
+}
+function wireGlVideo(){
+  const each=(q,fn)=>document.querySelectorAll(q).forEach(fn);
+  each("[data-glmode]",b=>b.onclick=()=>glSend("PUT","/api/glance/settings",{mode:b.dataset.glmode},b.dataset.glmode==="off"?"Glance is off":"Mode changed"));
+  each("[data-gltab]",b=>b.onclick=()=>{S.glTab=b.dataset.gltab;render()});
+  each("[data-glheat]",b=>b.onclick=()=>{S.glHeat=b.dataset.glheat;render()});
+  each("[data-glfine]",b=>b.onclick=()=>{S.glFine=b.dataset.glfine==="1";render()});
+  each("[data-glcal]",b=>b.onclick=glCalibrate);
+  each("[data-glcalskip]",b=>b.onclick=()=>{S.glCalSkip=true;toast("Later, then")});
+  each("[data-glrate]",b=>b.onclick=()=>glSend("POST","/api/glance/rate",{start:+b.dataset.glrate,rating:+b.dataset.n},"Saved"));
+  each("[data-glapp]",c=>c.onchange=()=>glSend("PUT","/api/glance/app",{key:c.dataset.glapp,c:c.value,name:c.dataset.name},"Saved"));
+}
 function glView(){
-  const d=S.gl,head=`<h1>Glance</h1>`;
+  const d=S.gl,head=`<div class="glhead"><h1>Glance</h1>${d?glModeSeg(d.settings.mode):""}</div>`;
   if(S.glErr)return `<div class="money">${head}<p class="due">Could not load. Restarting the server may help.</p></div>`;
   if(!d)return `<div class="money">${head}<p class="due">Loading…</p></div>`;
+  if(d.settings.mode==="video")return `<div class="money nsp glset" data-noauto>${head}${glVideoView(d)}${glBedPanel(d)}</div>`;
+  if(d.settings.mode==="off")return `<div class="money nsp glset" data-noauto>${head}<section class="card mfocus"><p class="mtalk">Glance is off. Video records your focus in numbers; Photo is the older remark every 15 minutes.</p></section>${glBedPanel(d)}</div>`;
+  return glPhotoView(d,head);
+}
+function glPhotoView(d,head){
   const s=d.settings,p=d.permissions||{},ready=d.built&&p.screen===true,w=S.glWork,dis=w?"disabled":"";
   const what="Every 15 minutes or so, Glance takes one photo with this Mac's camera and one picture of the screen, and tells you in one line what it sees. The two pictures go to the Claude API to be read, then stay on this Mac for 24 hours.";
   let talk,go;
@@ -9925,19 +10119,26 @@ function glView(){
     `<p class="due">This month: $${d.month.usd.toFixed(d.month.usd<1?3:2)} for ${d.month.count} remark${d.month.count===1?"":"s"}.</p>`+
     `<p class="ntgrp">Never capture (apps open now, and the ones already set)</p><p class="due">Nothing is taken while one of these is in front, and their windows are left out of the picture. Nothing is taken either while a private browser window is on screen (Safari's cannot be told apart) or while another app is using a camera.</p><div class="mchecks glapps">${apps}</div>`+
     `<div class="nsgo"><button class="btn" id="glWipe">Delete all pictures now</button></div>`);
+  const bed=glBedPanel(d);
+  return `<div class="money nsp glset" data-noauto>${head}${main}${now}${old}${set}${bed}</div>`;
+}
+function glBedPanel(d){
   const b=d.bedtime,bs=b.settings;
-  const bed=mpanel("Bedtime","Works without Glance",
+  const chk=(attr,key,label,on)=>`<label class="mcheck"><input type="checkbox" ${attr}="${key}" ${on?"checked":""}><span>${label}</span></label>`;
+  const sel=(attr,key,label,opts,val)=>`<label>${label}<select ${attr}="${key}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(v)===String(val)?"selected":""}>${esc(t)}</option>`).join("")}</select></label>`;
+  const time=(attr,key,label,v)=>`<label>${label}<input type="time" ${attr}="${key}" value="${ntHM(Math.min(v,1439))}"></label>`;
+  return mpanel("Bedtime","Works without Glance",
     `<p class="mtalk">${esc(`From ${ntHM(bs.at)}, while you are still at the Mac: one notification with sound, then a silent one every ${bs.every} minutes, until 04:00. Nothing is closed or locked.`)}${b.told?esc(` Told ${b.told} time${b.told>1?"s":""} tonight.`):""}</p>`+
     `<div class="mchecks">${chk("data-glbed","on","Bedtime reminders are on",bs.on)}</div>`+
     `<div class="mform nttimes">${time("data-glbedtime","at","Bedtime",bs.at)}${sel("data-glbedsel","every","Repeat every",b.every.map(m=>[m,m+" minutes"]),bs.every)}</div>`+
     `<div class="nsgo"><button class="btn" id="glBedTest">Send a test</button></div>`);
-  return `<div class="money nsp glset" data-noauto>${head}${main}${now}${old}${set}${bed}</div>`;
 }
 function wireGl(){
   const each=(q,fn)=>document.querySelectorAll(q).forEach(fn),d=S.gl;
   if(!d)return;
   each("[data-glrun]",b=>{b.disabled=!!S.glWork;b.onclick=()=>glRun(b.dataset.glrun)});
   each("[data-glon]",b=>b.onclick=()=>glSend("PUT","/api/glance/settings",{on:true},"Glance is on"));
+  wireGlVideo();
   each("[data-glpause]",b=>b.onclick=()=>{const v=b.dataset.glpause;glSend("POST","/api/glance/pause",v==="tomorrow"?{tomorrow:true}:{minutes:+v},v==="0"?"Resumed":"Paused")});
   each("[data-glflag]",c=>c.onchange=()=>glSend("PUT","/api/glance/settings",{[c.dataset.glflag]:c.checked}));
   each("[data-glsel]",c=>c.onchange=()=>{const k=c.dataset.glsel;glSend("PUT","/api/glance/settings",{[k]:k==="every"?+c.value:c.value})});
@@ -9953,8 +10154,10 @@ function wireGl(){
   const bt=$("#glBedTest");if(bt)bt.onclick=async()=>{try{await api("POST","/api/glance/bedtest",{});toast("Sent one notification")}catch(e){toast("Could not send a notification")}};
 }
 /* Home: the latest remark in one line. */
-const glHomeText=()=>{const d=S.gl;if(!d)return "Glance: a remark on what you are doing";const e=d.log.find(x=>x.status==="ok");
-  if(!d.settings.on)return e?`Glance (off) ${ntClock(e.at)} — ${e.text}`:"Glance: off. Open to set up";
+const glHomeText=()=>{const d=S.gl;if(!d)return "Glance: a remark on what you are doing";
+  if(d.settings.mode==="video"&&d.video){const t=d.video.today;return t.usedS?`Glance today: ${glPct(t.workShare)} on work apps${t.switchesPerHour!=null?`, ${Math.round(t.switchesPerHour)} switches an hour`:""}${t.sessions?`, ${glPct(t.onShare)} looking at the screen`:""}`:"Glance: counting starts when you use the Mac"}
+  const e=d.log.find(x=>x.status==="ok");
+  if(d.settings.mode==="off"||!d.settings.on)return e?`Glance (off) ${ntClock(e.at)} — ${e.text}`:"Glance: off. Open to set up";
   return e?`Glance ${ntClock(e.at)} — ${e.text}`:"Glance: on, no remark yet"};
 const glHomeLine=()=>LOCALAPI?`<a class="sub pcline glline" id="glLine" href="#glance">${esc(glHomeText())}</a>`:"";
 function glHomeFill(){const el=$("#glLine");if(el)el.textContent=glHomeText()}
@@ -11250,7 +11453,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   focus:"block apps and websites to focus (FocusBlock) 集中 ブロック",
   study:"Pomodoro study session in a forest, a plant that grows, noise, food money jar 勉強 集中タイム ポモドーロ 貯金箱",
   notices:"Mac notification settings, pause, test お知らせ 通知",
-  glance:"camera and screen every 15 minutes, a remark on what I am doing, drift, posture, bedtime reminder 見守り カメラ 就寝 寝る",
+  glance:"focus in numbers: where your eyes are on the screen, looking away, app switches, what pulls you away from work, a daily mail; or the older remark every 15 minutes; bedtime reminder 集中 視線 見守り カメラ 就寝 寝る",
   habits:"habits, morning and night routines, reward cards 習慣 ルーティン",
   body:"body summary: sleep, meals, weight, steps, workouts 身体 体",
   bodysleep:"sleep hours and sleep coach 睡眠",bodymeal:"meals and calories left 食事 カロリー",bodyweight:"weight trend 体重",

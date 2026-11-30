@@ -11,7 +11,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import glance as gl  # noqa: E402
 
-ON = {**gl.DEFAULTS, "on": True}
+ON = {**gl.DEFAULTS, "on": True, "mode": "photo"}
 
 
 def at(hour, minute=0, day=23):

@@ -52,7 +52,7 @@ import notify
 import bedtime  # Bedtime: a gentle word to stop for the day once the set hour has passed (desk/bedtime.py)
 import once  # one-time changes to the Mac's data (desk/once.py)
 import igfans  # Followers: who follows an Instagram account, who the fans are, what a lookup costs (desk/igfans.py)
-import glance  # Glance: a camera photo and a screen picture every 15 minutes, one remark each (desk/glance.py)
+import glance  # Glance: the day's focus in numbers (camera + screen sessions, all-day activity), or the older photo mode (desk/glance.py)
 import checkin
 import tg_notify
 import study_notify
@@ -1713,6 +1713,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*glance.forget(rec))
             if step == ("POST", "bedtest"):
                 return self.send(*bedtime.test())
+            if step == ("POST", "enroll"):  # "Register my face": five frames, kept as numbers only
+                return self.send(*glance.enroll())
+            if step == ("POST", "calibrate"):  # 45 seconds: the page shows nine dots, the person clicks each one
+                return self.send(*glance.calibrate_start())
+            if step == ("POST", "rate"):
+                return self.send(*glance.put_rating(rec))
+            if step == ("PUT", "app"):  # Work / Not work / Either for one app or site
+                return self.send(*glance.put_app(rec))
             return self.send(404, {"error": "not found"})
         if urlsplit(self.path).path.startswith("/api/notify/"):
             # same protection as claude(): Host/Origin checked, and JSON from another origin needs a preflight

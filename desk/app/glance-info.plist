@@ -11,6 +11,6 @@
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSCameraUseContinuityCameraDeviceType</key><true/>
-  <key>NSCameraUsageDescription</key><string>Glance on Tatsuki's Desk takes one photo every 15 minutes or so, to tell you how you look at the Mac. Photos stay on this Mac for 24 hours.</string>
-  <key>NSScreenCaptureUsageDescription</key><string>Glance on Tatsuki's Desk takes one picture of the screen every 15 minutes or so, to tell you what you are doing. Pictures stay on this Mac for 24 hours.</string>
+  <key>NSCameraUsageDescription</key><string>Glance on Tatsuki's Desk looks through the camera for 5 minutes twice an hour and turns what it sees into numbers (where your eyes are on the screen), so you can learn your focus habits. No video is kept.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Glance on Tatsuki's Desk notes which app is in front and which part of the screen changes, to show where your attention goes during the day. No video is kept.</string>
 </dict></plist>
