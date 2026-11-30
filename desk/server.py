@@ -1095,10 +1095,14 @@ class Handler(BaseHTTPRequestHandler):
         """Libraries kept on this Mac (desk/vendor: three.js and three-vrm for AI Tatsuki's 3D model). JavaScript only,
         no '..', so nothing outside that folder is served."""
         rel = path[len("/vendor/"):]
-        if not re.fullmatch(r"[A-Za-z0-9_\-./]+\.js", rel) or ".." in rel:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_\-./]*\.js", rel) or ".." in rel:
+            return self.send(404, {"error": "not found"})
+        base = os.path.realpath(os.path.join(ROOT, "vendor"))
+        full = os.path.realpath(os.path.join(base, rel))
+        if not full.startswith(base + os.sep):
             return self.send(404, {"error": "not found"})
         try:
-            with open(os.path.join(ROOT, "vendor", rel), "rb") as f:
+            with open(full, "rb") as f:
                 body = f.read()
         except OSError:
             return self.send(404, {"error": "not found"})
