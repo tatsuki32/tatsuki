@@ -543,15 +543,20 @@ def mlx_installed():
 
 
 def _mlx_ping():
-    """True only when the server on the port knows our secret (and so is the one the Desk started)."""
+    """True only when the server on the port proves it knows our secret (HMAC of a fresh random nonce), so it is the one
+    the Desk started. The secret itself is never sent here; /speak carries it only after this check passed."""
+    import hashlib
+    import hmac
+    import secrets
     tok = _mlx_token()
+    nonce = secrets.token_hex(16)
     try:
-        req = urllib.request.Request(MLX_URL + "/ping", headers={"X-Token": tok})
-        with urllib.request.urlopen(req, timeout=2) as r:
+        with urllib.request.urlopen(MLX_URL + "/ping?nonce=" + nonce, timeout=2) as r:
             d = json.load(r)
-            return d.get("mlx") is True and d.get("token") == tok
     except (urllib.error.URLError, OSError, ValueError):
         return False
+    want = hmac.new(tok.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+    return d.get("mlx") is True and hmac.compare_digest(str(d.get("proof") or ""), want)
 
 
 def _mlx_ensure(wait=240):
@@ -577,7 +582,7 @@ def _mlx_ensure(wait=240):
 
 def _mlx_speak(text, vlang, lang, steps):
     """WAV bytes from the MLX server, or None (then the PyTorch server is used)."""
-    if not _mlx_ensure():
+    if not _mlx_ensure() or not _mlx_ping():  # proven just before the secret goes with the sentence
         return None
     req = urllib.request.Request(MLX_URL + "/speak", data=json.dumps({"text": text, "voice": "me:" + vlang, "lang": lang, "steps": steps}).encode(),
                                  headers={"Content-Type": "application/json", "X-Token": _mlx_token()})

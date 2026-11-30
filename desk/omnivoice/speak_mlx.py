@@ -97,8 +97,13 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         global _last
         _last = time.time()
-        if self.path == "/ping" and TOKEN and self.headers.get("X-Token") == TOKEN:
-            return self._send(200, json.dumps({"ok": True, "loaded": _model is not None, "clone": True, "mlx": True, "token": TOKEN}).encode())
+        if self.path.startswith("/ping?nonce=") and TOKEN:
+            # proves this server knows the secret without sending it: HMAC of the Desk's random nonce
+            import hashlib
+            import hmac
+            nonce = self.path.split("=", 1)[1][:128]
+            proof = hmac.new(TOKEN.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+            return self._send(200, json.dumps({"ok": True, "loaded": _model is not None, "mlx": True, "proof": proof}).encode())
         self._send(404, b"{}")
 
     def do_POST(self):
