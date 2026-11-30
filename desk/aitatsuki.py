@@ -57,6 +57,11 @@ MLX_PY = os.path.join(ROOT, "omnivoice", "engine", "mlx", "bin", "python")
 MLX_WEIGHTS = os.path.join(ROOT, "omnivoice", "engine", "hf", "hub", "models--mlx-community--OmniVoice-bf16")
 MLX_PORT = int(os.environ.get("OMNIVOICE_MLX_PORT", "8776"))
 MLX_URL = f"http://127.0.0.1:{MLX_PORT}"
+ENGINES = ("omni", "trained")
+GSV_PY = os.path.join(ROOT, "omnivoice", "engine", "gsv", "bin", "python")
+GSV_DIR = os.path.join(ROOT, "omnivoice", "engine", "gptsovits")
+GSV_PORT = int(os.environ.get("AITATSUKI_GSV_PORT", "8775"))
+GSV_URL = f"http://127.0.0.1:{GSV_PORT}"
 # short answers made in his voice ahead of time, played the moment he finishes talking while Claude thinks
 FILLERS = {"ja": ["うん。", "なるほどね。", "おけ。", "そうだね。", "ちょっと考えるね。"], "en": ["Mm.", "Got it.", "Right.", "Let me think."]}
 MAX_PER_SESSION = 2
@@ -277,7 +282,8 @@ def clip(cid):
 def settings():
     v = _read_json(os.path.join(DATA, "settings.json"), {})
     return {"length": v.get("length") if v.get("length") in LENGTHS else DEFAULT_LENGTH,
-            "steps": v.get("steps") if v.get("steps") in STEPS else DEFAULT_STEPS}
+            "steps": v.get("steps") if v.get("steps") in STEPS else DEFAULT_STEPS,
+            "engine": v.get("engine") if v.get("engine") in ENGINES else "omni"}
 
 
 def _save_setting(**kw):
@@ -286,6 +292,16 @@ def _save_setting(**kw):
     cur = _read_json(path, {})
     cur.update(kw)
     _write_json(path, cur)
+
+
+def set_engine(engine):
+    """omni: OmniVoice copies one picked clip. trained: GPT-SoVITS taught on minutes of his speech (desk/aitatsuki_train.py)."""
+    if engine not in ENGINES:
+        return 400, {"error": "bad engine"}
+    if engine == "trained" and not gsv_ready():
+        return 409, {"error": "The trained voice is not made yet"}
+    _save_setting(engine=engine)
+    return 200, view()
 
 
 def set_steps(steps):
@@ -497,16 +513,21 @@ def say(text, lang="en", make=True):
     vlang = lang if lang in v else next(iter(v), None)  # one picked clip can speak the other language too
     if not vlang:
         return 409, {"error": "Pick your voice first"}
-    stamp = int(os.path.getmtime(os.path.join(VOICE_DIR, vlang + ".wav")))
-    steps = settings()["steps"]
-    h = hashlib.sha256(f"{vlang}|{lang}|{stamp}|{steps}|{text}".encode()).hexdigest()
+    st = settings()
+    steps = st["steps"]
+    trained = st["engine"] == "trained" and gsv_ready()
+    stamp = gsv_stamp() if trained else int(os.path.getmtime(os.path.join(VOICE_DIR, vlang + ".wav")))
+    key = f"gsv|{lang}|{stamp}|{text}" if trained else f"{vlang}|{lang}|{stamp}|{steps}|{text}"
+    h = hashlib.sha256(key.encode()).hexdigest()
     path = os.path.join(SAY_DIR, h[:2], h + ".m4a")
     if os.path.exists(path):
         with open(path, "rb") as f:
             return 200, f.read()
     if not make:
         return 404, {"error": "not made yet"}
-    wav = _mlx_speak(text, vlang, lang, steps)
+    wav = _gsv_speak(text, lang) if trained else None
+    if wav is None:
+        wav = _mlx_speak(text, vlang, lang, steps)
     if wav is None:
         eo = _omni()
         try:
@@ -642,6 +663,70 @@ def _mlx_speak(text, vlang, lang, steps):
         return None
 
 
+def gsv_weights():
+    import glob
+    return (glob.glob(os.path.join(GSV_DIR, "SoVITS_weights_v2ProPlus", "tatsuki*.pth")),
+            glob.glob(os.path.join(GSV_DIR, "GPT_weights_v2ProPlus", "tatsuki*.ckpt")))
+
+
+def gsv_ready():
+    sov, gpt = gsv_weights()
+    return os.path.exists(GSV_PY) and bool(sov) and bool(gpt)
+
+
+def gsv_stamp():
+    sov, gpt = gsv_weights()
+    return int(max(os.path.getmtime(f) for f in sov + gpt)) if sov and gpt else 0
+
+
+def _gsv_ping():
+    """True only when the server on the port proves it knows our secret (same handshake as the MLX one)."""
+    import hmac
+    import secrets
+    tok = _mlx_token()
+    nonce = secrets.token_hex(16)
+    try:
+        with urllib.request.urlopen(GSV_URL + "/ping?nonce=" + nonce, timeout=2) as r:
+            d = json.load(r)
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+    want = hmac.new(tok.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+    return d.get("gsv") is True and hmac.compare_digest(str(d.get("proof") or ""), want)
+
+
+def _gsv_ensure(wait=240):
+    if _gsv_ping():
+        return True
+    if not gsv_ready():
+        return False
+    home = os.path.join(ROOT, "omnivoice")
+    subprocess.run(["/usr/bin/pkill", "-f", "^" + re.escape(GSV_PY) + " .*speak_gsv[.]py"], capture_output=True)
+    time.sleep(1)
+    log = open(os.path.join(home, "engine", "gsv-server.log"), "ab")
+    env = {**os.environ, "AITATSUKI_GSV_PORT": str(GSV_PORT), "AITATSUKI_GSV_TOKEN": _mlx_token()}
+    subprocess.Popen([GSV_PY, os.path.join(home, "speak_gsv.py")], cwd=home, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                     start_new_session=True, env=env)
+    end = time.time() + wait
+    while time.time() < end:
+        time.sleep(1)
+        if _gsv_ping():
+            return True
+    return False
+
+
+def _gsv_speak(text, lang):
+    """WAV bytes in the trained voice, or None (then OmniVoice speaks)."""
+    if not _gsv_ensure() or not _gsv_ping():
+        return None
+    req = urllib.request.Request(GSV_URL + "/speak", data=json.dumps({"text": text, "lang": lang}).encode(),
+                                 headers={"Content-Type": "application/json", "X-Token": _mlx_token()})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.read()
+    except (urllib.error.URLError, OSError):
+        return None
+
+
 def _check_clone(eo):
     """An OmniVoice server started before voice cloning was added does not know "me:<lang>": restart it once."""
     try:
@@ -677,7 +762,7 @@ def model_file():
 def view():
     return {"voices": voices(), "candidates": [{k: c.get(k) for k in ("id", "kind", "title", "start", "dur", "score", "text", "lang")}
                                                 for c in candidates()],
-            "files": files(), "settings": settings(), "model": model_stamp(), "lengths": list(LENGTHS), "speed": SPEED, "steps": list(STEPS), "mlx": mlx_installed(),
+            "files": files(), "settings": settings(), "model": model_stamp(), "lengths": list(LENGTHS), "speed": SPEED, "steps": list(STEPS), "mlx": mlx_installed(), "trained": gsv_ready(),
             "scan": dict(_scan), "greeting": GREETING, "engine": os.path.exists(WHISPER)}
 
 

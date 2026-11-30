@@ -7985,7 +7985,9 @@ function aitTalk(){
   const ask=`<div class="nsgo"><input id="aitAsk" class="inp" type="text" placeholder="Or type here" aria-label="Say something by typing" style="flex:1 1 220px;min-width:0;width:auto"><button class="btn" id="aitSend"${S.aitThinking?" disabled":""}>Send</button></div>`;
   const st=`<p class="due" id="aitSt" role="status">${esc(S.aitSt||(voice?"Press Talk and speak. It sends when you stop.":"No voice picked yet, so answers are text only."))}</p>`;
   const sp=S.ait?.settings?.steps,len=S.ait?.settings?.length||15,base=((S.ait?.speed||{})[len]||14)*(S.ait?.mlx?0.27:1);
-  const voiceSet=voice&&sp?`<div class="nsgo"><label class="sub" for="aitSteps">Voice</label><select id="aitSteps" class="inp">${(S.ait.steps||[]).map(n=>`<option value="${n}"${n===sp?" selected":""}>${n===8?"Best":n===6?"Good":n===4?"Fast":"Fastest"} · about ${Math.max(1,Math.round(base*n/8))} sec a sentence</option>`).join("")}</select></div>`:"";
+  const eng=S.ait?.settings?.engine||"omni";
+  const engSet=voice&&S.ait?.trained?`<div class="nsgo"><label class="sub" for="aitEngine">Voice model</label><select id="aitEngine" class="inp"><option value="trained"${eng==="trained"?" selected":""}>Trained on your videos · about 4 sec a sentence</option><option value="omni"${eng==="omni"?" selected":""}>Copied from one clip (OmniVoice)</option></select></div>`:"";
+  const voiceSet=engSet+(eng==="trained"&&S.ait?.trained?"":voice&&sp?`<div class="nsgo"><label class="sub" for="aitSteps">Voice</label><select id="aitSteps" class="inp">${(S.ait.steps||[]).map(n=>`<option value="${n}"${n===sp?" selected":""}>${n===8?"Best":n===6?"Good":n===4?"Fast":"Fastest"} · about ${Math.max(1,Math.round(base*n/8))} sec a sentence</option>`).join("")}</select></div>`:"");
   const set=t?voiceSet+`<div class="nsgo"><label class="sub" for="aitModel">Thinking</label><select id="aitModel" class="inp">${Object.entries(t.models).map(([k,v])=>`<option value="${k}"${k===t.model?" selected":""}>${esc(v)}</option>`).join("")}</select><label class="sub" for="aitCap">Monthly limit $</label><input id="aitCap" class="inp" type="number" min="0" max="100" step="1" value="${t.cap}" style="width:72px"><span class="due">This month $${Number(t.spent).toFixed(2)}</span></div>`:"";
   return mpanel("Talk","Talk with AI Tatsuki",`<div class="aitav" id="aitAv">${S.ait?.model?`<div id="aitVrmSpot" class="aitvrmspot"></div>`:aitAvatar()}</div><div class="aitlog" aria-live="polite">${lines}</div>`+talk+ask+st+set);
 }
@@ -8311,6 +8313,7 @@ function wireAit(){
   const nw=$("#aitNew");if(nw)nw.onclick=()=>{aitHush();S.aitChat=[];S.aitSt="";render()};
   const sd=$("#aitSend"),ak=$("#aitAsk");if(sd&&ak){const go=()=>{const x=ak.value;ak.value="";aitSend(x)};sd.onclick=go;ak.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
   if(!S.aitWarmed&&Object.keys(S.ait?.voices||{}).length){S.aitWarmed=true;api("POST","/api/aitatsuki/warm",{}).catch(()=>{})}
+  const en2=$("#aitEngine");if(en2)en2.onchange=async()=>{try{S.ait=await api("POST","/api/aitatsuki/engine",{engine:en2.value});toast("Saved");render()}catch(e){toast("Could not save")}};
   const st2=$("#aitSteps");if(st2)st2.onchange=async()=>{try{S.ait=await api("POST","/api/aitatsuki/steps",{steps:Number(st2.value)});toast("Saved")}catch(e){toast("Could not save")}};
   const md=$("#aitModel");if(md)md.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{model:md.value});toast("Saved")}catch(e){toast("Could not save")}};
   const cp=$("#aitCap");if(cp)cp.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{cap:Number(cp.value)});toast("Saved")}catch(e){toast("Could not save")}};

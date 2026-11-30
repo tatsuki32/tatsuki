@@ -110,7 +110,7 @@ class Settings(unittest.TestCase):
             aitatsuki.set_length(12)
             self.assertEqual(aitatsuki.set_steps(5)[0], 400)
             aitatsuki._warm["at"] = 1e12  # no warming in a test
-            self.assertEqual(aitatsuki.set_steps(6)[1]["settings"], {"length": 12, "steps": 6})
+            self.assertEqual(aitatsuki.set_steps(6)[1]["settings"], {"length": 12, "steps": 6, "engine": "omni"})
             saved = aitatsuki._read_json(os.path.join(aitatsuki.DATA, "settings.json"), {})
             self.assertEqual((saved["model"], saved["cap"]), ("deep", 3))
         finally:

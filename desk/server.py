@@ -1723,7 +1723,7 @@ class Handler(BaseHTTPRequestHandler):
                                                              "/api/aitatsuki/persona", "/api/aitatsuki/persona-build",
                                                              "/api/aitatsuki/chat", "/api/aitatsuki/talk",
                                                              "/api/aitatsuki/steps", "/api/aitatsuki/warm",
-                                                             "/api/aitatsuki/chat-stream", "/api/aitatsuki/record"):
+                                                             "/api/aitatsuki/chat-stream", "/api/aitatsuki/record", "/api/aitatsuki/engine"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             sub = urlsplit(self.path).path.rsplit("/", 1)[1]
@@ -1740,6 +1740,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*aitatsuki_persona.save(rec))
             if sub == "steps":
                 return self.send(*aitatsuki.set_steps(rec.get("steps")))
+            if sub == "engine":  # OmniVoice copying one clip, or the voice trained on his speech (GPT-SoVITS)
+                return self.send(*aitatsuki.set_engine(rec.get("engine")))
             if sub == "warm":
                 aitatsuki.warm()
                 return self.send(200, {"ok": True})
