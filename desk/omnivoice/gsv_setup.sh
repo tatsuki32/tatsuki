@@ -7,9 +7,16 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 E="$HERE/engine"
 G="$E/gptsovits"
 PY="$E/python/cpython-3.11.18-macos-aarch64-none/bin/python3.11"
-HF="https://huggingface.co/XXXXRT/GPT-SoVITS-Pretrained/resolve/main"
+# pinned: the code commit and the model repo revision used on 2026-12-01 (newer ones are not taken without a look)
+GSV_COMMIT=6d51ffceafbf240145619af4c92408a6e54b7924
+HF_REV=0c47645e02a7bc3688d7b263b0042c81e3cd82cd
+HF="https://huggingface.co/XXXXRT/GPT-SoVITS-Pretrained/resolve/$HF_REV"
 
-[ -d "$G" ] || git clone --depth 1 https://github.com/RVC-Boss/GPT-SoVITS.git "$G"
+if [ ! -d "$G" ]; then
+  git clone https://github.com/RVC-Boss/GPT-SoVITS.git "$G"
+  git -C "$G" checkout -q "$GSV_COMMIT"
+fi
+[ "$(git -C "$G" rev-parse HEAD)" = "$GSV_COMMIT" ] || { echo "GPT-SoVITS is not at the pinned commit $GSV_COMMIT"; exit 1; }
 [ -x "$E/gsv/bin/python" ] || "$PY" -m venv "$E/gsv"
 P="$E/gsv/bin/python"
 "$P" -m pip install -q --upgrade pip wheel setuptools

@@ -663,6 +663,26 @@ def _mlx_speak(text, vlang, lang, steps):
         return None
 
 
+def _gsv_token():
+    """The trained-voice server's own secret (not the MLX one), so a program posing as one server cannot relay the
+    handshake to the other and learn the secret."""
+    path = os.path.join(DATA, ".gsv-token")
+    try:
+        with open(path, encoding="utf-8") as f:
+            t = f.read().strip()
+            if len(t) >= 32:
+                return t
+    except OSError:
+        pass
+    import secrets
+    t = secrets.token_hex(24)
+    os.makedirs(DATA, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(t)
+    return t
+
+
 def gsv_weights():
     import glob
     return (glob.glob(os.path.join(GSV_DIR, "SoVITS_weights_v2ProPlus", "tatsuki*.pth")),
@@ -683,14 +703,14 @@ def _gsv_ping():
     """True only when the server on the port proves it knows our secret (same handshake as the MLX one)."""
     import hmac
     import secrets
-    tok = _mlx_token()
+    tok = _gsv_token()
     nonce = secrets.token_hex(16)
     try:
         with urllib.request.urlopen(GSV_URL + "/ping?nonce=" + nonce, timeout=2) as r:
             d = json.load(r)
     except (urllib.error.URLError, OSError, ValueError):
         return False
-    want = hmac.new(tok.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+    want = hmac.new(tok.encode(), ("gsv|" + nonce).encode(), hashlib.sha256).hexdigest()
     return d.get("gsv") is True and hmac.compare_digest(str(d.get("proof") or ""), want)
 
 
@@ -703,7 +723,7 @@ def _gsv_ensure(wait=240):
     subprocess.run(["/usr/bin/pkill", "-f", "^" + re.escape(GSV_PY) + " .*speak_gsv[.]py"], capture_output=True)
     time.sleep(1)
     log = open(os.path.join(home, "engine", "gsv-server.log"), "ab")
-    env = {**os.environ, "AITATSUKI_GSV_PORT": str(GSV_PORT), "AITATSUKI_GSV_TOKEN": _mlx_token()}
+    env = {**os.environ, "AITATSUKI_GSV_PORT": str(GSV_PORT), "AITATSUKI_GSV_TOKEN": _gsv_token()}
     subprocess.Popen([GSV_PY, os.path.join(home, "speak_gsv.py")], cwd=home, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                      start_new_session=True, env=env)
     end = time.time() + wait
@@ -719,7 +739,7 @@ def _gsv_speak(text, lang):
     if not _gsv_ensure() or not _gsv_ping():
         return None
     req = urllib.request.Request(GSV_URL + "/speak", data=json.dumps({"text": text, "lang": lang}).encode(),
-                                 headers={"Content-Type": "application/json", "X-Token": _mlx_token()})
+                                 headers={"Content-Type": "application/json", "X-Token": _gsv_token()})
     try:
         with urllib.request.urlopen(req, timeout=300) as r:
             return r.read()

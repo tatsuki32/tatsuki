@@ -120,7 +120,7 @@ class H(BaseHTTPRequestHandler):
         _last = time.time()
         if self.path.startswith("/ping?nonce=") and TOKEN:
             nonce = self.path.split("=", 1)[1][:128]
-            proof = hmac.new(TOKEN.encode(), nonce.encode(), hashlib.sha256).hexdigest()
+            proof = hmac.new(TOKEN.encode(), ("gsv|" + nonce).encode(), hashlib.sha256).hexdigest()  # its own secret and label
             return self._send(200, json.dumps({"ok": True, "gsv": True, "loaded": _tts is not None, "proof": proof}).encode())
         self._send(404, b"{}")
 
