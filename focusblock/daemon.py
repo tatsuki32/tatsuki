@@ -79,6 +79,18 @@ def config_path():
     return os.path.join(DATA_DIR, "config.json")
 
 
+def with_lists(part):
+    """apps / web keep one list per mode ("lists": {"block": [...], "allow": [...]}), so switching the mode
+    does not throw the other list away. "list" is always the list of the current mode."""
+    mode = "allow" if part.get("mode") == "allow" else "block"
+    lists = part.get("lists") if isinstance(part.get("lists"), dict) else {}
+    lists = {m: list(lists.get(m) or []) for m in ("block", "allow")}
+    if not part.get("lists"):  # a config from before 2026-11-30: its one list belongs to the mode it was in
+        lists[mode] = list(part.get("list") or [])
+    part.update({"mode": mode, "lists": lists, "list": list(lists[mode])})
+    return part
+
+
 def load_config():
     global CFG
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
@@ -89,6 +101,8 @@ def load_config():
         pass
     except Exception as e:
         log("config unreadable, using defaults:", e)
+    with_lists(cfg["apps"])
+    with_lists(cfg["web"])
     CFG = cfg
 
 
@@ -668,11 +682,22 @@ def public_state():
 def clean_settings(body):
     apps = body.get("apps") or {}
     web = body.get("web") or {}
+    clean_app = lambda xs: sorted({str(a).strip() for a in xs or [] if str(a).strip()})
+    clean_web = lambda xs: sorted({normalize_domain(str(d)) for d in xs or [] if normalize_domain(str(d))})
+
+    def part(got, old, clean):
+        mode = "allow" if got.get("mode") == "allow" else "block"
+        sent = got.get("lists") if isinstance(got.get("lists"), dict) else {}
+        kept = (old or {}).get("lists") or {}
+        # a list the page did not send stays as it was; "list" (older pages) is the current mode's list
+        lists = {m: clean(sent[m]) if m in sent else list(kept.get(m) or []) for m in ("block", "allow")}
+        if "list" in got and mode not in sent:
+            lists[mode] = clean(got.get("list"))
+        return {"mode": mode, "lists": lists, "list": list(lists[mode])}
+
     out = {
-        "apps": {"mode": "allow" if apps.get("mode") == "allow" else "block",
-                 "list": sorted({str(a).strip() for a in apps.get("list", []) if str(a).strip()})},
-        "web": {"mode": "allow" if web.get("mode") == "allow" else "block",
-                "list": sorted({normalize_domain(str(d)) for d in web.get("list", []) if normalize_domain(str(d))})},
+        "apps": part(apps, CFG.get("apps"), clean_app),
+        "web": part(web, CFG.get("web"), clean_web),
         "schedules": [],
     }
     for s in body.get("schedules", []):

@@ -105,8 +105,8 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
     <section class="card">
       <h2>アプリ</h2>
       <div class="seg" id="appsMode">
-        <button data-v="block">指定したアプリをブロック</button>
-        <button data-v="allow">指定したアプリ以外をブロック</button>
+        <button data-v="block" data-label="指定したアプリをブロック">指定したアプリをブロック</button>
+        <button data-v="allow" data-label="指定したアプリ以外をブロック">指定したアプリ以外をブロック</button>
       </div>
       <div class="chips" id="appChips"></div>
       <div class="row">
@@ -120,10 +120,10 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
     <section class="card">
       <h2>Webサイト</h2>
       <div class="seg" id="webMode">
-        <button data-v="block">指定したサイトをブロック</button>
-        <button data-v="allow">指定したサイト以外をブロック</button>
+        <button data-v="block" data-label="指定したサイトをブロック">指定したサイトをブロック</button>
+        <button data-v="allow" data-label="指定したサイト以外をブロック">指定したサイト以外をブロック</button>
       </div>
-      <p class="hint">1行に1つ。<code>youtube.com</code> と書けば <code>m.youtube.com</code> などのサブドメインも対象になります。</p>
+      <p class="hint">ブロックする一覧と許可する一覧は別々に残ります。切り替えても、もう片方は消えません。1行に1つ。<code>youtube.com</code> と書けば <code>m.youtube.com</code> などのサブドメインも対象になります。</p>
       <textarea id="webList" spellcheck="false"></textarea>
       <p class="hint" id="webHint"></p>
     </section>
@@ -234,9 +234,26 @@ function seg(id, value, onPick) {
 
 function markDirty() { dirty = true; $("dirty").textContent = "未保存の変更があります"; }
 
+// apps / web keep one list per mode; switching shows the other list and keeps both (daemon.py with_lists)
+function useMode(part, v) {
+  if (!part.lists) part.lists = { block: [], allow: [] };
+  part.lists[part.mode] = part.list;
+  part.mode = v;
+  part.list = part.lists[v] = part.lists[v] || [];
+}
+function modeCounts(id, part) {
+  document.querySelectorAll("#" + id + " button").forEach((b) => {
+    const n = b.dataset.v === part.mode ? part.list.length : ((part.lists || {})[b.dataset.v] || []).length;
+    b.textContent = b.dataset.label + "（" + n + "）";
+  });
+}
+
 function renderSettings() {
-  seg("appsMode", draft.apps.mode, (v) => { draft.apps.mode = v; markDirty(); renderSettings(); });
-  seg("webMode", draft.web.mode, (v) => { draft.web.mode = v; markDirty(); renderSettings(); });
+  ["apps", "web"].forEach((k) => { if (!draft[k].lists) useMode(draft[k], draft[k].mode); draft[k].lists[draft[k].mode] = draft[k].list; });
+  seg("appsMode", draft.apps.mode, (v) => { useMode(draft.apps, v); markDirty(); renderSettings(); });
+  seg("webMode", draft.web.mode, (v) => { useMode(draft.web, v); markDirty(); $("webList").blur(); renderSettings(); });
+  modeCounts("appsMode", draft.apps);
+  modeCounts("webMode", draft.web);
   const chips = $("appChips"); chips.innerHTML = "";
   draft.apps.list.forEach((name, i) => {
     const c = document.createElement("span"); c.className = "chip"; c.textContent = name;
@@ -363,7 +380,8 @@ $("appAdd").onclick = () => {
 };
 $("appInput").onkeydown = (e) => { if (e.key === "Enter") $("appAdd").click(); };
 $("webList").oninput = () => {
-  draft.web.list = $("webList").value.split("\n").map((s) => s.trim()).filter(Boolean); markDirty();
+  draft.web.list = draft.web.lists[draft.web.mode] = $("webList").value.split("\n").map((s) => s.trim()).filter(Boolean); markDirty();
+  modeCounts("webMode", draft.web);
 };
 
 $("addSched").onclick = () => {
