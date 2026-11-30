@@ -251,6 +251,8 @@ def send_page(title, desk, call=None):
             code, out = call("PUT", "/_/api/desk/note", {"title": title, "lines": merged(title, None, desk)})
         elif code == 200:
             page = out.get("page") or {}
+            if page.get("pub"):  # the pages hold sentences from tasks and mail: never write onto a page someone made public
+                return False, f"“{title}” is public in Rhizome Box, so the Desk did not write to it. Make it private to keep it updated"
             code, out = call("PUT", "/_/api/desk/note", {"title": title, "lines": merged(title, page.get("lines"), desk), "baseRev": page.get("rev")})
         if code == 409:
             continue

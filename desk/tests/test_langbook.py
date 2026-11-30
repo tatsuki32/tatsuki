@@ -90,6 +90,14 @@ class NotebookTest(unittest.TestCase):
         puts = [p for m, p in box.calls if m == "PUT"]
         self.assertEqual(len(puts), 2)  # that pair and the index only; the other pairs did not change
 
+    def test_never_writes_a_public_page(self):
+        box = FakeBox()
+        box.pages["Japanese → English"] = {"title": "Japanese → English", "lines": ["Japanese → English", "mine"], "rev": 3, "pub": True}
+        st = langbook.push(LOOKUPS, CARDS, call=box)
+        self.assertIn("public", st["error"])
+        self.assertEqual(box.pages["Japanese → English"]["lines"], ["Japanese → English", "mine"])
+        self.assertIn("English → Japanese", box.pages)  # the other pages still went
+
     def test_split_long_pair(self):
         many = [{"id": str(i), "text": f"w{i}", "from": "en", "to": "ja", "result": "x", "at": i, "word": True} for i in range(3000)]
         titles = [t for t, _ in langbook.pages(langbook.collect(many))]
