@@ -113,7 +113,7 @@ class LifebotsTest(unittest.TestCase):
             lifebots.run(force=True)
         self.assertEqual(self.body()["mb-r1"]["status"], "review")
 
-    def test_once_a_day_after_five_and_tz(self):
+    def test_every_round_in_the_morning_then_once_and_tz(self):
         sheet = Sheet()
         with mock.patch.object(lifebots, "_get", sheet), mock.patch.object(lifebots, "datetime") as dt:
             import datetime as real
@@ -122,8 +122,11 @@ class LifebotsTest(unittest.TestCase):
             self.assertEqual([c[0] for c in sheet.calls], ["tz"])
             dt.now.return_value = real.datetime(2026, 11, 29, 5, 10)
             lifebots.run()
-            lifebots.run()
-            self.assertEqual([c[0] for c in sheet.calls], ["tz", "export"])
+            lifebots.run()  # the morning: every round looks for new answers
+            self.assertEqual([c[0] for c in sheet.calls], ["tz", "export", "export"])
+            dt.now.return_value = real.datetime(2026, 11, 29, 13, 0)
+            lifebots.run()  # after noon: once a day is done
+            self.assertEqual([c[0] for c in sheet.calls], ["tz", "export", "export"])
         self.assertEqual(lifebots.view()["tz"], "Asia/Tokyo")
 
     def test_wrong_key_and_no_setup(self):

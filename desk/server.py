@@ -34,7 +34,8 @@ import bank
 import accounts
 import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import netspeed
-import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, once a day (desk/lifebots.py)
+import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, every round in the morning (desk/lifebots.py)
+import daily_mail  # yesterday's record (sleep, steps, meals, money, tasks, screen, focus) -> one Japanese mail in the own inbox each morning
 import nature  # real nature videos for Study Focus, fetched only when asked (desk/nature.py)
 import wifi_login
 import menubar  # Menu Bar Next: today's events and tasks for the menu bar app (desk/menubar.py)
@@ -1226,7 +1227,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/netspeed":
             return self.send(200, netspeed.view())
         if path == "/api/lifebots":
-            return self.send(200, lifebots.view())
+            return self.send(200, {**lifebots.view(), "mail": daily_mail.status()})
+        if path == "/api/dailymail/preview":  # the mail as it would go now; nothing is sent
+            return self.send(200, daily_mail.preview())
         if path == "/api/startclean":  # the apps closed at startup (desk/startup_clean.py); names only
             return self.send(200, startup_clean.view())
         if path == "/api/wifi-login":  # what Wi-Fi this Mac is on and whether it needs a sign-in (desk/wifi_login.py); opens nothing
@@ -1578,6 +1581,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*meetcheck.handle(urlsplit(self.path).path.split("/")[3], rec if isinstance(rec, dict) else {}))
         if urlsplit(self.path).path == "/api/minutes" or urlsplit(self.path).path.startswith("/api/minutes/"):
             return self.minutes_write(method, rec)
+        if urlsplit(self.path).path in ("/api/dailymail", "/api/dailymail/send"):  # yesterday's record mail: on/off, or put it in the inbox now
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            if urlsplit(self.path).path == "/api/dailymail" and method == "PUT":
+                return self.send(200, daily_mail.put_settings(rec if isinstance(rec, dict) else {}))
+            if urlsplit(self.path).path == "/api/dailymail/send" and method == "POST":
+                try:
+                    return self.send(200, daily_mail.send(daily_mail.preview()["day"]))
+                except daily_mail.MailError as e:
+                    return self.send(502, {"error": str(e)})
+            return self.send(405, {"error": "method not allowed"})
         if method == "POST" and urlsplit(self.path).path == "/api/usage":
             # counts only; a test server on another port answers and keeps nothing
             return self.send(200, {"ok": usage.enabled(PORT) and usage.record(rec)})
@@ -2111,6 +2125,7 @@ if __name__ == "__main__":
         except Exception as e:
             print("log habits:", e, file=sys.stderr)
         threading.Thread(target=lifebots.watch, daemon=True).start()  # Morning Log Bots: the spreadsheet's rows once a day after 5:00, the Mac's time zone to the bots
+        threading.Thread(target=daily_mail.watch, daemon=True).start()  # yesterday's record mail: once the morning answers and Wise are in, at noon at the latest
         threading.Thread(target=mail_replied.watch, daemon=True).start()  # Replies: a mail you answered in Gmail closes by itself, every 10 minutes
         threading.Thread(target=news_sync.watch, daemon=True).start()  # Sift Daily's "Make it a task" -> Desk tasks, every 5 minutes
         threading.Thread(target=rhizomebox_backup.watch, daemon=True).start()  # a daily copy of Rhizome Box (all pages and pictures)

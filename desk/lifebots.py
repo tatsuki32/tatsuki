@@ -1,7 +1,7 @@
 """Morning Log Bots -> the Desk's body records and receipts (lifeos/22-morning-bots).
 
 The two Telegram bots run in Google Apps Script and write to a Google spreadsheet, so they work while the Mac is off.
-Once a day (the first round after 5:00 on the Mac's clock), and when "Import now" is pressed, this takes the rows the
+Every round from 5:00 to 12:00 on the Mac's clock (then once a day), and when "Import now" is pressed, this takes the rows the
 Desk hasn't taken yet (op=export), puts them into body/records.json the same way a typed record goes (lifelog.check),
 and marks them taken (op=ack). The money bot's receipts go to wise/receipts.json (apply_receipts). A row undone in Telegram after it was taken comes back marked deleted, and its
 record is set to discarded. It also tells the script the Mac's time zone (op=tz), every round where it changed and
@@ -30,6 +30,7 @@ import lifelog  # noqa: E402
 KEYCHAIN = "tatsuki-desk-lifebots"
 EVERY = 600
 IMPORT_FROM_HOUR = 5
+MORNING_UNTIL = 12  # 5:00-12:00: every round (10 min), so desk/daily_mail.py can send once the answers are in
 SOURCE = "morning-bots"
 UA = "tatsuki-desk-lifebots"
 RUN = threading.Lock()
@@ -251,7 +252,9 @@ def run(force=False):
             if tzname and (tzname != s.get("tzSent") or s.get("tzDay") != today or tg != s.get("targetsSent")):
                 got = _get(url, k, "tz", tz=tzname, targets=tg)  # the targets ride along, so replies compare with the Desk's
                 s = _save_state(tzSent=tzname, tzDay=today, targetsSent=tg, botTz=got.get("tz"), botTzFrom=got.get("from"))
-            if not force and (s.get("lastDay") == today or datetime.now().hour < IMPORT_FROM_HOUR):
+            hour = datetime.now().hour
+            # the morning's answers come in one by one: until noon every round looks (the daily mail waits for them)
+            if not force and (hour < IMPORT_FROM_HOUR or (s.get("lastDay") == today and hour >= MORNING_UNTIL)):
                 return _save_state(error="", setup=True)
             export = _get(url, k, "export")
             handled, added, gone = apply(export)
@@ -259,7 +262,7 @@ def run(force=False):
             handled += got
             if handled:
                 _get(url, k, "ack", ids=",".join(handled))
-            return _save_state(lastDay=today, lastImport=int(time.time()), lastAdded=added, lastGone=gone, lastReceipts=receipts,
+            return _save_state(lastDay=today, lastImport=int(time.time()) if handled or s.get("lastDay") != today else s.get("lastImport"), lastAdded=added if handled or s.get("lastDay") != today else s.get("lastAdded", 0), lastGone=gone, lastReceipts=receipts,
                                total=s.get("total", 0) + added, error="", setup=True, botTz=export.get("tz") or s.get("botTz"))
         except PermissionError as e:
             return _save_state(error=str(e), setup=True)
