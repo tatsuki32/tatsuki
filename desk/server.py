@@ -1723,7 +1723,7 @@ class Handler(BaseHTTPRequestHandler):
                                                              "/api/aitatsuki/persona", "/api/aitatsuki/persona-build",
                                                              "/api/aitatsuki/chat", "/api/aitatsuki/talk",
                                                              "/api/aitatsuki/steps", "/api/aitatsuki/warm",
-                                                             "/api/aitatsuki/chat-stream"):
+                                                             "/api/aitatsuki/chat-stream", "/api/aitatsuki/record"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             sub = urlsplit(self.path).path.rsplit("/", 1)[1]
@@ -1732,6 +1732,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, aitatsuki.view())
             if sub == "voice":
                 return self.send(*aitatsuki.use(rec.get("id"), rec.get("lang")))
+            if sub == "record":  # "Record my voice": the mic recording (desk/voice.py) becomes the reference voice
+                return self.send(*aitatsuki.use_recording(rec.get("id")))
             if sub == "length":
                 return self.send(*aitatsuki.set_length(rec.get("length")))
             if sub == "persona":

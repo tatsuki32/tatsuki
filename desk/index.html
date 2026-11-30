@@ -913,6 +913,7 @@ button.hname:hover{color:var(--ink)}
 .mccode{display:block;max-width:100%;overflow-wrap:anywhere;font-size:var(--t1);color:var(--ink);background:var(--line);padding:var(--s2);border-radius:var(--r-s)}
 .nsgo{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
 .aitav{display:flex;justify-content:center;margin:0 0 var(--s2)}
+.aitread{margin:var(--s2) 0;padding:var(--s2) var(--s3);border-left:3px solid var(--line);font-size:16px;line-height:1.8}
 .aitav svg{width:min(300px,100%);height:auto;display:block}
 .aitav canvas,.aitvrmspot{width:min(360px,100%);aspect-ratio:9/10;height:auto;display:block;border-radius:12px}
 .aitlog{display:flex;flex-direction:column;gap:var(--s2);margin:var(--s2) 0}
@@ -8174,11 +8175,15 @@ function aitFiller(text){
   fetch("/api/aitatsuki/filler?lang="+lang).then(r=>r.ok?r.blob():null).then(b=>{if(!b||S.aitPlaying)return;
     try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(URL.createObjectURL(b));avAttach(aitAudio);aitAudio.play().catch(()=>{})}).catch(()=>{});
 }
+const AIT_RATE=1.1;  // a little quicker than the engine speaks, pitch kept (Tatsuki 2026-11-30: "it talks slowly")
 // speaks sentences in order while more are still arriving. The voice engine makes one sentence at a time, so only the
 // sentence being played and the one after it are asked for (asking for all at once made the first one wait).
 function aitPlayer(gen){
   const texts=[],blobs=[];let ended=false,wake=null,cur=0,curReady=false;const poke=()=>{const w=wake;wake=null;if(w)w()};
-  const blob=i=>{if(!blobs[i]){blobs[i]=aitSayBlob(texts[i].t,texts[i].lang);blobs[i].catch(()=>{})}return blobs[i]};
+  // the first two pieces are made alone (the voice starts soon and the second is ready while the first plays); the rest is
+  // made as one piece, made while the second plays: fewer pauses than one per sentence
+  const blob=i=>{if(!blobs[i]){if(i>1&&ended&&texts.length>i+1){const rest=texts.splice(i);texts.push({t:rest.map(x=>x.t).join(" "),lang:rest[0].lang})}
+    blobs[i]=aitSayBlob(texts[i].t,texts[i].lang);blobs[i].catch(()=>{})}return blobs[i]};
   (async()=>{
     while(true){
       while(cur>=texts.length&&!ended){await new Promise(r=>wake=r);if(gen!==aitGen)return}
@@ -8187,7 +8192,7 @@ function aitPlayer(gen){
       curReady=false;let url;try{url=await blob(cur)}catch(e){aitStatus(e.message);break}
       if(gen!==aitGen)return;curReady=true;if(cur+1<texts.length)blob(cur+1);
       aitStatus("Speaking…");
-      await new Promise(res=>{try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);avAttach(aitAudio);aitAudio.onended=aitAudio.onerror=res;aitAudio.play().catch(res)});
+      await new Promise(res=>{try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);aitAudio.playbackRate=AIT_RATE;avAttach(aitAudio);aitAudio.onended=aitAudio.onerror=res;aitAudio.play().catch(res)});
       if(gen!==aitGen)return;cur++}
     if(gen===aitGen){S.aitPlaying=false;aitStatus("");render()}})();
   return {push(t,lang){if(gen!==aitGen)return;texts.push({t,lang});if(curReady&&texts.length-1===cur+1)blob(cur+1);poke()},end(){ended=true;poke()}};
@@ -8268,8 +8273,21 @@ function aitView(){
     return `<div class="aitrow"><button class="btn" data-aitplay="${esc(c.id)}" aria-label="Play clip">Play</button><span class="aitw"><span class="sub">${c.kind==="file"?"Video · ":""}${esc(c.title||"Recording")} · ${Math.floor(c.start/60)}:${String(c.start%60).padStart(2,"0")} · ${esc(AITLANG[c.lang]||c.lang||"")}</span>${esc(c.text||"")}</span>${used?`<span class="due">In use</span>`:`<button class="btn" data-aituse="${esc(c.id)}">Use this voice</button>`}</div>`}).join("");
   const scan=d.scan?.running?`<span class="due" role="status">Looking through your recordings…</span>`:`<button class="btn" id="aitScan">Look again</button>`;
   const pick=mpanel("Your voice",`Clips where only you speak. Your voice is copied from the first ${len} seconds`,mine+(list||`<p class="due">No clips yet.</p>`)+`<div class="nsgo">${scan}</div>`+(d.scan?.error?`<p class="due" role="alert">${esc(d.scan.error)}</p>`:""));
+  // "Record my voice": read aloud in a quiet room; the clean recording becomes the voice (aitatsuki.use_recording)
+  const mr=S.aitMyRec,mrMsg=S.aitMyMsg||"";
+  const rec=mpanel("Record your voice","The clearest copy comes from you reading aloud in a quiet room",
+    `<p class="sub">Read the lines below in your usual voice, at your usual speed, for about ${len+2} seconds. Only you, no music, no fan. It stops by itself.</p>
+    <blockquote class="aitread" lang="ja">こんにちは、タツキです。今日は、最近作っているものの話をします。考えたことをすぐ形にして、使いながら直すのが好きです。うまくいかないことも多いけど、それも含めて楽しんでいます。</blockquote>
+    <div class="nsgo">${mr?`<button class="btn primary" id="aitMyStop">Stop and use it</button><span class="due" role="status" id="aitMyClock">Recording…</span><button class="btn" id="aitMyCancel">Cancel</button>`:`<button class="btn primary" id="aitMyRec">Record my voice</button>`}</div>${mrMsg?`<p class="due" role="status">${esc(mrMsg)}</p>`:""}`);
   const note=`<p class="sub">The voice engine (OmniVoice) is for personal use only. Talking, the avatar and the phone come in the next steps.</p>`;
-  return `<div class="money nsp" data-noauto>${head}${aitTalk()}${aitPersona()}${hear}${pick}${lens}${vids}${note}</div>`;
+  return `<div class="money nsp" data-noauto>${head}${aitTalk()}${aitPersona()}${hear}${rec}${pick}${lens}${vids}${note}</div>`;
+}
+async function aitMyFinish(){
+  const r=S.aitMyRec;if(!r)return;clearInterval(S.aitMyT);S.aitMyRec=null;S.aitMyMsg="Making it your voice…";render();
+  try{const out=await rflApi("POST","/api/aitatsuki/record",{id:r.id});S.ait=out;const g=out.recorded||{};
+    S.aitMyMsg=`Done. Your voice now comes from this ${g.seconds} sec recording.`+(g.clipped?" It was a little too loud; if it sounds rough, record again a bit farther from the Mac.":"")+" Press Hear above to check."}
+  catch(e){S.aitMyMsg=e.message}
+  render()
 }
 let aitAudio=null;
 function aitPlay(url,btn){try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);if(btn){btn.disabled=true;aitAudio.onended=aitAudio.onerror=()=>{btn.disabled=false}}aitAudio.play().catch(()=>{if(btn)btn.disabled=false})}
@@ -8308,6 +8326,15 @@ function wireAit(){
     try{const r=await fetch("/api/aitatsuki/file",{method:"POST",headers:{"X-Desk-Upload":"1","X-File-Name":encodeURIComponent(f.name)},body:f});const out=await r.json().catch(()=>({}));if(!r.ok)throw new Error(out.error||"Could not add the file");S.ait=out;if(out.added===false)toast("Already added")}
     catch(e){toast(e.message)}}
     S.aitUp=null;render();aitWatch()}}
+  const mrb=$("#aitMyRec");if(mrb)mrb.onclick=async()=>{mrb.disabled=true;aitHush();S.aitMyMsg="";
+    try{const id=(await rflApi("POST","/api/voice/start",{})).id;S.aitMyRec={id,t0:Date.now()};render();
+      const lim=(S.ait?.settings?.length||15)+3;clearInterval(S.aitMyT);
+      S.aitMyT=setInterval(()=>{const r=S.aitMyRec;if(!r)return clearInterval(S.aitMyT);const sec=Math.round((Date.now()-r.t0)/1000);
+        rflApi("GET","/api/voice/"+r.id).catch(()=>{});  // keeps the mic alive
+        const c=$("#aitMyClock");if(c)c.textContent=`Recording… ${sec} / ${lim} sec`;if(sec>=lim)aitMyFinish()},1000)}
+    catch(e){S.aitMyMsg=e.message;render()}};
+  const mrs=$("#aitMyStop");if(mrs)mrs.onclick=()=>aitMyFinish();
+  const mrc=$("#aitMyCancel");if(mrc)mrc.onclick=()=>{const r=S.aitMyRec;clearInterval(S.aitMyT);S.aitMyRec=null;S.aitMyMsg="";if(r)rflApi("POST","/api/voice/"+r.id+"/cancel",{}).catch(()=>{});render()};
   const sc=$("#aitScan");if(sc)sc.onclick=async()=>{sc.disabled=true;try{S.ait=await api("POST","/api/aitatsuki/scan",{});render();aitWatch()}catch(e){sc.disabled=false}};
 }
 function wireNs(){const b=$("#nsRun");if(b)b.onclick=nsStart}

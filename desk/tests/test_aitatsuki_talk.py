@@ -90,6 +90,17 @@ class Stream(unittest.TestCase):
         self.assertEqual(evs[-1]["lang"], "ja")
         self.assertGreater(at.spent(), 0)
 
+    def test_long_first_sentence_is_cut_at_a_comma(self):
+        self.assertEqual(at._head("ベトナムを拠点に、ノマド生活しながら学んでるのが今の俺の日常だよ。"),
+                         ["ベトナムを拠点に、", "ノマド生活しながら学んでるのが今の俺の日常だよ。"])
+        self.assertEqual(at._head("おけ、こんにちは！"), ["おけ、こんにちは！"])
+        def fake(messages, model):
+            yield "text", "ベトナムを拠点に、ノマド生活しながら学んでるのが今の俺の日常だよ。君は？"
+            yield "usd", 0.0
+        at._ask_stream = fake
+        self.assertEqual([e["s"] for e in at.talk_stream("最近どう？") if "s" in e],
+                         ["ベトナムを拠点に、", "ノマド生活しながら学んでるのが今の俺の日常だよ。", "君は？"])
+
     def test_errors(self):
         self.assertIn("error", next(at.talk_stream("")))
         at.set_settings({"cap": 0})

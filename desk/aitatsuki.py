@@ -318,6 +318,53 @@ def _save_voice(c, lang, length):
                                                           "src": {k: c.get(k) for k in ("kind", "sid", "start", "title")}})
 
 
+def use_recording(vid):
+    """Tatsuki read aloud into the mic on purpose (the "Record my voice" button, desk/voice.py recording `vid`):
+    the clean speech from it becomes the reference voice. A quiet room and only his voice give the closest copy."""
+    import voice
+    try:
+        folder = voice._folder(str(vid or ""))
+    except voice.VoiceError:
+        return 404, {"error": "That recording is gone. Record again."}
+    if not os.path.isdir(folder):
+        return 404, {"error": "That recording is gone. Record again."}
+    voice._touch(os.path.join(folder, "mic-stop"))
+    voice._wait_stopped(folder)
+    try:
+        with open(os.path.join(folder, "audio.pcm"), "rb") as f:
+            raw = f.read()
+    except OSError:
+        raw = b""
+    finally:
+        import shutil
+        shutil.rmtree(folder, ignore_errors=True)
+    raw = raw[: len(raw) // 2 * 2]
+    step = RATE // 10 * 2  # 0.1 s
+    levels = [audioop.rms(raw[i:i + step], 2) for i in range(0, len(raw) - step + 1, step)]
+    if not levels or max(levels) < 300:
+        return 400, {"error": "Nothing was heard. Speak a little closer to the Mac and try again."}
+    floor = sorted(levels)[len(levels) // 10]
+    loud = [i for i, v in enumerate(levels) if v > max(floor * 3, 400)]
+    first, last = loud[0], loud[-1]
+    start = max(0, first - 2)  # a little air before the first word
+    length = settings()["length"]
+    end = min(len(levels), last + 3, start + length * 10)
+    if (end - start) < 60:
+        return 400, {"error": "That was too short. Read for at least 10 seconds."}
+    data = _wav(raw[start * step:end * step])
+    peak = audioop.max(raw[start * step:end * step], 2)
+    text, lang = _whisper(data)
+    lang = lang if lang in LANGS else "ja"
+    os.makedirs(VOICE_DIR, mode=0o700, exist_ok=True)
+    with open(os.path.join(VOICE_DIR, lang + ".wav"), "wb") as f:
+        f.write(data)
+    _write_json(os.path.join(VOICE_DIR, lang + ".json"), {"text": text, "from": "mic-" + str(int(time.time())), "at": time.time(),
+                                                          "length": round((end - start) / 10, 1), "src": {"kind": "mic"}})
+    out = view()
+    out["recorded"] = {"lang": lang, "seconds": round((end - start) / 10, 1), "text": text, "clipped": peak >= 32000}
+    return 200, out
+
+
 def use(cid, lang=None):
     """Make a candidate the reference voice for its language (or the one asked for)."""
     c = _find(str(cid or ""))

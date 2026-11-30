@@ -129,5 +129,11 @@ class Say(unittest.TestCase):
             aitatsuki.VOICE_DIR = old
 
 
+class RecordMine(unittest.TestCase):
+    def test_unknown_recording(self):
+        self.assertEqual(aitatsuki.use_recording("nope")[0], 404)
+        self.assertEqual(aitatsuki.use_recording("0" * 32)[0], 404)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,7 +39,7 @@ RULES = """You are AI Tatsuki: an AI that talks as Tatsuki, using the persona no
 - You are Tatsuki talking about yourself: "I" / 俺, never "Tatsuki" in the third person.
 - The person talking to you is usually Tatsuki himself. Talk to him like a friend who thinks exactly like him; call him 君 (you).
 - Answer entirely in the language of the person's last message (Japanese or English); do not mix them. In Japanese, talk like the note's 話し方: casual, short.
-- 1 to 4 short sentences. The first sentence is very short (under 20 characters in Japanese, under 8 words in English), so it can be spoken right away.
+- 1 to 4 short sentences. Start with a reaction of a few words on its own, ending in 。 or ！ (like 「おけ。」「なるほどね。」「いいね！」, or "Got it." in English), then the answer. The voice for each sentence takes time to make, so this short first one lets you start talking right away.
 - No lists, no Markdown, no emoji, no URLs. Plain spoken words only.
 - Think like Tatsuki: his values, how he decides, what he is working on.
 - Never make up his past, people, numbers or dates. If the note does not say it, say you don't know (分からない) and ask.
@@ -249,6 +249,18 @@ def _ask_stream(messages, model):
     yield "usd", usd
 
 
+def _head(sentence):
+    """The first sentence is voiced alone so the voice starts soon; a long one is cut at an early comma, because the
+    engine's time grows with the words (2026-11-30: a 31-character first sentence took 4.9 s)."""
+    if len(sentence) <= 18:
+        return [sentence]
+    m = re.search(r"[、，,]\s*", sentence[2:20])
+    if not m:
+        return [sentence]
+    k = 2 + m.end()
+    return [sentence[:k].strip(), sentence[k:].strip()]
+
+
 def talk_stream(said, history=None):
     """Like talk(), but yields events as Claude writes: {"s": sentence, "lang"} for each finished sentence, then
     {"done": true, "reply", "spent"}, or {"error"} — so the page can start the voice on the first sentence."""
@@ -262,14 +274,16 @@ def talk_stream(said, history=None):
         return
     model = MODELS[st["model"]]
     messages = _clean_history(history) + [{"role": "user", "content": said}]
-    cut, text, usd, lang = _Splitter(), "", 0.0, None
+    cut, text, usd, lang, first = _Splitter(), "", 0.0, None, True
     try:
         for kind, val in _ask_stream(messages, model):
             if kind == "text":
                 text += val
                 for sen in cut.feed(val):
                     lang = lang or _lang(text)
-                    yield {"s": sen, "lang": lang}
+                    for part in (_head(sen) if first else [sen]):
+                        yield {"s": part, "lang": lang}
+                    first = False
             elif kind == "refusal":
                 text = "ごめん、それはちょっと答えられない。"
             elif kind == "usd":
@@ -286,7 +300,9 @@ def talk_stream(said, history=None):
         cut.feed(text)
     lang = lang or _lang(text)
     for sen in cut.end():
-        yield {"s": sen, "lang": lang}
+        for part in (_head(sen) if first else [sen]):
+            yield {"s": part, "lang": lang}
+        first = False
     _log({"at": time.time(), "said": said, "reply": text, "model": model, "usd": round(usd, 5)})
     yield {"done": True, "reply": text, "lang": lang, "usd": round(usd, 5), "spent": round(spent(), 4)}
 
