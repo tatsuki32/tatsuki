@@ -149,5 +149,17 @@ class PeopleTest(unittest.TestCase):
         self.assertEqual(p.split_mails("a" + "@x.co.jp / bad" + "@mynavijp")[1], ["bad" + "@mynavijp"])
 
 
+    def test_reach(self):
+        r = self.people.reach_info({"name": "Test Person", "ig": "test.person", "igTie": "mutual @me", "relations": ["instagram", "facebook"]},
+                              {"test.person": "123"})
+        self.assertEqual(r["reach"], "Instagram DM (mutual)")
+        self.assertEqual(r["igUrl"], "https://www.instagram.com/test.person/")
+        self.assertEqual(r["igId"], "123")
+        self.assertIn("facebook.com/search/people/?q=Test%20Person", r["fbFind"])
+        self.assertEqual(self.people.reach_info({"name": "A", "phones": ["携帯: 000"], "relations": ["card"]})["reach"], "Phone (mobile)")
+        self.assertEqual(self.people.reach_info({"name": "A", "emails": ["x"], "relations": ["card"]})["reach"], "Email")
+        self.assertEqual(self.people.reach_info({"name": "A", "relations": ["card"]})["reach"], "No way yet")
+
+
 if __name__ == "__main__":
     unittest.main()

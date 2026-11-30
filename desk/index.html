@@ -7947,8 +7947,28 @@ async function aitLoad(force){
   catch(e){const was=S.aitErr;S.aitErr=true;S.aitBusy=false;if(!was&&viewId()==="aitatsuki")render()}
 }
 function aitWatch(){clearTimeout(S.aitTimer);if(!S.ait?.scan?.running)return;S.aitTimer=setTimeout(()=>aitLoad(true),3000)}
+async function aitPLoad(force){
+  if(!LOCALAPI||S.aitPBusy||(!force&&S.aitP&&Date.now()-(S.aitPAt||0)<30000))return;
+  S.aitPBusy=true;S.aitPAt=Date.now();
+  try{const v=await api("GET","/api/aitatsuki/persona"),was=S.aitP;S.aitP=v;S.aitPBusy=false;
+    const changed=!was||was.job.running!==v.job.running||was.at!==v.at||was.job.step!==v.job.step||was.job.error!==v.job.error;
+    if(changed&&viewId()==="aitatsuki"&&!S.aitPEdit)render();aitPWatch()}
+  catch(e){S.aitPBusy=false}
+}
+function aitPWatch(){clearTimeout(S.aitPTimer);if(!S.aitP?.job?.running)return;S.aitPTimer=setTimeout(()=>aitLoad&&aitPLoad(true),4000)}
+function aitPersona(){
+  const p=S.aitP;if(!p)return mpanel("Persona note","How AI Tatsuki thinks and talks",`<p class="due">Loading…</p>`);
+  const j=p.job||{},when=p.at?new Date(p.at*1000).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"";
+  const info=p.note?`<p class="due">${p.by==="me"?"Edited by you":"Written by Claude"}${when?` · ${esc(when)}`:""}${p.counts?` · from ${p.counts.published} published pages and ${p.counts.messages} of your messages to Claude`:""}${p.usd!=null?` · cost $${Number(p.usd).toFixed(2)}`:""}</p>`:"";
+  const go=j.running?`<span class="due" role="status">${esc(j.step||"Working…")}. This takes a few minutes.</span>`:`<button class="btn${p.note?"":" primary"}" id="aitPBuild">${p.note?"Make it again":"Make the note"}</button><span class="due">Claude reads your public writing and what you typed to Claude. Emails, phone numbers and keys are left out. About $1.</span>`;
+  const err=j.error?`<p class="due" role="alert">${esc(j.error)}</p>`:"";
+  const note=p.note?`<label class="sub" for="aitPNote">The note (you can change any line)</label><textarea id="aitPNote" class="inp" rows="14" style="width:100%">${esc(p.note)}</textarea>`:"";
+  const mine=`<label class="sub" for="aitPMine">Your own notes. Claude never writes here, and these win over the note.</label><textarea id="aitPMine" class="inp" rows="5" style="width:100%" placeholder="For example: I say “めっちゃ” a lot. I don't drink coffee.">${esc(p.mine||"")}</textarea>`;
+  return mpanel("Persona note","How AI Tatsuki thinks and talks",info+`<div class="nsgo">${go}</div>`+err+note+mine+`<div class="nsgo"><button class="btn" id="aitPSave">Save</button></div>`);
+}
 const AITLANG={ja:"Japanese",en:"English"};
 function aitView(){
+  aitPLoad();
   const head=`<h1>AI Tatsuki</h1>`;
   if(S.aitErr)return `<div class="money">${head}<p class="due">Could not load. Restarting the server may help.</p></div>`;
   const d=S.ait;if(!d)return `<div class="money">${head}<p class="due">Loading…</p></div>`;
@@ -7964,7 +7984,7 @@ function aitView(){
   const scan=d.scan?.running?`<span class="due" role="status">Looking through your recordings…</span>`:`<button class="btn" id="aitScan">Look again</button>`;
   const pick=mpanel("Your voice",`Clips where only you speak. Your voice is copied from the first ${len} seconds`,mine+(list||`<p class="due">No clips yet.</p>`)+`<div class="nsgo">${scan}</div>`+(d.scan?.error?`<p class="due" role="alert">${esc(d.scan.error)}</p>`:""));
   const note=`<p class="sub">The voice engine (OmniVoice) is for personal use only. Talking, the avatar and the phone come in the next steps.</p>`;
-  return `<div class="money nsp" data-noauto>${head}${hear}${pick}${lens}${vids}${note}</div>`;
+  return `<div class="money nsp" data-noauto>${head}${hear}${aitPersona()}${pick}${lens}${vids}${note}</div>`;
 }
 let aitAudio=null;
 function aitPlay(url,btn){try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);if(btn){btn.disabled=true;aitAudio.onended=aitAudio.onerror=()=>{btn.disabled=false}}aitAudio.play().catch(()=>{if(btn)btn.disabled=false})}
@@ -7981,6 +8001,10 @@ function wireAit(){
   document.querySelectorAll("[data-aitsay]").forEach(b=>b.onclick=()=>aitSay(S.ait.greeting[b.dataset.aitsay],b.dataset.aitsay,b));
   const any=$("#aitSayAny"),t=$("#aitText");
   if(any&&t){const go=()=>{const x=t.value.trim();if(x)aitSay(x,/[\u3040-\u30ff\u4e00-\u9fff]/.test(x)?"ja":"en",any)};any.onclick=go;t.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
+  const pb=$("#aitPBuild");if(pb)pb.onclick=async()=>{pb.disabled=true;try{S.aitP=await api("POST","/api/aitatsuki/persona-build",{});render();aitPWatch()}catch(e){pb.disabled=false;toast("Could not start")}};
+  ["#aitPNote","#aitPMine"].forEach(id=>{const t=$(id);if(t){t.oninput=()=>{S.aitPEdit=true}}});
+  const ps=$("#aitPSave");if(ps)ps.onclick=async()=>{ps.disabled=true;const body={mine:$("#aitPMine").value};const n=$("#aitPNote");if(n&&n.value!==(S.aitP.note||""))body.note=n.value;
+    try{S.aitP=await api("POST","/api/aitatsuki/persona",body);S.aitPEdit=false;render();toast("Saved")}catch(e){ps.disabled=false;toast("Could not save")}};
   const ls=$("#aitLen");if(ls)ls.onchange=async()=>{ls.disabled=true;toast("Changing the length…");try{S.ait=await api("POST","/api/aitatsuki/length",{length:Number(ls.value)});render();toast("Length changed")}catch(e){ls.disabled=false;toast("Could not change the length")}};
   document.querySelectorAll("[data-aitrm]").forEach(b=>b.onclick=async()=>{if(!confirm("Remove this video's sound from AI Tatsuki?"))return;b.disabled=true;try{S.ait=await api("POST","/api/aitatsuki/remove-file",{id:b.dataset.aitrm});render()}catch(e){b.disabled=false}});
   const add=$("#aitAdd"),inp=$("#aitFile");
@@ -10528,7 +10552,7 @@ if(LOCALAPI){mdlLoad();setInterval(()=>{if(["home","deadlines"].includes(viewId(
 /* People (#people, #people/<id>; desk/people.py): business cards, Facebook, Instagram and friends as one list, kept in the
    Google Sheet "People DB". Ask = who could help / who fits an introduction request (Claude sees no names or contacts).
    Edits here go to the sheet; edits in the sheet come back within 5 minutes. Requirements: https://claude.ai/artifact/DJC3KQpqi4jJB2sd1qSS3J */
-S.ppl={data:null,at:0,tab:(()=>{try{return localStorage.getItem("desk-ppltab")||"ask"}catch(e){return "ask"}})(),q:"",rel:"",field:"",country:"",more:1,ask:null,asking:false,askText:"",askMode:"help",home:null};
+S.ppl={data:null,at:0,tab:(()=>{try{return localStorage.getItem("desk-ppltab")||"ask"}catch(e){return "ask"}})(),q:"",rel:"",field:"",country:"",reach:"",more:1,ask:null,asking:false,askText:"",askMode:"help",home:null};
 const PPLREL={card:"Card",facebook:"Facebook",messenger:"Messenger",phonebook:"Phone contacts",fbfollow:"FB follow",instagram:"Instagram",linkedin:"LinkedIn",friend:"Friend",sns:"SNS",x:"X",line:"LINE"};
 const PPLSURE={public:"Checked online",card:"From the card",you:"Set by you",friend:"From Friends DB",linkedin:"From LinkedIn"};
 const pplId=()=>{const h=(location.hash||"").slice(1);return /^people\//.test(h)?decodeURIComponent(h.slice(7)):""};
@@ -10540,7 +10564,7 @@ async function pplLoad(force){
 function pplLinks(p){
   const u=(h,base)=>/^https?:/.test(h)?h:base+encodeURIComponent(h.replace(/^@/,""));
   return [p.ig&&["Instagram",u(p.ig,"https://www.instagram.com/")],p.fb&&["Facebook",u(p.fb,"https://www.facebook.com/")],p.li&&["LinkedIn",u(p.li,"https://www.linkedin.com/in/")],
-    p.x&&["X",u(p.x,"https://x.com/")],p.web&&["Web",/^https?:/.test(p.web)?p.web:"https://"+p.web]].filter(Boolean)
+    p.x&&["X",u(p.x,"https://x.com/")],!p.fb&&p.fbFind&&["Find on Facebook",p.fbFind],p.web&&["Web",/^https?:/.test(p.web)?p.web:"https://"+p.web]].filter(Boolean)
     .map(([t,h])=>`<a class="btn sm" href="${esc(h)}" target="_blank" rel="noopener">${t}</a>`).join("");
 }
 function pplRels(p){return (p.relations||[]).map(r=>`<span class="pplrel">${esc(PPLREL[r]||r)}</span>`).join("")}
@@ -10558,6 +10582,7 @@ function pplPerson(p){
   <section class="card mpanel pplcard"><p><b>${esc([p.company,p.dept].filter(Boolean).join(" · ")||"No company")}</b></p><p>${esc(p.title||"")}</p>
     <p class="sub">${sure?esc(sure):""}${p.titleUrl?` · <a href="${esc(p.titleUrl)}" target="_blank" rel="noopener">source</a>`:""}${p.checked?` · looked up ${esc(p.checked)}`:""}${p.titleSure==="card"?" · may be out of date: ask before you introduce":""}</p>
     <p class="pplrels">${pplRels(p)}</p>
+    ${p.reach?`<p class="sub">How to reach: ${esc(p.reach)}${p.igId?` · Instagram user ID ${esc(p.igId)}`:""}</p>`:""}
     ${[p.igTie&&"Instagram: "+p.igTie,p.fbSince&&"Facebook friends since "+p.fbSince,p.fbTie&&"Facebook: "+p.fbTie,p.liSince&&"LinkedIn since "+p.liSince].filter(Boolean).map(x=>`<p class="sub">${esc(x)}</p>`).join("")}
     <div class="unacts pplacts">${pplLinks(p)}${pplCopy("email",(p.emails||[])[0])}${pplCopy("phone",(p.phones||[])[0]?.replace(/^[^:]+:\s*/,""))}</div>
     ${p.emails?.length>1||p.phones?.length>1?`<p class="sub">${esc([...(p.emails||[]),...(p.phones||[])].join(" · "))}</p>`:""}
@@ -10581,9 +10606,11 @@ function pplAsk(){
   ${a?mpanel(a.mode==="intro"?"Fits the request":"Could help",String(a.picks.length),a.picks.length?a.picks.map(x=>pplRow(S.ppl.map[x.id]||x.person,x.why)).join(""):`<p class="due">${esc(a.error||"Nobody fits yet. Add what people can help with on their pages.")}</p>`):""}
   ${a&&a.mode==="intro"&&a.picks.length?`<p class="sub">Before you pass on anyone's contact, ask them first. Titles marked “From the card” may be old.</p>`:""}`;
 }
+const PPLREACH=["Email","Phone (mobile)","Instagram DM (mutual)","Instagram DM","Messenger (find by name)","Facebook friend (find by name)","Phone (office)","X DM","Facebook (find by name)","No way yet"];
 function pplFilter(list){
   const s=S.ppl,q=s.q.trim().toLowerCase();
   return list.filter(p=>(!s.rel||(p.relations||[]).includes(s.rel))&&(!s.field||p.genre===s.field)&&(!s.country||p.country===s.country)&&
+    (!s.reach||(s.reach==="noemail"?!(p.emails||[]).length:p.reach===s.reach))&&
     (!q||[p.name,p.company,p.title,p.dept,p.expertise,p.ig,p.nick,p.where,p.note].join(" ").toLowerCase().includes(q)));
 }
 function pplPeople(){
@@ -10594,7 +10621,8 @@ function pplPeople(){
   return `<div class="pplbar"><input id="pplQ" type="search" placeholder="Name, company, title, what they know…" value="${esc(s.q)}" aria-label="Search people">
     <select id="pplRel" aria-label="How we know each other"><option value="">Everyone (${all.length})</option>${Object.entries(PPLREL).map(([k,t])=>`<option value="${k}" ${s.rel===k?"selected":""}>${t} (${all.filter(p=>(p.relations||[]).includes(k)).length})</option>`).join("")}</select>
     <select id="pplField" aria-label="Field">${opts(all.map(p=>p.genre),s.field,"Any field")}</select>
-    <select id="pplCountry" aria-label="Country">${opts(all.map(p=>p.country),s.country,"Any country")}</select></div>
+    <select id="pplCountry" aria-label="Country">${opts(all.map(p=>p.country),s.country,"Any country")}</select>
+    <select id="pplReach" aria-label="How to reach"><option value="">Any way to reach</option><option value="noemail" ${s.reach==="noemail"?"selected":""}>No email (${all.filter(p=>!(p.emails||[]).length).length})</option>${PPLREACH.map(k=>`<option value="${k}" ${s.reach===k?"selected":""}>${k} (${all.filter(p=>p.reach===k).length})</option>`).join("")}</select></div>
   ${mpanel("People",String(list.length),show.map(p=>pplRow(p)).join("")+(list.length>show.length?`<button class="btn sm" data-pplmore>Show more</button>`:""))}`;
 }
 function pplCompanies(){
@@ -10628,7 +10656,7 @@ function wirePpl(){
   const s=S.ppl,set=(k,v)=>{s[k]=v;s.more=1;pplDraw()};
   document.querySelectorAll("[data-ppltab]").forEach(b=>b.onclick=()=>{s.tab=b.dataset.ppltab;s.more=1;try{localStorage.setItem("desk-ppltab",s.tab)}catch(e){}pplDraw()});
   const q=$("#pplQ");if(q){q.oninput=()=>{s.q=q.value;clearTimeout(s.qT);s.qT=setTimeout(()=>{const pos=q.selectionStart;set("q",q.value);const n=$("#pplQ");if(n){n.focus();n.setSelectionRange(pos,pos)}},250)}}
-  [["#pplRel","rel"],["#pplField","field"],["#pplCountry","country"]].forEach(([sel,k])=>{const el=$(sel);if(el)el.onchange=()=>set(k,el.value)});
+  [["#pplRel","rel"],["#pplField","field"],["#pplCountry","country"],["#pplReach","reach"]].forEach(([sel,k])=>{const el=$(sel);if(el)el.onchange=()=>set(k,el.value)});
   document.querySelectorAll("[data-pplmore]").forEach(b=>b.onclick=()=>{s.more++;pplDraw()});
   document.querySelectorAll("[data-pplmode]").forEach(b=>b.onclick=()=>{s.askText=$("#pplAskText")?.value||s.askText;s.askMode=b.dataset.pplmode;pplDraw()});
   const at=$("#pplAskText");if(at)at.oninput=()=>{s.askText=at.value};

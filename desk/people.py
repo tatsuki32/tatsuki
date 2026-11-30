@@ -74,6 +74,7 @@ COLUMNS = [
     ("Field*", "genre"), ("Country*", "country"), ("Languages*", "langs"), ("Can help with*", "expertise"),
     ("How we know each other", "relation"), ("Where we met*", "where"), ("Last contact*", "lastContact"),
     ("OK to introduce*", "okIntro"), ("Email*", "email"), ("Phone*", "phone"), ("Instagram*", "ig"),
+    ("How to reach", "reach"), ("Instagram link", "igUrl"), ("Instagram user ID", "igId"), ("Facebook search", "fbFind"),
     ("Instagram tie", "igTie"), ("Facebook friends since", "fbSince"), ("Facebook follow", "fbTie"), ("Facebook*", "fb"), ("LinkedIn*", "li"), ("X*", "x"), ("LINE*", "line"), ("WhatsApp*", "wa"), ("Notes*", "note"),
 ]
 EDITABLE = [f for c, f in COLUMNS if c.endswith("*")]
@@ -363,6 +364,79 @@ def parse_sources(book):
                      "expertise": _pick(d, "Expertise"), "note": _pick(d, "Conversation"), "where": _pick(d, "Where"),
                      "lastContact": _pick(d, "Date Met"), "langs": _pick(d, "Spoken"), "relation": "friend"})
     return recs
+
+
+def ig_ids():
+    """{handle (lower case): Instagram user ID} from the exporter CSVs and the Mates list memos.
+    The ID stays the same when someone changes their handle."""
+    out = {}
+    src = p("sources")
+    for f in sorted(os.listdir(src)) if os.path.isdir(src) else []:
+        path = os.path.join(src, f)
+        if re.match(r"IGExport", f, re.I) and f.lower().endswith(".csv"):
+            for d in _csv_dicts(path, "Username"):
+                h, i = (d.get("Username") or "").strip().lstrip("@").lower(), (d.get("User ID") or "").strip()
+                if h and i.isdigit():
+                    out[h] = i
+        elif f.startswith("mates_list") and f.endswith(".xlsx"):
+            try:
+                book = xlsx_read(open(path, "rb").read())
+            except (OSError, ValueError, zipfile.BadZipFile):
+                continue
+            for tab in ("mates", "others"):
+                rows = _tab(book, tab) or []
+                if not rows:
+                    continue
+                head = [str(c).strip() for c in rows[0]]
+                if "Instagram" not in head:
+                    continue
+                ii = head.index("Instagram")
+                for r in rows[1:]:
+                    h = str(r[ii]).strip().lstrip("@").lower() if ii < len(r) else ""
+                    m = re.search(r"Instagram User ID:\s*(\d+)", " ".join(str(c) for c in r))
+                    if h and m:
+                        out.setdefault(h, m.group(1))
+    return out
+
+
+REACH_ORDER = {"Phone (mobile)": 0, "Instagram DM (mutual)": 1, "Instagram DM": 2, "Messenger (find by name)": 3,
+               "Facebook friend (find by name)": 4, "Phone (office)": 5, "X DM": 6, "Facebook (find by name)": 7, "No way yet": 8}
+FB_RELS = ("facebook", "messenger", "fbfollow", "phonebook")
+
+
+def reach_info(pr, ids=None):
+    """Adds igUrl, igId, fbFind and reach: the best way to get in touch, for people without an email above all."""
+    h = (pr.get("ig") or "").strip().lstrip("@")
+    if h and not h.startswith("http"):
+        pr["igUrl"] = f"https://www.instagram.com/{h}/"
+        if ids and ids.get(h.lower()):
+            pr["igId"] = ids[h.lower()]
+    rels = pr.get("relations") or []
+    if not pr.get("fb") and any(r in rels for r in FB_RELS) and not pr.get("xOnly"):
+        pr["fbFind"] = "https://www.facebook.com/search/people/?q=" + urllib.parse.quote(pr.get("name") or "")
+    mobile = [x for x in pr.get("phones") or [] if "携帯" in x or "Mobile" in x or "mobile" in x]
+    if pr.get("emails"):
+        r = "Email"
+    elif mobile:
+        r = "Phone (mobile)"
+    elif h and "mutual" in (pr.get("igTie") or ""):
+        r = "Instagram DM (mutual)"
+    elif h:
+        r = "Instagram DM"
+    elif "messenger" in rels:
+        r = "Messenger (find by name)"
+    elif "facebook" in rels:
+        r = "Facebook friend (find by name)"
+    elif pr.get("phones"):
+        r = "Phone (office)"
+    elif pr.get("x"):
+        r = "X DM"
+    elif pr.get("fbFind"):
+        r = "Facebook (find by name)"
+    else:
+        r = "No way yet"
+    pr["reach"] = r
+    return pr
 
 
 def ig_lists():
@@ -748,6 +822,9 @@ def build(recs, mutuals=None, edits=None, merges=None, enrich=None, forgot=None)
                 people[pid][f] = v
                 if f == "title":
                     people[pid]["titleSure"] = "you"
+    ids = ig_ids()
+    for pr in people.values():
+        reach_info(pr, ids)
     dups = [d for d in dups if d["a"] in people and d["b"] in people]
     companies = _companies(people, enrich)
     for pr in people.values():
@@ -982,7 +1059,12 @@ def workbook(db):
     check = [["Source", "Row", "Name as read", "Company", "Title"]] + [[c["src"], str(c["row"]), c["raw"], c["company"], c["title"]] for c in db["check"]]
     log = [["Date", "Kind", "What you asked", "Who came up"]] + [[x.get("at", "")[:10], x.get("mode", ""), x.get("text", ""), x.get("names", "")]
                                                                 for x in read("log.json", [])[::-1][:500]]
-    return [("People", rows), ("Companies", comps), ("Roles", roles), ("Sources", sources), ("Duplicates", dups),
+    noemail = [["id", "Name", "Company", "Title", "How to reach", "Instagram", "Instagram link", "Instagram user ID", "Instagram tie",
+                "Phone", "Facebook", "Facebook search", "X", "How we know each other"]] + [
+        [pr["id"], pr["name"], pr.get("company", ""), pr.get("title", ""), pr.get("reach", ""), pr.get("ig", ""), pr.get("igUrl", ""),
+         pr.get("igId", ""), pr.get("igTie", ""), _cell(pr, "phone"), pr.get("fb", ""), pr.get("fbFind", ""), pr.get("x", ""), _cell(pr, "relation")]
+        for pr in sorted((x for x in people if not x.get("emails")), key=lambda x: (REACH_ORDER.get(x.get("reach"), 9), x["name"]))]
+    return [("People", rows), ("No email", noemail), ("Companies", comps), ("Roles", roles), ("Sources", sources), ("Duplicates", dups),
             ("Check", check), ("Log", log)]
 
 
@@ -1058,13 +1140,14 @@ def sync(full=False):
                 STATE["error"] = "People DB sheet: " + _google_error(e)
             db = rebuild() if full or not os.path.exists(p("source.json")) else (_rebuild_from() if n or not os.path.exists(p("people.json")) else read("people.json", {}))
             snap = _snapshot(db)
-            h = hashlib.sha1(json.dumps(snap, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+            book = workbook(db)  # every tab counts, so new computed columns reach the sheet too
+            h = hashlib.sha1(json.dumps(book, ensure_ascii=False).encode()).hexdigest()
             st = read("settings.json", {})
             if full:
                 st["lastImport"] = now_iso()
             if h != st.get("pushedHash") or not st.get("sheetId"):
                 try:
-                    push_sheet(xlsx_write(workbook(db)))
+                    push_sheet(xlsx_write(book))
                     write("pushed.json", snap)
                     st = {**read("settings.json", {}), "pushedHash": h, "lastPush": now_iso()}
                     if full:
