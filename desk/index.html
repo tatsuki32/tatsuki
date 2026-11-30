@@ -7982,7 +7982,7 @@ function aitTalk(){
   const rec=!!S.aitRec,speaking=!!S.aitPlaying;
   const talk=`<div class="nsgo"><button class="btn primary" id="aitTalkBtn"${S.aitThinking?" disabled":""}>${rec?"Stop and send":"Talk"}</button><span class="rfllevel" aria-hidden="true"><i id="aitLv"></i></span>${speaking?`<button class="btn" id="aitHush">Stop talking</button>`:""}${log.length?`<button class="btn" id="aitNew">New talk</button>`:""}</div>`;
   const ask=`<div class="nsgo"><input id="aitAsk" class="inp" type="text" placeholder="Or type here" aria-label="Say something by typing" style="flex:1 1 220px;min-width:0;width:auto"><button class="btn" id="aitSend"${S.aitThinking?" disabled":""}>Send</button></div>`;
-  const st=`<p class="due" id="aitSt" role="status">${esc(S.aitSt||(voice?"Press Talk, speak, then press it again.":"No voice picked yet, so answers are text only."))}</p>`;
+  const st=`<p class="due" id="aitSt" role="status">${esc(S.aitSt||(voice?"Press Talk and speak. It sends when you stop.":"No voice picked yet, so answers are text only."))}</p>`;
   const sp=S.ait?.settings?.steps,len=S.ait?.settings?.length||15,base=((S.ait?.speed||{})[len]||14)*(S.ait?.mlx?0.27:1);
   const voiceSet=voice&&sp?`<div class="nsgo"><label class="sub" for="aitSteps">Voice</label><select id="aitSteps" class="inp">${(S.ait.steps||[]).map(n=>`<option value="${n}"${n===sp?" selected":""}>${n===8?"Best":n===6?"Good":n===4?"Fast":"Fastest"} · about ${Math.max(1,Math.round(base*n/8))} sec a sentence</option>`).join("")}</select></div>`:"";
   const set=t?voiceSet+`<div class="nsgo"><label class="sub" for="aitModel">Thinking</label><select id="aitModel" class="inp">${Object.entries(t.models).map(([k,v])=>`<option value="${k}"${k===t.model?" selected":""}>${esc(v)}</option>`).join("")}</select><label class="sub" for="aitCap">Monthly limit $</label><input id="aitCap" class="inp" type="number" min="0" max="100" step="1" value="${t.cap}" style="width:72px"><span class="due">This month $${Number(t.spent).toFixed(2)}</span></div>`:"";
@@ -8185,8 +8185,19 @@ async function aitSend(text){
 async function aitTalkPress(){
   if(!S.aitRec){aitHush();aitStatus("Starting the microphone…");
     try{S.aitRec=(await rflApi("POST","/api/voice/start",{})).id}catch(e){aitStatus(e.message);return}
-    render();aitStatus("Listening… press again when you finish.");
-    clearInterval(S.aitRecT);S.aitRecT=setInterval(async()=>{try{const v=await rflApi("GET","/api/voice/"+S.aitRec);const lv=$("#aitLv");if(lv)lv.style.width=Math.min(100,Math.round((v.level||0)*400))+"%"}catch(e){}},700);return}
+    render();aitStatus("Listening… it sends when you stop talking.");
+    // end of speech: the mic app reports the loudest sample of each second. After you have spoken, about 1.8 s under the
+    // room's own noise level sends it by itself (pressing again still works).
+    const vad={noise:null,heard:0,quietAt:0,t0:0};S.aitVad=vad;
+    clearInterval(S.aitRecT);S.aitRecT=setInterval(async()=>{const id=S.aitRec;if(!id)return;let v;try{v=await rflApi("GET","/api/voice/"+id)}catch(e){return}
+      const lv=$("#aitLv"),L=v.level||0,now=Date.now();if(lv)lv.style.width=Math.min(100,Math.round(L*400))+"%";
+      if(v.state!=="recording"||S.aitRec!==id)return;
+      if(!vad.t0)vad.t0=now;  // the mic's first second can carry a click: learn the room only from 1 s on
+      if(now-vad.t0<2200){if(now-vad.t0>1000)vad.noise=vad.noise==null?L:Math.min(vad.noise,L);return}
+      const n=vad.noise||0,loud=Math.max(.06,n*3),soft=Math.max(.035,n*1.8);
+      if(L>=loud){vad.heard+=450;vad.quietAt=0}  // speech counts once it has lasted about a second
+      else if(vad.heard>=900&&L<soft){vad.quietAt=vad.quietAt||now;if(now-vad.quietAt>=1800&&S.aitRec===id)aitTalkPress()}
+      else vad.quietAt=0},450);return}
   const id=S.aitRec;clearInterval(S.aitRecT);S.aitRec=null;S.aitThinking=true;S.aitSt="Turning your voice into text…";render();
   try{const {text}=await rflApi("POST","/api/voice/"+id+"/stop",{lang:"auto"});S.aitThinking=false;
     if(text)await aitSend(text);else{S.aitSt="Nothing was heard. Try again a little closer.";render()}}
