@@ -7978,7 +7978,9 @@ function aitTalk(){
   const talk=`<div class="nsgo"><button class="btn primary" id="aitTalkBtn"${S.aitThinking?" disabled":""}>${rec?"Stop and send":"Talk"}</button><span class="rfllevel" aria-hidden="true"><i id="aitLv"></i></span>${speaking?`<button class="btn" id="aitHush">Stop talking</button>`:""}${log.length?`<button class="btn" id="aitNew">New talk</button>`:""}</div>`;
   const ask=`<div class="nsgo"><input id="aitAsk" class="inp" type="text" placeholder="Or type here" aria-label="Say something by typing" style="flex:1 1 220px;min-width:0;width:auto"><button class="btn" id="aitSend"${S.aitThinking?" disabled":""}>Send</button></div>`;
   const st=`<p class="due" id="aitSt" role="status">${esc(S.aitSt||(voice?"Press Talk, speak, then press it again.":"No voice picked yet, so answers are text only."))}</p>`;
-  const set=t?`<div class="nsgo"><label class="sub" for="aitModel">Thinking</label><select id="aitModel" class="inp">${Object.entries(t.models).map(([k,v])=>`<option value="${k}"${k===t.model?" selected":""}>${esc(v)}</option>`).join("")}</select><label class="sub" for="aitCap">Monthly limit $</label><input id="aitCap" class="inp" type="number" min="0" max="100" step="1" value="${t.cap}" style="width:72px"><span class="due">This month $${Number(t.spent).toFixed(2)}</span></div>`:"";
+  const sp=S.ait?.settings?.steps,len=S.ait?.settings?.length||15,base=(S.ait?.speed||{})[len]||14;
+  const voiceSet=voice&&sp?`<div class="nsgo"><label class="sub" for="aitSteps">Voice</label><select id="aitSteps" class="inp">${(S.ait.steps||[]).map(n=>`<option value="${n}"${n===sp?" selected":""}>${n===8?"Best":n===6?"Good":n===4?"Fast":"Fastest"} · about ${Math.round(base*n/8)} sec a sentence</option>`).join("")}</select></div>`:"";
+  const set=t?voiceSet+`<div class="nsgo"><label class="sub" for="aitModel">Thinking</label><select id="aitModel" class="inp">${Object.entries(t.models).map(([k,v])=>`<option value="${k}"${k===t.model?" selected":""}>${esc(v)}</option>`).join("")}</select><label class="sub" for="aitCap">Monthly limit $</label><input id="aitCap" class="inp" type="number" min="0" max="100" step="1" value="${t.cap}" style="width:72px"><span class="due">This month $${Number(t.spent).toFixed(2)}</span></div>`:"";
   return mpanel("Talk","Talk with AI Tatsuki",`<div class="aitav" id="aitAv">${S.ait?.model?`<canvas id="aitVrm" aria-label="AI Tatsuki, 3D"></canvas>`:aitAvatar()}</div><div class="aitlog" aria-live="polite">${lines}</div>`+talk+ask+st+set);
 }
 /* The avatar: a VTuber-style drawing of Tatsuki (red, center-parted hair; from his founder photo), in parts that move:
@@ -8135,9 +8137,15 @@ async function aitSpeak(list,lang){
   }
   if(gen===aitGen){S.aitPlaying=false;aitStatus("");render()}
 }
+function aitFiller(text){
+  // a short "うん。" in his own voice the moment he finishes, so the wait for Claude and the voice feels shorter
+  const lang=/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)?"ja":"en";
+  fetch("/api/aitatsuki/filler?lang="+lang).then(r=>r.ok?r.blob():null).then(b=>{if(!b||S.aitPlaying)return;
+    try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(URL.createObjectURL(b));avAttach(aitAudio);aitAudio.play().catch(()=>{})}).catch(()=>{});
+}
 async function aitSend(text){
   text=String(text||"").trim();if(!text)return;
-  aitHush();S.aitChat=[...(S.aitChat||[]),{role:"user",content:text}];S.aitThinking=true;S.aitSt="Thinking…";render();
+  aitHush();if(Object.keys(S.ait?.voices||{}).length)aitFiller(text);S.aitChat=[...(S.aitChat||[]),{role:"user",content:text}];S.aitThinking=true;S.aitSt="Thinking…";render();
   try{const out=await rflApi("POST","/api/aitatsuki/chat",{text,history:S.aitChat.slice(0,-1)});
     S.aitChat=[...S.aitChat,{role:"assistant",content:out.reply}];S.aitThinking=false;if(S.aitT)S.aitT.spent=out.spent;S.aitSt="";render();
     if(Object.keys(S.ait?.voices||{}).length)aitSpeak(out.sentences||[],out.lang)}
@@ -8204,6 +8212,8 @@ function wireAit(){
   const hs=$("#aitHush");if(hs)hs.onclick=()=>{aitHush();aitStatus("");render()};
   const nw=$("#aitNew");if(nw)nw.onclick=()=>{aitHush();S.aitChat=[];S.aitSt="";render()};
   const sd=$("#aitSend"),ak=$("#aitAsk");if(sd&&ak){const go=()=>{const x=ak.value;ak.value="";aitSend(x)};sd.onclick=go;ak.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
+  if(!S.aitWarmed&&Object.keys(S.ait?.voices||{}).length){S.aitWarmed=true;api("POST","/api/aitatsuki/warm",{}).catch(()=>{})}
+  const st2=$("#aitSteps");if(st2)st2.onchange=async()=>{try{S.ait=await api("POST","/api/aitatsuki/steps",{steps:Number(st2.value)});toast("Saved")}catch(e){toast("Could not save")}};
   const md=$("#aitModel");if(md)md.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{model:md.value});toast("Saved")}catch(e){toast("Could not save")}};
   const cp=$("#aitCap");if(cp)cp.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{cap:Number(cp.value)});toast("Saved")}catch(e){toast("Could not save")}};
   if(!S.aitHashHook){S.aitHashHook=true;addEventListener("hashchange",()=>{if(viewId()!=="aitatsuki"){aitHush();if(S.aitRec){rflApi("POST","/api/voice/"+S.aitRec+"/cancel",{}).catch(()=>{});clearInterval(S.aitRecT);S.aitRec=null}}})}

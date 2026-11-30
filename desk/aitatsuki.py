@@ -48,6 +48,12 @@ LENGTHS = (8, 12, 15, 20)   # OmniVoice warns past 20 s: slower and worse copies
 DEFAULT_LENGTH = 15
 # seconds to make one short sentence with each length (measured on this Mac, M-series, num_step 8; 2026-11-30)
 SPEED = {8: 7, 12: 10, 15: 14, 20: 19}
+# how finely OmniVoice draws each sentence: time grows with the steps (15 s voice: 8 -> 14 s, 6 -> 10.5 s, 4 -> 7.1 s,
+# 3 -> 5.4 s for a 2.8 s sentence; measured 2026-11-30)
+STEPS = (3, 4, 6, 8)
+DEFAULT_STEPS = 4
+# short answers made in his voice ahead of time, played the moment he finishes talking while Claude thinks
+FILLERS = {"ja": ["うん。", "なるほどね。", "おけ。", "そうだね。", "ちょっと考えるね。"], "en": ["Mm.", "Got it.", "Right.", "Let me think."]}
 MAX_PER_SESSION = 2
 MAX_PER_FILE = 3
 FILE_MAX = 4 * 1024 ** 3
@@ -263,7 +269,28 @@ def clip(cid):
 
 def settings():
     v = _read_json(os.path.join(DATA, "settings.json"), {})
-    return {"length": v.get("length") if v.get("length") in LENGTHS else DEFAULT_LENGTH}
+    return {"length": v.get("length") if v.get("length") in LENGTHS else DEFAULT_LENGTH,
+            "steps": v.get("steps") if v.get("steps") in STEPS else DEFAULT_STEPS}
+
+
+def _save_setting(**kw):
+    """settings.json is shared with desk/aitatsuki_talk.py: change only the keys given."""
+    path = os.path.join(DATA, "settings.json")
+    cur = _read_json(path, {})
+    cur.update(kw)
+    _write_json(path, cur)
+
+
+def set_steps(steps):
+    try:
+        steps = int(steps)
+    except (TypeError, ValueError):
+        return 400, {"error": "bad steps"}
+    if steps not in STEPS:
+        return 400, {"error": "bad steps"}
+    _save_setting(steps=steps)
+    warm()
+    return 200, view()
 
 
 def voices():
@@ -304,7 +331,7 @@ def set_length(length):
         return 400, {"error": "bad length"}
     if length not in LENGTHS:
         return 400, {"error": "bad length"}
-    _write_json(os.path.join(DATA, "settings.json"), {"length": length})
+    _save_setting(length=length)
     for lang in LANGS:
         info = _read_json(os.path.join(VOICE_DIR, lang + ".json"), None)
         src = (info or {}).get("src") or {}
@@ -406,8 +433,8 @@ def _omni():
     return eo_tts
 
 
-def say(text, lang="en"):
-    """One sentence in Tatsuki's voice -> m4a bytes. Made once, then kept."""
+def say(text, lang="en", make=True):
+    """One sentence in Tatsuki's voice -> m4a bytes. Made once, then kept. make=False only returns what is already made."""
     text = " ".join(str(text or "").split())[:600]
     lang = lang if lang in LANGS else "en"
     if not text:
@@ -417,16 +444,19 @@ def say(text, lang="en"):
     if not vlang:
         return 409, {"error": "Pick your voice first"}
     stamp = int(os.path.getmtime(os.path.join(VOICE_DIR, vlang + ".wav")))
-    h = hashlib.sha256(f"{vlang}|{lang}|{stamp}|{text}".encode()).hexdigest()
+    steps = settings()["steps"]
+    h = hashlib.sha256(f"{vlang}|{lang}|{stamp}|{steps}|{text}".encode()).hexdigest()
     path = os.path.join(SAY_DIR, h[:2], h + ".m4a")
     if os.path.exists(path):
         with open(path, "rb") as f:
             return 200, f.read()
+    if not make:
+        return 404, {"error": "not made yet"}
     eo = _omni()
     try:
         eo.ensure_server()
         _check_clone(eo)
-        req = urllib.request.Request(eo.URL + "/speak", data=json.dumps({"text": text, "voice": "me:" + vlang, "lang": lang}).encode(),
+        req = urllib.request.Request(eo.URL + "/speak", data=json.dumps({"text": text, "voice": "me:" + vlang, "lang": lang, "steps": steps}).encode(),
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=300) as r:
             wav = r.read()
@@ -445,6 +475,41 @@ def say(text, lang="en"):
     with open(path, "wb") as f:
         f.write(data)
     return 200, data
+
+
+_warm = {"at": 0, "running": False}
+
+
+def warm():
+    """Wake the voice engine and make the short fillers, in the background, so the first answer does not wait for it.
+    At most once every 10 minutes (the engine sleeps after 30 idle minutes)."""
+    if _warm["running"] or time.time() - _warm["at"] < 600 or not voices():
+        return
+
+    def run():
+        _warm.update(running=True, at=time.time())
+        try:
+            for lang, words in FILLERS.items():
+                for w in words:
+                    say(w, lang)
+        except Exception:  # noqa: BLE001 -- warming is only a convenience
+            pass
+        finally:
+            _warm["running"] = False
+    threading.Thread(target=run, daemon=True).start()
+
+
+def filler(lang):
+    """One of the ready-made short answers, chosen at random; 404 until they are made."""
+    import random
+    lang = lang if lang in FILLERS else "ja"
+    words = list(FILLERS[lang])
+    random.shuffle(words)
+    for w in words:
+        code, out = say(w, lang, make=False)
+        if code == 200:
+            return 200, out
+    return 404, {"error": "not ready"}
 
 
 def _check_clone(eo):
@@ -482,7 +547,7 @@ def model_file():
 def view():
     return {"voices": voices(), "candidates": [{k: c.get(k) for k in ("id", "kind", "title", "start", "dur", "score", "text", "lang")}
                                                 for c in candidates()],
-            "files": files(), "settings": settings(), "model": model_stamp(), "lengths": list(LENGTHS), "speed": SPEED,
+            "files": files(), "settings": settings(), "model": model_stamp(), "lengths": list(LENGTHS), "speed": SPEED, "steps": list(STEPS),
             "scan": dict(_scan), "greeting": GREETING, "engine": os.path.exists(WHISPER)}
 
 

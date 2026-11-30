@@ -1276,6 +1276,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, aitatsuki.view())
         if path == "/api/aitatsuki/talk":  # which model talks, this month's spend and the cap (desk/aitatsuki_talk.py)
             return self.send(200, aitatsuki_talk.view())
+        if path == "/api/aitatsuki/filler":  # a ready-made short answer ("うん。") in his voice, while Claude thinks
+            code, out = aitatsuki.filler(parse_qs(urlsplit(self.path).query).get("lang", ["ja"])[0])
+            return self.send(code, out, "audio/mp4") if code == 200 else self.send(code, out)
         if path == "/api/aitatsuki/model.vrm":  # the 3D model (VRM), made in VRoid and Blender on this Mac
             code, out = aitatsuki.model_file()
             return self.send(code, out, "model/gltf-binary") if code == 200 else self.send(code, out)
@@ -1718,7 +1721,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and urlsplit(self.path).path in ("/api/aitatsuki/scan", "/api/aitatsuki/voice", "/api/aitatsuki/say",
                                                              "/api/aitatsuki/length", "/api/aitatsuki/remove-file",
                                                              "/api/aitatsuki/persona", "/api/aitatsuki/persona-build",
-                                                             "/api/aitatsuki/chat", "/api/aitatsuki/talk"):
+                                                             "/api/aitatsuki/chat", "/api/aitatsuki/talk",
+                                                             "/api/aitatsuki/steps", "/api/aitatsuki/warm"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             sub = urlsplit(self.path).path.rsplit("/", 1)[1]
@@ -1731,6 +1735,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*aitatsuki.set_length(rec.get("length")))
             if sub == "persona":
                 return self.send(*aitatsuki_persona.save(rec))
+            if sub == "steps":
+                return self.send(*aitatsuki.set_steps(rec.get("steps")))
+            if sub == "warm":
+                aitatsuki.warm()
+                return self.send(200, {"ok": True})
             if sub == "chat":
                 return self.send(*aitatsuki_talk.talk(rec.get("text"), rec.get("history")))
             if sub == "talk":

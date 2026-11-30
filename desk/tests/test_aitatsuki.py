@@ -101,6 +101,22 @@ class Files(unittest.TestCase):
         self.assertEqual(aitatsuki.set_length(12)[1]["settings"]["length"], 12)
 
 
+class Settings(unittest.TestCase):
+    def test_keys_are_kept_and_steps_checked(self):
+        old = aitatsuki.DATA
+        aitatsuki.DATA = tempfile.mkdtemp()
+        try:
+            aitatsuki._write_json(os.path.join(aitatsuki.DATA, "settings.json"), {"model": "deep", "cap": 3})
+            aitatsuki.set_length(12)
+            self.assertEqual(aitatsuki.set_steps(5)[0], 400)
+            aitatsuki._warm["at"] = 1e12  # no warming in a test
+            self.assertEqual(aitatsuki.set_steps(6)[1]["settings"], {"length": 12, "steps": 6})
+            saved = aitatsuki._read_json(os.path.join(aitatsuki.DATA, "settings.json"), {})
+            self.assertEqual((saved["model"], saved["cap"]), ("deep", 3))
+        finally:
+            aitatsuki.DATA = old
+
+
 class Say(unittest.TestCase):
     def test_needs_a_picked_voice(self):
         old = aitatsuki.VOICE_DIR
@@ -108,6 +124,7 @@ class Say(unittest.TestCase):
         try:
             self.assertEqual(aitatsuki.say("Hello", "en")[0], 409)
             self.assertEqual(aitatsuki.say("", "en")[0], 400)
+            self.assertEqual(aitatsuki.filler("ja")[0], 404)
         finally:
             aitatsuki.VOICE_DIR = old
 
