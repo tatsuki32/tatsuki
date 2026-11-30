@@ -327,7 +327,7 @@ def diff(v, avg, as_pct=False, unit=""):
     return f"（30日の平均より {sign}{abs(dlt):.0f}{'ポイント' if as_pct else unit}）" if as_pct else f"（30日の平均より {sign}{abs(dlt):.1f}{unit}）"
 
 
-def compose(sm, avg, remarks, link, week=None):
+def compose(sm, avg, remarks, link, week=None, health=None):
     """(subject, text, html). Japanese, calm, no blame."""
     head = f"今日の集中：作業 {pct(sm['workShare'])}"
     if sm.get("switchesPerHour") is not None:
@@ -349,6 +349,8 @@ def compose(sm, avg, remarks, link, week=None):
         lines.append(("Claude の一言", remarks[:3]))
     if week:
         lines.append(("先週のまとめ", week))
+    if health:
+        lines.append(("ちゃんと動いたか", health))
     first = f"作業の割合は {pct(sm['workShare'])} でした。" if sm["workShare"] is not None else "今日は数えられる時間がほとんどありませんでした。"
     text = [first, ""]
     for h, items in lines:

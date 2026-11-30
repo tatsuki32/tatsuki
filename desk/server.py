@@ -1731,6 +1731,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*glance.enroll())
             if step == ("POST", "calibrate"):  # 45 seconds: the page shows nine dots, the person clicks each one
                 return self.send(*glance.calibrate_start())
+            if step == ("POST", "mailtest"):  # today's mail now, marked as a test
+                return self.send(*glance.mail_test())
             if step == ("POST", "record"):  # "Record 5 min now"
                 return self.send(*glance.record_now())
             if step == ("POST", "rate"):

@@ -372,6 +372,23 @@ class Mail(Base):
         self.assertIsNone(gl.mail_today(at(20, 30), gl.settings(), deliver=lambda *a: got.append(a)))
         self.assertEqual(len(got), 1)
 
+    def test_the_mail_says_whether_recording_worked(self):
+        m = at(10, 0) // 60
+        self.minute_file(m, [{"t": i, "b": "w.w.w", "n": "W"} for i in range(60)])
+        gd.ingest(gl.store, gl.act_dir(), self.tabs, {}, now=at(10, 5))
+        gl.add_log({"at": at(10, 12), "status": "skipped", "why": "A call or recording began", "video": True}, at(10, 12))
+        got = []
+        gl.mail_today(at(20, 20), gl.settings(), deliver=lambda *a: got.append(a))
+        self.assertIn("ちゃんと動いたか", got[0][1])
+        self.assertIn("アプリの記録：1分", got[0][1])
+        self.assertIn("A call or recording began 1回", got[0][1])
+
+    def test_a_test_mail_does_not_take_the_evening_one(self):
+        got = []
+        subj = gl.mail_today(at(11, 0), gl.settings(), deliver=lambda *a: got.append(a), test=True)
+        self.assertTrue(subj.startswith("[Test] "))
+        self.assertNotEqual(gl.vstate().get("mailed"), "2026-11-23")
+
     def test_a_day_with_nothing_sends_nothing(self):
         self.assertIsNone(gl.mail_today(at(20, 20), gl.settings(), deliver=lambda *a: self.fail("sent")))
 

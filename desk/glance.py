@@ -1035,6 +1035,12 @@ def record_now():
     return 200, {"started": True, "seconds": SESSION_SECS}
 
 
+def mail_test():
+    """"Send today's mail now" (a test): the evening mail still comes."""
+    subj = mail_today(time.time(), settings(), test=True)
+    return (200, {"subject": subj}) if subj else (502, {"error": "The mail did not go in. See the log on this screen"})
+
+
 def calibrate_start():
     threading.Thread(target=calibrate, daemon=True).start()
     return 200, {"started": True, "seconds": CALIB_SECS}
@@ -1272,22 +1278,56 @@ def day_summary(d):
     return glance_day.summarize(store, d, sessions(d))
 
 
-def mail_today(now, s, deliver=None):
-    """Once a day after mailAt: today's summary (and last week's on Mondays) into the owner's own inbox."""
+def health_lines(now, s):
+    """How the day's recording went, so the mail shows whether it works: what ran, what was skipped and why."""
+    d = vday(now)
+    start = datetime.strptime(d, "%Y-%m-%d").timestamp()
+    log = [e for e in read_log(now) if e.get("video") and e.get("at", 0) >= start]
+    ok = sum(1 for e in log if e.get("status") == "ok")
+    why = {}
+    for e in log:
+        if e.get("status") in ("skipped", "failed"):
+            w = e.get("why") or "?"
+            why[w] = why.get(w, 0) + e.get("times", 1)
+    day = store.day(d)
+    mins = sorted(int(m) for m in day["mins"])
+    rows = [x for x in sessions(d) if not x.get("calib")]
+    short = [x for x in rows if x.get("secs", 0) < SESSION_SECS - 30]
+    out = [f"アプリの記録：{len(mins)}分（{datetime.fromtimestamp(mins[0] * 60).strftime('%H:%M')}〜{datetime.fromtimestamp(mins[-1] * 60).strftime('%H:%M')}）" if mins
+           else "アプリの記録：今日はありません（撮影アプリが動いていない可能性）"]
+    out.append(f"カメラの記録：{ok}回（うち途中で止まった {len(short)}回）")
+    if why:
+        out.append("記録しなかった・できなかった回：" + "、".join(f"{w} {n}回" for w, n in sorted(why.items(), key=lambda kv: -kv[1])[:5]))
+    out.append(f"Claude の一言：{sum(1 for x in rows if x.get('remark'))}回／集中 1〜5 の答え：{sum(1 for x in rows if isinstance(x.get('rating'), int))}回")
+    st = read_json("state.json", {}).get("permissions") or {}
+    m = glance_track.status(DIR)
+    acc = (m.get("acc") or [{}])[-1].get("cm")
+    out.append(f"許可：カメラ {'OK' if st.get('camera') == 'allowed' else 'なし'}・画面収録 {'OK' if st.get('screen') else 'なし'}／撮影アプリ {'OK' if app_known_ok() else '要 Set up again'}")
+    out.append(f"9点合わせ：{'済み（' + datetime.fromtimestamp(m['calibAt']).strftime('%m/%d') + '）' if m.get('calibAt') else 'まだ'}"
+               + (f"／視線のずれ 約{acc}cm" if acc else "") + f"／今月の費用 ${month_usage(now)['usd']:.3f}")
+    return out
+
+
+def mail_today(now, s, deliver=None, test=False):
+    """Once a day after mailAt: today's summary (and last week's on Mondays) into the owner's own inbox.
+    test=True: now, marked as a test, and the evening mail still comes."""
     v = vstate()
     d = vday(now)
-    if v.get("mailed") == d:
+    if v.get("mailed") == d and not test:
         return None
-    put_vstate(lambda x: x.update(mailed=d))
+    if not test:
+        put_vstate(lambda x: x.update(mailed=d))
     sm = day_summary(d)
-    if not sm["usedS"] and not sm["sessions"]:
+    if not sm["usedS"] and not sm["sessions"] and not test:
         return None
     avg = glance_day.average(glance_day.last_days(store, sessions, d, 30))
     remarks = [x["remark"] for x in sessions(d) if x.get("remark")][-3:]
     week = glance_day.week_lines(glance_day.last_days(store, sessions, d, 7)) if datetime.fromtimestamp(now).weekday() == 0 else None
-    subject, text, page, _ = glance_day.compose(sm, avg, remarks, "http://localhost:4747/#glance", week)
+    subject, text, page, _ = glance_day.compose(sm, avg, remarks, "http://localhost:4747/#glance", week, health_lines(now, s))
+    if test:
+        subject = "[Test] " + subject
     try:
-        (deliver or deliver_mail)(subject, text, page, d)
+        (deliver or deliver_mail)(subject, text, page, d + ("-test-" + str(int(now)) if test else ""))
     except Exception as e:  # the mail is a convenience: a failure is logged and tried again tomorrow
         add_log({"at": int(now), "status": "failed", "why": f"The daily mail did not go in ({clean_text(str(e), 60)})", "video": True}, now)
         return None
