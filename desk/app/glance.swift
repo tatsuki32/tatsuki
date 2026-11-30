@@ -472,6 +472,10 @@ func track() async -> Never {
     guard CGPreflightScreenCaptureAccess() else { finish(["error": "screen permission", "permissions": permissions()], code: 1) }
     guard let cam = builtInCamera() else { finish(["skipped": "no camera"]) }  // the lid is closed, or no built-in camera
     let mine = enrolled()  // optional: with no registered face, any one face in front is recorded (only the owner uses this Mac)
+    let faceFile = folder.deletingLastPathComponent().appendingPathComponent("face.json").path
+    if mine.isEmpty && (FileManager.default.fileExists(atPath: faceFile) || option("--match") != nil) {
+        finish(["error": "face unreadable"], code: 1)  // a face was registered but cannot be read: record nothing rather than anyone
+    }
 
     let rows = Box<[[Double]]>([]), me = Box<Float?>(nil), crowd = Box<Int>(0), faceShot = Box<Int>(-1), faceShots = Box<[String]>([])
     camera.every = 0.1

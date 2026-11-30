@@ -982,7 +982,7 @@ def do_session(now, s, sk, run=None, notify=None, remark=None, rate=None):
             err = clean_text(res.get("error") or "no answer", 40)
             return add_log({"at": int(now), "status": "failed", "why": {"timeout": "The capture app did not answer", "camera permission": "Camera is not allowed for TatsukiGlance",
                                                                        "screen permission": "Screen Recording is not allowed for TatsukiGlance",
-                                                                       "no face registered": "Register your face first"}.get(err, f"Could not record ({err})"), "video": True}, now)
+                                                                       "face unreadable": "The registered face could not be read. Forget it in Accuracy"}.get(err, f"Could not record ({err})"), "video": True}, now)
         mark_slot(sk)
         summary = glance_track.learn(DIR, res)
         rec = session_entry(res, summary, sk)
