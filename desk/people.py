@@ -1138,12 +1138,13 @@ SENIOR = re.compile(r"代表|社長|CEO|COO|CTO|CFO|取締役|執行役員|会�
 def enrich_due(db, limit):
     done = read("enrich.json", {})
     cutoff = (datetime.now(HCMC) - timedelta(days=365)).isoformat()
+    tried = _tried()
     out = []
     for pr in db["people"].values():
         if pr.get("igOnly") or not pr.get("company") or "card" not in pr["relations"] or pr.get("titleSure") == "you":
             continue
         e = done.get(pr["id"])
-        if e and e.get("at", "") > cutoff:
+        if (e and e.get("at", "") > cutoff) or tried.get(pr["id"], "") > cutoff:
             continue
         out.append(pr)
     out.sort(key=lambda pr: (not SENIOR.search(pr.get("title", "")), pr["name"]))
@@ -1176,6 +1177,7 @@ def enrich_one(pr, key):
 def merge_enrich():
     """Results of a title check done in Claude Code (people/enrich-done/*.json) into enrich.json."""
     done = read("enrich.json", {})
+    tried = _tried()
     folder = p("enrich-done")
     n = 0
     for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
@@ -1185,7 +1187,9 @@ def merge_enrich():
         except (OSError, ValueError):
             continue
         for pid, r in part.items():
-            if not isinstance(r, dict) or not r.get("ok"):  # "not found" may only mean "not searched yet": check again later
+            if isinstance(r, dict) and not r.get("ok") and r.get("searched"):  # searched and not found: skip it for a year
+                tried[pid] = r.get("at") or now_iso()
+            if not isinstance(r, dict) or not r.get("ok"):  # a bare "not found" may only mean "not searched yet": check again later
                 continue
             url = str(r.get("url") or "")
             ok = bool(r.get("ok")) and url.startswith(("http://", "https://")) and bool(norm(r.get("title")))
@@ -1194,7 +1198,14 @@ def merge_enrich():
                          "by": "claude-code"}
             n += 1
     write("enrich.json", done)
+    write("enrich-tried.json", tried)
     return n
+
+
+def _tried():
+    """{id: when} of people searched online without a match (a list in older files)."""
+    t = read("enrich-tried.json", {})
+    return {k: now_iso() for k in t} if isinstance(t, list) else t
 
 
 def enrich(limit=15):
