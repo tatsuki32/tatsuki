@@ -35,6 +35,7 @@ import accounts
 import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import netspeed
 import aitatsuki
+import aitatsuki_persona
 import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, every round in the morning (desk/lifebots.py)
 import daily_mail  # yesterday's record (sleep, steps, meals, money, tasks, screen, focus) -> one Japanese mail in the own inbox each morning
 import music  # free songs for Study Focus: playlists and a song of the day (desk/music.py)
@@ -1248,6 +1249,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, netspeed.view())
         if path == "/api/aitatsuki":  # AI Tatsuki: the picked voice and the clips to pick from (desk/aitatsuki.py)
             return self.send(200, aitatsuki.view())
+        if path == "/api/aitatsuki/persona":  # the persona note and Tatsuki's own notes (desk/aitatsuki_persona.py)
+            return self.send(200, aitatsuki_persona.view())
         m = re.match(r"^/api/aitatsuki/clip/([0-9a-f]{32}-\d+)\.wav$", path)
         if m:  # one candidate clip of Tatsuki's own voice, cut from a Transcribe recording on the fly
             code, out = aitatsuki.clip(m.group(1))
@@ -1683,7 +1686,8 @@ class Handler(BaseHTTPRequestHandler):
             lifebots.run(force=True)
             return self.send(200, lifebots.view())
         if method == "POST" and urlsplit(self.path).path in ("/api/aitatsuki/scan", "/api/aitatsuki/voice", "/api/aitatsuki/say",
-                                                             "/api/aitatsuki/length", "/api/aitatsuki/remove-file"):
+                                                             "/api/aitatsuki/length", "/api/aitatsuki/remove-file",
+                                                             "/api/aitatsuki/persona", "/api/aitatsuki/persona-build"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             sub = urlsplit(self.path).path.rsplit("/", 1)[1]
@@ -1694,6 +1698,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*aitatsuki.use(rec.get("id"), rec.get("lang")))
             if sub == "length":
                 return self.send(*aitatsuki.set_length(rec.get("length")))
+            if sub == "persona":
+                return self.send(*aitatsuki_persona.save(rec))
+            if sub == "persona-build":
+                aitatsuki_persona.start()
+                return self.send(200, aitatsuki_persona.view())
             if sub == "remove-file":
                 return self.send(*aitatsuki.remove_file(rec.get("id")))
             code, out = aitatsuki.say(rec.get("text"), rec.get("lang"))
