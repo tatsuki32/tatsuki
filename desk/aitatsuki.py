@@ -51,7 +51,12 @@ SPEED = {8: 7, 12: 10, 15: 14, 20: 19}
 # how finely OmniVoice draws each sentence: time grows with the steps (15 s voice: 8 -> 14 s, 6 -> 10.5 s, 4 -> 7.1 s,
 # 3 -> 5.4 s for a 2.8 s sentence; measured 2026-11-30)
 STEPS = (3, 4, 6, 8)
-DEFAULT_STEPS = 4
+DEFAULT_STEPS = 8  # with MLX, Best takes about 3.7 s a sentence
+# the same model on MLX (desk/omnivoice/speak_mlx.py) is about 4x faster: 3.7 s at 8 steps, 1.9 s at 4
+MLX_PY = os.path.join(ROOT, "omnivoice", "engine", "mlx", "bin", "python")
+MLX_WEIGHTS = os.path.join(ROOT, "omnivoice", "engine", "hf", "hub", "models--mlx-community--OmniVoice-bf16")
+MLX_PORT = int(os.environ.get("OMNIVOICE_MLX_PORT", "8776"))
+MLX_URL = f"http://127.0.0.1:{MLX_PORT}"
 # short answers made in his voice ahead of time, played the moment he finishes talking while Claude thinks
 FILLERS = {"ja": ["うん。", "なるほどね。", "おけ。", "そうだね。", "ちょっと考えるね。"], "en": ["Mm.", "Got it.", "Right.", "Let me think."]}
 MAX_PER_SESSION = 2
@@ -452,16 +457,18 @@ def say(text, lang="en", make=True):
             return 200, f.read()
     if not make:
         return 404, {"error": "not made yet"}
-    eo = _omni()
-    try:
-        eo.ensure_server()
-        _check_clone(eo)
-        req = urllib.request.Request(eo.URL + "/speak", data=json.dumps({"text": text, "voice": "me:" + vlang, "lang": lang, "steps": steps}).encode(),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=300) as r:
-            wav = r.read()
-    except (eo.Unavailable, urllib.error.URLError, OSError) as e:
-        return 503, {"error": f"The voice engine did not answer: {getattr(e, 'reason', e)}"}
+    wav = _mlx_speak(text, vlang, lang, steps)
+    if wav is None:
+        eo = _omni()
+        try:
+            eo.ensure_server()
+            _check_clone(eo)
+            req = urllib.request.Request(eo.URL + "/speak", data=json.dumps({"text": text, "voice": "me:" + vlang, "lang": lang, "steps": steps}).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                wav = r.read()
+        except (eo.Unavailable, urllib.error.URLError, OSError) as e:
+            return 503, {"error": f"The voice engine did not answer: {getattr(e, 'reason', e)}"}
     with tempfile.TemporaryDirectory() as d:
         src, out = os.path.join(d, "a.wav"), os.path.join(d, "a.m4a")
         with open(src, "wb") as f:
@@ -512,6 +519,49 @@ def filler(lang):
     return 404, {"error": "not ready"}
 
 
+def mlx_installed():
+    return os.path.exists(MLX_PY) and os.path.isdir(MLX_WEIGHTS)
+
+
+def _mlx_ping():
+    try:
+        with urllib.request.urlopen(MLX_URL + "/ping", timeout=2) as r:
+            return json.load(r).get("mlx") is True
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
+def _mlx_ensure(wait=240):
+    if _mlx_ping():
+        return True
+    if not mlx_installed():
+        return False
+    home = os.path.join(ROOT, "omnivoice")
+    log = open(os.path.join(home, "engine", "mlx-server.log"), "ab")
+    env = {**os.environ, "HF_HOME": os.path.join(home, "engine", "hf"), "HF_HUB_OFFLINE": "1", "OMNIVOICE_MLX_PORT": str(MLX_PORT)}
+    subprocess.Popen([MLX_PY, os.path.join(home, "speak_mlx.py")], cwd=home, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                     start_new_session=True, env=env)
+    end = time.time() + wait
+    while time.time() < end:
+        time.sleep(1)
+        if _mlx_ping():
+            return True
+    return False
+
+
+def _mlx_speak(text, vlang, lang, steps):
+    """WAV bytes from the MLX server, or None (then the PyTorch server is used)."""
+    if not _mlx_ensure():
+        return None
+    req = urllib.request.Request(MLX_URL + "/speak", data=json.dumps({"text": text, "voice": "me:" + vlang, "lang": lang, "steps": steps}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            return r.read()
+    except (urllib.error.URLError, OSError):
+        return None
+
+
 def _check_clone(eo):
     """An OmniVoice server started before voice cloning was added does not know "me:<lang>": restart it once."""
     try:
@@ -547,7 +597,7 @@ def model_file():
 def view():
     return {"voices": voices(), "candidates": [{k: c.get(k) for k in ("id", "kind", "title", "start", "dur", "score", "text", "lang")}
                                                 for c in candidates()],
-            "files": files(), "settings": settings(), "model": model_stamp(), "lengths": list(LENGTHS), "speed": SPEED, "steps": list(STEPS),
+            "files": files(), "settings": settings(), "model": model_stamp(), "lengths": list(LENGTHS), "speed": SPEED, "steps": list(STEPS), "mlx": mlx_installed(),
             "scan": dict(_scan), "greeting": GREETING, "engine": os.path.exists(WHISPER)}
 
 

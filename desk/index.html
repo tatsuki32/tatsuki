@@ -1,4 +1,5 @@
 <title>Tatsuki's Desk</title>
+<script>if(/[?&]ai=1\b/.test(location.search))document.documentElement.classList.add("aimini")</script>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
 <script>try{var dt=localStorage.getItem("desk-theme");if(dt==="paper"||dt==="warm")document.documentElement.dataset.dtheme=dt}catch(e){}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -93,6 +94,10 @@ kbd{font-family:var(--font);font-size:var(--t1);border:1px solid var(--line-2);b
 
 /* ---------- frame: rail (menu) + one content column ---------- */
 .app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh}
+html.aimini .app{display:block}
+html.aimini .rail,html.aimini #tabs,html.aimini .tabbar,html.aimini .pcalert,html.aimini #timerBar,html.aimini #trRecBar,html.aimini .backbar{display:none!important}
+html.aimini main{padding:28px 12px 12px}
+html.aimini .aitmini .mpanel{border:0;background:none;padding:0;box-shadow:none}
 .rail{background:var(--rail);border-right:1px solid var(--line);padding:var(--s4) var(--s3);position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:var(--s4);padding-left:max(var(--s3),env(safe-area-inset-left,0px))}
 .brand{display:flex;align-items:center;gap:var(--s2);padding:0 var(--s2);text-decoration:none}
 .brand .mark{font-size:20px;line-height:1}
@@ -909,7 +914,7 @@ button.hname:hover{color:var(--ink)}
 .nsgo{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
 .aitav{display:flex;justify-content:center;margin:0 0 var(--s2)}
 .aitav svg{width:min(300px,100%);height:auto;display:block}
-.aitav canvas{width:min(360px,100%);aspect-ratio:9/10;height:auto;display:block;border-radius:12px}
+.aitav canvas,.aitvrmspot{width:min(360px,100%);aspect-ratio:9/10;height:auto;display:block;border-radius:12px}
 .aitlog{display:flex;flex-direction:column;gap:var(--s2);margin:var(--s2) 0}
 .aitline{margin:0;padding:var(--s2);border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
 .aitline.user{align-self:flex-end;max-width:85%}
@@ -7978,10 +7983,10 @@ function aitTalk(){
   const talk=`<div class="nsgo"><button class="btn primary" id="aitTalkBtn"${S.aitThinking?" disabled":""}>${rec?"Stop and send":"Talk"}</button><span class="rfllevel" aria-hidden="true"><i id="aitLv"></i></span>${speaking?`<button class="btn" id="aitHush">Stop talking</button>`:""}${log.length?`<button class="btn" id="aitNew">New talk</button>`:""}</div>`;
   const ask=`<div class="nsgo"><input id="aitAsk" class="inp" type="text" placeholder="Or type here" aria-label="Say something by typing" style="flex:1 1 220px;min-width:0;width:auto"><button class="btn" id="aitSend"${S.aitThinking?" disabled":""}>Send</button></div>`;
   const st=`<p class="due" id="aitSt" role="status">${esc(S.aitSt||(voice?"Press Talk, speak, then press it again.":"No voice picked yet, so answers are text only."))}</p>`;
-  const sp=S.ait?.settings?.steps,len=S.ait?.settings?.length||15,base=(S.ait?.speed||{})[len]||14;
-  const voiceSet=voice&&sp?`<div class="nsgo"><label class="sub" for="aitSteps">Voice</label><select id="aitSteps" class="inp">${(S.ait.steps||[]).map(n=>`<option value="${n}"${n===sp?" selected":""}>${n===8?"Best":n===6?"Good":n===4?"Fast":"Fastest"} · about ${Math.round(base*n/8)} sec a sentence</option>`).join("")}</select></div>`:"";
+  const sp=S.ait?.settings?.steps,len=S.ait?.settings?.length||15,base=((S.ait?.speed||{})[len]||14)*(S.ait?.mlx?0.27:1);
+  const voiceSet=voice&&sp?`<div class="nsgo"><label class="sub" for="aitSteps">Voice</label><select id="aitSteps" class="inp">${(S.ait.steps||[]).map(n=>`<option value="${n}"${n===sp?" selected":""}>${n===8?"Best":n===6?"Good":n===4?"Fast":"Fastest"} · about ${Math.max(1,Math.round(base*n/8))} sec a sentence</option>`).join("")}</select></div>`:"";
   const set=t?voiceSet+`<div class="nsgo"><label class="sub" for="aitModel">Thinking</label><select id="aitModel" class="inp">${Object.entries(t.models).map(([k,v])=>`<option value="${k}"${k===t.model?" selected":""}>${esc(v)}</option>`).join("")}</select><label class="sub" for="aitCap">Monthly limit $</label><input id="aitCap" class="inp" type="number" min="0" max="100" step="1" value="${t.cap}" style="width:72px"><span class="due">This month $${Number(t.spent).toFixed(2)}</span></div>`:"";
-  return mpanel("Talk","Talk with AI Tatsuki",`<div class="aitav" id="aitAv">${S.ait?.model?`<canvas id="aitVrm" aria-label="AI Tatsuki, 3D"></canvas>`:aitAvatar()}</div><div class="aitlog" aria-live="polite">${lines}</div>`+talk+ask+st+set);
+  return mpanel("Talk","Talk with AI Tatsuki",`<div class="aitav" id="aitAv">${S.ait?.model?`<div id="aitVrmSpot" class="aitvrmspot"></div>`:aitAvatar()}</div><div class="aitlog" aria-live="polite">${lines}</div>`+talk+ask+st+set);
 }
 /* The avatar: a VTuber-style drawing of Tatsuki (red, center-parted hair; from his founder photo), in parts that move:
    the mouth follows the voice's loudness, the eyes blink, the body breathes, the head sways; thinking looks up. */
@@ -8069,29 +8074,48 @@ function avLoop(){
 /* The 3D model (VRM, desk/data/aitatsuki/3d/tatsuki.vrm): three.js and three-vrm from desk/vendor, loaded only here.
    One renderer stays alive; a redraw of the page only moves its canvas into the new place. */
 const VRM={};
-async function vrmMount(canvas,stamp){
-  try{
+function vrmLoad(stamp){
+  // one load per model version, whatever how many times the page redraws meanwhile; it draws into its own canvas
+  if(VRM.loadP&&VRM.stamp===stamp)return VRM.loadP;
+  VRM.stamp=stamp;
+  VRM.loadP=(async()=>{
     if(!VRM.THREE){
-      VRM.THREE=await import("three");
-      ({GLTFLoader:VRM.GLTFLoader}=await import("three/addons/loaders/GLTFLoader.js"));
+      const T=await import("three");
+      const {GLTFLoader}=await import("three/addons/loaders/GLTFLoader.js");
       VRM.lib=await import("/vendor/three-vrm/three-vrm.module.min.js");
+      VRM.GLTFLoader=GLTFLoader;VRM.THREE=T;
     }
     const T=VRM.THREE;
-    if(VRM.canvas&&VRM.stamp===stamp){canvas.replaceWith(VRM.canvas);vrmResize();return}
-    VRM.canvas=canvas;VRM.stamp=stamp;
-    const r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.outputColorSpace=T.SRGBColorSpace;VRM.r=r;
-    const scene=new T.Scene();VRM.scene=scene;
-    const cam=new T.PerspectiveCamera(22,0.9,0.1,20);VRM.cam=cam;
+    if(!VRM.canvas){VRM.canvas=document.createElement("canvas");VRM.canvas.id="aitVrm";VRM.canvas.setAttribute("aria-label","AI Tatsuki, 3D")}
+    if(!VRM.r){const r=new T.WebGLRenderer({canvas:VRM.canvas,antialias:true,alpha:true});r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.outputColorSpace=T.SRGBColorSpace;VRM.r=r}
+    const scene=new T.Scene();
+    const cam=new T.PerspectiveCamera(22,0.9,0.1,20);
     scene.add(new T.AmbientLight(0xffffff,1.1));const sun=new T.DirectionalLight(0xffffff,1.6);sun.position.set(0.6,1.6,2.2);scene.add(sun);
     const loader=new VRM.GLTFLoader();loader.register(p=>new VRM.lib.VRMLoaderPlugin(p));
     const gltf=await loader.loadAsync("/api/aitatsuki/model.vrm?v="+encodeURIComponent(stamp));
-    const vrm=gltf.userData.vrm;VRM.vrm=vrm;VRM.lib.VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);
+    const vrm=gltf.userData.vrm;VRM.lib.VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);
     const h=vrm.humanoid;const arm=(n,z)=>{const b=h.getNormalizedBoneNode(n);if(b)b.rotation.z=z};
     arm("leftUpperArm",1.2);arm("rightUpperArm",-1.2);arm("leftLowerArm",0.12);arm("rightLowerArm",-0.12);
-    vrm.update(0);vrm.springBoneManager?.reset();const head=h.getNormalizedBoneNode("head");const hp=new T.Vector3();head.getWorldPosition(hp);
+    vrm.update(0);vrm.springBoneManager?.reset();
+    const head=h.getNormalizedBoneNode("head");const hp=new T.Vector3();head.getWorldPosition(hp);
     cam.position.set(0,hp.y+0.05,1.38);cam.lookAt(0,hp.y+0.02,0);VRM.headY=hp.y; // head, hat and shoulders
-    vrmResize();VRM.clock=new T.Clock();VRM.blinkAt=1;cancelAnimationFrame(VRM.raf);vrmTick();
-  }catch(e){console.error(e);const box=document.getElementById("aitAv");if(box)box.innerHTML=aitAvatar();avLoop()}
+    // VRoid's face parts keep their names after a prefix ("Face.M_F00_000_00_Fcl_EYE_Joy"): find them by the ending
+    VRM.face=[];vrm.scene.traverse(o=>{const d=o.morphTargetDictionary;if(!d)return;const k=Object.keys(d),at=end=>{const n=k.find(x=>x.endsWith(end));return n==null?null:d[n]};
+      const f={m:o,eye:at("Fcl_EYE_Joy"),mth:at("Fcl_MTH_Fun"),brw:at("Fcl_BRW_Fun")};if(f.eye!=null)VRM.face.push(f)});
+    if(VRM.vrm)VRM.scene.remove(VRM.vrm.scene);
+    VRM.scene=scene;VRM.cam=cam;VRM.vrm=vrm;VRM.clock=new T.Clock();VRM.blinkAt=1;
+    cancelAnimationFrame(VRM.raf);vrmTick();
+  })();
+  VRM.loadP.catch(()=>{VRM.loadP=null});
+  return VRM.loadP;
+}
+async function vrmMount(place,stamp){
+  try{
+    await vrmLoad(stamp);
+    const spot=document.getElementById("aitVrm")===VRM.canvas?null:place;
+    if(spot&&document.body.contains(spot))spot.replaceWith(VRM.canvas);
+    vrmResize();
+  }catch(e){console.error(e);const box=document.getElementById("aitAv");if(box&&!VRM.vrm){box.innerHTML=aitAvatar();avLoop()}}
 }
 function vrmResize(){const c=VRM.canvas;if(!c||!VRM.r)return;const w=c.clientWidth||360,h=c.clientHeight||400;VRM.r.setSize(w,h,false);VRM.cam.aspect=w/h;VRM.cam.updateProjectionMatrix()}
 function vrmTick(){
@@ -8105,7 +8129,7 @@ function vrmTick(){
     em.setValue("aa",Math.min(1,avLevel*1.1));em.setValue("oh",Math.max(0,avLevel-.5)*.6);
     if(t>VRM.blinkAt+0.14)VRM.blinkAt=t+2+Math.random()*3.5;
     em.setValue("blink",t>VRM.blinkAt&&t<VRM.blinkAt+0.14?1:0);
-    em.setValue("happy",S.aitThinking?0:0.12+(S.aitPlaying?0.08:0));
+    em.setValue("happy",0);
   }
   const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
   const neck=h.getNormalizedBoneNode("neck"),head=h.getNormalizedBoneNode("head"),spine=h.getNormalizedBoneNode("chest")||h.getNormalizedBoneNode("spine");
@@ -8113,7 +8137,14 @@ function vrmTick(){
     if(head){head.rotation.z=Math.sin(t*.7)*(S.aitPlaying?.05:.03)+(S.aitRec?.1:0);head.rotation.x=(S.aitThinking?-.12:0)+Math.sin(t*1.1)*.02-avLevel*.04;head.rotation.y=Math.sin(t*.45)*.05}
     if(spine)spine.rotation.x=Math.sin(t*1.6)*.015;
   }
-  v.update(dt);VRM.r.render(VRM.scene,VRM.cam);
+  v.update(dt);
+  // his face in the photo: eyes narrowed by a smile, a smiling mouth; less while thinking, the mouth gives way to speech
+  const blinking=em&&em.getValue("blink")>0.5,smile=S.aitThinking?0.2:0.62;
+  for(const f of VRM.face||[]){const w=f.m.morphTargetInfluences;
+    w[f.eye]=blinking?0:smile;
+    if(f.mth!=null)w[f.mth]=Math.max(0,0.55-avLevel*0.9);
+    if(f.brw!=null)w[f.brw]=smile*0.6}
+  VRM.r.render(VRM.scene,VRM.cam);
 }
 let aitGen=0;
 function aitHush(){aitGen++;try{aitAudio?.pause()}catch(e){}S.aitPlaying=false}
@@ -8172,8 +8203,12 @@ function aitPersona(){
   return mpanel("Persona note","How AI Tatsuki thinks and talks",info+`<div class="nsgo">${go}</div>`+err+note+mine+`<div class="nsgo"><button class="btn" id="aitPSave">Save</button></div>`);
 }
 const AITLANG={ja:"Japanese",en:"English"};
+const AIMINI=document.documentElement.classList.contains("aimini");
+function aitShown(){if(viewId()!=="aitatsuki")location.hash="#aitatsuki";S.aitWarmed=false;api("POST","/api/aitatsuki/warm",{}).catch(()=>{});vrmResize();setTimeout(()=>$("#aitAsk")?.focus(),50)}
+if(AIMINI)addEventListener("hashchange",()=>{if(viewId()!=="aitatsuki")location.hash="#aitatsuki"});
 function aitView(){
   aitPLoad();
+  if(AIMINI&&S.ait&&!S.aitErr)return `<div class="aitmini" data-noauto>${aitTalk()}</div>`;
   const head=`<h1>AI Tatsuki</h1>`;
   if(S.aitErr)return `<div class="money">${head}<p class="due">Could not load. Restarting the server may help.</p></div>`;
   const d=S.ait;if(!d)return `<div class="money">${head}<p class="due">Loading…</p></div>`;
@@ -8208,7 +8243,7 @@ function wireAit(){
   if(any&&t){const go=()=>{const x=t.value.trim();if(x)aitSay(x,/[\u3040-\u30ff\u4e00-\u9fff]/.test(x)?"ja":"en",any)};any.onclick=go;t.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
   const tb=$("#aitTalkBtn");if(tb)tb.onclick=aitTalkPress;
   if(document.getElementById("avHead"))avLoop();
-  if(document.getElementById("aitVrm"))vrmMount(document.getElementById("aitVrm"),S.ait.model);
+  if(document.getElementById("aitVrmSpot"))vrmMount(document.getElementById("aitVrmSpot"),S.ait.model);
   const hs=$("#aitHush");if(hs)hs.onclick=()=>{aitHush();aitStatus("");render()};
   const nw=$("#aitNew");if(nw)nw.onclick=()=>{aitHush();S.aitChat=[];S.aitSt="";render()};
   const sd=$("#aitSend"),ak=$("#aitAsk");if(sd&&ak){const go=()=>{const x=ak.value;ak.value="";aitSend(x)};sd.onclick=go;ak.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
