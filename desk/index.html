@@ -9958,7 +9958,7 @@ function glVideoMain(d){
   else{const day=v.day?`Day ${v.day}. `:"";
     talk=v.recording?`${day}Recording a 5-minute session now.`:`${day}Counting your apps${v.running?"":" (starting)"}. Next camera session around ${v.next?ntClock(v.next):"next hour"}, if you are at the Mac.`;
     talk+=v.baselineLeft?` Nudges start after ${v.baselineLeft} more day${v.baselineLeft===1?"":"s"} of plain recording.`:v.nudgeWeek?" This is a nudge week.":" This is a week without nudges.";
-    go=`<button class="btn" data-glpause="60">Pause 1 hour</button><button class="btn" data-glpause="tomorrow">Pause until tomorrow</button>`}
+    go=`<button class="btn" data-glrec>Record 5 min now</button><button class="btn" data-glpause="60">Pause 1 hour</button><button class="btn" data-glpause="tomorrow">Pause until tomorrow</button>`}
   return `<section class="card mfocus" aria-label="Current status"><p class="mtalk">${esc(talk)}</p>${go?`<div class="nsgo">${go}</div>`:""}${d.problem?`<p class="due" role="status">${esc(d.problem)}</p>`:""}</section>`;
 }
 function glTimeline(d){
@@ -10082,6 +10082,7 @@ function wireGlVideo(){
   each("[data-glheat]",b=>b.onclick=()=>{S.glHeat=b.dataset.glheat;render()});
   each("[data-glfine]",b=>b.onclick=()=>{S.glFine=b.dataset.glfine==="1";render()});
   each("[data-glcal]",b=>b.onclick=glCalibrate);
+  each("[data-glrec]",b=>b.onclick=async()=>{try{await api("POST","/api/glance/record",{});toast("Recording 5 minutes. Keep working as usual");setTimeout(()=>glLoad(true),5000)}catch(e){toast("Could not start. One may be running already")}});
   each("[data-glforgetface]",b=>b.onclick=()=>glSend("POST","/api/glance/forget",{face:true},"Forgotten"));
   each("[data-glcalskip]",b=>b.onclick=()=>{S.glCalSkip=true;toast("Later, then")});
   each("[data-glrate]",b=>b.onclick=()=>glSend("POST","/api/glance/rate",{start:+b.dataset.glrate,rating:+b.dataset.n},"Saved"));

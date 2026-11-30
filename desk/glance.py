@@ -1024,6 +1024,17 @@ def calibrate(run=None):
         VRUN.release()
 
 
+def record_now():
+    """The "Record 5 min now" button: one session outside the random times (works outside the hours too)."""
+    if app_version() < APP_VERSION:
+        return 409, {"error": "Press Set up again first"}
+    if VRUN.locked():
+        return 409, {"error": "A session is being recorded right now"}
+    now = int(time.time())
+    bg(do_session, now, settings(), datetime.fromtimestamp(now).strftime("%Y-%m-%dT%H") + ":now")
+    return 200, {"started": True, "seconds": SESSION_SECS}
+
+
 def calibrate_start():
     threading.Thread(target=calibrate, daemon=True).start()
     return 200, {"started": True, "seconds": CALIB_SECS}
