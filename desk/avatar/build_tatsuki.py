@@ -158,7 +158,7 @@ top = max((hair.matrix_world @ Vector(c)).z for c in hair.bound_box) if hair els
 hx = (arm.matrix_world @ head.head_local)
 hat.scale = (1.12, 1.12, 1.12)
 hat.rotation_euler = Euler((math.radians(-7), 0, math.radians(4)))
-hat.location = (hx.x, hx.y + 0.004, top - 0.062)
+hat.location = (hx.x, hx.y + 0.004, top - float(os.environ.get("HAT_DROP", "0.072")))  # deeper for flatter hair
 bpy.context.view_layer.objects.active = hat
 bpy.ops.object.select_all(action="DESELECT")
 hat.select_set(True)
