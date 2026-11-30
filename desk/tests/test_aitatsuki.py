@@ -63,10 +63,42 @@ class Sources(unittest.TestCase):
         old = aitatsuki.SESSIONS
         aitatsuki.SESSIONS = d
         try:
-            got = sorted(s[0] for s in aitatsuki._sources())
+            got = sorted(s[1] for s in aitatsuki._sources() if s[0] == "rec")
         finally:
             aitatsuki.SESSIONS = old
         self.assertEqual(got, ["a" * 32, "c" * 32])
+
+
+class Files(unittest.TestCase):
+    def setUp(self):
+        self.old = (aitatsuki.DATA, aitatsuki.SRC_DIR, aitatsuki.SESSIONS, aitatsuki.start_scan)
+        aitatsuki.DATA = tempfile.mkdtemp()
+        aitatsuki.SRC_DIR = os.path.join(aitatsuki.DATA, "sources")
+        aitatsuki.SESSIONS = os.path.join(aitatsuki.DATA, "none")
+        aitatsuki.start_scan = lambda: None
+
+    def tearDown(self):
+        aitatsuki.DATA, aitatsuki.SRC_DIR, aitatsuki.SESSIONS, aitatsuki.start_scan = self.old
+
+    def test_a_file_becomes_a_source_once(self):
+        import io
+        raw = aitatsuki._wav(pcm([(8, 30), (22, 8000), (8, 30)]))
+        code, out = aitatsuki.add_file(io.BytesIO(raw), len(raw), "my video.wav")
+        self.assertEqual(code, 200)
+        self.assertTrue(out["added"])
+        self.assertEqual([f["name"] for f in out["files"]], ["my video.wav"])
+        self.assertFalse(aitatsuki.add_file(io.BytesIO(raw), len(raw), "again.wav")[1]["added"])
+        found = aitatsuki.scan(transcribe=False)
+        self.assertTrue(found and found[0]["kind"] == "file")
+        self.assertEqual(aitatsuki.remove_file(out["files"][0]["id"])[1]["files"], [])
+
+    def test_not_sound(self):
+        import io
+        self.assertEqual(aitatsuki.add_file(io.BytesIO(b"hello"), 5, "a.txt")[0], 415)
+
+    def test_length(self):
+        self.assertEqual(aitatsuki.set_length(30)[0], 400)
+        self.assertEqual(aitatsuki.set_length(12)[1]["settings"]["length"], 12)
 
 
 class Say(unittest.TestCase):

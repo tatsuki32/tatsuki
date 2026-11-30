@@ -1533,6 +1533,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {"error": "forbidden"})
         if method == "POST" and urlsplit(self.path).path == "/api/uploads":
             return self.upload_post()
+        if method == "POST" and urlsplit(self.path).path == "/api/aitatsuki/file" and self.headers.get("X-Desk-Upload") == "1":
+            # AI Tatsuki: an audio or video file of Tatsuki's own (a YouTube video from YouTube Studio) to find his voice in
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > aitatsuki.FILE_MAX:
+                self.close_connection = True
+                return self.send(413, {"error": "A file can be up to 4 GB"})
+            return self.send(*aitatsuki.add_file(self.rfile, n, unquote(self.headers.get("X-File-Name") or "")))
         if method == "POST" and urlsplit(self.path).path == "/api/reader/books" and self.headers.get("X-Desk-Upload") == "1":
             # a book file (.txt, .epub, PDF with text): the custom header needs a CORS preflight this server never answers
             n = int(self.headers.get("Content-Length") or 0)
@@ -1675,7 +1682,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(415, {"error": "json only"})
             lifebots.run(force=True)
             return self.send(200, lifebots.view())
-        if method == "POST" and urlsplit(self.path).path in ("/api/aitatsuki/scan", "/api/aitatsuki/voice", "/api/aitatsuki/say"):
+        if method == "POST" and urlsplit(self.path).path in ("/api/aitatsuki/scan", "/api/aitatsuki/voice", "/api/aitatsuki/say",
+                                                             "/api/aitatsuki/length", "/api/aitatsuki/remove-file"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             sub = urlsplit(self.path).path.rsplit("/", 1)[1]
@@ -1684,6 +1692,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, aitatsuki.view())
             if sub == "voice":
                 return self.send(*aitatsuki.use(rec.get("id"), rec.get("lang")))
+            if sub == "length":
+                return self.send(*aitatsuki.set_length(rec.get("length")))
+            if sub == "remove-file":
+                return self.send(*aitatsuki.remove_file(rec.get("id")))
             code, out = aitatsuki.say(rec.get("text"), rec.get("lang"))
             return self.send(code, out, "audio/mp4") if code == 200 else self.send(code, out)
         if method == "POST" and urlsplit(self.path).path == "/api/netspeed/run":

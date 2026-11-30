@@ -1,12 +1,15 @@
 """AI Tatsuki, step 1: Tatsuki's own voice.
 
-Finds short clips where only Tatsuki speaks in the Transcribe recordings (meeting mode keeps his microphone on its own track;
-in-person recordings are skipped because other people share that microphone), lets him listen and pick one per language,
+Finds 20-second stretches where only Tatsuki speaks in the Transcribe recordings (meeting mode keeps his microphone on its own
+track; in-person recordings are skipped because other people share that microphone) and in audio or video files he adds
+(his own YouTube videos, downloaded from YouTube Studio), lets him listen and pick one per language,
 and then speaks any sentence in a voice like his with OmniVoice (desk/omnivoice/speak_server.py, voice "me:<lang>").
 Everything stays on this Mac: the clips, the reference voice and the sentences. Standard library only (Python 3.9).
 
 Data: desk/data/aitatsuki/ (kept out of the GitHub backups)
   candidates.json   the clips found, with whisper's words and language
+  settings.json     {"length": seconds of the picked clip the voice is copied from (8, 12, 15 or 20)}
+  sources/<id>.pcm  added files as 16 kHz mono PCM, sources/<id>.json their name
   voice/<lang>.wav  the picked reference voice (16 kHz mono), voice/<lang>.json its words and where it came from
   say/<hash>.m4a    sentences already made
 
@@ -33,14 +36,21 @@ DATA = os.environ.get("AITATSUKI_DIR") or os.path.join(ROOT, "data", "aitatsuki"
 SESSIONS = os.environ.get("AITATSUKI_SESSIONS") or os.path.join(ROOT, "data", "transcribe", "sessions")
 VOICE_DIR = os.path.join(DATA, "voice")
 SAY_DIR = os.path.join(DATA, "say")
+SRC_DIR = os.path.join(DATA, "sources")
 ENGINE = os.path.join(ROOT, "transcribe", "engine")
 WHISPER = os.path.join(ENGINE, "whisper-cli")
 WMODEL = os.path.join(ENGINE, "models", "ggml-large-v3-turbo.bin")
 
 RATE = 16000
 FRAME = RATE // 10          # 100 ms
-CLIP = 8                    # seconds per candidate: a longer reference makes every sentence slower (15 s -> 14 s a sentence, 7 s -> 7 s)
+WIN = 20                    # seconds per candidate; the voice is copied from its first `length` seconds
+LENGTHS = (8, 12, 15, 20)   # OmniVoice warns past 20 s: slower and worse copies
+DEFAULT_LENGTH = 15
+# seconds to make one short sentence with each length (measured on this Mac, M-series, num_step 8; 2026-11-30)
+SPEED = {8: 7, 12: 10, 15: 14, 20: 19}
 MAX_PER_SESSION = 2
+MAX_PER_FILE = 3
+FILE_MAX = 4 * 1024 ** 3
 MAX_CANDIDATES = 10
 LANGS = ("ja", "en")
 GREETING = {"en": "Hi, I'm AI Tatsuki.", "ja": "こんにちは、AI タツキです。"}
@@ -86,7 +96,7 @@ def _floor(levels):
     return s[len(s) // 5] if s else 0
 
 
-def windows(rms, peak, other=None, clip=CLIP):
+def windows(rms, peak, other=None, clip=WIN, most=MAX_PER_SESSION):
     """Best clip-long windows where the mic is voiced most of the time, nothing clips and (meetings) the other side is quiet.
     Returns [(score, start_frame)], best first, not overlapping."""
     n = clip * 10
@@ -111,14 +121,28 @@ def windows(rms, peak, other=None, clip=CLIP):
     for score, start in out:
         if all(abs(start - s) >= n for _, s in picked):
             picked.append((score, start))
-        if len(picked) >= MAX_PER_SESSION:
+        if len(picked) >= most:
             break
     return picked
 
 
+def _pcm_of(kind, sid):
+    if kind == "file":
+        return os.path.join(SRC_DIR, sid + ".pcm")
+    return os.path.join(SESSIONS, sid, "audio.pcm")
+
+
 def _sources():
-    """(session id, title, mic pcm, other-side pcm or None) for recordings where the mic holds only Tatsuki."""
+    """(kind, id, title, mic pcm, other-side pcm or None, created): recordings where the mic holds only Tatsuki, and added files."""
     out = []
+    try:
+        for name in sorted(os.listdir(SRC_DIR)):
+            sid = name[:-5]
+            if name.endswith(".json") and ID_RE.match(sid) and os.path.exists(_pcm_of("file", sid)):
+                m = _read_json(os.path.join(SRC_DIR, name), {})
+                out.append(("file", sid, str(m.get("name") or "File")[:80], _pcm_of("file", sid), None, m.get("at") or 0))
+    except OSError:
+        pass
     try:
         names = sorted(os.listdir(SESSIONS))
     except OSError:
@@ -133,7 +157,7 @@ def _sources():
         if meta.get("source") != "recording" or meta.get("status") != "done" or mode not in ("mic", "meeting") or not os.path.exists(mic):
             continue
         them = os.path.join(d, "them.pcm") if mode == "meeting" else None
-        out.append((sid, str(meta.get("title") or "")[:80], mic, them if them and os.path.exists(them) else None, meta.get("created") or 0))
+        out.append(("rec", sid, str(meta.get("title") or "")[:80], mic, them if them and os.path.exists(them) else None, meta.get("created") or 0))
     return out
 
 
@@ -174,13 +198,14 @@ def _whisper(wav_bytes):
 def scan(transcribe=True):
     """Look through the recordings again and keep the best clips."""
     found = []
-    for sid, title, mic, them, created in _sources():
+    for kind, sid, title, mic, them, created in _sources():
         rms, peak = _levels(mic)
         other = _levels(them)[0] if them else None
-        for score, start in windows(rms, peak, other):
-            found.append({"id": f"{sid}-{start // 10}", "sid": sid, "title": title, "start": start // 10, "dur": CLIP,
+        for score, start in windows(rms, peak, other, most=MAX_PER_FILE if kind == "file" else MAX_PER_SESSION):
+            found.append({"id": f"{sid}-{start // 10}", "kind": kind, "sid": sid, "title": title, "start": start // 10, "dur": WIN,
                           "score": score, "created": created})
-    found.sort(key=lambda c: (-c["score"], -c["created"]))
+    # added files first (he added them to be used), then the cleanest recordings
+    found.sort(key=lambda c: (c["kind"] != "file", -c["score"], -c["created"]))
     old = {c["id"]: c for c in _read_json(os.path.join(DATA, "candidates.json"), {}).get("items", [])}
     kept = []
     for c in found[:MAX_CANDIDATES * 2]:
@@ -223,9 +248,8 @@ def _find(cid):
     return next((c for c in candidates() if c.get("id") == cid), None)
 
 
-def clip_wav(c):
-    pcm = os.path.join(SESSIONS, c["sid"], "audio.pcm")
-    return _wav(_cut(pcm, c["start"], c["dur"]))
+def clip_wav(c, dur=None):
+    return _wav(_cut(_pcm_of(c.get("kind"), c["sid"]), c["start"], dur or c["dur"]))
 
 
 def clip(cid):
@@ -237,13 +261,29 @@ def clip(cid):
 
 # ---------- the picked voice ----------
 
+def settings():
+    v = _read_json(os.path.join(DATA, "settings.json"), {})
+    return {"length": v.get("length") if v.get("length") in LENGTHS else DEFAULT_LENGTH}
+
+
 def voices():
     out = {}
     for lang in LANGS:
         info = _read_json(os.path.join(VOICE_DIR, lang + ".json"), None)
         if info and os.path.exists(os.path.join(VOICE_DIR, lang + ".wav")):
-            out[lang] = {"from": info.get("from"), "at": info.get("at"), "text": info.get("text", "")}
+            out[lang] = {"from": info.get("from"), "at": info.get("at"), "text": info.get("text", ""), "length": info.get("length")}
     return out
+
+
+def _save_voice(c, lang, length):
+    """The first `length` seconds of a clip become the reference voice; whisper writes down exactly those words."""
+    data = clip_wav(c, length)
+    os.makedirs(VOICE_DIR, mode=0o700, exist_ok=True)
+    with open(os.path.join(VOICE_DIR, lang + ".wav"), "wb") as f:
+        f.write(data)
+    text = _whisper(data)[0] or c.get("text") or ""
+    _write_json(os.path.join(VOICE_DIR, lang + ".json"), {"text": text, "from": c["id"], "at": time.time(), "length": length,
+                                                          "src": {k: c.get(k) for k in ("kind", "sid", "start", "title")}})
 
 
 def use(cid, lang=None):
@@ -252,15 +292,110 @@ def use(cid, lang=None):
     if not c:
         return 404, {"error": "not found"}
     lang = lang if lang in LANGS else (c.get("lang") if c.get("lang") in LANGS else "ja")
-    data = clip_wav(c)
-    os.makedirs(VOICE_DIR, mode=0o700, exist_ok=True)
-    with open(os.path.join(VOICE_DIR, lang + ".wav"), "wb") as f:
-        f.write(data)
-    text = c.get("text")
-    if text is None:
-        text = _whisper(data)[0]
-    _write_json(os.path.join(VOICE_DIR, lang + ".json"), {"text": text, "from": c["id"], "at": time.time()})
+    _save_voice(c, lang, settings()["length"])
     return 200, view()
+
+
+def set_length(length):
+    """A new length re-cuts the voices already picked from the same clips."""
+    try:
+        length = int(length)
+    except (TypeError, ValueError):
+        return 400, {"error": "bad length"}
+    if length not in LENGTHS:
+        return 400, {"error": "bad length"}
+    _write_json(os.path.join(DATA, "settings.json"), {"length": length})
+    for lang in LANGS:
+        info = _read_json(os.path.join(VOICE_DIR, lang + ".json"), None)
+        src = (info or {}).get("src") or {}
+        if info and info.get("length") != length and src.get("sid") and ID_RE.match(src["sid"]) and os.path.exists(_pcm_of(src.get("kind"), src["sid"])):
+            _save_voice({**src, "id": info.get("from"), "dur": WIN, "text": info.get("text")}, lang, length)
+    return 200, view()
+
+
+# ---------- added files (his own YouTube videos, downloaded from YouTube Studio) ----------
+
+def add_file(stream, n, name):
+    """An audio or video file -> 16 kHz mono PCM in sources/, then a new look for clips. The file itself is not kept."""
+    if n <= 0:
+        return 400, {"error": "Empty file"}
+    if n > FILE_MAX:
+        return 413, {"error": "A file can be up to 4 GB"}
+    name = os.path.basename(str(name or "File"))[:120]
+    ext = os.path.splitext(name)[1].lower()[:6] or ".bin"
+    os.makedirs(SRC_DIR, mode=0o700, exist_ok=True)
+    h = hashlib.sha256()
+    with tempfile.TemporaryDirectory(dir=SRC_DIR) as d:
+        raw, out = os.path.join(d, "in" + ext), os.path.join(d, "out.wav")
+        with open(raw, "wb") as f:
+            left = n
+            while left > 0:
+                b = stream.read(min(1 << 20, left))
+                if not b:
+                    break
+                h.update(b)
+                f.write(b)
+                left -= len(b)
+        if left:
+            return 400, {"error": "The upload stopped part way"}
+        sid = h.hexdigest()[:32]
+        if os.path.exists(_pcm_of("file", sid)):
+            return 200, {**view(), "added": False}
+        r = subprocess.run(["/usr/bin/afconvert", "-f", "WAVE", "-d", f"LEI16@{RATE}", "-c", "1", raw, out], capture_output=True, timeout=1800)
+        if r.returncode != 0 or not os.path.exists(out):
+            return 415, {"error": "Could not read the sound. Use MP4, MOV, M4A, MP3 or WAV"}
+        if not _wav_to_pcm(out, _pcm_of("file", sid)):
+            return 415, {"error": "Could not read the sound. Use MP4, MOV, M4A, MP3 or WAV"}
+    _write_json(os.path.join(SRC_DIR, sid + ".json"), {"name": name, "at": time.time()})
+    start_scan()
+    return 200, {**view(), "added": True}
+
+
+def _wav_to_pcm(src, dst):
+    """Copy the samples of afconvert's WAV out (it may write WAVE_FORMAT_EXTENSIBLE, which the wave module refuses)."""
+    import struct
+    with open(src, "rb") as f:
+        if f.read(12)[8:12] != b"WAVE":
+            return False
+        while True:
+            head = f.read(8)
+            if len(head) < 8:
+                return False
+            kind, size = head[:4], struct.unpack("<I", head[4:])[0]
+            if kind == b"data":
+                break
+            f.seek(size + (size & 1), 1)
+        with open(dst, "wb") as out:
+            left = size
+            while left > 0:
+                b = f.read(min(1 << 20, left))
+                if not b:
+                    break
+                out.write(b)
+                left -= len(b)
+    return True
+
+
+def remove_file(sid):
+    sid = str(sid or "")
+    if not ID_RE.match(sid):
+        return 400, {"error": "bad id"}
+    for ext in (".pcm", ".json"):
+        try:
+            os.remove(os.path.join(SRC_DIR, sid + ext))
+        except OSError:
+            pass
+    items = [c for c in candidates() if c.get("sid") != sid]
+    _write_json(os.path.join(DATA, "candidates.json"), {"at": time.time(), "items": items})
+    return 200, view()
+
+
+def files():
+    out = []
+    for kind, sid, title, *_rest in _sources():
+        if kind == "file":
+            out.append({"id": sid, "name": title})
+    return out
 
 
 # ---------- speaking ----------
@@ -326,8 +461,9 @@ def _check_clone(eo):
 
 
 def view():
-    return {"voices": voices(), "candidates": [{k: c.get(k) for k in ("id", "title", "start", "dur", "score", "text", "lang")}
+    return {"voices": voices(), "candidates": [{k: c.get(k) for k in ("id", "kind", "title", "start", "dur", "score", "text", "lang")}
                                                 for c in candidates()],
+            "files": files(), "settings": settings(), "lengths": list(LENGTHS), "speed": SPEED,
             "scan": dict(_scan), "greeting": GREETING, "engine": os.path.exists(WHISPER)}
 
 
