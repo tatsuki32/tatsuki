@@ -30,8 +30,14 @@ var SHEETS = {
   // columns are found by their header name, so the nutrients added later sit after 'deleted' in older sheets
   meals: { name: 'Meals', cols: ['id', 'date', 'meal', 'items', 'kcal', 'protein_g', 'fat_g', 'carb_g', 'salt_g', 'text', 'saved_at', 'imported_at', 'deleted',
     'saturated_fat_g', 'fiber_g', 'calcium_mg', 'magnesium_mg', 'iron_mg', 'zinc_mg', 'vitamin_a_ug', 'vitamin_d_ug', 'vitamin_b1_mg', 'vitamin_b2_mg', 'vitamin_b6_mg', 'vitamin_c_mg'] },
-  settings: { name: 'Settings', cols: ['key', 'value', 'updated'] }
+  settings: { name: 'Settings', cols: ['key', 'value', 'updated'] },
+  // every photo or text is written here first, then read by Claude. When Claude is busy it stays here and is tried again
+  inbox: { name: 'Inbox', cols: ['id', 'bot', 'received_ms', 'message', 'status', 'tries', 'next_try_ms', 'last_error', 'done_at'] }
 };
+var RETRY_MIN = [1, 2, 5, 10, 15, 30, 30, 60]; // minutes before each new try; after the list, every hour
+var MAX_TRIES = 20; // about half a day, then the owner is told (the message stays in Inbox)
+var DRAIN_MAX = 6;  // messages read per minute at most (a run of Apps Script has 6 minutes)
+var AS_OF = null;   // while a queued message is read: the time it was sent, so "yesterday" and the meal still mean that time
 // the Desk's 17 nutrients (desk/lifelog.py NUTRIENTS): sheet column, label, unit, decimals, the most one item may hold, the Desk's key
 var NUT = [
   ['kcal', 'Energy', 'kcal', 0, 5000, 'energy_kcal'],
@@ -74,8 +80,9 @@ function validTz(name) {
   if (!/^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+){0,2}$/.test(name || '') && name !== 'UTC') return false;
   try { Utilities.formatDate(now(), name, 'yyyy-MM-dd'); return true; } catch (e) { return false; }
 }
-function localDate(t) { return Utilities.formatDate(t || now(), tz(), 'yyyy-MM-dd'); }
-function localTime(t) { return Utilities.formatDate(t || now(), tz(), 'HH:mm'); }
+function asOf() { return AS_OF ? new Date(AS_OF) : now(); }
+function localDate(t) { return Utilities.formatDate(t || asOf(), tz(), 'yyyy-MM-dd'); }
+function localTime(t) { return Utilities.formatDate(t || asOf(), tz(), 'HH:mm'); }
 function addDays(iso, n) {
   var d = new Date(iso + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);
@@ -193,23 +200,35 @@ function photoParts(bot, message) {
 
 function claude(system, content, schema) {
   var key = prop('ANTHROPIC_KEY');
-  if (!key) throw new Error('nokey');
+  if (!key) { var nk = new Error('nokey'); nk.claude = true; nk.detail = 'ANTHROPIC_KEY is empty'; throw nk; }
   var body = {
     model: prop('MODEL') || MODEL, max_tokens: 12000, system: system,
     output_config: { effort: 'low', format: { type: 'json_schema', schema: schema } },
     messages: [{ role: 'user', content: content }]
   };
-  var res = UrlFetchApp.fetch(API, {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { 'x-api-key': key, 'anthropic-version': API_VERSION }, payload: JSON.stringify(body)
-  });
-  var code = res.getResponseCode();
-  if (code === 401 || code === 403) throw new Error('badkey');
-  if (code !== 200) throw new Error('busy');
+  var opts = { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': key, 'anthropic-version': API_VERSION }, payload: JSON.stringify(body) };
+  var res = null, code = 0;
+  for (var attempt = 0; attempt < 2; attempt++) { // a short overload often clears in a few seconds
+    try { res = UrlFetchApp.fetch(API, opts); code = res.getResponseCode(); } catch (e) { res = null; code = 0; }
+    if (code === 200 || !(code === 0 || code === 429 || code >= 500)) break;
+    if (attempt === 0 && typeof Utilities.sleep === 'function') Utilities.sleep(3000);
+  }
+  if (code === 401 || code === 403) throw claudeError('badkey', code, res);
+  if (code === 0 || code === 429 || code >= 500) throw claudeError('busy', code, res);
+  if (code !== 200) throw claudeError('apierr', code, res); // e.g. 400 "credit balance is too low"
   var out = JSON.parse(res.getContentText());
   if (out.stop_reason === 'refusal' || out.stop_reason === 'max_tokens') throw new Error('unread');
   var text = (out.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('');
   return JSON.parse(text);
+}
+// an error from the Claude API: the message can be read later, so it waits in Inbox
+function claudeError(kind, code, res) {
+  var e = new Error(kind), why = '';
+  try { var b = JSON.parse(res.getContentText()); why = (b.error && b.error.message) || ''; } catch (x) { why = ''; }
+  e.claude = true;
+  e.detail = (code ? 'HTTP ' + code : 'no connection') + (why ? ': ' + String(why).slice(0, 160) : '');
+  return e;
 }
 function nullable(obj) { return { anyOf: [obj, { type: 'null' }] }; }
 // plain numbers, -1 when not shown: the API allows at most 16 nullable fields in a schema, and details() drops anything below its lowest value
@@ -290,6 +309,7 @@ function tick() {
   if (!lock.tryLock(5000)) return;
   try {
     BOTS.forEach(poll);
+    drain();
     if (pending() && prop('OWNER')) saveMeal(pending(), 'Saved:'); // a draft left from the old flow is saved, not lost
     maybeAsk();
   } finally {
@@ -338,9 +358,60 @@ function handle(bot, u) {
   if (/^\/tz\b/.test(text)) return onTz(bot, text.replace(/^\/tz(@\w+)?\s*/, ''));
   if (/^\/help\b/.test(text)) return say(bot, bot === 'sleep' ? 'Send "7h30m, 8200 steps" or a screenshot. /tz shows or changes the time zone.' : 'Send a photo or text of what you ate. It is saved right away; send a fix ("the rice was half") or press Undo. /tz shows or changes the time zone.');
   if (m.location) return onLocation(bot, m.location);
+  if (text || (m.photo && m.photo.length) || m.document) return enqueue(bot, m); // written down first; drain() reads it this same minute
+  return dispatch(bot, m);
+}
+function dispatch(bot, m) {
+  var text = (m.text || m.caption || '').trim();
   if (bot === 'money') return onMoney(text, photoParts(bot, m));
   if (bot === 'sleep') return onSleep(text, photoBase64(bot, m));
   return onMeal(text, photoBase64(bot, m));
+}
+
+// ---------- Inbox: write first, read with Claude after ----------
+
+function enqueue(bot, m) {
+  var keep = { message_id: m.message_id, date: m.date, text: m.text, caption: m.caption, photo: m.photo, document: m.document };
+  append('inbox', { id: newId(), bot: bot, received_ms: m.date ? m.date * 1000 : now().getTime(), message: JSON.stringify(keep),
+    status: 'waiting', tries: 0, next_try_ms: 0 });
+}
+function retryWait(tries) { return (RETRY_MIN[tries - 1] || 60) * 60000; }
+function waitText(e) {
+  var why = e.message === 'busy' ? 'Claude is busy right now' : e.message === 'badkey' ? 'Anthropic did not accept the key'
+    : e.message === 'nokey' ? 'the Anthropic key is not set' : 'Claude returned an error (' + e.detail + ')';
+  return 'Got it — it\'s kept, nothing is lost. ' + why + ', so I\'ll read it again automatically and reply here. No need to send it again.';
+}
+// oldest first; one bot waits behind its own first busy message, so a fix ("the rice was half") never comes before its meal
+function drain() {
+  var started = now().getTime(), done = 0, blocked = {};
+  rows('inbox').forEach(function (r) {
+    if (r.status !== 'waiting' || blocked[r.bot] || done >= DRAIN_MAX || now().getTime() - started > 240000) return;
+    if (!TOKEN[r.bot]) { setCell('inbox', r._row, 'status', 'failed'); return; }
+    if (Number(r.next_try_ms) > now().getTime()) { blocked[r.bot] = true; return; }
+    var m;
+    try { m = JSON.parse(r.message); } catch (e) { setCell('inbox', r._row, 'status', 'failed'); return; }
+    AS_OF = Number(r.received_ms) || null;
+    try {
+      dispatch(r.bot, m);
+      setCell('inbox', r._row, 'status', 'done');
+      setCell('inbox', r._row, 'done_at', now().toISOString());
+      done++;
+    } catch (e) {
+      var tries = (Number(r.tries) || 0) + 1;
+      setCell('inbox', r._row, 'tries', tries);
+      setCell('inbox', r._row, 'last_error', String((e && e.detail) || (e && e.message) || e).slice(0, 300));
+      if (e && e.claude && tries < MAX_TRIES) {
+        setCell('inbox', r._row, 'next_try_ms', now().getTime() + retryWait(tries));
+        if (tries === 1) say(r.bot, waitText(e));
+      } else {
+        setCell('inbox', r._row, 'status', e && e.claude ? 'gave_up' : 'failed');
+        say(r.bot, e && e.claude ? 'I tried for about half a day and Claude still could not read one of your messages (' + e.detail + '). It is kept in the Inbox sheet; send it again when you like.' : trouble(e));
+      }
+      blocked[r.bot] = true;
+    } finally {
+      AS_OF = null;
+    }
+  });
 }
 
 // ---------- time zone ----------
@@ -635,7 +706,7 @@ function doGet(e) {
 // ---------- once, by hand ----------
 
 function setup() {
-  ['sleep', 'meals', 'settings'].forEach(sheet);
+  ['sleep', 'meals', 'settings', 'inbox'].forEach(sheet);
   if (!prop('DESK_KEY')) setProp('DESK_KEY', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
   BOTS.forEach(function (bot) { tg(bot, 'deleteWebhook', {}); });
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t); });

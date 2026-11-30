@@ -60,6 +60,7 @@ function world({ at = '2026-11-28T06:00:00Z', tz = 'Asia/Tokyo' } = {}) {
           claudeAsked.push(JSON.parse(opt.payload));
           const a = claudeAnswers.shift();
           if (!a) throw new Error('no claude answer queued');
+          if (a.__status) return reply(a.__status, { type: 'error', error: { message: a.msg || 'Overloaded' } });
           return reply(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(a) }] });
         }
         if (url.startsWith('https://timeapi.io')) return reply(200, { timeZone: 'Europe/Berlin' });
@@ -331,4 +332,50 @@ test('the schemas stay within the API limit of 16 nullable fields', () => {
   const w = world();
   const count = o => { let n = 0; const walk = x => { if (!x || typeof x !== 'object') return; if (Array.isArray(x.type) || x.anyOf) n++; Object.values(x).forEach(walk); }; walk(o); return n; };
   assert.ok(count(w.ctx.SLEEP_SCHEMA) <= 16); assert.ok(count(w.ctx.MEAL_SCHEMA) <= 16);
+});
+
+test('Claude busy: the meal waits in Inbox, is read again by itself, and keeps the time it was sent', () => {
+  const w = owned({ at: '2026-11-29T01:00:00Z' }); // 10:00 Nov 29 in Tokyo: before noon, so the default day is the 28th
+  const sentAt = Date.parse('2026-11-29T01:00:00Z') / 1000;
+  w.claudeAnswers.push({ __status: 529 }, { __status: 529 }); // the first try and its quick retry
+  w.send('meals', { text: '昼 カレー', date: sentAt });
+  w.tick();
+  assert.equal(byHead(w.sheets.get('Meals') || [[]]).length, 0);
+  const inbox = byHead(w.sheets.get('Inbox'));
+  assert.equal(inbox.length, 1);
+  assert.equal(inbox[0].status, 'waiting');
+  assert.match(inbox[0].last_error, /HTTP 529/);
+  assert.match(w.said('meals').at(-1), /kept, nothing is lost[\s\S]*No need to send it again/);
+  assert.doesNotMatch(w.said('meals').join('\n'), /Nothing was saved/);
+  // a fix sent meanwhile waits behind its meal
+  w.send('meals', { text: 'ご飯は半分', date: sentAt + 30 });
+  w.tick();
+  assert.equal(w.claudeAsked.length, 2); // not tried again before a minute
+  w.setClock('2026-11-29T15:30:00Z'); // 0:30 Nov 30 in Tokyo: much later, yet the meal keeps its own day
+  w.claudeAnswers.push(MEAL([CURRY]), { ...MEAL([CURRY]), change: 'fix' });
+  w.tick();
+  const rows = byHead(w.sheets.get('Meals'));
+  assert.equal(rows.filter(r => r.deleted !== true).length, 1);
+  assert.equal(rows[0].date, '2026-11-28');
+  assert.deepEqual(byHead(w.sheets.get('Inbox')).map(r => r.status), ['done', 'done']);
+  assert.match(w.claudeAsked[2].messages[0].content.at(-1).text, /Now: 2026-11-29 10:00/);
+  assert.match(w.claudeAsked[3].messages[0].content.at(-1).text, /Last saved meal/);
+});
+
+test('an API error says why, once, and the sleep stays in Inbox', () => {
+  const w = owned({ at: '2026-11-28T20:00:00Z' });
+  w.claudeAnswers.push({ __status: 400, msg: 'Your credit balance is too low to access the Anthropic API.' });
+  w.send('sleep', { text: '7時間半 8200歩' });
+  w.tick();
+  assert.match(w.said('sleep').at(-1), /HTTP 400: Your credit balance is too low/);
+  w.setClock('2026-11-28T20:01:30Z');
+  w.claudeAnswers.push({ __status: 400 });
+  w.tick();
+  assert.equal(w.said('sleep').length, 1); // told once, not every minute
+  assert.equal(byHead(w.sheets.get('Inbox'))[0].tries, 2);
+  w.setClock('2026-11-28T20:10:00Z');
+  w.claudeAnswers.push({ sleep: { minutes: 450, bedtime: null, wake_time: null, date: '2026-11-29' }, steps: { steps: 8200, date: '2026-11-28' } });
+  w.tick();
+  assert.equal(w.rows('Sleep & Steps').length, 2);
+  assert.equal(byHead(w.sheets.get('Inbox'))[0].status, 'done');
 });
