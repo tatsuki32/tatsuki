@@ -1091,12 +1091,32 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self.send(404, {"error": "not found"})
 
+    def vendor_file(self, path):
+        """Libraries kept on this Mac (desk/vendor: three.js and three-vrm for AI Tatsuki's 3D model). JavaScript only,
+        no '..', so nothing outside that folder is served."""
+        rel = path[len("/vendor/"):]
+        if not re.fullmatch(r"[A-Za-z0-9_\-./]+\.js", rel) or ".." in rel:
+            return self.send(404, {"error": "not found"})
+        try:
+            with open(os.path.join(ROOT, "vendor", rel), "rb") as f:
+                body = f.read()
+        except OSError:
+            return self.send(404, {"error": "not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         if not self.allowed():
             return self.send(403, {"error": "forbidden"})
         path = urlsplit(self.path).path
         if path in ("/", "/index.html"):
             return self.send(200, page(), "text/html; charset=utf-8")
+        if path.startswith("/vendor/"):
+            return self.vendor_file(path)
         if path == "/routine" or path.startswith("/routine/"):
             return self.routine_file(path)
         if path == "/api/routine-link":  # the phone's one-time setup link; the passphrase rides in the # part, never sent to a server
@@ -1252,6 +1272,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, aitatsuki.view())
         if path == "/api/aitatsuki/talk":  # which model talks, this month's spend and the cap (desk/aitatsuki_talk.py)
             return self.send(200, aitatsuki_talk.view())
+        if path == "/api/aitatsuki/model.vrm":  # the 3D model (VRM), made in VRoid and Blender on this Mac
+            code, out = aitatsuki.model_file()
+            return self.send(code, out, "model/gltf-binary") if code == 200 else self.send(code, out)
         if path == "/api/aitatsuki/persona":  # the persona note and Tatsuki's own notes (desk/aitatsuki_persona.py)
             return self.send(200, aitatsuki_persona.view())
         m = re.match(r"^/api/aitatsuki/clip/([0-9a-f]{32}-\d+)\.wav$", path)

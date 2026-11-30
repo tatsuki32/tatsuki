@@ -10,3 +10,6 @@ routine/.wrangler/
 places-map/
 cards/dist/
 cards/.wrangler/
+
+# outside libraries for AI Tatsuki (bash desk/vendor_fetch.sh)
+desk/vendor/

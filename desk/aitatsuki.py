@@ -460,10 +460,29 @@ def _check_clone(eo):
     eo.ensure_server()
 
 
+MODEL = os.path.join(DATA, "3d", "tatsuki.vrm")
+
+
+def model_stamp():
+    """The 3D model's version (its time), or None when there is none yet."""
+    try:
+        return str(int(os.path.getmtime(MODEL)))
+    except OSError:
+        return None
+
+
+def model_file():
+    try:
+        with open(MODEL, "rb") as f:
+            return 200, f.read()
+    except OSError:
+        return 404, {"error": "no model yet"}
+
+
 def view():
     return {"voices": voices(), "candidates": [{k: c.get(k) for k in ("id", "kind", "title", "start", "dur", "score", "text", "lang")}
                                                 for c in candidates()],
-            "files": files(), "settings": settings(), "lengths": list(LENGTHS), "speed": SPEED,
+            "files": files(), "settings": settings(), "model": model_stamp(), "lengths": list(LENGTHS), "speed": SPEED,
             "scan": dict(_scan), "greeting": GREETING, "engine": os.path.exists(WHISPER)}
 
 
