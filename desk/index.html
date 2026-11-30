@@ -13746,9 +13746,64 @@ const SF_KINDS=[["study","Study","Fills the food jar"],["reading","Reading","The
 const SF_SOUNDS=[["off","No sound"],["video","The video's own sound"],["forest","Mountain forest"],["birds","Birds and breeze"],["pink","Pink noise"],["brown","Brown noise"],["gray","Gray noise"],["waves","Slow waves"],["wind","Forest wind"]];
 const SF_STAGES=[[0,"Seed"],[1,"Sprout"],[5,"Seedling"],[15,"Sapling"],[30,"Young tree"],[50,"Tree"],[75,"Tall tree"],[100,"Forest giant"]];
 const SF_W=25,SF_B=5,SF_MIN=6e4,SF_PREF="desk-sf";
-S.sf=Object.assign({kind:"study",rounds:4,block:true,sound:"forest",vol:.4,title:""},(()=>{try{return JSON.parse(localStorage.getItem(SF_PREF))||{}}catch(e){return {}}})());
+S.sf=Object.assign({kind:"study",rounds:4,block:true,sound:"forest",brk:"same",vol:.4,title:""},(()=>{try{return JSON.parse(localStorage.getItem(SF_PREF))||{}}catch(e){return {}}})());
 S.sfLog=[];S.sfWallet=[];S.sfLoaded=false;S.sfErr=false;
 S.nat={videos:[],state:{},pexels:false,loaded:false};
+/* music (desk/music.py): free songs from Wikimedia Commons, one playlist for focus and another for breaks, a song of the day */
+S.mus={tracks:[],genres:[],state:{},daily:{},loaded:false};
+async function musLoad(){
+  try{const v=await api("GET","/api/music");const was=JSON.stringify([S.mus.tracks.length,S.mus.state]);S.mus={...v,loaded:true};
+    if(was!==JSON.stringify([v.tracks.length,v.state])&&viewId()==="study")render();
+    if(v.state?.running)setTimeout(musLoad,3000)}
+  catch(e){S.mus.loaded=true}
+}
+const musToday=()=>S.mus.tracks.find(t=>t.daily===hcmcDate())||S.mus.tracks.filter(t=>t.daily).sort((a,b)=>(b.daily>a.daily?1:-1))[0];
+function musPool(kind){
+  const g=kind.slice(2),all=S.mus.tracks;
+  if(g==="today"){const t=musToday();return t?[t]:[]}
+  return g==="all"?all:all.filter(t=>t.genre===g);
+}
+function musOptions(){
+  const n=g=>S.mus.tracks.filter(t=>t.genre===g).length,t=musToday();
+  const out=S.mus.tracks.length?[["m:all",`Music: a mix of everything (${S.mus.tracks.length})`]]:[];
+  if(t)out.push(["m:today",`Music: song of the day${t.country?` (${t.country})`:""}`]);
+  (S.mus.genres||[]).forEach(g=>{if(n(g.id))out.push(["m:"+g.id,`Music: ${g.name} (${n(g.id)})`])});
+  return out;
+}
+const SFM={el:null,order:[],i:-1,key:"",t:null,iv:0};
+function sfMusicLevel(){
+  if(!SFM.el)return;const r=sfRunning(),own=r&&sfPhase(r).mode==="break"&&sfBreakOwn();
+  SFM.el.volume=Math.max(0,Math.min(1,S.sf.vol*(own?.85:sfPhaseLevel())));
+}
+function sfMusicCredit(){
+  const c=$("#sfNow");if(!c)return;const t=SFM.t;
+  if(!t||!SFA.kind.startsWith("m:")){c.innerHTML="";return}
+  const head=t.page?`<a href="${esc(t.page)}" target="_blank" rel="noopener">${esc(t.title||"")}</a>`:esc(t.title||"");
+  c.innerHTML="Now playing: "+[head,...[t.author,t.license,t.country].filter(Boolean).map(esc)].join(" · ")+` <button class="ibtn" id="sfSkip" aria-label="Next song">Next</button>`;
+  $("#sfSkip").onclick=()=>sfMusicNext();
+}
+function sfMusicNext(){
+  const pool=musPool(SFA.kind);if(!pool.length||!SFM.el)return;
+  SFM.i=(SFM.i+1)%SFM.order.length;const t=pool[SFM.order[SFM.i]]||pool[0];SFM.t=t;
+  SFM.el.src="/videos/"+encodeURIComponent(t.file);SFM.el.loop=pool.length===1;
+  sfMusicLevel();SFM.el.play().catch(()=>{});sfMusicCredit();
+}
+function sfMusicStart(kind){
+  const pool=musPool(kind);if(!pool.length)return false;
+  const key=kind+"|"+pool.map(t=>t.id).join("|");
+  if(SFM.key!==key){SFM.key=key;SFM.order=pool.map((_,i)=>i).sort(()=>Math.random()-.5);SFM.i=-1}
+  if(!SFM.el){SFM.el=new Audio();SFM.el.preload="auto";SFM.el.onended=()=>{if(SFA.kind.startsWith("m:"))sfMusicNext()};
+    SFM.el.onerror=()=>{if(SFA.kind.startsWith("m:")&&musPool(SFA.kind).length>1)setTimeout(sfMusicNext,800)}}
+  clearInterval(SFM.iv);SFA.kind=kind;sfMusicNext();return true;
+}
+function sfMusicStop(fade=3){
+  const el=SFM.el;if(!el)return;const v0=el.volume,steps=Math.max(1,Math.round(fade*10));let k=0;
+  clearInterval(SFM.iv);const iv=SFM.iv=setInterval(()=>{k++;el.volume=Math.max(0,v0*(1-k/steps));if(k>=steps){clearInterval(iv);if(!SFA.kind.startsWith("m:")){el.pause();el.removeAttribute("src");el.load()}}},100);
+  SFM.t=null;
+}
+/* the break can have a sound of its own; "same" keeps the focus sound, quieter */
+const sfBreakOwn=()=>S.sf.brk&&S.sf.brk!=="same";
+function sfKindNow(){const r=sfRunning();return r&&!sfPhase(r).done&&sfPhase(r).mode==="break"&&sfBreakOwn()?S.sf.brk:S.sf.sound}
 async function natLoad(){
   try{const v=await api("GET","/api/nature");const was=JSON.stringify([S.nat.videos.length,S.nat.state]);S.nat={...v,loaded:true};
     if(was!==JSON.stringify([v.videos.length,v.state])&&viewId()==="study")render();
@@ -13783,6 +13838,18 @@ function sfVideoNext(){
   next.onerror=()=>{if(SFV.el===next&&vids.length>1)setTimeout(sfVideoNext,800)};
   SFV.el=next;SFV.v=v;clearTimeout(SFV.t);if(vids.length>1&&S.sf.sound!=="video")SFV.t=setTimeout(()=>{if(SFV.el===next)sfVideoNext()},240000);
 }
+function sfMusPanel(){
+  const m=S.mus,st=m.state||{},list=m.tracks||[];
+  if(!LOCALAPI||!m.loaded)return "";
+  const name=g=>((m.genres||[]).find(x=>x.id===g)||{}).name||g;
+  const body=st.running?`<p class="sub" style="margin:0">Getting songs: ${st.done||0} of ${st.want||"…"}${st.current?` · ${esc(st.current)}`:""}</p>`
+    :`<div class="row"><button class="btn sm${list.length?"":" primary"}" id="sfGetMus">${list.length?"Fill the playlists":"Get the first 10 songs"}</button>${list.length?`<button class="btn sm" id="sfDayMus">Get today's song now</button>`:""}</div>
+      <p class="sub" style="margin:0">Free recordings from Wikimedia Commons (public domain and Creative Commons), with the author shown. Jazz, Christian chant, Quran recitation, Buddhist chant, folk songs, deep techno and calm classical. One song of the day from a new country each morning. Kept on this Mac only.</p>
+      ${st.error?`<p class="sub" style="margin:0">${esc(st.error)}</p>`:""}`;
+  const rows=list.slice().reverse().map(t=>`<li><span>${esc(name(t.genre))}${t.country?` · ${esc(t.country)}`:""} — ${[t.title,t.author,t.license].filter(Boolean).map(esc).join(" · ")}</span><span><button class="ibtn" data-sfmhide="${esc(t.id)}" aria-label="Remove this song">✕</button></span></li>`).join("");
+  return list.length?`<details class="card sfset" data-noauto><summary class="sub">Music (${list.length} songs)</summary>${body}<ul class="sflist">${rows}</ul></details>`
+    :`<section class="card" data-noauto><div class="dhead"><h2>Music from around the world</h2></div>${body}</section>`;
+}
 function sfNatPanel(){
   const n=S.nat,st=n.state||{},list=n.videos||[];
   if(!LOCALAPI||!n.loaded)return "";
@@ -13810,7 +13877,7 @@ window.addEventListener("keydown",e=>{
   e.preventDefault();e.stopImmediatePropagation();
 },true);
 const sfEmergencyUsed=()=>S.sfLog.some(x=>x.emergency&&hcmcDay(x.end||0)===hcmcDate());
-function sfSave(){try{const {kind,rounds,block,sound,vol,title}=S.sf;localStorage.setItem(SF_PREF,JSON.stringify({kind,rounds,block,sound,vol,title}))}catch(e){}}
+function sfSave(){try{const {kind,rounds,block,sound,brk,vol,title}=S.sf;localStorage.setItem(SF_PREF,JSON.stringify({kind,rounds,block,sound,brk,vol,title}))}catch(e){}}
 const sfSet=()=>Object.assign({rate:3,goalDays:30},S.sfWallet.find(x=>x.id==="settings")||{});
 const sfRunning=()=>S.sfLog.find(x=>x.status==="running");
 const sfTotalMs=s=>(s.rounds*s.work+(s.rounds-1)*s.brk)*SF_MIN;
@@ -13866,6 +13933,7 @@ function sfNoise(ctx,kind){
 function sfSoundStop(fade=3){
   clearTimeout(SFA.birdT);SFA.birds=false;
   if(SFA.kind==="video"){SFA.kind="off";sfVideoAudio()}
+  if(SFA.kind.startsWith("m:")){SFA.kind="off";sfMusicStop(fade);sfMusicCredit();return}
   const ctx=SFA.ctx,g=SFA.gain,pg=SFA.pg,nodes=SFA.nodes;if(!ctx||!g)return;
   const t=ctx.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+fade);
   setTimeout(()=>{nodes.forEach(x=>{try{x.stop?.()}catch(e){}try{x.disconnect()}catch(e){}});try{g.disconnect();pg?.disconnect()}catch(e){}},fade*1000+200);
@@ -13874,7 +13942,7 @@ function sfSoundStop(fade=3){
 /* one 25-minute focus round is one "song": it comes in over 20 seconds and fades out over the last minute; breaks stay quiet */
 function sfPhaseLevel(){
   const r=sfRunning();if(!r)return 1;const p=sfPhase(r);if(p.done)return 0;
-  if(p.mode==="break")return .3;
+  if(p.mode==="break")return sfBreakOwn()?.85:.3;
   return Math.max(0,Math.min(1,(r.work*SF_MIN-p.left)/2e4,p.left/6e4));
 }
 function sfBird(){ // a bird call made from a few short whistles, from a random side, every few seconds
@@ -13891,8 +13959,10 @@ function sfBird(){ // a bird call made from a few short whistles, from a random 
   setTimeout(()=>{try{out.disconnect();pan?.disconnect()}catch(e){}},4000);
   SFA.birdT=setTimeout(sfBird,2500+Math.random()*7500);
 }
-function sfSoundStart(kind=S.sf.sound){
+function sfSoundStart(kind=sfKindNow()){
   if(kind==="video"&&!S.nat.videos.some(v=>v.sound))kind="forest"; // no video with sound yet
+  if(kind.startsWith("m:")&&!musPool(kind).length)kind="forest"; // the songs are not here (yet)
+  if(kind.startsWith("m:")){if(SFA.kind===kind)return sfMusicLevel();sfSoundStop(1.5);sfMusicStart(kind);return}
   if(SFA.kind===kind&&(SFA.gain||kind==="video"))return sfVolume();
   sfSoundStop(1.5);if(kind==="off")return;
   if(kind==="video"){SFA.kind="video";sfVideoAudio();return}
@@ -13917,7 +13987,7 @@ function sfSoundStart(kind=S.sf.sound){
   g.gain.linearRampToValueAtTime(S.sf.vol*.5,t+5); // a slow fade in
   if(SFA.birds){clearTimeout(SFA.birdT);SFA.birdT=setTimeout(sfBird,1500)}
 }
-function sfVolume(){if(SFA.kind==="video")return sfVideoAudio();const g=SFA.gain,ctx=SFA.ctx;if(!g||!ctx)return;const t=ctx.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(S.sf.vol*.5,t+.4)}
+function sfVolume(){if(SFA.kind==="video")return sfVideoAudio();if(SFA.kind.startsWith("m:"))return sfMusicLevel();const g=SFA.gain,ctx=SFA.ctx;if(!g||!ctx)return;const t=ctx.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(S.sf.vol*.5,t+.4)}
 function sfChime(){ // a soft bell between focus and break
   const ctx=sfCtx();if(!ctx)return;const t=ctx.currentTime;
   [[523.25,0,.18],[783.99,.35,.12],[659.25,.7,.1]].forEach(([fr,d,v])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type="sine";o.frequency.value=fr;
@@ -14010,8 +14080,8 @@ let sfLastMode="";
 function sfTick(){
   const r=sfRunning();if(!r){sfLastMode="";return}
   const p=sfPhase(r);if(p.done){sfFinish(r,"done");return}
-  const m=p.mode+p.round;if(sfLastMode&&m!==sfLastMode){sfChime();if(p.mode==="focus"&&SFA.kind==="video"&&SFV.el){if(sfVidPool().length>1)sfVideoNext();else try{SFV.el.currentTime=0}catch(e){}}}sfLastMode=m;
-  sfVideoAudio();
+  const m=p.mode+p.round;if(sfLastMode&&m!==sfLastMode){sfChime();if(sfKindNow()!==SFA.kind&&(SFA.kind!=="off"||sfBreakOwn()))sfSoundStart();if(p.mode==="focus"&&SFA.kind==="video"&&SFV.el){if(sfVidPool().length>1)sfVideoNext();else try{SFV.el.currentTime=0}catch(e){}}}sfLastMode=m;
+  sfVideoAudio();sfMusicLevel();
   if(SFA.pg&&SFA.ctx)SFA.pg.gain.setTargetAtTime(sfPhaseLevel(),SFA.ctx.currentTime,1.2);
   document.querySelectorAll("[data-sfnav]").forEach(el=>el.textContent=fbLeft(p.left));
   if(viewId()==="study")sfPanels();
@@ -14073,8 +14143,11 @@ function sfDays(st){
 }
 function sfPlantLine(h){const s=sfStage(h);return `${s.name} · ${sfHours(h)} of 100 hours${s.next?` · ${s.next[1]} at ${s.next[0]} h`:""}`}
 function sfSoundBar(){
-  return `<label class="sfsnd"><span class="sub">Sound</span><select id="sfSound">${SF_SOUNDS.map(([k,l])=>`<option value="${k}" ${S.sf.sound===k?"selected":""}>${l}</option>`).join("")}</select></label>
-    <label class="sfsnd"><span class="sub">Volume</span><input type="range" id="sfVol" min="0" max="1" step="0.05" value="${S.sf.vol}"></label>`;
+  const all=[...SF_SOUNDS,...musOptions()],opt=(cur,list)=>list.map(([k,l])=>`<option value="${k}" ${cur===k?"selected":""}>${esc(l)}</option>`).join("");
+  return `<label class="sfsnd"><span class="sub">Focus</span><select id="sfSound">${opt(S.sf.sound,all)}</select></label>
+    <label class="sfsnd"><span class="sub">Break</span><select id="sfBrk">${opt(S.sf.brk||"same",[["same","Same, quieter"],...all.filter(([k])=>k!=="video")])}</select></label>
+    <label class="sfsnd"><span class="sub">Volume</span><input type="range" id="sfVol" min="0" max="1" step="0.05" value="${S.sf.vol}"></label>
+    <p class="sub sfnow" id="sfNow" data-noauto></p>`;
 }
 /* a timer you can read at a glance: the colored part shrinks back to 12 o'clock as the minutes go */
 const SF_DIAL_C=2*Math.PI*23;
@@ -14134,6 +14207,7 @@ function sfStartView(st){
     <div class="row"><button class="btn primary" id="sfGo">Start</button></div>
   </section>
   ${sfNatPanel()}
+  ${sfMusPanel()}
   <section class="card sfjarcard" aria-label="Food jar" data-noauto>${sfJar(st)}
     <div class="sfjartext"><p class="eyebrow">Food jar</p><p class="sfbig">${sfMoney(st.balance)}</p>
       <p class="sub" style="margin:0">Earned ${sfMoney(st.earned)} · Spent ${sfMoney(st.spent)}${st.todayEarned?` · Today +${sfMoney(st.todayEarned)}`:""}</p>
@@ -14148,7 +14222,7 @@ function studyView(){
   if(!S.sfLoaded) return `<header class="head"><div><p class="eyebrow">Study Focus</p><h1>${S.sfErr?"Cannot reach the Desk server":"Loading"}</h1></div></header>`;
   const r=sfRunning(),st=sfStats();return r?sfRunView(r,st):sfStartView(st);
 }
-const sfKey=()=>{const r=sfRunning();return JSON.stringify([S.nat.videos.length,S.nat.state?.running,S.nat.state?.done,S.nat.state?.error,S.sfLoaded,S.sfErr,r?.id,r?SFA.kind==="off":[S.sf.kind,S.sf.rounds,S.sf.block,S.fb.apps,S.fb.web,!!S.fb.state?.hasPassword],S.sfLog.map(x=>x.updatedAt).join(),S.sfWallet.map(x=>x.updatedAt).join()])};
+const sfKey=()=>{const r=sfRunning();return JSON.stringify([S.mus.tracks.length,S.mus.state?.running,S.mus.state?.done,S.nat.videos.length,S.nat.state?.running,S.nat.state?.done,S.nat.state?.error,S.sfLoaded,S.sfErr,r?.id,r?SFA.kind==="off":[S.sf.kind,S.sf.rounds,S.sf.block,S.fb.apps,S.fb.web,!!S.fb.state?.hasPassword],S.sfLog.map(x=>x.updatedAt).join(),S.sfWallet.map(x=>x.updatedAt).join()])};
 function wireSf(){
   const pref=(k,v)=>{S.sf[k]=v;sfSave();render()};
   document.querySelectorAll("[data-sfkind]").forEach(b=>b.onclick=()=>pref("kind",b.dataset.sfkind));
@@ -14156,6 +14230,11 @@ function wireSf(){
   $("[data-sfblock]")&&($("[data-sfblock]").onclick=()=>pref("block",!S.sf.block));
   $("#sfTitle")&&($("#sfTitle").oninput=e=>{S.sf.title=e.target.value;sfSave()});
   $("#sfSound")&&($("#sfSound").onchange=e=>{S.sf.sound=e.target.value;sfSave();if(sfRunning()){sfSoundStart();render()}});
+  $("#sfBrk")&&($("#sfBrk").onchange=e=>{S.sf.brk=e.target.value;sfSave();if(sfRunning()){sfSoundStart();render()}});
+  $("#sfGetMus")&&($("#sfGetMus").onclick=async()=>{try{S.mus={...await api("POST","/api/music/fetch",{}),loaded:true};render();setTimeout(musLoad,3000)}catch(e){toast("Could not start")}});
+  $("#sfDayMus")&&($("#sfDayMus").onclick=async()=>{try{S.mus={...await api("POST","/api/music/daily",{}),loaded:true};render();setTimeout(musLoad,3000)}catch(e){toast("Could not start")}});
+  document.querySelectorAll("[data-sfmhide]").forEach(b=>b.onclick=async()=>{try{S.mus={...await api("POST","/api/music/hide",{id:b.dataset.sfmhide}),loaded:true};SFM.key="";render()}catch(e){toast("Could not remove")}});
+  sfMusicCredit();
   $("#sfVol")&&($("#sfVol").oninput=e=>{S.sf.vol=+e.target.value;sfSave();sfVolume()});
   $("#sfGo")&&($("#sfGo").onclick=sfStart);
   $("#sfPlay")&&($("#sfPlay").onclick=()=>{sfSoundStart();render()});
@@ -14169,7 +14248,7 @@ function wireSf(){
   $("#sfSetSave")&&($("#sfSetSave").onclick=async()=>{const rate=Math.min(100,Math.max(0,+$("#sfRate").value||0)),goalDays=Math.min(365,Math.max(1,Math.round(+$("#sfGoal").value||30)));
     try{await sfPut("wallet",{...sfSet(),id:"settings",kind:"settings",rate,goalDays});toast("Saved")}catch(e){toast("Could not save")}render()});
 }
-window.addEventListener("hashchange",()=>{if(viewId()==="study"&&LOCALAPI){sfLoad();natLoad()}});
+window.addEventListener("hashchange",()=>{if(viewId()==="study"&&LOCALAPI){sfLoad();natLoad();musLoad()}});
 
 /* ---------- boot ---------- */
 render();
@@ -14178,7 +14257,7 @@ autoLinkStart();
   if(Array.isArray(window.TOOLS)){ // PC version
     try{S.dues=JSON.parse(localStorage.getItem("desk-dues")||"{}")||{}}catch(e){S.dues={}}
     S.loaded=true;S.local=true;S.tools=window.TOOLS.map(enOf);S.editions=window.WORLD||[];S.days=window.MAIL||[];S.cal=window.CAL||null;S.gtasks=window.GTASKS||null;S.reports=window.REPORTS||[];S.watch=window.WATCH||[];S.heritage=(window.HERITAGE||[]).filter(h=>!h.deleted);S.hcountries=(window.HERITAGE_COUNTRIES||[]).map(([code,name,region])=>({code,name,region}));S.memory=window.MEMORY||null;
-    if(LOCALAPI){uEnter();uSync();fbLoad();setInterval(fbLoad,5000);sfLoad();natLoad();setInterval(sfTick,1000);await loadApiMemos();setInterval(loadApiMemos,30000);window.addEventListener("focus",loadApiMemos);return}
+    if(LOCALAPI){uEnter();uSync();fbLoad();setInterval(fbLoad,5000);sfLoad();natLoad();musLoad();setInterval(sfTick,1000);await loadApiMemos();setInterval(loadApiMemos,30000);window.addEventListener("focus",loadApiMemos);return}
     try{S.memos=JSON.parse(localStorage.getItem("desk-memos")||"[]")}catch(e){S.memos=[]}
     try{S.tasks=JSON.parse(localStorage.getItem("desk-tasks")||"[]")}catch(e){S.tasks=[]}
     try{S.prompts=JSON.parse(localStorage.getItem("desk-prompts")||"{}")||{}}catch(e){S.prompts={}}

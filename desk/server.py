@@ -36,6 +36,7 @@ import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import netspeed
 import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, every round in the morning (desk/lifebots.py)
 import daily_mail  # yesterday's record (sleep, steps, meals, money, tasks, screen, focus) -> one Japanese mail in the own inbox each morning
+import music  # free songs for Study Focus: playlists and a song of the day (desk/music.py)
 import nature  # real nature videos for Study Focus, fetched only when asked (desk/nature.py)
 import wifi_login
 import menubar  # Menu Bar Next: today's events and tasks for the menu bar app (desk/menubar.py)
@@ -738,8 +739,8 @@ UPLOAD_TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "we
 # Videos for the Workout Board: kept in data/videos/ (out of the private backup, they are large), streamed with byte ranges.
 VIDEOS = os.path.join(DATA, "videos")
 VIDEO_MAX = 2 * 1024 ** 3
-VIDEO_NAME = re.compile(r"^[0-9a-f]{32}\.(mp4|mov|webm)$")
-VIDEO_TYPES = {"mp4": "video/mp4", "mov": "video/quicktime", "webm": "video/webm"}
+VIDEO_NAME = re.compile(r"^[0-9a-f]{32}\.(mp4|mov|webm|mp3)$")  # mp3: Study Focus songs (desk/music.py)
+VIDEO_TYPES = {"mp4": "video/mp4", "mov": "video/quicktime", "webm": "video/webm", "mp3": "audio/mpeg"}
 
 
 def video_kind(head):
@@ -1226,6 +1227,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cards-link":  # the phone's one-time setup link for the Cards app; the passphrase rides in the # part
             k = cards_sync.key()
             return self.send(200, {"url": cards_sync.APP + ("#key=" + urllib.parse.quote(k, safe="") if k else ""), "sync": bool(k)})
+        if path == "/api/music":
+            return self.send(200, music.view())
         if path == "/api/nature":
             return self.send(200, nature.view())
         if path == "/api/netspeed":
@@ -1626,6 +1629,14 @@ class Handler(BaseHTTPRequestHandler):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             return self.send(200, wifi_login.run())
+        if method == "POST" and urlsplit(self.path).path in ("/api/music/fetch", "/api/music/daily", "/api/music/hide"):
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            sub = urlsplit(self.path).path.rsplit("/", 1)[1]
+            if sub == "hide":
+                return self.send(200, music.hide(str(rec.get("id") or "")))
+            music.start(sub)
+            return self.send(200, music.view())
         if method == "POST" and urlsplit(self.path).path in ("/api/nature/fetch", "/api/nature/hide"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2113,6 +2124,7 @@ if __name__ == "__main__":
             print("once failed:", e, flush=True)
         threading.Thread(target=notify.watch, daemon=True).start()
         threading.Thread(target=study_notify.watch, daemon=True).start()  # Study Focus: a notification at each break and focus
+        threading.Thread(target=music.watch, daemon=True).start()  # Study Focus: one song of the day from the next country
         threading.Thread(target=bedtime.watch, daemon=True).start()  # after 21:30, while the Mac is in use: time for bed
         threading.Thread(target=glance.watch, daemon=True).start()  # camera + screen every 15 minutes, once turned on in the Desk
         threading.Thread(target=checkin.watch, args=(load, save, LOCK), daemon=True).start()  # in-progress timers: ask every 10 minutes
