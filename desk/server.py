@@ -37,6 +37,7 @@ import netspeed
 import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, once a day (desk/lifebots.py)
 import nature  # real nature videos for Study Focus, fetched only when asked (desk/nature.py)
 import wifi_login
+import menubar  # Menu Bar Next: today's events and tasks for the menu bar app (desk/menubar.py)
 import footprint
 import finder
 import transcribe_desk
@@ -1164,6 +1165,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*langmap.language(unquote(path.rsplit("/", 1)[1])))
         if path == "/api/translate/state":  # which engine translates now, the month's characters, the card candidates
             return self.send(200, translate.state())
+        if path == "/api/menubar":  # the menu bar app: today's events and Home's Today tasks, read only
+            return self.send(200, menubar.state(DATA, load))
         if path == "/api/news/today":  # Sift Daily's headlines, kept by news_sync every 5 minutes
             return self.send(200, news_sync.today())
         if path == "/api/reader/books":  # Desk Reader: the books on this Mac (desk/reader.py); titles and progress only

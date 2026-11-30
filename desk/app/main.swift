@@ -41,6 +41,7 @@ func failurePage(_ reason: String) -> String {
 final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var web: WKWebView!
+    var pendingHash = ""  // a screen asked for (tatsukidesk://go/<hash>) before the Desk page was loaded
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
@@ -78,6 +79,27 @@ final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegat
         if w.styleMask.contains(.fullScreen) != want { w.toggleFullScreen(nil) }
     }
 
+    // tatsukidesk://go/<hash>: the menu bar app (menubar.swift) opens one screen, e.g. task/<id> or calendar
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let u = urls.first, u.scheme == "tatsukidesk", u.host == "go" else { return }
+        let hash = String(u.path.drop(while: { $0 == "/" }))
+        guard hash.range(of: "^[A-Za-z0-9/_.:=&?-]*$", options: .regularExpression) != nil else { return }
+        if window != nil { window.makeKeyAndOrderFront(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+        if web != nil, isDesk(web.url), !web.isLoading, web.url?.scheme == "http" {
+            let js = "location.hash=" + (String(data: try! JSONSerialization.data(withJSONObject: [hash]), encoding: .utf8)!.dropFirst().dropLast())
+            web.evaluateJavaScript(js, completionHandler: nil)
+        } else {
+            pendingHash = hash
+        }
+    }
+
+    /// the Desk's address, with the screen the menu bar asked for (once)
+    func startURL() -> URL {
+        defer { pendingHash = "" }
+        return pendingHash.isEmpty ? deskURL : URL(string: deskURL.absoluteString + "#" + pendingHash) ?? deskURL
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { window.makeKeyAndOrderFront(nil) }
         return true
@@ -104,7 +126,7 @@ final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegat
     func openDesk() {
         checkServer { ok in
             if ok {
-                self.web.load(URLRequest(url: deskURL))
+                self.web.load(URLRequest(url: self.startURL()))
             } else {
                 self.startServer()
                 self.waitForServer(tries: 12)
@@ -116,7 +138,7 @@ final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegat
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             self.checkServer { ok in
                 if ok {
-                    self.web.load(URLRequest(url: deskURL))
+                    self.web.load(URLRequest(url: self.startURL()))
                 } else if tries > 1 {
                     self.waitForServer(tries: tries - 1)
                 } else {
