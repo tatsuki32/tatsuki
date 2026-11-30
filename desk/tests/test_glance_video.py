@@ -309,11 +309,19 @@ class Sessions(Base):
         self.assertIn("2026-11-23T10:0", gl.vstate()["done"])
         self.assertEqual(gl.read_log(at(10, 21))[-1]["why"], "Nobody was using the Mac")
 
-    def test_without_a_registered_face_no_session_starts(self):
+    def test_no_registered_face_is_needed(self):
         os.remove(gl.path("face.json"))
+        started = []
         gl.put_vstate(lambda x: x.update({"slots": {"2026-11-23T10": [12, 40]}}))
-        with mock.patch.object(gl, "do_session", lambda *a: self.fail("started")), mock.patch.object(gl, "ensure_activity", lambda *a, **k: True):
+        with mock.patch.object(gl, "do_session", lambda *a: started.append(a[2])), mock.patch.object(gl, "ensure_activity", lambda *a, **k: True):
             gl.video_tick(at(10, 13), gl.settings(), using=True)
+        self.assertEqual(started, ["2026-11-23T10:0"])
+        gl.do_session(at(10, 13), gl.settings(), "2026-11-23T10:0", run=self.fake_run(session(at(10, 13), 60)), rate=self.rated.append)
+        self.assertNotIn("--match", self.cmds[-1][1])  # nothing to compare with: any one face in front is recorded
+
+    def test_forget_my_face(self):
+        gl.forget({"face": True})
+        self.assertFalse(gl.face_ready())
 
     def test_photo_mode_does_not_run_the_video_watch(self):
         gl.put_settings({"mode": "photo"})

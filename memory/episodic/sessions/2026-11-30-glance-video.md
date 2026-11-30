@@ -2,7 +2,7 @@
 
 ## ひとこと
 - いま：Glance の Video を main に入れた
-- 次：本人が Set up again と顔の登録
+- 次：本人が Set up again と9点合わせ
 - 待ち：本物のカメラでの確認
 
 ## やったこと
@@ -23,3 +23,6 @@
 
 ## 次の一手
 - 本人の Mac で Set up again（許可を出し直す）→ Register my face → Calibrate。最初の数日の `log.json` の `me`（顔の距離）と Accuracy の cm を見て、しきい値と視線の式を直す。
+
+## 追記
+- 顔の登録はなくした（本人の指示：使うのは本人だけ）。顔が1つ写っていれば記録する。`face.json` があるときだけ照合する仕組みは残し、画面に「Forget my face」。

@@ -4,8 +4,8 @@
 - "video" (the default since 2026-11-30, requirements https://claude.ai/artifact/1KJSgautoDNWqpUtDfkZn1):
   4:00-20:00 by the Mac's clock (weekends too, unless switched off), the capture app counts the whole day without the
   camera (glance_day.py: the app in front, switches, keys, clicks, what pulls away from work). Twice an hour, at
-  minutes picked at random and at least 15 minutes apart, it checks that the one face in front is the registered one
-  and then records 5 minutes of camera and screen as numbers only (glance_track.py: where the eyes are on the screen,
+  minutes picked at random and at least 15 minutes apart, it checks that there is one face in front (and, only if a face
+  was registered, that it is that one) and then records 5 minutes of camera and screen as numbers only (glance_track.py: where the eyes are on the screen,
   looking away, blinks, the app). Once an hour, three small screen and three small camera pictures go to Claude for one
   remark, then they are deleted; after it, a small window asks "How focused were you? 1-5". From the 15th day on,
   every other week, a silent nudge after 3 minutes away from work. Every day at 20:15 a summary goes into the owner's
@@ -701,6 +701,12 @@ def forget(rec, now=None):
     """{"at": 1700000000} deletes that entry and its pictures; {"pictures": true} deletes every picture now."""
     now = now or time.time()
     rec = rec if isinstance(rec, dict) else {}
+    if rec.get("face") is True:
+        try:
+            os.remove(path("face.json"))
+        except OSError:
+            pass
+        return 200, view()
     if rec.get("pictures") is True:
         shutil.rmtree(path("shots"), ignore_errors=True)
         return 200, view()
@@ -925,7 +931,7 @@ def mark_slot(sk, why=None, retry=False):
 
 def run_track(s, calib=False, run=None):
     """Runs one session in the capture app. Returns (result, work folder)."""
-    extra = ["--seconds", str(CALIB_SECS if calib else SESSION_SECS), "--match", str(match_limit())]
+    extra = ["--seconds", str(CALIB_SECS if calib else SESSION_SECS)] + (["--match", str(match_limit())] if face_ready() else [])
     extra += ["--skip", ",".join(s["skip"])] if s["skip"] else []
     extra += ["--calib"] if calib else []
     extra += [] if s["mic"] else ["--allow-mic"]
@@ -1333,7 +1339,7 @@ def video_tick(now, s, using=None, start=None, show=None):
             shutil.rmtree(pending_dir(h), ignore_errors=True)
         elif hdt and now - hdt.timestamp() > 3600 + SLOT_WINDOW and not VRUN.locked():
             bg(hour_remark, h, now, s)
-    if not hours or app_version() < APP_VERSION or not face_ready():
+    if not hours or app_version() < APP_VERSION:
         return pulls
     v = vstate()
     due = due_slot(now, v)

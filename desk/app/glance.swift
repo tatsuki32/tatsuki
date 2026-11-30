@@ -12,7 +12,8 @@
 //     the camera at 10 frames a second and the screen once a second, turned into numbers as they come (nothing is
 //     recorded as a video): face points, the pointer, clicks, key and scroll counts, the app in front, which part of
 //     the screen changed. Three small screen pictures and three small camera pictures for one remark. -> result.json
-//     It first checks that the one face in front is the face in glance/face.json, and stops at once when it is not.
+//     When glance/face.json exists it first checks that the one face in front is that face, and stops at once when it
+//     is not. Without it (the default: only the owner uses this Mac) it records whenever there is one face in front.
 //   TatsukiGlance activity <folder> --until <epoch> [--skip id,id]
 //     runs until then (or until <folder>/stop appears), once a second: the app in front, its window title, key, click
 //     and scroll counts, how far the pointer moved, idle seconds. One file a minute, <folder>/m-<minute>.json. No camera,
@@ -470,8 +471,7 @@ func track() async -> Never {
     guard cameraState() == "allowed" else { finish(["error": "camera permission", "permissions": permissions()], code: 1) }
     guard CGPreflightScreenCaptureAccess() else { finish(["error": "screen permission", "permissions": permissions()], code: 1) }
     guard let cam = builtInCamera() else { finish(["skipped": "no camera"]) }  // the lid is closed, or no built-in camera
-    let mine = enrolled()
-    if mine.isEmpty && !calib { finish(["error": "no face registered"], code: 1) }
+    let mine = enrolled()  // optional: with no registered face, any one face in front is recorded (only the owner uses this Mac)
 
     let rows = Box<[[Double]]>([]), me = Box<Float?>(nil), crowd = Box<Int>(0), faceShot = Box<Int>(-1), faceShots = Box<[String]>([])
     camera.every = 0.1
@@ -493,7 +493,13 @@ func track() async -> Never {
     let t0 = now()
     while now() - t0 < 4 && rows.get().isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
     if rows.get().isEmpty { camera.stop(); finish(["skipped": "no camera"]) }
-    if !mine.isEmpty {  // the face in front must be the registered one: otherwise nothing at all is kept
+    if mine.isEmpty {  // no registered face: still never record a crowd
+        while now() - t0 < 8 && crowd.get() < 10 && !rows.get().contains(where: { $0.count > 1 && $0[1] == 1 }) { try? await Task.sleep(nanoseconds: 100_000_000) }
+        if !rows.get().contains(where: { $0.count > 1 && $0[1] == 1 }) {
+            camera.stop()
+            finish(["skipped": rows.get().contains(where: { $0.count > 1 && $0[1] > 1 }) ? "others" : "no face"])
+        }
+    } else {  // the face in front must be the registered one: otherwise nothing at all is kept
         while now() - t0 < 8 && me.get() == nil && crowd.get() < 10 { try? await Task.sleep(nanoseconds: 100_000_000) }
         let d = me.get()
         if d == nil || d! > match {

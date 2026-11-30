@@ -9943,7 +9943,6 @@ function glVideoMain(d){
   else if(w==="enroll"){talk="Look at the camera for a few seconds. Only you in the picture, please."}
   else if(!d.built||!r.app){talk="Video mode needs the newer capture app. Set up builds it, and macOS asks for Camera and Screen Recording again (once).";go=`<button class="btn primary" data-glrun="setup">${d.built?"Set up again":"Set up"}</button>`}
   else if(d.permissions&&d.permissions.screen===false){talk="Screen Recording is off for TatsukiGlance. Turn it on in System Settings › Privacy & Security › Screen Recording, then press Check again.";go=`<button class="btn primary" data-glrun="check">Check again</button>`}
-  else if(!r.face){talk="Register your face once, so Glance records only when you are the one in front. It keeps numbers that describe the face, never the picture.";go=`<button class="btn primary" data-glrun="enroll">Register my face</button>`}
   else if(!r.calibrated||v.calibDue){talk=r.calibrated?"A week since the last calibration. 45 seconds: look at each dot and click it.":"Last step, 45 seconds: look at each of nine dots and click it. This teaches Glance where your eyes are on the screen.";go=`<button class="btn primary" data-glcal>Calibrate</button>${r.calibrated?`<button class="btn" data-glcalskip>Later</button>`:""}`}
   else if(d.paused){talk=`Paused until ${glWhen(s.pauseUntil)}.`;go=`<button class="btn primary" data-glpause="0">Resume</button>`}
   else if(!v.inHours){talk=`Resting. Counting starts again at ${ntHM(s.vfrom)} by the Mac's clock.`}
@@ -10022,7 +10021,7 @@ function glAcc(d){
   const top=Math.max(1,...acc.map(a=>a.cm));
   const bars=acc.length?`<div class="cubars">${acc.map(a=>`<div class="cubar" title="${ntDay(a.at)} ${ntClock(a.at)} · ${a.cm} cm"><span class="cur" style="height:${a.cm/top*100}%"></span></div>`).join("")}</div><p class="sub">Each bar is one session: the median distance between where you clicked and where Glance thought you looked. Lower is better.</p>`:`<p class="due">After the calibration and a few sessions with clicks.</p>`;
   return mpanel("How far off the gaze estimate is",acc.length?`Latest ${acc[acc.length-1].cm} cm · ${acc[acc.length-1].deg}°`:"",bars)
-    +mpanel("Calibration",m.calibAt?`Last on ${ntDay(m.calibAt)}`:"Not yet",`<p class="mtalk">${m.samples} learning points so far. Every click also teaches it a little.</p><div class="nsgo"><button class="btn primary" data-glcal>Calibrate now</button><button class="btn" data-glrun="enroll">Register my face again</button></div>`);
+    +mpanel("Calibration",m.calibAt?`Last on ${ntDay(m.calibAt)}`:"Not yet",`<p class="mtalk">${m.samples} learning points so far. Every click also teaches it a little.</p><div class="nsgo"><button class="btn primary" data-glcal>Calibrate now</button>${d.video.ready.face?`<button class="btn" data-glforgetface>Forget my face</button>`:""}</div>`);
 }
 function glApps(d){
   const v=d.video,sel=(k,c,name)=>`<select data-glapp="${esc(k)}" data-name="${esc(name)}" aria-label="Kind of ${esc(name)}">${["work","either","not"].map(x=>`<option value="${x}" ${x===c?"selected":""}>${GLCLS[x]}</option>`).join("")}</select>`;
@@ -10074,6 +10073,7 @@ function wireGlVideo(){
   each("[data-glheat]",b=>b.onclick=()=>{S.glHeat=b.dataset.glheat;render()});
   each("[data-glfine]",b=>b.onclick=()=>{S.glFine=b.dataset.glfine==="1";render()});
   each("[data-glcal]",b=>b.onclick=glCalibrate);
+  each("[data-glforgetface]",b=>b.onclick=()=>glSend("POST","/api/glance/forget",{face:true},"Forgotten"));
   each("[data-glcalskip]",b=>b.onclick=()=>{S.glCalSkip=true;toast("Later, then")});
   each("[data-glrate]",b=>b.onclick=()=>glSend("POST","/api/glance/rate",{start:+b.dataset.glrate,rating:+b.dataset.n},"Saved"));
   each("[data-glapp]",c=>c.onchange=()=>glSend("PUT","/api/glance/app",{key:c.dataset.glapp,c:c.value,name:c.dataset.name},"Saved"));
