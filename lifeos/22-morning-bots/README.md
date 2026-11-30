@@ -11,6 +11,7 @@
 - ボットの文はアメリカ英語。日本語で答えてよい。
 
 ## 仕組み
+- **Inbox（2026-11-30）**：写真や文は、まずシート `Inbox` に1行書いてから Claude に読ませる（同じ1分のうち）。Claude が混んでいる・エラーのときは「保存してある、送り直さなくていい」と1回だけ返し、1・2・5・10・15・30・30・60分…あとは1時間ごとに自動でやり直す（最大20回≒半日、そのあとは知らせる）。読むときは送った時刻で日付・食事を決める。同じボットの後の文（「ご飯は半分」）は前のが済むまで待つ。エラーの中身（HTTP 529、400 の残高不足など）は `last_error` 列に残る。
 - `Code.js` は Google Apps Script（スプレッドシートに付ける）。1分ごとに Telegram を見に行き（getUpdates）、4:00〜12:00 にまだなら問いを1回送る。読むのは Claude Haiku 5.5（構造化出力）。
 - シート：`Sleep & Steps`（id・date・kind sleep|steps・sleep_min・bedtime・wake_time・steps・text・saved_at・imported_at・deleted と、右に night_min〜breath_rate・distance_km〜floors）、`Meals`（id・date・meal・items・kcal と17の栄養素・text・…。列は見出しの名前で探すので、前のシートには右端に足される）、`Settings`（今の時間帯）。
 - 答えるのは最初に `/start` した人だけ。ほかの人には何も返さない。
