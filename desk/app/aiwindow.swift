@@ -98,19 +98,25 @@ final class AIWindow: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.reload() }
     }
 
-    // links leave for the default browser; the panel stays on AI Tatsuki
+    // the panel shows only the Desk (http://localhost:4747); other web links leave for the default browser, anything else is dropped
+    static func isDesk(_ u: URL) -> Bool {
+        return u.scheme == "http" && (u.host == "localhost" || u.host == "127.0.0.1") && u.port == 4747
+    }
+
+    static func isWeb(_ u: URL) -> Bool {
+        return ["http", "https"].contains(u.scheme?.lowercased() ?? "")
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if let u = action.request.url, u.host != "localhost" && u.host != "127.0.0.1", u.scheme?.hasPrefix("http") == true {
-            NSWorkspace.shared.open(u)
-            decisionHandler(.cancel)
-            return
-        }
-        decisionHandler(.allow)
+        guard let u = action.request.url else { decisionHandler(.cancel); return }
+        if AIWindow.isDesk(u) || u.scheme == "about" || u.scheme == "blob" { decisionHandler(.allow); return }
+        if AIWindow.isWeb(u) && action.navigationType == .linkActivated { NSWorkspace.shared.open(u) }
+        decisionHandler(.cancel)
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let u = action.request.url { NSWorkspace.shared.open(u) }
+        if let u = action.request.url, AIWindow.isWeb(u) { NSWorkspace.shared.open(u) }
         return nil
     }
 }

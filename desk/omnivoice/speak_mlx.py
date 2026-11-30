@@ -21,6 +21,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.join(HERE, "engine")
 os.environ.setdefault("HF_HOME", os.path.join(ENGINE, "hf"))
 PORT = int(os.environ.get("OMNIVOICE_MLX_PORT", "8776"))
+# a secret the Desk hands over when it starts this server; a request without it is not answered, so another program that
+# took this port first cannot pose as the voice engine to the Desk, and this one answers only the Desk
+TOKEN = os.environ.get("OMNIVOICE_MLX_TOKEN", "")
 IDLE = 1800
 ME_DIR = os.path.join(os.environ.get("AITATSUKI_DIR") or os.path.join(os.path.dirname(HERE), "data", "aitatsuki"), "voice")
 _model = None
@@ -94,14 +97,14 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         global _last
         _last = time.time()
-        if self.path == "/ping":
-            return self._send(200, json.dumps({"ok": True, "loaded": _model is not None, "clone": True, "mlx": True}).encode())
+        if self.path == "/ping" and TOKEN and self.headers.get("X-Token") == TOKEN:
+            return self._send(200, json.dumps({"ok": True, "loaded": _model is not None, "clone": True, "mlx": True, "token": TOKEN}).encode())
         self._send(404, b"{}")
 
     def do_POST(self):
         global _last
         _last = time.time()
-        if self.path != "/speak" or self.headers.get("Origin"):  # the Desk server only; a web page is never answered
+        if self.path != "/speak" or self.headers.get("Origin") or not TOKEN or self.headers.get("X-Token") != TOKEN:
             return self._send(404, b"{}")
         try:
             rec = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))

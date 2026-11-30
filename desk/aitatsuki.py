@@ -519,14 +519,37 @@ def filler(lang):
     return 404, {"error": "not ready"}
 
 
+def _mlx_token():
+    """The secret shared with speak_mlx.py, kept on this Mac only (0600); made once."""
+    path = os.path.join(DATA, ".mlx-token")
+    try:
+        with open(path, encoding="utf-8") as f:
+            t = f.read().strip()
+            if len(t) >= 32:
+                return t
+    except OSError:
+        pass
+    import secrets
+    t = secrets.token_hex(24)
+    os.makedirs(DATA, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(t)
+    return t
+
+
 def mlx_installed():
     return os.path.exists(MLX_PY) and os.path.isdir(MLX_WEIGHTS)
 
 
 def _mlx_ping():
+    """True only when the server on the port knows our secret (and so is the one the Desk started)."""
+    tok = _mlx_token()
     try:
-        with urllib.request.urlopen(MLX_URL + "/ping", timeout=2) as r:
-            return json.load(r).get("mlx") is True
+        req = urllib.request.Request(MLX_URL + "/ping", headers={"X-Token": tok})
+        with urllib.request.urlopen(req, timeout=2) as r:
+            d = json.load(r)
+            return d.get("mlx") is True and d.get("token") == tok
     except (urllib.error.URLError, OSError, ValueError):
         return False
 
@@ -537,8 +560,11 @@ def _mlx_ensure(wait=240):
     if not mlx_installed():
         return False
     home = os.path.join(ROOT, "omnivoice")
+    subprocess.run(["/usr/bin/pkill", "-f", "^" + re.escape(MLX_PY) + " .*speak_mlx[.]py"], capture_output=True)  # an older one without our secret
+    time.sleep(1)
     log = open(os.path.join(home, "engine", "mlx-server.log"), "ab")
-    env = {**os.environ, "HF_HOME": os.path.join(home, "engine", "hf"), "HF_HUB_OFFLINE": "1", "OMNIVOICE_MLX_PORT": str(MLX_PORT)}
+    env = {**os.environ, "HF_HOME": os.path.join(home, "engine", "hf"), "HF_HUB_OFFLINE": "1", "OMNIVOICE_MLX_PORT": str(MLX_PORT),
+           "OMNIVOICE_MLX_TOKEN": _mlx_token()}
     subprocess.Popen([MLX_PY, os.path.join(home, "speak_mlx.py")], cwd=home, stdout=log, stderr=log, stdin=subprocess.DEVNULL,
                      start_new_session=True, env=env)
     end = time.time() + wait
@@ -554,7 +580,7 @@ def _mlx_speak(text, vlang, lang, steps):
     if not _mlx_ensure():
         return None
     req = urllib.request.Request(MLX_URL + "/speak", data=json.dumps({"text": text, "voice": "me:" + vlang, "lang": lang, "steps": steps}).encode(),
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", "X-Token": _mlx_token()})
     try:
         with urllib.request.urlopen(req, timeout=300) as r:
             return r.read()
@@ -570,7 +596,7 @@ def _check_clone(eo):
                 return
     except (urllib.error.URLError, OSError, ValueError):
         pass
-    subprocess.run(["/usr/bin/pkill", "-f", "omnivoice/speak_server.py"], capture_output=True)
+    subprocess.run(["/usr/bin/pkill", "-f", "^" + re.escape(_omni().PY) + " .*speak_server[.]py"], capture_output=True)
     time.sleep(2)
     eo.ensure_server()
 
