@@ -51,7 +51,7 @@ SPEED = {8: 7, 12: 10, 15: 14, 20: 19}
 # how finely OmniVoice draws each sentence: time grows with the steps (15 s voice: 8 -> 14 s, 6 -> 10.5 s, 4 -> 7.1 s,
 # 3 -> 5.4 s for a 2.8 s sentence; measured 2026-11-30)
 STEPS = (3, 4, 6, 8)
-DEFAULT_STEPS = 8  # with MLX, Best takes about 3.7 s a sentence
+DEFAULT_STEPS = 4  # Fast: about 2.2 s a sentence with MLX (Best 8 is about 4.6 s). Picked by Tatsuki 2026-11-30
 # the same model on MLX (desk/omnivoice/speak_mlx.py) is about 4x faster: 3.7 s at 8 steps, 1.9 s at 4
 MLX_PY = os.path.join(ROOT, "omnivoice", "engine", "mlx", "bin", "python")
 MLX_WEIGHTS = os.path.join(ROOT, "omnivoice", "engine", "hf", "hub", "models--mlx-community--OmniVoice-bf16")
