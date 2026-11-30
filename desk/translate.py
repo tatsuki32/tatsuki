@@ -452,6 +452,11 @@ def handle_translate(rec, **kw):
         return 200, {**out, "lookup": {**tr, "word": is_word(tr["text"])}, "count": 0}
     via = rec.get("via") if rec.get("via") in ("desk", "reader", "search", "gtranslate") else "desk"
     lk = record(tr, via)
+    ctx = rec.get("ctx") if isinstance(rec.get("ctx"), dict) else None
+    if ctx:  # where it was looked up: the screen, and the task's title when it was a task (2026-11-30)
+        ctx = {k: str(ctx[k])[:120] for k in ("view", "title") if ctx.get(k)}
+        if ctx:
+            lk = _upsert("lookups", {**lk, "ctx": ctx})
     # the same word, looked up before and already tied to a concept: reuse it right away
     prev = next((x for x in _load("lookups") if x.get("key") == lk["key"] and x.get("conceptId") and x["id"] != lk["id"] and not x.get("deleted")), None)
     if prev:

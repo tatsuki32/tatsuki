@@ -1490,6 +1490,16 @@ button .awl,.nav .awl,#tabs .awl{border-bottom:0}
 .nsrc{margin:0;display:flex;flex-wrap:wrap;gap:var(--s1) var(--s2);font-size:var(--t1)}
 .sflash{background:var(--accent-soft);color:inherit;transition:background 2s}.sflash.off{background:transparent}
 .ntitle{cursor:text}
+.xlpop{position:fixed;z-index:61;max-height:min(70vh,520px);overflow:auto;padding:8px 16px 16px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line-2);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.xlpop.sheet{left:0;right:0;bottom:0;top:auto;width:auto;border-radius:16px 16px 0 0;max-height:70vh}
+.xlpbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line)}
+.xlpl{border:1px solid var(--line-2);background:transparent;color:var(--ink);border-radius:999px;padding:4px 8px;min-height:32px;font-size:var(--t1);cursor:pointer}
+.xlpl.on{border-color:var(--accent);color:var(--accent)}
+.xlpmore{min-height:32px;font-size:var(--t1)}
+.xlpx{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:20px;min-width:32px;min-height:32px;cursor:pointer}
+.xlpsrc{margin:8px 0 0;color:var(--muted);font-size:var(--t1)}
+.xlpop .xlout{margin-top:8px}
+.xlbook{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 16px}
 .selmenu{position:fixed;z-index:60;display:flex;gap:2px;padding:4px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line-2);box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .selmenu button{border:0;background:none;color:var(--ink);font-size:var(--t2);padding:6px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
 .selmenu button:hover{background:var(--surface)}
@@ -2975,7 +2985,7 @@ async function setTaskStatus(id,status){const t=findTask(id);if(!t||t.status===s
 /* ---------- Wins: everything done, kept for good (tasks, replies, events you ticked, Claude's work, what you wrote) ---------- */
 /* A finished task is stored once as "task-<id>"; moving it back to not-yet / doing removes it. Old finished tasks count from their last change. */
 const winId=s=>String(s).replace(/[^\w-]/g,"_").slice(0,140);
-const hcmcDay=ms=>new Date(ms+HCMC).toISOString().slice(0,10);
+const hcmcDay=ms=>{const v=typeof ms==="string"?Date.parse(ms):Number(ms), d=new Date((isNaN(v)?0:v)+HCMC);return d.toISOString().slice(0,10)}; // a due written as text ("2026-11-29T20:00:00+07:00") must not stop the Tasks screen
 async function taskWin(t,status){
   const id=winId("task-"+t.id), had=S.wins.find(w=>w.id===id), was=t.status||"notyet";
   if(status==="dropped"&&was!=="dropped"){const did=winId("drop-"+t.id);if(!S.wins.some(w=>w.id===did&&!w.deleted))await store.putWin({id:did,kind:"dropped",title:taskName(t),sub:t.skip?.ifNot||"",ref:t.id});return} // bringing it back keeps the count
@@ -5204,7 +5214,7 @@ const dayStart=(base,i)=>{const d=new Date(base);d.setDate(d.getDate()+i);return
 const fmtTime=ms=>new Date(ms).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
 function calEvents(){
   const ms=(v,allDay)=>allDay?Date.parse(String(v).slice(0,10)+"T00:00:00"):Date.parse(v);
-  return (S.cal?.events||[]).map(e=>({...e,startMs:ms(e.start,e.allDay),endMs:ms(e.end,e.allDay)}))
+  return (S.cal?.events||[]).map(e=>({...e,title:e.titleOrig&&MARK.test(e.titleOrig)&&!MARK.test(e.title)?"TODO: "+e.title:e.title,startMs:ms(e.start,e.allDay),endMs:ms(e.end,e.allDay)}))
     .filter(e=>!isNaN(e.startMs)&&!isNaN(e.endMs)).sort((a,b)=>(b.allDay-a.allDay)||a.startMs-b.startMs);
 }
 function untilText(ms){const a=Math.max(0,ms),h=Math.floor(a/HOUR),m=Math.floor(a%HOUR/6e4),s=Math.floor(a%6e4/1e3);return "in "+(h?h+":"+pad(m):m)+":"+pad(s)}
@@ -5214,7 +5224,7 @@ function evRow(e,ds,win,mtgb){
   const time=e.allDay?"All day":(e.startMs<ds?"until ":fmtTime(e.startMs)+"–")+(e.endMs>de?"":fmtTime(e.endMs));
   const state=!e.allDay&&e.endMs<=now?"past":!e.allDay&&e.startMs<=now?"now":"";
   const tail=MARK.test(e.title)?`<span class="pill amber">Task</span>`:state==="now"?`<span class="pill live">Now</span>`:"";
-  const inner=`<time>${esc(time)}</time><span class="t">${esc(e.title)}</span>${tail}${e.location?`<span class="loc">📍 ${esc(e.location)}</span>`:""}`;
+  const inner=`<time>${esc(time)}</time><span class="t"${e.titleOrig?` title="${esc(e.titleOrig)}" lang="en"`:""}>${esc(e.title)}</span>${tail}${e.location?`<span class="loc">📍 ${esc(e.location)}</span>`:""}`;
   const row=okUrl(e.url)?`<a class="ev ${state}" href="${esc(e.url)}" target="_blank" rel="noopener">${inner}</a>`:`<div class="ev ${state}">${inner}</div>`;
   if(mtgb&&LOCALAPI&&!e.allDay&&state!=="past"&&!MARK.test(e.title)) return `<div class="evwrap">${row}<button class="btn sm mtgevb" data-mtgev="${esc(e.id)}">Meeting check</button></div>`;
   if(!(win&&state==="past"&&!MARK.test(e.title))) return row;
@@ -5747,7 +5757,7 @@ function showSelMenu(){
   selMenu.onmousedown=e=>e.preventDefault();
   selMenu.onclick=async e=>{const a=e.target.closest("[data-sel]")?.dataset.sel;if(!a)return;hideSelMenu();
     if(a==="edit") return startEdit(own,txt);
-    if(a==="translate"){window.getSelection()?.removeAllRanges();return xlOpen(txt)}
+    if(a==="translate"){window.getSelection()?.removeAllRanges();return xlPop(txt,r,node)}
     if(a==="open") return openWiki(word);
     if(a==="anylink"){ // text that isn't Desk's own (tasks, mail, calendar, buttons…): only the note is made; the word then links itself everywhere
       if(!word) return; const n0=noteByTitle(word);
@@ -7010,11 +7020,49 @@ async function xlLoad(force){
     S.xl.stBusy=false;if(!same&&(viewId()==="translate"||isTr(S.q)))render()}
   catch(e){S.xl.stBusy=false}
 }
+/* ---------- Translate right where the text is (2026-11-30): a small window under the selection, language buttons on top.
+   The last language picked is remembered on this device (desk-xl-to, desk-xl-recent). Everything still lands in lookups. ---------- */
+const XLP_MORE=["en","ja","ru","sr","eo","zh","vi","ko","fr","de","es","it","pt","uk","pl","tr","ar","hi","th","id","nl","sv"];
+let xlPopEl=null;
+const xlLs=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}};
+const xlLsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+function xlPopLangs(){let r=[];try{r=JSON.parse(xlLs("desk-xl-recent","[]"))}catch(e){}
+  const cur=S.xl.pop?.to||"";return [cur,...r,...xlLangs(),"en","ja","ru","sr","eo"].filter((c,i,a)=>c&&a.indexOf(c)===i).slice(0,5)}
+function xlPopCtx(node){const v=viewId()||"home", t=node?.closest?.("[data-task],[data-topen]"), id=t?.dataset.task||t?.dataset.topen, task=id&&findTask(id);
+  return {view:v,...(task?{title:String(taskName(task)).slice(0,120)}:{})}}
+function xlPop(text,rect,node){
+  text=String(text||"").trim();if(!text)return;xlPopClose();
+  S.xl.pop={text,to:xlLs("desk-xl-to",""),ctx:xlPopCtx(node)};S.xl.cur=null;S.xl.err="";
+  xlPopEl=document.createElement("div");xlPopEl.className="xlpop";xlPopEl.setAttribute("role","dialog");xlPopEl.setAttribute("aria-label","Translate");
+  document.body.appendChild(xlPopEl);
+  if(innerWidth<700||!rect)xlPopEl.classList.add("sheet");
+  else{const w=Math.min(420,innerWidth-16);xlPopEl.style.width=w+"px";xlPopEl.style.left=Math.max(8,Math.min(innerWidth-w-8,rect.left))+"px";
+    const below=rect.bottom+8;xlPopEl.style.top=(below+260<innerHeight?below:Math.max(8,rect.top-268))+"px"}
+  xlPopRun(S.xl.pop.to);
+}
+function xlPopRun(to){const p=S.xl.pop;if(!p)return;p.to=to||"";
+  if(to){xlLsSet("desk-xl-to",to);let r=[];try{r=JSON.parse(xlLs("desk-xl-recent","[]"))}catch(e){}xlLsSet("desk-xl-recent",JSON.stringify([to,...r.filter(x=>x!==to)].slice(0,5)))}
+  xlRun(p.text,to||null,"desk",p.ctx)}
+function xlPopPaint(){
+  if(!xlPopEl||!S.xl.pop)return;const p=S.xl.pop, cur=S.xl.cur?.lookup, to=p.to||(cur&&cur.text===p.text?cur.to:"");
+  const btn=c=>`<button class="xlpl${c===to?" on":""}" data-xlpto="${esc(c)}" aria-pressed="${c===to}">${esc(xlName(c))}</button>`;
+  const more=XLP_MORE.filter(c=>!xlPopLangs().includes(c));
+  xlPopEl.innerHTML=`<div class="xlpbar">${xlPopLangs().map(btn).join("")}<select class="xlpmore" aria-label="More languages"><option value="">More…</option>${more.map(c=>`<option value="${esc(c)}">${esc(xlName(c))}</option>`).join("")}</select><button class="xlpx" aria-label="Close" title="Close (Esc)">×</button></div>
+    <p class="xlpsrc" data-noauto>${esc(p.text.length>160?p.text.slice(0,160)+"…":p.text)}</p>${S.xl.busy||S.xl.err||(cur&&cur.text===p.text)?xlResult(true):""}`;
+  xlPopEl.querySelectorAll("[data-xlpto]").forEach(b=>b.onclick=()=>xlPopRun(b.dataset.xlpto));
+  const m=xlPopEl.querySelector(".xlpmore");m.onchange=()=>{if(m.value)xlPopRun(m.value)};
+  xlPopEl.querySelector(".xlpx").onclick=xlPopClose;
+  wireXl();
+}
+function xlPopClose(){xlPopEl?.remove();xlPopEl=null;if(S.xl.pop)S.xl.pop=null}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&xlPopEl){e.preventDefault();e.stopImmediatePropagation();xlPopClose()}},true);
+document.addEventListener("mousedown",e=>{if(xlPopEl&&!xlPopEl.contains(e.target)&&!e.target.closest?.(".selmenu"))xlPopClose()},true);
+addEventListener("hashchange",()=>{if(xlPopEl)xlPopClose()});
 function xlOpen(text){S.xl.text=(text||"").trim();S.xl.err="";if(viewId()!=="translate"||xlConceptHash())location.hash="translate";if(S.xl.text)xlRun(S.xl.text)}
-async function xlRun(text,to,via){
+async function xlRun(text,to,via,ctx){
   text=(text||"").trim();if(!text)return;
   S.xl.text=text;S.xl.busy=true;S.xl.err="";S.xl.cur=null;render();
-  try{const v=await xlPost("/api/translate",{text,to:to!=null?to||undefined:(S.xl.to||undefined),via:via||"desk"});
+  try{const v=await xlPost("/api/translate",{text,to:to!=null?to||undefined:(S.xl.to||undefined),via:via||"desk",...(ctx?{ctx}:{})});
     S.xl.cur={...v,at:Date.now()};S.xl.busy=false;
     if(v.lookup&&!S.lookups.some(x=>x.id===v.lookup.id))S.lookups.unshift(v.lookup);
     if(v.lookup?.word&&!v.concept){S.xl.enriching=v.lookup.id;xlEnrich(v.lookup.id)}
@@ -7070,15 +7118,25 @@ function xlView(){
     ${st&&st.why&&!x.cur&&!x.busy?`<p class="sub xlwhy">${esc(st.why)}</p>`:""}${xlResult(false)}</section>`;
   const tabs=`<div class="mtabs xltabs" role="tablist" aria-label="Translate lists">${[["history","History",S.lookups.length],["words","Words",S.concepts.length],["cards","To Anki",sugg]].map(([k,l,n])=>`<button role="tab" class="mtab" data-xltab="${k}" aria-selected="${x.tab===k}">${l}${n?` <span class="sub">${n}</span>`:""}</button>`).join("")}</div>`;
   const body=x.tab==="words"?xlWords():x.tab==="cards"?xlToCards():xlHistory();
-  return head+box+tabs+body+xlSettings();
+  return head+box+xlBookLine()+tabs+body+xlSettings();
 }
+/* the language notebook: one private Rhizome Box page per language pair, sent once a night (desk/langbook.py) */
+function xlBookLine(){
+  const b=S.xl.book;if(!b){if(!S.xl.bookAt||Date.now()-S.xl.bookAt>60000){S.xl.bookAt=Date.now();api("GET","/api/langbook").then(v=>{S.xl.book=v;render()}).catch(()=>{})}return ""}
+  const when=b.lastOk?new Date(b.lastOk).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+  const url=b.site?b.site+"/"+encodeURIComponent(b.index).replace(/%20/g,"_"):"";
+  return `<p class="sub xlbook" data-noauto>Notebook in Rhizome Box · ${b.pairs.length} language pairs · ${when?"last sent "+esc(when):"not sent yet"}${b.error?` · <span class="xlerr">${esc(b.error)}</span>`:""} <button class="btn sm" id="xlBookSend"${S.xl.bookBusy?" disabled":""}>${S.xl.bookBusy?"Sending…":"Send now"}</button>${url?` <a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">Open</a>`:""}</p>`;
+}
+async function xlBookSend(){S.xl.bookBusy=true;render();
+  try{const r=await fetch("/api/langbook/push",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});S.xl.book=await r.json();toast(r.ok?"Sent to Rhizome Box":(S.xl.book.error||"Could not send"))}catch(e){toast("Could not send")}
+  S.xl.bookBusy=false;render()}
 function xlHistory(){
   const byKey={};for(const l of [...S.lookups].sort((a,b)=>(b.at||0)-(a.at||0))){const k=l.key||l.id;if(!byKey[k])byKey[k]={...l,n:0};byKey[k].n++}
   const rows=Object.values(byKey);
   if(!rows.length)return `<div class="card empty"><b>Nothing looked up yet</b>Translate something above, or type &gt; and a word in the search box. Google Translate pages and 「〜とは」 searches from Chrome arrive here within an hour.</div>`;
   const days={};for(const r of rows){const d=new Date(r.at||0).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});(days[d]=days[d]||[]).push(r)}
   const via={gtranslate:"via Google",search:"via Google search",reader:"Reader"};
-  return Object.entries(days).map(([d,xs])=>`<section class="card xlday"><div class="section-title">${esc(d)}<span class="count">${xs.length}</span></div>${xs.map(r=>`<div class="xlrow" data-noauto><button class="xlhit" data-xlopen="${esc(r.id)}"><b lang="${esc(xlTag(r.from))}">${esc(r.text)}</b>${r.pending?`<span class="sub"> · not translated yet</span>`:`<span class="xlarrow">→</span><span lang="${esc(xlTag(r.to))}">${esc(r.result)}</span>`}</button><span class="sub xltags">${fmtTime(r.at||0)}${r.n>1?` · ×${r.n}`:""}${via[r.via]?` · ${via[r.via]}`:""}${r.conceptId?` · <a href="#concept/${esc(r.conceptId)}">concept</a>`:""}</span><button class="xlx" data-xldel="${esc(r.id)}" aria-label="Remove from history" title="Remove (it will not come back)">×</button></div>`).join("")}</section>`).join("");
+  return Object.entries(days).map(([d,xs])=>`<section class="card xlday"><div class="section-title">${esc(d)}<span class="count">${xs.length}</span></div>${xs.map(r=>`<div class="xlrow" data-noauto><button class="xlhit" data-xlopen="${esc(r.id)}"><b lang="${esc(xlTag(r.from))}">${esc(r.text)}</b>${r.pending?`<span class="sub"> · not translated yet</span>`:`<span class="xlarrow">→</span><span lang="${esc(xlTag(r.to))}">${esc(r.result)}</span>`}</button><span class="sub xltags">${fmtTime(r.at||0)}${r.n>1?` · ×${r.n}`:""}${via[r.via]?` · ${via[r.via]}`:""}${r.ctx?.view&&r.ctx.view!=="translate"?` · from ${esc(r.ctx.title?"task “"+r.ctx.title.slice(0,40)+"”":r.ctx.view)}`:""}${r.conceptId?` · <a href="#concept/${esc(r.conceptId)}">concept</a>`:""}</span><button class="xlx" data-xldel="${esc(r.id)}" aria-label="Remove from history" title="Remove (it will not come back)">×</button></div>`).join("")}</section>`).join("");
 }
 function xlWords(){
   const langs=xlLangs(), f=S.xl.lang||"all", cnt=c=>(c.members||[]).reduce((a,m)=>a+(m.count||0),0);
@@ -7156,6 +7214,7 @@ function wireXl(){
   document.querySelectorAll("[data-xldel]").forEach(b=>b.onclick=()=>xlDel(b.dataset.xldel));
   document.querySelectorAll("[data-xlsplit]").forEach(b=>b.onclick=()=>xlSplit(b.dataset.xlsplit));
   $("#xlSave")&&($("#xlSave").onclick=xlSaveSettings);
+  $("#xlBookSend")&&($("#xlBookSend").onclick=xlBookSend);
   $("#xlGloss")&&($("#xlGloss").onchange=()=>xlPutConcept({gloss:$("#xlGloss").value.trim().slice(0,120)},"Saved"));
   $("#xlNoteSave")&&($("#xlNoteSave").onclick=()=>xlPutConcept({note:$("#xlNote").value.slice(0,5000)},"Saved"));
   $("#xlMergeQ")&&($("#xlMergeQ").oninput=()=>{S.xl.merge=$("#xlMergeQ").value});
@@ -7490,7 +7549,7 @@ function lgmDraw(){ // keeps the map (and its zoom) when nothing it shows has ch
   if($("#lgmView")&&S.lgm.sig===sig&&r.kind==="map")return;
   S.lgm.sig=sig;$("#view").innerHTML=searchResults()+`<div id="lgmView" class="lgm">${lgmView()}</div>`;wire();wireLm();
   if(r.kind==="map"&&S.lgm.vb)lgmRedrawLayers()}
-function render(){
+function render(){queueMicrotask(xlPopPaint);
   if(S.wf&&viewId()!=="wifi")S.wf=null;
   rdThemeBody(); // a book's page color covers the screen only while the book is open // Wi-Fi QR: leaving the screen drops the code
   if(S.ed){if(viewId()==="notes"&&S.noteId===S.ed.id)return;edClose();return}
@@ -11849,7 +11908,7 @@ $("#nextBtn").onclick=()=>openStuck();
 document.addEventListener("keydown",e=>{const t=e.target.tagName;if(t==="INPUT"||t==="TEXTAREA"||t==="SELECT")return;
   if(e.key==="n"||e.key==="N"){e.preventDefault();openNote()}
   if(e.key==="c"||e.key==="C"){if(e.metaKey||e.ctrlKey)return;e.preventDefault();openAsk()}
-  if(e.key==="t"||e.key==="T"){if(e.metaKey||e.ctrlKey)return;e.preventDefault();const sel=(window.getSelection?.()?.toString()||"").trim();if(LOCALAPI&&sel&&$("#rdBody")?.contains(window.getSelection()?.anchorNode))rdSelCheck(true);else if(LOCALAPI&&sel&&sel.length<=5000)xlOpen(sel);else openTask(null)} // T with text selected: translate it
+  if(e.key==="t"||e.key==="T"){if(e.metaKey||e.ctrlKey)return;e.preventDefault();const sel=(window.getSelection?.()?.toString()||"").trim();if(LOCALAPI&&sel&&$("#rdBody")?.contains(window.getSelection()?.anchorNode))rdSelCheck(true);else if(LOCALAPI&&sel&&sel.length<=5000){const sl=window.getSelection(),rr=sl.rangeCount?sl.getRangeAt(0).getBoundingClientRect():null,an=sl.anchorNode;xlPop(sel,rr,an&&(an.nodeType===1?an:an.parentElement))}else openTask(null)} // T with text selected: translate it
   if(e.key==="g"||e.key==="G"){if(e.metaKey||e.ctrlKey)return;e.preventDefault();openStuck()}
   if(e.key==="a"||e.key==="A"){if(e.metaKey||e.ctrlKey||e.altKey||$("#modal").firstChild)return;e.preventDefault();openAll()}
   if(e.key==="/"){e.preventDefault();$("#q").focus()}

@@ -11,6 +11,10 @@ If one address fails, the last good calendar stays and the reason is kept in mem
 
   python3 desk/gcal_ics.py once     read now and write the Desk's calendar
   python3 desk/gcal_ics.py status   is an address saved, when it was last read, and the last error
+
+English titles (2026-11-30): the Desk's screen is in English, so a title with Japanese or Chinese letters is shown in
+English (`english_titles`, Translate's engine and cache: a title is translated once). The original stays in `titleOrig`.
+Google itself is not changed here (the user's own events were renamed once, by hand, on 2026-11-30).
 """
 import json
 import re
@@ -160,6 +164,39 @@ def events(evs, lo, hi):
     return out
 
 
+CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+MAX_NEW = 20  # titles sent to the translator in one pass; the rest wait for the next one (5 minutes)
+
+
+def english_titles(rows, tr=None):
+    """Rows whose title has CJK letters get an English `title` and keep the original in `titleOrig`.
+    `tr(text) -> str` translates; a failure keeps the original. Each distinct title is translated once."""
+    if tr is None:
+        tr = _translate_en
+    done, new = {}, 0
+    for r in rows:
+        t = r.get("title") or ""
+        if not CJK.search(t):
+            continue
+        if t not in done:
+            if new >= MAX_NEW:
+                continue
+            try:
+                done[t] = (tr(t) or "").strip()
+            except Exception:  # noqa: BLE001 - a title that cannot be translated stays as it is
+                done[t] = ""
+            new += 1
+        en = done[t]
+        if en and en != t:
+            r["titleOrig"], r["title"] = t, en
+    return rows
+
+
+def _translate_en(text):
+    import translate
+    return translate.translate(text, to="en", source=None)["result"]
+
+
 def window(now=None):
     now = now or time.time()
     day = datetime.fromtimestamp(now).astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -186,7 +223,7 @@ def once(write):
             _state["error"] = f"Could not read the calendar ({type(e).__name__})"  # never the URL: it is the secret
             return None
     lo, hi = window()
-    rows = events(evs, lo, hi)
+    rows = english_titles(events(evs, lo, hi))
     write({"events": rows, "generated_at": time.strftime("%b %-d, %-I:%M %p"), "fetchedAt": int(time.time() * 1000),
            "via": "ical"})
     _state.update(ok=time.time(), error="", count=len(rows))

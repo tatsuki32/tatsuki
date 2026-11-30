@@ -77,6 +77,7 @@ import card_media  # flashcard photos from Wikimedia Commons (desk/card_media.py
 import reader
 import reader_pages  # Reader "Pages": a PDF as printed, with notes written on top (app/pdfpages.swift)
 import reader_drive  # Reader: books picked from Google Drive (read only, the Transcribe connection)
+import langbook  # every word and sentence looked up -> one private Rhizome Box page per language pair, nightly
 import reader_notes  # Reader: the Rhizome Box page beside a book (its own key; the page never sees it)
 import reader_parallel  # Reader side by side: a chapter and its translation (sent to Claude only when asked)
 import langmap  # Language Map: countries, languages, regions and peoples from public data (desk/langmap.py, langmap_build.py)
@@ -1220,6 +1221,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, reader.voices_for(parse_qs(urlsplit(self.path).query).get("lang", ["en"])[0]))
         if path == "/api/rhizomebox":  # how much of Rhizome Box's room is used (numbers only)
             return self.send(200, rhizomebox_backup.usage() if PORT == 4747 else {})
+        if path == "/api/langbook":  # the language notebook pages in Rhizome Box (desk/langbook.py)
+            return self.send(200, langbook.status(load_locked("lookups"), load_locked("cards")))
         if path == "/api/words":  # every word looked up or put in Anki, per language (desk/words.py)
             return self.send(200, words.state(load_locked))
         if path.split("?")[0] == "/api/words/preview":  # what the Rhizome Box pages would say
@@ -1532,6 +1535,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*reader.add_file(self.rfile.read(n), unquote(self.headers.get("X-File-Name") or "")))
         if urlsplit(self.path).path in ("/api/words/hide", "/api/words/publish") and method in ("PUT", "POST"):
             return self.words_write(urlsplit(self.path).path)
+        if method == "POST" and urlsplit(self.path).path == "/api/langbook/push":  # "Send now": the changed pages, whatever the hour
+            st = langbook.push(load_locked("lookups"), load_locked("cards"))
+            return self.send(200 if not st.get("error") else 502, {**langbook.status(load_locked("lookups"), load_locked("cards")), "error": st.get("error", "")})
         if method == "POST" and urlsplit(self.path).path == "/api/routine/open":
             return self.routine_open()
         if method == "POST" and urlsplit(self.path).path in ("/api/anki/open", "/api/anki/sync"):
@@ -2168,6 +2174,7 @@ if __name__ == "__main__":
         threading.Thread(target=anki.watch, args=(cards.Store(load_locked, upsert),), daemon=True).start()  # words -> Anki, every minute
         threading.Thread(target=card_media.watch, args=(cards.Store(load_locked, upsert),), daemon=True).start()  # photos for cards, every 2 minutes
         threading.Thread(target=words.watch, args=(load_locked,), daemon=True).start()  # Anki's learned words, Rhizome Box word pages
+        threading.Thread(target=langbook.watch, args=(load_locked,), daemon=True).start()  # language notebook -> Rhizome Box, once a night after 4:10  # Anki's learned words, Rhizome Box word pages
         try:
             lifelog.ensure_log_habits()  # "Log sleep" / "Log meals": tick themselves when a record arrives
         except Exception as e:
