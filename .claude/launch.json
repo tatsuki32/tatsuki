@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "desk-aitatsuki-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "T=/tmp/claude/desk-aitatsuki-test && mkdir -p $T/data && cd desk && export DESK_DATA_DIR=$T/data AITATSUKI_DIR=$T/ai OMNIVOICE_PORT=8778 && DESK_PORT=${PORT:-4768} exec python3 server.py"],
+      "port": 4768
+    },
+    {
       "name": "rhizomebox-test",
       "runtimeExecutable": "bash",
       "runtimeArgs": ["-c", "cd rhizomebox && D=/tmp/claude/rhizomebox-test && npx wrangler d1 execute rhizomebox --local --persist-to $D --file schema.sql -y >/dev/null && exec npx wrangler dev --local --persist-to $D --port ${PORT:-8794} --var REFLECT_KEY:test-reflect-key-0000000000 --var NOTES_KEY:test-notes-key-00000000000000 --var BASE_URL:http://localhost:${PORT:-8794}"],

@@ -3,7 +3,8 @@
 Runs in desk/omnivoice/engine/venv (Python 3.11, torch). The Desk (desk/eo_tts.py) starts it when needed and it quits by itself
 after IDLE seconds without a request, so the ~2.5 GB model is in memory only while reading. Listens on 127.0.0.1 only.
 
-  POST /speak {"text", "voice": "female"|"male"|"auto", "lang": "eo", "speed": 0.7-1.3, "steps"} -> WAV (24 kHz, 16-bit mono)
+  POST /speak {"text", "voice": "female"|"male"|"auto"|"me:<lang>", "lang": "eo", "speed": 0.7-1.3, "steps"} -> WAV (24 kHz, 16-bit mono)
+       "me:ja" / "me:en" = AI Tatsuki: the voice is cloned from desk/data/aitatsuki/voice/<lang>.wav (desk/aitatsuki.py picks it)
   GET  /ping -> {"ok": true}
   python speak_server.py --selftest      loads the model and writes engine/selftest.wav
 """
@@ -22,7 +23,9 @@ os.environ.setdefault("HF_HOME", os.path.join(ENGINE, "hf"))
 PORT = int(os.environ.get("OMNIVOICE_PORT", "8793"))
 IDLE = 1800
 VOICES = {"female": "female, middle-aged, moderate pitch", "male": "male, middle-aged, low pitch"}
+ME_DIR = os.path.join(os.environ.get("AITATSUKI_DIR") or os.path.join(os.path.dirname(HERE), "data", "aitatsuki"), "voice")
 _model = None
+_prompts = {}  # lang -> (wav mtime, voice clone prompt)
 _lock = threading.Lock()
 _last = time.time()
 
@@ -52,12 +55,36 @@ def wav_bytes(samples, rate=24000):
 STEPS = int(os.environ.get("OMNIVOICE_STEPS", "8"))  # the model default is 32; 8 makes a sentence faster than it plays (M-series Mac)
 
 
+def me_prompt(lang):
+    """Tatsuki's reference voice for a language, made into a clone prompt once per picked clip."""
+    if lang not in ("ja", "en"):
+        raise ValueError("unknown voice")
+    wav = os.path.join(ME_DIR, lang + ".wav")
+    stamp = os.path.getmtime(wav)  # missing -> OSError -> the caller answers 500
+    hit = _prompts.get(lang)
+    if hit and hit[0] == stamp:
+        return hit[1]
+    try:
+        with open(os.path.join(ME_DIR, lang + ".json"), encoding="utf-8") as f:
+            ref_text = json.load(f).get("text") or None
+    except (OSError, ValueError):
+        ref_text = None
+    if ref_text is None:
+        raise ValueError("the reference clip has no words yet")
+    prompt = model().create_voice_clone_prompt(ref_audio=wav, ref_text=ref_text)
+    _prompts[lang] = (stamp, prompt)
+    return prompt
+
+
 def speak(text, voice="female", lang=None, speed=None, steps=None):
     text = " ".join(str(text or "").split())[:1200]
     if not text:
         raise ValueError("no text")
     with _lock:
-        kw = {"instruct": VOICES[voice]} if voice in VOICES else {}
+        if str(voice).startswith("me:"):
+            kw = {"voice_clone_prompt": me_prompt(voice[3:])}
+        else:
+            kw = {"instruct": VOICES[voice]} if voice in VOICES else {}
         if speed and abs(float(speed) - 1) > 0.01:
             kw["speed"] = min(1.3, max(0.7, float(speed)))
         audio = model().generate(text=text, language=lang or None, num_step=int(steps or STEPS), **kw)
@@ -76,7 +103,7 @@ class H(BaseHTTPRequestHandler):
         global _last
         _last = time.time()
         if self.path == "/ping":
-            return self._send(200, json.dumps({"ok": True, "loaded": _model is not None}).encode())
+            return self._send(200, json.dumps({"ok": True, "loaded": _model is not None, "clone": True}).encode())
         self._send(404, b"{}")
 
     def do_POST(self):

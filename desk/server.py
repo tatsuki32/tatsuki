@@ -34,6 +34,7 @@ import bank
 import accounts
 import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import netspeed
+import aitatsuki
 import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, every round in the morning (desk/lifebots.py)
 import daily_mail  # yesterday's record (sleep, steps, meals, money, tasks, screen, focus) -> one Japanese mail in the own inbox each morning
 import music  # free songs for Study Focus: playlists and a song of the day (desk/music.py)
@@ -1245,6 +1246,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, nature.view())
         if path == "/api/netspeed":
             return self.send(200, netspeed.view())
+        if path == "/api/aitatsuki":  # AI Tatsuki: the picked voice and the clips to pick from (desk/aitatsuki.py)
+            return self.send(200, aitatsuki.view())
+        m = re.match(r"^/api/aitatsuki/clip/([0-9a-f]{32}-\d+)\.wav$", path)
+        if m:  # one candidate clip of Tatsuki's own voice, cut from a Transcribe recording on the fly
+            code, out = aitatsuki.clip(m.group(1))
+            return self.send(code, out, "audio/wav") if code == 200 else self.send(code, out)
         if path == "/api/lifebots":
             return self.send(200, {**lifebots.view(), "mail": daily_mail.status()})
         if path == "/api/dailymail/preview":  # the mail as it would go now; nothing is sent
@@ -1668,6 +1675,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(415, {"error": "json only"})
             lifebots.run(force=True)
             return self.send(200, lifebots.view())
+        if method == "POST" and urlsplit(self.path).path in ("/api/aitatsuki/scan", "/api/aitatsuki/voice", "/api/aitatsuki/say"):
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            sub = urlsplit(self.path).path.rsplit("/", 1)[1]
+            if sub == "scan":
+                aitatsuki.start_scan()
+                return self.send(200, aitatsuki.view())
+            if sub == "voice":
+                return self.send(*aitatsuki.use(rec.get("id"), rec.get("lang")))
+            code, out = aitatsuki.say(rec.get("text"), rec.get("lang"))
+            return self.send(code, out, "audio/mp4") if code == 200 else self.send(code, out)
         if method == "POST" and urlsplit(self.path).path == "/api/netspeed/run":
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})

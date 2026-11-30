@@ -906,6 +906,9 @@ button.hname:hover{color:var(--ink)}
 .mcbh{font-size:var(--t2);font-weight:700;margin:var(--s4) 0 var(--s1)}
 .mccode{display:block;max-width:100%;overflow-wrap:anywhere;font-size:var(--t1);color:var(--ink);background:var(--line);padding:var(--s2);border-radius:var(--r-s)}
 .nsgo{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.aitrow{display:flex;gap:var(--s2);align-items:flex-start;padding:var(--s2) 0;border-top:1px solid var(--line)}
+.aitrow .aitw{flex:1;min-width:0;overflow-wrap:anywhere}
+.aitrow .aitw .sub{display:block}
 /* Small Utilities: one tool per tab, each with one focus */
 .utp{max-width:640px}
 .utp .mfocus>*{max-width:100%}
@@ -2691,6 +2694,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="memolink")+1,0,{id:"money",
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="money")+1,0,{id:"screentime",e:"📱",label:"Screen Time",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"webhistory",e:"🌐",label:"Web History",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"netspeed",e:"📶",label:"Internet Speed",g:"write"});
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="netspeed")+1,0,{id:"aitatsuki",e:"🗣️",label:"AI Tatsuki",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"pc",e:"🖥️",label:"PC",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="bodyhabits")+1,0,{id:"footprint",e:"🌍",label:"Footprint",g:"body"}); // rough daily CO2e from screens, AI, meals, spending and trips (desk/footprint.py)
 if(LOCALAPI) VIEWS.push({id:"usage",e:"📊",label:"Usage",g:"write"}); // which parts of Desk get used, and the weekly re-arrangement (desk/usage.py)
@@ -6231,7 +6235,7 @@ const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make
 const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
-  notes:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",
+  notes:"make",aitatsuki:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
@@ -7590,6 +7594,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="cards"){$("#view").innerHTML=searchResults()+cardsView();wire();wireCd();if(location.hash==="#cards/review"&&!S.cd.rev)openReview({deck:S.cd.deck});return}
   if(viewId()==="mailclean"){mcLoad();$("#view").innerHTML=searchResults()+mcView();wire();wireMc();return}
   if(viewId()==="footprint"){fpLoad();$("#view").innerHTML=searchResults()+fpView();wire();wireFp();return}
+  if(viewId()==="aitatsuki"){aitLoad();$("#view").innerHTML=searchResults()+aitView();wire();wireAit();return}
   if(viewId()==="netspeed"){nsLoad();$("#view").innerHTML=searchResults()+nsView();wire();wireNs();return}
   if(viewId()==="wifi"){wfLoad();if(!$("#wfView")||!document.activeElement?.closest?.(".wffield"))wfDraw();return} // a redraw from elsewhere never takes the password being typed
   if(viewId()==="transcribe"){trLoad();mnLoad();if(Date.now()-(S.traCheck||0)>60000){S.traCheck=Date.now();trAutoLoad(true)}$("#view").innerHTML=searchResults()+trView();wire();wireTr();return}
@@ -7933,6 +7938,47 @@ function nsView(){
   const places=mpanel("By location","Median down / up (Mbps)",d.places.map(p=>nsRow(p.name,`${nsMbps(p.down)} / ${nsMbps(p.up)}`,`${p.count} tests · last ${esc(nsWhen(p.at))}`)).join(""));
   const past=d.count>1?mpanel("History","Down / up (Mbps)",d.history.map(h=>nsRow(nsWhen(h.at),`${nsMbps(h.down)} / ${nsMbps(h.up)}`,esc(h.place))).join("")):"";
   return `<div class="money nsp" data-noauto>${head}${main}${can}${reply}${link}${places}${past}</div>`;
+}
+/* AI Tatsuki, step 1: pick Tatsuki's own voice from Transcribe recordings and hear it (desk/aitatsuki.py). Nothing leaves the Mac. */
+async function aitLoad(force){
+  if(!LOCALAPI||S.aitBusy||(!force&&S.ait&&Date.now()-(S.aitAt||0)<30000))return;
+  S.aitBusy=true;S.aitAt=Date.now();
+  try{const v=await api("GET","/api/aitatsuki"),same=JSON.stringify(v)===JSON.stringify(S.ait);S.ait=v;S.aitErr=false;S.aitBusy=false;if(!same&&viewId()==="aitatsuki")render();aitWatch()}
+  catch(e){const was=S.aitErr;S.aitErr=true;S.aitBusy=false;if(!was&&viewId()==="aitatsuki")render()}
+}
+function aitWatch(){clearTimeout(S.aitTimer);if(!S.ait?.scan?.running)return;S.aitTimer=setTimeout(()=>aitLoad(true),3000)}
+const AITLANG={ja:"Japanese",en:"English"};
+function aitView(){
+  const head=`<h1>AI Tatsuki</h1>`;
+  if(S.aitErr)return `<div class="money">${head}<p class="due">Could not load. Restarting the server may help.</p></div>`;
+  const d=S.ait;if(!d)return `<div class="money">${head}<p class="due">Loading…</p></div>`;
+  const v=d.voices||{},has=Object.keys(v).length>0;
+  const hear=has?`<section class="card mfocus" aria-label="Your voice"><p class="mtalk">This is how AI Tatsuki sounds now.</p><div class="nsgo"><button class="btn primary" data-aitsay="en">Hear “${esc(d.greeting.en)}”</button><button class="btn" data-aitsay="ja">Hear “${esc(d.greeting.ja)}”</button></div><div class="nsgo"><input id="aitText" class="inp" type="text" placeholder="Type any sentence to hear it" aria-label="Sentence to hear" style="flex:1 1 220px;min-width:0;width:auto"><button class="btn" id="aitSayAny">Speak</button></div><p class="due" id="aitMsg" role="status">The first sentence takes up to a minute while the voice engine starts. After that, a few seconds each.</p></section>`
+    :`<section class="card mfocus"><p class="mtalk">Pick a clip of your voice below. AI Tatsuki will speak in a voice like it.</p><p class="due">Only clips from recordings where your microphone held just you (Meeting and Mic only). Nothing leaves this Mac.</p></section>`;
+  const mine=has?`<p class="due">Using: ${Object.entries(v).map(([l,x])=>`${AITLANG[l]} clip, picked ${esc(new Date(x.at*1000).toLocaleDateString("en-US",{month:"short",day:"numeric"}))}`).join(" · ")}</p>`:"";
+  const list=(d.candidates||[]).map(c=>{const used=Object.values(v).some(x=>x.from===c.id);
+    return `<div class="aitrow"><button class="btn" data-aitplay="${esc(c.id)}" aria-label="Play clip">Play</button><span class="aitw"><span class="sub">${esc(c.title||"Recording")} · ${Math.floor(c.start/60)}:${String(c.start%60).padStart(2,"0")} · ${esc(AITLANG[c.lang]||c.lang||"")}</span>${esc(c.text||"")}</span>${used?`<span class="due">In use</span>`:`<button class="btn" data-aituse="${esc(c.id)}">Use this voice</button>`}</div>`}).join("");
+  const scan=d.scan?.running?`<span class="due" role="status">Looking through your recordings…</span>`:`<button class="btn" id="aitScan">Look again</button>`;
+  const pick=mpanel("Your voice","Clips where only you speak, 8 seconds each",mine+(list||`<p class="due">No clips yet.</p>`)+`<div class="nsgo">${scan}</div>`+(d.scan?.error?`<p class="due" role="alert">${esc(d.scan.error)}</p>`:""));
+  const note=`<p class="sub">The voice engine (OmniVoice) is for personal use only. Talking, the avatar and the phone come in the next steps.</p>`;
+  return `<div class="money nsp" data-noauto>${head}${hear}${pick}${note}</div>`;
+}
+let aitAudio=null;
+function aitPlay(url,btn){try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);if(btn){btn.disabled=true;aitAudio.onended=aitAudio.onerror=()=>{btn.disabled=false}}aitAudio.play().catch(()=>{if(btn)btn.disabled=false})}
+async function aitSay(text,lang,btn){
+  const m=$("#aitMsg");if(btn)btn.disabled=true;if(m)m.textContent="Making the sound…";
+  try{const r=await fetch("/api/aitatsuki/say",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,lang})});
+    if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||"Could not make the sound")}
+    const url=URL.createObjectURL(await r.blob());if(m)m.textContent="";aitPlay(url,btn)}
+  catch(e){if(m)m.textContent=e.message;if(btn)btn.disabled=false}
+}
+function wireAit(){
+  document.querySelectorAll("[data-aitplay]").forEach(b=>b.onclick=()=>aitPlay("/api/aitatsuki/clip/"+encodeURIComponent(b.dataset.aitplay)+".wav",b));
+  document.querySelectorAll("[data-aituse]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{S.ait=await api("POST","/api/aitatsuki/voice",{id:b.dataset.aituse});render();toast("Voice saved")}catch(e){b.disabled=false;toast("Could not save the voice")}});
+  document.querySelectorAll("[data-aitsay]").forEach(b=>b.onclick=()=>aitSay(S.ait.greeting[b.dataset.aitsay],b.dataset.aitsay,b));
+  const any=$("#aitSayAny"),t=$("#aitText");
+  if(any&&t){const go=()=>{const x=t.value.trim();if(x)aitSay(x,/[\u3040-\u30ff\u4e00-\u9fff]/.test(x)?"ja":"en",any)};any.onclick=go;t.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
+  const sc=$("#aitScan");if(sc)sc.onclick=async()=>{sc.disabled=true;try{S.ait=await api("POST","/api/aitatsuki/scan",{});render();aitWatch()}catch(e){sc.disabled=false}};
 }
 function wireNs(){const b=$("#nsRun");if(b)b.onclick=nsStart}
 /* Wi-Fi QR (#wifi): a code that joins the Wi-Fi this Mac is on. desk/wifi_qr.py reads the name and asks the keychain for the
@@ -11746,7 +11792,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   followers:"Instagram followers, fans, who does not follow back, unfollowers, CSV, look up an ID インスタ フォロワー 管理 ファン 片思い",site:"tany.im company site visitors, inquiries, search, SEO, heat map アクセス解析 サイト 計測",
   screentime:"time spent in apps and sites スクリーンタイム",pc:"running apps, memory and CPU, close apps PC メモリ",
   reader:"read a book or pasted text with read-aloud, tap a word for its meaning and add it to Anki 読む 本 リーダー 読み上げ 洋書 epub",cards:"words on their way to Anki, Anki status, send to Anki, flashcards 暗記カード 単語 Anki アンキ 単語帳 復習",
-  netspeed:"measure internet speed 回線 速度 Wi-Fi",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
+  netspeed:"measure internet speed 回線 速度 Wi-Fi",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
   log:"Claude's daily work report Claude Log 日報",timelog:"time tracking 時間",tools:"all tools as cards ツール",
   lifeos:"Life OS small tools ライフOS",gear:"belongings list, export 持ち物",usage:"which parts of Desk you use 使い方",
   utilities:"QR code, character count, URL shortener, PDF compression 小さな道具 QR 文字数 短縮 PDF圧縮",
