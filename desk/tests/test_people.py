@@ -74,7 +74,12 @@ class PeopleTest(unittest.TestCase):
         self.assertEqual(mai[0]["titleSure"], "linkedin")
         self.assertEqual(mai[0]["fbSince"], "2017-07-14")
         self.assertIn("linkedin", mai[0]["relations"])
-        self.assertTrue(self.find("Ken Example"))
+        ken = self.find("Ken Example")
+        self.assertEqual(len(ken), 1)
+        self.assertIn("messenger", ken[0]["relations"])  # a Facebook friend he messaged
+        phone = self.find("Phone Only Person")[0]
+        self.assertIn("phonebook", phone["relations"])
+        self.assertTrue(phone["phones"])
         jiro = self.find("鈴木 次郎")[0]
         self.assertEqual(jiro["title"], "パートナー")  # the newer card (Eight, 2026)
 

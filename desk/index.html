@@ -10414,7 +10414,7 @@ if(LOCALAPI){mdlLoad();setInterval(()=>{if(["home","deadlines"].includes(viewId(
    Google Sheet "People DB". Ask = who could help / who fits an introduction request (Claude sees no names or contacts).
    Edits here go to the sheet; edits in the sheet come back within 5 minutes. Requirements: https://claude.ai/artifact/DJC3KQpqi4jJB2sd1qSS3J */
 S.ppl={data:null,at:0,tab:(()=>{try{return localStorage.getItem("desk-ppltab")||"ask"}catch(e){return "ask"}})(),q:"",rel:"",field:"",country:"",more:1,ask:null,asking:false,askText:"",askMode:"help",home:null};
-const PPLREL={card:"Card",facebook:"Facebook",fbfollow:"FB follow",instagram:"Instagram",linkedin:"LinkedIn",friend:"Friend",sns:"SNS",x:"X",line:"LINE"};
+const PPLREL={card:"Card",facebook:"Facebook",messenger:"Messenger",phonebook:"Phone contacts",fbfollow:"FB follow",instagram:"Instagram",linkedin:"LinkedIn",friend:"Friend",sns:"SNS",x:"X",line:"LINE"};
 const PPLSURE={public:"Checked online",card:"From the card",you:"Set by you",friend:"From Friends DB",linkedin:"From LinkedIn"};
 const pplId=()=>{const h=(location.hash||"").slice(1);return /^people\//.test(h)?decodeURIComponent(h.slice(7)):""};
 async function pplLoad(force){

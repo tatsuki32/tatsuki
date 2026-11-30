@@ -44,6 +44,10 @@ def make(folder):
                 "Mai,Nguyen,https://www.linkedin.com/in/mai-example,,Saigon Example Co,Head of CX,05 Mar 2025\n")
     with open(os.path.join(srcdir, "facebook", "your_friends.json"), "w") as f:
         json.dump({"friends_v2": [{"name": "Mai Nguyen", "timestamp": 1500000000}, {"name": "Ken Example", "timestamp": 1600000000}]}, f)
+    with open(os.path.join(srcdir, "facebook", "people_and_friends.json"), "w", encoding="utf-8") as f:
+        json.dump([{"label_values": [{"label": "名前", "value": "Ken Example"}]}], f, ensure_ascii=False)
+    with open(os.path.join(srcdir, "facebook", "your_imported_contacts.json"), "w", encoding="utf-8") as f:
+        json.dump([{"label_values": [{"label": "連絡先名", "value": "Phone Only Person"}, {"label": "連絡先ポイント", "value": "09012345678"}]}], f, ensure_ascii=False)
     with open(os.path.join(srcdir, "IGExporter-test_account-2-following.csv"), "w", encoding="utf-8-sig") as f:
         f.write("User ID,Username,Full Name,Followed by You\n1,lin.chen.ig,Lin Chen,true\n2,only_ig_person,Only Person,true\n")
     ig = os.path.join(folder, "ig", "test_account", "imports")

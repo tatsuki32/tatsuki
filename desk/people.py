@@ -495,6 +495,37 @@ def parse_local():
             since = datetime.fromtimestamp(x["timestamp"], HCMC).date().isoformat() if x.get("timestamp") else ""
             recs.append({"src": "Facebook export", "row": i, "rawName": name, "name": name, "relation": "facebook" if not tie else "fbfollow",
                          "fbSince": since if not tie else "", "fbTie": tie})
+    # contacts kept by Facebook (address book synced from Instagram, imported contacts) and the people messaged
+    def labels(entry):
+        out = {}
+        for e in entry.get("label_values") or entry.get("dict") or []:
+            out[_fb_text(e.get("label", ""))] = _fb_text(str(e.get("value") or ""))
+        return out
+    try:
+        with open(os.path.join(fb, "synced_contacts_from_instagram.json"), encoding="utf-8") as fh:
+            synced = json.load(fh)
+        synced = [labels(x) for lv in synced.get("label_values") or [] for x in lv.get("vec") or []]
+    except (OSError, ValueError, AttributeError):
+        synced = []
+    try:
+        with open(os.path.join(fb, "your_imported_contacts.json"), encoding="utf-8") as fh:
+            synced += [labels(x) for x in json.load(fh)]
+    except (OSError, ValueError):
+        pass
+    for i, d in enumerate(synced, start=1):
+        name = clean_name(d.get("連絡先名") or d.get("Address book name") or "")
+        point = d.get("連絡先ポイント") or d.get("Contact point") or ""
+        mails, bad = split_mails(point)
+        recs.append({"src": "Phone contacts", "row": i, "rawName": name, "name": name, "mails": mails,
+                     "phones": [] if mails else split_phones("携帯:" + point), "relation": "phonebook"})
+    try:
+        with open(os.path.join(fb, "people_and_friends.json"), encoding="utf-8") as fh:
+            talked = [labels(x) for x in json.load(fh)]
+    except (OSError, ValueError):
+        talked = []
+    for i, d in enumerate(talked, start=1):
+        name = clean_name(d.get("名前") or d.get("Name") or "")
+        recs.append({"src": "Messenger", "row": i, "rawName": name, "name": name, "relation": "messenger"})
     return recs
 
 
