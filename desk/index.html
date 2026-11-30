@@ -10414,8 +10414,8 @@ if(LOCALAPI){mdlLoad();setInterval(()=>{if(["home","deadlines"].includes(viewId(
    Google Sheet "People DB". Ask = who could help / who fits an introduction request (Claude sees no names or contacts).
    Edits here go to the sheet; edits in the sheet come back within 5 minutes. Requirements: https://claude.ai/artifact/DJC3KQpqi4jJB2sd1qSS3J */
 S.ppl={data:null,at:0,tab:(()=>{try{return localStorage.getItem("desk-ppltab")||"ask"}catch(e){return "ask"}})(),q:"",rel:"",field:"",country:"",more:1,ask:null,asking:false,askText:"",askMode:"help",home:null};
-const PPLREL={card:"Card",facebook:"Facebook",instagram:"Instagram",friend:"Friend",sns:"SNS",x:"X",linkedin:"LinkedIn",line:"LINE"};
-const PPLSURE={public:"Checked online",card:"From the card",you:"Set by you",friend:"From Friends DB"};
+const PPLREL={card:"Card",facebook:"Facebook",fbfollow:"FB follow",instagram:"Instagram",linkedin:"LinkedIn",friend:"Friend",sns:"SNS",x:"X",line:"LINE"};
+const PPLSURE={public:"Checked online",card:"From the card",you:"Set by you",friend:"From Friends DB",linkedin:"From LinkedIn"};
 const pplId=()=>{const h=(location.hash||"").slice(1);return /^people\//.test(h)?decodeURIComponent(h.slice(7)):""};
 async function pplLoad(force){
   if(!LOCALAPI||S.ppl.loading||(!force&&S.ppl.at&&Date.now()-S.ppl.at<60000))return;S.ppl.loading=true;
@@ -10443,6 +10443,7 @@ function pplPerson(p){
   <section class="card mpanel pplcard"><p><b>${esc([p.company,p.dept].filter(Boolean).join(" · ")||"No company")}</b></p><p>${esc(p.title||"")}</p>
     <p class="sub">${sure?esc(sure):""}${p.titleUrl?` · <a href="${esc(p.titleUrl)}" target="_blank" rel="noopener">source</a>`:""}${p.checked?` · looked up ${esc(p.checked)}`:""}${p.titleSure==="card"?" · may be out of date: ask before you introduce":""}</p>
     <p class="pplrels">${pplRels(p)}</p>
+    ${[p.igTie&&"Instagram: "+p.igTie,p.fbSince&&"Facebook friends since "+p.fbSince,p.fbTie&&"Facebook: "+p.fbTie,p.liSince&&"LinkedIn since "+p.liSince].filter(Boolean).map(x=>`<p class="sub">${esc(x)}</p>`).join("")}
     <div class="unacts pplacts">${pplLinks(p)}${pplCopy("email",(p.emails||[])[0])}${pplCopy("phone",(p.phones||[])[0]?.replace(/^[^:]+:\s*/,""))}</div>
     ${p.emails?.length>1||p.phones?.length>1?`<p class="sub">${esc([...(p.emails||[]),...(p.phones||[])].join(" · "))}</p>`:""}
     ${(p.badMails||[]).length?`<p class="due">Mail as read from the card, check it: ${esc(p.badMails.join(", "))}</p>`:""}</section>

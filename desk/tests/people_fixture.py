@@ -34,6 +34,18 @@ def make(folder):
     src = os.path.join(folder, "source.xlsx")
     with open(src, "wb") as f:
         f.write(people.xlsx_write([("名刺DB data", CARDS), ("sns data", SNS), ("Friends DB register responses data", FRIENDS)]))
+    srcdir = os.path.join(os.environ.get("PEOPLE_DIR") or os.path.join(folder, "people"), "sources")
+    os.makedirs(os.path.join(srcdir, "facebook"), exist_ok=True)
+    with open(os.path.join(srcdir, "Eight20260101utf8.csv"), "w", encoding="utf-8-sig") as f:
+        f.write("Eight Database\nContacts: 1\n\nCompany,Department,Position,Name,Email,Mobile Number,Company Website,Date Added\n"
+                "みらい税理士法人,創業支援部,パートナー,鈴木 次郎,jiro" + AT + "mirai-tax.example,,,2026/01/05\n")
+    with open(os.path.join(srcdir, "Connections.csv"), "w", encoding="utf-8") as f:
+        f.write("Notes:\nSome emails are hidden\n\nFirst Name,Last Name,URL,Email Address,Company,Position,Connected On\n"
+                "Mai,Nguyen,https://www.linkedin.com/in/mai-example,,Saigon Example Co,Head of CX,05 Mar 2025\n")
+    with open(os.path.join(srcdir, "facebook", "your_friends.json"), "w") as f:
+        json.dump({"friends_v2": [{"name": "Mai Nguyen", "timestamp": 1500000000}, {"name": "Ken Example", "timestamp": 1600000000}]}, f)
+    with open(os.path.join(srcdir, "IGExporter-test_account-2-following.csv"), "w", encoding="utf-8-sig") as f:
+        f.write("User ID,Username,Full Name,Followed by You\n1,lin.chen.ig,Lin Chen,true\n2,only_ig_person,Only Person,true\n")
     ig = os.path.join(folder, "ig", "test_account", "imports")
     os.makedirs(ig, exist_ok=True)
     with open(os.path.join(ig, "1.json"), "w") as f:

@@ -74,7 +74,7 @@ COLUMNS = [
     ("Field*", "genre"), ("Country*", "country"), ("Languages*", "langs"), ("Can help with*", "expertise"),
     ("How we know each other", "relation"), ("Where we met*", "where"), ("Last contact*", "lastContact"),
     ("OK to introduce*", "okIntro"), ("Email*", "email"), ("Phone*", "phone"), ("Instagram*", "ig"),
-    ("Facebook*", "fb"), ("LinkedIn*", "li"), ("X*", "x"), ("LINE*", "line"), ("WhatsApp*", "wa"), ("Notes*", "note"),
+    ("Instagram tie", "igTie"), ("Facebook friends since", "fbSince"), ("Facebook follow", "fbTie"), ("Facebook*", "fb"), ("LinkedIn*", "li"), ("X*", "x"), ("LINE*", "line"), ("WhatsApp*", "wa"), ("Notes*", "note"),
 ]
 EDITABLE = [f for c, f in COLUMNS if c.endswith("*")]
 TEXT_FIELDS = {"name", "company", "title", "dept", "genre", "country", "langs", "expertise", "where", "lastContact",
@@ -365,13 +365,23 @@ def parse_sources(book):
     return recs
 
 
-def ig_mutuals():
-    """{account: set(handles)} of mutual follows from the newest trusted Instagram export."""
+def ig_lists():
+    """{account: {"followers": {handle: full name or ""}, "following": {...}}} from every Instagram list on this Mac:
+    the Followers screen's official exports (desk/data/igfans, handles only) and exporter CSVs in people/sources/
+    (IGExport*/IGExporter*-<account>-…-followers|following.csv, with full names)."""
     out = {}
+
+    def put(acct, kind, h, name=""):
+        h = (h or "").strip().lstrip("@")
+        if not h:
+            return
+        d = out.setdefault(acct, {"followers": {}, "following": {}})[kind]
+        if name or h not in d:
+            d[h] = name or d.get(h, "")
     try:
         accounts = os.listdir(IG_DIR)
     except OSError:
-        return out
+        accounts = []
     for a in accounts:
         try:
             files = sorted(f for f in os.listdir(os.path.join(IG_DIR, a, "imports")) if f.endswith(".json"))
@@ -385,9 +395,119 @@ def ig_mutuals():
                 continue
             if d.get("partial"):
                 continue
-            out[a] = set(d.get("followers") or {}) & set(d.get("following") or {})
+            for kind in ("followers", "following"):
+                for h in d.get(kind) or {}:
+                    put(a, kind, h)
             break
+    src = p("sources")
+    for f in sorted(os.listdir(src)) if os.path.isdir(src) else []:
+        m = re.match(r"IGExporter-(.+)-\d+-(followers|following)", f, re.I)
+        m2 = re.match(r"IGExport_(Followers|Following)_(.+?)_\d+\.csv$", f, re.I)
+        if m:
+            acct, kind = m.group(1), m.group(2).lower()
+        elif m2:
+            acct, kind = m2.group(2), m2.group(1).lower()
+        else:
+            continue
+        if kind not in ("followers", "following"):
+            continue
+        for row in _csv_dicts(os.path.join(src, f)):
+            put(acct, kind, row.get("Username"), norm(row.get("Full Name")))
     return out
+
+
+def _csv_dicts(path, header_has=None):
+    import csv
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    for enc in ("utf-8-sig", "cp932", "utf-16"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    rows = list(csv.reader(io.StringIO(text)))
+    start = 0
+    if header_has:  # Eight puts a few lines of notes above the header
+        start = next((i for i, r in enumerate(rows) if header_has in r), 0)
+    head = [norm(h) for h in rows[start]] if rows else []
+    return [{head[j]: norm(r[j]) for j in range(min(len(head), len(r)))} for r in rows[start + 1:] if any(x.strip() for x in r)]
+
+
+def _fb_text(s):
+    """Facebook writes UTF-8 as Latin-1 escapes."""
+    try:
+        return s.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return s
+
+
+def parse_local():
+    """Business-card apps (Eight, Wantedly), the Facebook export and the Facebook follow list, from people/sources/."""
+    src = p("sources")
+    recs = []
+    if not os.path.isdir(src):
+        return recs
+    for f in sorted(os.listdir(src)):
+        path = os.path.join(src, f)
+        if re.match(r"Eight.*\.csv$", f, re.I):
+            for i, d in enumerate(_csv_dicts(path, "Company"), start=2):
+                mails, bad = split_mails(d.get("Email", ""))
+                phones = split_phones(" / ".join(f"{lab}:{d[k]}" for k, lab in (("Mobile Number", "携帯"), ("Direct Number", "直通"),
+                                                                                   ("Company Number", "代表")) if d.get(k)))
+                recs.append({"src": "Eight", "row": i, "rawName": d.get("Name", ""), "name": clean_name(d.get("Name", "")),
+                             "company": d.get("Company", ""), "dept": d.get("Department", ""), "title": d.get("Position", ""),
+                             "mails": mails, "badMails": bad, "phones": phones, "web": d.get("Company Website", ""),
+                             "reg": _date(d.get("Date Added", "")), "relation": "card"})
+        elif re.match(r"Wantedly.*\.csv$", f, re.I):
+            for i, d in enumerate(_csv_dicts(path), start=2):
+                mails, bad = split_mails(" ".join(d.get(f"メールアドレス{n}", "") for n in range(1, 5)))
+                phones = split_phones(" / ".join(f'{"携帯" if "携帯" in d.get(f"電話番号{n} (種別)", "") else d.get(f"電話番号{n} (種別)", "")}:{d[f"電話番号{n}"]}'
+                                                 for n in range(1, 5) if d.get(f"電話番号{n}")))
+                recs.append({"src": "Wantedly", "row": i, "rawName": d.get("名前", ""), "name": clean_name(d.get("名前", "")),
+                             "company": d.get("会社", ""), "dept": "", "title": d.get("役職", ""), "mails": mails, "badMails": bad,
+                             "phones": phones, "reg": _date(d.get("追加日", "")), "relation": "card"})
+        elif re.match(r"Connections.*\.csv$", f, re.I):  # LinkedIn: Settings > Data privacy > Get a copy of your data > Connections
+            for i, d in enumerate(_csv_dicts(path, "First Name"), start=2):
+                name = clean_name(f'{d.get("First Name", "")} {d.get("Last Name", "")}')
+                mails, bad = split_mails(d.get("Email Address", ""))
+                recs.append({"src": "LinkedIn", "row": i, "rawName": name, "name": name, "company": d.get("Company", ""),
+                             "title": d.get("Position", ""), "mails": mails, "badMails": bad, "li": d.get("URL", ""),
+                             "liSince": _date_en(d.get("Connected On", "")), "relation": "linkedin"})
+        elif f.startswith("mates_list") and f.endswith(".xlsx"):
+            others = _tab(xlsx_read(open(path, "rb").read()), "others")
+            for i, d in _rows_as_dicts(others):
+                fb = _pick(d, "Facebook")
+                if not fb or "知り合いかも" in fb:  # Facebook's suggestions are not people he knows
+                    continue
+                recs.append({"src": "Facebook follows", "row": i, "rawName": _pick(d, "名前"), "name": clean_name(_pick(d, "名前")),
+                             "fbTie": fb, "where": "", "relation": "fbfollow"})
+    fb = os.path.join(src, "facebook")
+    for f, key, tie in (("your_friends.json", "friends_v2", ""), ("people_who_followed_you.json", "followers_v3", "follows you"),
+                        ("who_you've_followed.json", "following_v3", "you follow")):
+        try:
+            with open(os.path.join(fb, f), encoding="utf-8") as fh:
+                items = json.load(fh).get(key) or []
+        except (OSError, ValueError):
+            continue
+        for i, x in enumerate(items, start=1):
+            name = clean_name(_fb_text(x.get("name", "")))
+            since = datetime.fromtimestamp(x["timestamp"], HCMC).date().isoformat() if x.get("timestamp") else ""
+            recs.append({"src": "Facebook export", "row": i, "rawName": name, "name": name, "relation": "facebook" if not tie else "fbfollow",
+                         "fbSince": since if not tie else "", "fbTie": tie})
+    return recs
+
+
+def _date_en(s):
+    try:
+        return datetime.strptime(norm(s), "%d %b %Y").date().isoformat()
+    except ValueError:
+        return _date(s)
+
+
+def _date(s):
+    m = re.match(r"(\d{4})[/\-年](\d{1,2})[/\-月](\d{1,2})", norm(s))
+    return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}" if m else ""
 
 
 # ---------------------------------------------------------------- merging
@@ -480,20 +600,37 @@ def build(recs, mutuals=None, edits=None, merges=None, enrich=None, forgot=None)
                     group[b] = merged
                 elif merges.get(key) != "no":
                     dups.append({"a": pa["id"], "b": pb["id"], "why": "Same name, different company"})
-    # Instagram mutuals not met elsewhere: a row each (handle only)
-    known_ig = {(pr.get("ig") or "").lower() for pr in people.values()}
-    for account, handles in (mutuals or {}).items():
-        for h in sorted(handles):
-            if h.lower() in known_ig:
-                people[[pid for pid, pr in people.items() if (pr.get("ig") or "").lower() == h.lower()][0]].setdefault("relations", [])
-                continue
-            pid = _pid("ig:" + h.lower())
-            people[pid] = {"id": pid, "name": h, "igOnly": True, "ig": h, "relations": ["instagram"], "roles": [],
-                           "sources": [f"instagram:{account}"], "_members": []}
+    # Instagram: everyone in the follower and following lists of every account, with how they are tied
+    igp = {}
+    for account, lists in (mutuals or {}).items():
+        fo, fi = lists.get("followers") or {}, lists.get("following") or {}
+        low_fo, low_fi = {h.lower() for h in fo}, {h.lower() for h in fi}
+        for h in sorted(set(fo) | set(fi)):
+            e = igp.setdefault(h.lower(), {"h": h, "name": "", "ties": []})
+            e["name"] = e["name"] or fo.get(h) or fi.get(h) or ""
+            tie = "mutual" if h.lower() in low_fo and h.lower() in low_fi else "follows you" if h.lower() in low_fo else "you follow"
+            t = f"{tie} @{account}"
+            if t not in e["ties"]:
+                e["ties"].append(t)
+    by_ig = {(pr.get("ig") or "").lower(): pr for pr in people.values() if pr.get("ig")}
+    by_nm = {}
     for pr in people.values():
-        ig = (pr.get("ig") or "").lower()
-        if ig and any(ig in {x.lower() for x in hs} for hs in (mutuals or {}).values()) and "instagram" not in pr["relations"]:
+        by_nm.setdefault(name_key(pr["name"]), []).append(pr)
+    for low, e in sorted(igp.items()):
+        pr = by_ig.get(low)
+        if not pr and e["name"] and is_name(e["name"]):
+            same = by_nm.get(name_key(e["name"])) or []
+            if len(same) == 1 and not same[0].get("ig"):  # one person of that name and no handle yet
+                pr = same[0]
+                pr["ig"] = e["h"]
+        if not pr:
+            pid = _pid("ig:" + low)
+            pr = people[pid] = {"id": pid, "name": clean_name(e["name"]) if is_name(e["name"]) else e["h"], "igOnly": True,
+                                "ig": e["h"], "relations": [], "roles": [], "sources": [], "_members": []}
+        if "instagram" not in pr["relations"]:
             pr["relations"].append("instagram")
+        pr["igTie"] = ", ".join(e["ties"])
+        pr["sources"] = pr.get("sources", []) + [f"instagram:{t.split('@')[-1]}" for t in e["ties"] if f"instagram:{t.split('@')[-1]}" not in pr.get("sources", [])]
     for pid in list(people):
         if pid in forgot or _forget_hash(people[pid]) & forgot:
             people.pop(pid)
@@ -522,9 +659,9 @@ def _forget_hash(pr):
 
 
 def _person(members, enrich):
-    cards = [m for m in members if m["relation"] == "card"]
+    cards = [m for m in members if m["relation"] in ("card", "linkedin")]
     # the current role: the newest registered card, else the last card row
-    cards_sorted = sorted(cards, key=lambda m: (bool(m.get("title") and m.get("company")), m.get("reg") or "", m["src"] == CARD_TABS[0], m["row"]))
+    cards_sorted = sorted(cards, key=lambda m: (bool(m.get("title") and m.get("company")), m.get("reg") or m.get("liSince") or "", m["src"] == CARD_TABS[0], m["row"]))
     cur = cards_sorted[-1] if cards_sorted else None
     friends = [m for m in members if m["relation"] == "friend"]
     sns = [m for m in members if m["relation"] in ("facebook", "sns")]
@@ -545,11 +682,12 @@ def _person(members, enrich):
     pid = _pid(seed)
     roles, rseen = [], set()
     for m in cards_sorted[::-1]:
-        k = (company_key(m["company"]), norm(m["title"]))
-        if k in rseen or not (m["company"] or m["title"]):
+        k = (company_key(m.get("company")), norm(m.get("title")))
+        if k in rseen or not (m.get("company") or m.get("title")):
             continue
         rseen.add(k)
-        roles.append({"company": m["company"], "dept": m["dept"], "title": m["title"], "since": m.get("reg", "")})
+        roles.append({"company": m.get("company", ""), "dept": m.get("dept", ""), "title": m.get("title", ""),
+                      "since": m.get("reg") or m.get("liSince") or ""})
 
     def first(field, pool=members):
         for m in pool:
@@ -558,7 +696,7 @@ def _person(members, enrich):
         return ""
     rel = []
     for m in members:
-        r = {"card": "card", "friend": "friend", "facebook": "facebook", "sns": "sns"}[m["relation"]]
+        r = m["relation"]
         if r not in rel:
             rel.append(r)
     for m in members:
@@ -566,13 +704,14 @@ def _person(members, enrich):
             if m.get(site) and {"ig": "instagram", "x": "x", "li": "linkedin", "line": "line"}[site] not in rel and site != "ig":
                 rel.append({"x": "x", "li": "linkedin", "line": "line"}[site])
     pr = {"id": pid, "name": name, "company": (cur or {}).get("company", "") or first("company"),
-          "dept": (cur or {}).get("dept", ""), "title": (cur or {}).get("title", "") or first("title", friends),
-          "titleSure": "card" if cur else ("friend" if first("title", friends) else ""),
+          "dept": (cur or {}).get("dept", "") if cur else "", "title": (cur or {}).get("title", "") or first("title", friends),
+          "titleSure": ("linkedin" if cur["relation"] == "linkedin" else "card") if cur else ("friend" if first("title", friends) else ""),
           "genre": first("genre", cards) or first("genre"), "country": first("country", cards) or first("country"),
           "langs": first("langs"), "expertise": first("expertise", friends), "where": first("where"),
           "lastContact": first("lastContact"), "emails": mails, "phones": phones, "web": first("web", cards),
           "ig": first("ig"), "fb": first("fb"), "x": first("x"), "li": first("li"), "line": first("line"),
           "wa": first("wa"), "note": first("note", friends), "nick": first("nick", sns),
+          "fbSince": first("fbSince"), "liSince": first("liSince"), "fbTie": ", ".join(sorted({m["fbTie"] for m in members if m.get("fbTie")})),
           "relations": rel, "roles": roles, "okIntro": "",
           "badMails": [x for m in members for x in m.get("badMails") or []],
           "sources": [f'{m["src"]}:{m["row"]}' for m in members], "_members": members}
@@ -716,7 +855,7 @@ def _cell(pr, field):
     if field == "relation":
         return ", ".join(pr.get("relations") or [])
     if field == "titleSure":
-        return {"public": "Checked online", "card": "From the card", "you": "You", "friend": "Friends DB"}.get(v, "")
+        return {"public": "Checked online", "card": "From the card", "you": "You", "friend": "Friends DB", "linkedin": "LinkedIn"}.get(v, "")
     return v if isinstance(v, str) else ", ".join(v) if isinstance(v, list) else str(v)
 
 
@@ -794,7 +933,7 @@ def rebuild(book=None):
 
 def _rebuild_from(recs=None):
     recs = recs if recs is not None else read("source.json", [])
-    db = build(recs, ig_mutuals(), read("edits.json", {}), read("merges.json", {}), read("enrich.json", {}), read("forgot.json", []))
+    db = build(recs + parse_local(), ig_lists(), read("edits.json", {}), read("merges.json", {}), read("enrich.json", {}), read("forgot.json", []))
     db["at"] = now_iso()
     write("people.json", db)
     return db
@@ -1034,6 +1173,30 @@ def enrich_one(pr, key):
             "url": url if ok else "", "seen": norm(d.get("date"))[:10] if ok else "", "at": now_iso()}
 
 
+def merge_enrich():
+    """Results of a title check done in Claude Code (people/enrich-done/*.json) into enrich.json."""
+    done = read("enrich.json", {})
+    folder = p("enrich-done")
+    n = 0
+    for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        try:
+            with open(os.path.join(folder, f), encoding="utf-8") as fh:
+                part = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        for pid, r in part.items():
+            if not isinstance(r, dict) or not r.get("ok"):  # "not found" may only mean "not searched yet": check again later
+                continue
+            url = str(r.get("url") or "")
+            ok = bool(r.get("ok")) and url.startswith(("http://", "https://")) and bool(norm(r.get("title")))
+            done[pid] = {"ok": ok, "title": norm(r.get("title"))[:200] if ok else "", "company": norm(r.get("company"))[:200] if ok else "",
+                         "url": url if ok else "", "seen": norm(r.get("seen"))[:10] if ok else "", "at": r.get("at") or now_iso(),
+                         "by": "claude-code"}
+            n += 1
+    write("enrich.json", done)
+    return n
+
+
 def enrich(limit=15):
     key = api_key()
     if not key:
@@ -1179,6 +1342,9 @@ if __name__ == "__main__":
         db = sync(True)
         print(json.dumps({"people": len(db["people"]), "companies": len(db["companies"]), "duplicates": len(db["duplicates"]),
                           "check": len(db["check"]), "error": STATE["error"]}, ensure_ascii=False))
+    elif cmd == "merge-enrich":
+        print(merge_enrich(), "results")
+        _rebuild_from()
     elif cmd == "enrich":
         print(enrich(int(sys.argv[2]) if len(sys.argv) > 2 else 5))
     elif cmd == "status":

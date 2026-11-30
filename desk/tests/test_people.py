@@ -59,10 +59,24 @@ class PeopleTest(unittest.TestCase):
         self.assertTrue(any(c["raw"] == "NO NAME" for c in self.db["check"]))
         self.assertFalse(any("記入例" in p["name"] for p in self.P.values()))
 
-    def test_instagram_mutuals_only(self):
-        handles = {p.get("ig") for p in self.P.values()}
-        self.assertIn("only_ig_person", handles)
-        self.assertNotIn("fan", handles)
+    def test_instagram_lists(self):
+        by_ig = {p.get("ig"): p for p in self.P.values() if p.get("ig")}
+        self.assertIn("mutual @test_account", by_ig["only_ig_person"]["igTie"])
+        self.assertEqual(by_ig["only_ig_person"]["name"], "Only Person")  # the full name from the exporter CSV
+        self.assertIn("follows you", by_ig["fan"]["igTie"])
+        self.assertEqual(by_ig["lin.chen.ig"]["name"], "Lin Chen")  # joined to the Friends DB row by the full name
+        self.assertIn("friend", by_ig["lin.chen.ig"]["relations"])
+
+    def test_linkedin_facebook_and_eight(self):
+        mai = self.find("Mai Nguyen")
+        self.assertEqual(len(mai), 1)
+        self.assertEqual(mai[0]["company"], "Saigon Example Co")
+        self.assertEqual(mai[0]["titleSure"], "linkedin")
+        self.assertEqual(mai[0]["fbSince"], "2017-07-14")
+        self.assertIn("linkedin", mai[0]["relations"])
+        self.assertTrue(self.find("Ken Example"))
+        jiro = self.find("鈴木 次郎")[0]
+        self.assertEqual(jiro["title"], "パートナー")  # the newer card (Eight, 2026)
 
     def test_catalog_has_no_names_or_contacts(self):
         text = "\n".join(self.people.catalog(self.db))
