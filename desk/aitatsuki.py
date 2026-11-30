@@ -60,7 +60,7 @@ MLX_URL = f"http://127.0.0.1:{MLX_PORT}"
 # short answers made in his voice ahead of time, played the moment he finishes talking while Claude thinks
 FILLERS = {"ja": ["うん。", "なるほどね。", "おけ。", "そうだね。", "ちょっと考えるね。"], "en": ["Mm.", "Got it.", "Right.", "Let me think."]}
 MAX_PER_SESSION = 2
-MAX_PER_FILE = 3
+MAX_PER_FILE = 5
 FILE_MAX = 4 * 1024 ** 3
 MAX_CANDIDATES = 10
 LANGS = ("ja", "en")
@@ -102,18 +102,20 @@ def _levels(path):
     return rms, peak
 
 
-def _floor(levels):
+def _floor(levels, q=5):
+    """The room's own level: the quietest fifth by default. A finished video has its pauses cut short, so there it is the
+    quietest twentieth (q=20), or speech itself counts as the floor and no clip passes."""
     s = sorted(levels)
-    return s[len(s) // 5] if s else 0
+    return s[len(s) // q] if s else 0
 
 
-def windows(rms, peak, other=None, clip=WIN, most=MAX_PER_SESSION):
+def windows(rms, peak, other=None, clip=WIN, most=MAX_PER_SESSION, q=5):
     """Best clip-long windows where the mic is voiced most of the time, nothing clips and (meetings) the other side is quiet.
     Returns [(score, start_frame)], best first, not overlapping."""
     n = clip * 10
     if len(rms) < n:
         return []
-    th = max(250, _floor(rms) * 3)
+    th = max(250, _floor(rms, q) * 3)
     voiced = [1 if x >= th else 0 for x in rms]
     hot = [1 if x >= 32000 else 0 for x in peak]
     loud_other = None
@@ -212,7 +214,7 @@ def scan(transcribe=True):
     for kind, sid, title, mic, them, created in _sources():
         rms, peak = _levels(mic)
         other = _levels(them)[0] if them else None
-        for score, start in windows(rms, peak, other, most=MAX_PER_FILE if kind == "file" else MAX_PER_SESSION):
+        for score, start in windows(rms, peak, other, most=MAX_PER_FILE if kind == "file" else MAX_PER_SESSION, q=20 if kind == "file" else 5):
             found.append({"id": f"{sid}-{start // 10}", "kind": kind, "sid": sid, "title": title, "start": start // 10, "dur": WIN,
                           "score": score, "created": created})
     # added files first (he added them to be used), then the cleanest recordings
