@@ -13895,16 +13895,16 @@ async function musLoad(){
     if(v.state?.running)setTimeout(musLoad,3000)}
   catch(e){S.mus.loaded=true}
 }
-const musToday=()=>S.mus.tracks.find(t=>t.daily===hcmcDate())||S.mus.tracks.filter(t=>t.daily).sort((a,b)=>(b.daily>a.daily?1:-1))[0];
+const musToday=()=>{const ds=S.mus.tracks.filter(t=>t.daily);if(!ds.length)return [];const last=ds.map(t=>t.daily).sort().pop();return ds.filter(t=>t.daily===last)}; // today's three (or the last day's)
 function musPool(kind){
   const g=kind.slice(2),all=S.mus.tracks;
-  if(g==="today"){const t=musToday();return t?[t]:[]}
+  if(g==="today")return musToday();
   return g==="all"?all:all.filter(t=>t.genre===g);
 }
 function musOptions(){
   const n=g=>S.mus.tracks.filter(t=>t.genre===g).length,t=musToday();
   const out=S.mus.tracks.length?[["m:all",`Music: a mix of everything (${S.mus.tracks.length})`]]:[];
-  if(t)out.push(["m:today",`Music: song of the day${t.country?` (${t.country})`:""}`]);
+  if(t.length)out.push(["m:today",`Music: today's songs (${t.map(x=>x.country).filter(Boolean).join(", ")})`]);
   (S.mus.genres||[]).forEach(g=>{if(n(g.id))out.push(["m:"+g.id,`Music: ${g.name} (${n(g.id)})`])});
   return out;
 }
@@ -13981,10 +13981,10 @@ function sfMusPanel(){
   if(!LOCALAPI||!m.loaded)return "";
   const name=g=>((m.genres||[]).find(x=>x.id===g)||{}).name||g;
   const body=st.running?`<p class="sub" style="margin:0">Getting songs: ${st.done||0} of ${st.want||"…"}${st.current?` · ${esc(st.current)}`:""}</p>`
-    :`<div class="row"><button class="btn sm${list.length?"":" primary"}" id="sfGetMus">${list.length?"Fill the playlists":"Get the first 10 songs"}</button>${list.length?`<button class="btn sm" id="sfDayMus">Get today's song now</button>`:""}</div>
-      <p class="sub" style="margin:0">Free recordings from Wikimedia Commons (public domain and Creative Commons), with the author shown. Jazz, Christian chant, Quran recitation, Buddhist chant, folk songs, deep techno and calm classical. One song of the day from a new country each morning. Kept on this Mac only.</p>
+    :`<div class="row"><button class="btn sm${list.length?"":" primary"}" id="sfGetMus">${list.length?"Fill the playlists":"Get the first 10 songs"}</button>${list.length?`<button class="btn sm" id="sfDayMus">Get today's songs now</button>`:""}</div>
+      <p class="sub" style="margin:0">Free recordings from Wikimedia Commons (public domain and Creative Commons), with the author shown. Jazz, Christian chant, Quran recitation, Buddhist chant, folk songs, deep techno and calm classical. Each morning three new songs: two from the next of 199 countries, one from a lost country or an old era (the Ottoman Empire, the Soviet Union, Ancient Greece…). Kept on this Mac only.</p>
       ${st.error?`<p class="sub" style="margin:0">${esc(st.error)}</p>`:""}`;
-  const rows=list.slice().reverse().map(t=>`<li><span>${esc(name(t.genre))}${t.country?` · ${esc(t.country)}`:""} — ${[t.title,t.author,t.license].filter(Boolean).map(esc).join(" · ")}</span><span><button class="ibtn" data-sfmhide="${esc(t.id)}" aria-label="Remove this song">✕</button></span></li>`).join("");
+  const rows=list.slice().reverse().map(t=>`<li><span>${esc(name(t.genre))}${t.country?` · ${esc(t.country)}`:""}${t.daily?` · ${esc(t.daily)}`:""} — ${[t.title,t.author,t.license].filter(Boolean).map(esc).join(" · ")}</span><span><button class="ibtn" data-sfmhide="${esc(t.id)}" aria-label="Remove this song">✕</button></span></li>`).join("");
   return list.length?`<details class="card sfset" data-noauto><summary class="sub">Music (${list.length} songs)</summary>${body}<ul class="sflist">${rows}</ul></details>`
     :`<section class="card" data-noauto><div class="dhead"><h2>Music from around the world</h2></div>${body}</section>`;
 }

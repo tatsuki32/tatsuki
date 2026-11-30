@@ -5,14 +5,15 @@ read from Commons by this code, so a wrong credit cannot be typed in. A file wit
 Commons makes an MP3 copy of every sound file; that copy is what is saved (the Desk window cannot play Ogg).
 
 Playlists: jazz, Christian chant and hymns, Quran recitation, Buddhist chant, folk songs of the world, deep techno
-to wake up, calm classical. The first fetch takes about 10 songs. After that, one "Song of the day" a day from the
-next country on the list (COUNTRIES), only while the Desk runs on 4747 (watch()).
+to wake up, calm classical, lost countries and old songs. The first fetch takes about 10 songs. After that, three
+songs a day (two countries, one lost country or old era) from the next places on the list (music_places.json:
+199 countries and 30 lost countries and old eras), only while the Desk runs on 4747 (watch()).
 
 Files go to data/videos/<hash>.mp3 (out of the private backup with the videos, they can be fetched again) and are
 played through /videos/<name>. The list is data/videos/music.json. A song removed on the screen is never fetched again.
 
   python3 desk/music.py fetch      # the first 10 (or what is missing), in this terminal
-  python3 desk/music.py daily      # today's country song now
+  python3 desk/music.py daily      # today's three songs now
   python3 desk/music.py status
 """
 import datetime
@@ -37,7 +38,8 @@ USER_AGENT = "TatsukiDesk/1.0 (personal dashboard; music for a focus timer)"
 FREE_LICENSE = re.compile(r"^(cc0|cc[ -]by([ -]sa)?([ -]\d(\.\d)?.*)?|public domain|pd\b.*)$", re.I)
 # pronunciations, speech and noise are not music
 AVOID = re.compile(r"(^File:LL-|pronunciation|\bspoken\b|interview|lecture|speech|podcast|news|ringtone|sound effect|"
-                   r"\btest\b|sample|\bvoice\b|reading of|audiobook|librivox|\.mid$|\.midi$)", re.I)
+                   r"\btest\b|sample|\bvoice\b|reading of|read by|narrat|audiobook|librivox|\.mid$|\.midi$|production in|documentary|field recording|"
+                   r"nazi|wehrmacht|horst.wessel|third reich|\berika\b)", re.I)  # last line: no songs of the Nazi regime
 MIN_SEC, MAX_SEC = 90, 30 * 60
 MAX_ONE = 60 * 1024 ** 2
 
@@ -50,21 +52,43 @@ GENRES = [
     ("folk", "Folk songs of the world", ["Azerbaijani mugham", "Azerbaijani folk music"], 2, "either"),
     ("techno", "Deep techno (wake up)", ["deep techno", "techno music", "minimal techno", "electronic dance music"], 2, "focus"),
     ("classical", "Calm classical", ["Bach prelude", "Chopin nocturne", "Satie Gymnopedie", "Debussy piano"], 1, "focus"),
+    ("past", "Lost countries and old songs", [], 0, "either"),  # only from the daily songs
 ]
 GENRE_IDS = [g[0] for g in GENRES]
-# the "Song of the day": one country a day, in this order, then round again
-COUNTRIES = [
-    ("Azerbaijan", "Azerbaijani folk music"), ("Japan", "Japanese folk song"), ("Georgia", "Georgian polyphony"),
-    ("Mongolia", "Mongolian music"), ("Ireland", "Irish traditional music"), ("Turkey", "Turkish folk music"),
-    ("India", "Indian classical music raga"), ("Serbia", "Serbian folk music"), ("Russia", "Russian folk song"),
-    ("Vietnam", "Vietnamese traditional music"), ("Greece", "Greek folk music"), ("Iran", "Persian classical music"),
-    ("Mexico", "Mexican folk music"), ("Ghana", "Ghana traditional music"), ("Armenia", "Armenian duduk"),
-    ("Kazakhstan", "Kazakh dombra"), ("Scotland", "Scottish bagpipe"), ("Spain", "flamenco"),
-    ("Brazil", "Brazilian choro"), ("Indonesia", "gamelan"), ("Ukraine", "Ukrainian folk song"),
-    ("China", "Chinese traditional music guqin"), ("Korea", "Korean traditional music"), ("Mali", "kora music"),
-    ("Hungary", "Hungarian folk music"), ("Peru", "Andean music"), ("Finland", "Finnish folk music"),
-    ("Egypt", "Egyptian music oud"), ("Poland", "Polish folk music"), ("Uzbekistan", "Uzbek music"),
-]
+# the songs of the day: 199 countries (the World Heritage list, desk/music_places.json) and lost countries and old eras
+PLACES = os.path.join(ROOT, "music_places.json")
+PER_DAY = 3          # two countries and one lost country or old era a day
+MAX_ALL = 6 * 1024 ** 3  # all songs together; past this, no more daily songs
+
+
+# words that say nothing about a place, and the adjectives a stem cannot find
+PLAIN = {"south", "north", "east", "west", "central", "republic", "united", "kingdom", "islands", "island", "saint",
+         "democratic", "federated", "states", "the", "and", "of", "new", "music", "song", "songs", "folk", "traditional",
+         "march", "recording", "ancient", "music", "hymn", "court", "classical", "chant", "1900s", "1910", "1920s", "era", "early", "old", "empire", "dynasty"}
+ALIAS = {"France": ["french"], "Netherlands": ["dutch"], "Spain": ["spanish"], "United Kingdom": ["british", "english", "scottish", "welsh"],
+         "United States": ["american"], "Greece": ["greek"], "Turkey": ["turkish"], "Switzerland": ["swiss"], "Philippines": ["filipino"],
+         "Ireland": ["irish"], "Denmark": ["danish"], "Sweden": ["swedish"], "Poland": ["polish"], "Finland": ["finnish"],
+         "Norway": ["norwegian"], "Portugal": ["portuguese"], "Peru": ["peruvian"], "Thailand": ["thai"], "Vietnam": ["vietnamese"]}
+
+
+def need(name, queries=()):
+    """The words a song must show (title, description or categories) to belong to a place."""
+    words = set(ALIAS.get(name, []))
+    for w in re.findall(r"[A-Za-z]+", " ".join([name, *queries])):
+        w = w.lower()
+        if len(w) >= 4 and w not in PLAIN:
+            words.add(w[:-1] if len(w) >= 5 else w)
+    return words
+
+
+def places():
+    with open(PLACES, encoding="utf-8") as f:
+        d = json.load(f)
+    countries = [(name, ["%s folk music" % name, "%s traditional music" % name, "music of %s" % name, "%s song" % name])
+                 for _, name in d["countries"]]
+    return countries, [(name, qs) for name, qs in d["past"]]
+
+
 STATE = {"running": False, "done": 0, "want": 0, "error": "", "at": 0, "current": ""}
 _lock = threading.Lock()
 
@@ -124,7 +148,7 @@ def pick(pages):
         field = lambda k: _plain((meta.get(k) or {}).get("value"))
         author, lic = field("Artist"), field("LicenseShortName")
         dur = float(info.get("duration") or 0)
-        if not author or not FREE_LICENSE.match(lic) or not (MIN_SEC <= dur <= MAX_SEC):
+        if not author or AVOID.search(author) or not FREE_LICENSE.match(lic) or not (MIN_SEC <= dur <= MAX_SEC):
             continue
         src = info.get("url", "") if str(info.get("mime")) == "audio/mpeg" else ""
         if not src:
@@ -133,7 +157,8 @@ def pick(pages):
         if not src:
             continue
         out.append({"id": "c:" + title, "src": src, "title": _title(title), "author": author[:120], "license": lic,
-                    "page": info.get("descriptionurl", ""), "source": "Wikimedia Commons", "dur": round(dur)})
+                    "page": info.get("descriptionurl", ""), "source": "Wikimedia Commons", "dur": round(dur),
+                    "hay": " ".join([title, field("Categories")]).lower()})  # descriptions mention other places too often
     return out
 
 
@@ -175,7 +200,7 @@ def _download(c):
             os.remove(tmp)
 
 
-def _take(d, genre, queries, n, log, extra=None):
+def _take(d, genre, queries, n, log, extra=None, words=None):
     """Up to n new songs for one playlist, from the searches in order."""
     skip = {t["id"] for t in d["tracks"]} | set(d["hidden"])
     got = 0
@@ -188,10 +213,12 @@ def _take(d, genre, queries, n, log, extra=None):
             log("commons:", q, e)
             continue
         time.sleep(1)
+        if words:  # a song with the place in its own title first, then one only filed under it
+            cands.sort(key=lambda c: not any(w in c["title"].lower() for w in words))
         for c in cands:
             if got >= n:
                 break
-            if c["id"] in skip:
+            if c["id"] in skip or (words and not any(w in c["hay"] for w in words)):
                 continue
             skip.add(c["id"])
             STATE["current"] = c["title"]
@@ -200,7 +227,7 @@ def _take(d, genre, queries, n, log, extra=None):
             except (OSError, ValueError) as e:
                 log("skip:", c["title"], e)
                 continue
-            rec = {k: v for k, v in c.items() if k != "src"}
+            rec = {k: v for k, v in c.items() if k not in ("src", "hay")}
             d["tracks"].append({**rec, "genre": genre, "file": name, "size": size, "at": int(time.time() * 1000), **(extra or {})})
             save(d)
             got += 1
@@ -228,21 +255,43 @@ def today():
     return datetime.date.today().isoformat()  # the Mac's own clock, wherever Tatsuki is
 
 
+def _next_song(d, lst, key, genre, day, log, past=False):
+    """One song from the next place on a list; a place with nothing usable is passed over (at most 8 tries)."""
+    i = int(d["daily"].get(key) or 0)
+    for k in range(min(8, len(lst))):
+        name, queries = lst[(i + k) % len(lst)]
+        extra = {"country": name, "daily": day, **({"past": True} if past else {})}
+        if _take(d, genre, queries, 1, log, extra, need(name, queries if past else ())):
+            d["daily"][key] = (i + k + 1) % len(lst)
+            return True
+    d["daily"][key] = (i + min(8, len(lst))) % len(lst)
+    return False
+
+
 def daily(log=print, force=False):
-    """One song from the next country on the list, once a day. A country with nothing usable is passed over."""
+    """Three songs a day: two from the next countries, one from a lost country or an old era. Tried at most 3 times a day."""
     d = load()
     day = today()
-    if d["daily"].get("date") == day and not force:
+    st = d["daily"]
+    if st.get("date") != day or force:
+        st.update(date=day, got=0, tries=0)
+    st.setdefault("got", 0)  # a day begun by the first version (one song a day)
+    st.setdefault("tries", 0)
+    if st["got"] >= PER_DAY or st["tries"] >= 3:
         return d
-    i = int(d["daily"].get("next") or 0)
-    STATE.update(want=1, done=0, error="")
-    for k in range(len(COUNTRIES)):
-        country, query = COUNTRIES[(i + k) % len(COUNTRIES)]
-        if _take(d, "folk", [query, country + " music"], 1, log, {"country": country, "daily": day}):
-            d = load()
-            d["daily"] = {"date": day, "next": (i + k + 1) % len(COUNTRIES), "country": country}
-            save(d)
-            break
+    if sum(t.get("size", 0) for t in d["tracks"]) >= MAX_ALL:
+        STATE["error"] = "The music folder is full (6 GB). Remove some songs to get new ones."
+        return d
+    st["tries"] += 1
+    countries, past = places()
+    STATE.update(want=PER_DAY - st["got"], done=0, error="")
+    plan = ["c", "c", "p"][st["got"]:]
+    for kind in plan:
+        ok = _next_song(d, past, "nextP", "past", day, log, True) if kind == "p" else _next_song(d, countries, "nextC", "folk", day, log)
+        d = {**load(), "daily": st}
+        if ok:
+            st["got"] += 1
+        save(d)
     STATE["current"] = ""
     return d
 
@@ -291,11 +340,13 @@ def view():
 
 
 def watch():
-    """On 4747: after 5:00 on the Mac's clock, once a day, the song of the day (only once the first set is in)."""
+    """On 4747: after 5:00 on the Mac's clock, the three songs of the day (only once the first set is in). Retried up to 3 times."""
     while True:
         try:
             d = load()
-            if d["tracks"] and d["daily"].get("date") != today() and datetime.datetime.now().hour >= 5 and not STATE["running"]:
+            st = d["daily"]
+            due = st.get("date") != today() or (st.get("got", 0) < PER_DAY and st.get("tries", 0) < 3)
+            if d["tracks"] and due and datetime.datetime.now().hour >= 5 and not STATE["running"]:
                 start("daily")
         except Exception as e:  # noqa: BLE001 - the watch must keep going
             print("music:", type(e).__name__, e, file=sys.stderr, flush=True)

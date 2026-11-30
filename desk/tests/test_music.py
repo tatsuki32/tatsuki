@@ -36,12 +36,15 @@ class Pick(unittest.TestCase):
 
 
 class Daily(unittest.TestCase):
-    def test_one_song_a_day_then_next_country(self):
+    def test_three_songs_a_day_two_countries_one_past(self):
         calls = []
+        countries, past = music.places()
+        self.assertGreaterEqual(len(countries), 199)
+        self.assertGreaterEqual(len(past), 30)
 
-        def fake_take(d, genre, queries, n, log, extra=None):
-            calls.append(extra["country"])
-            if extra["country"] == music.COUNTRIES[0][0]:
+        def fake_take(d, genre, queries, n, log, extra=None, words=None):
+            calls.append((genre, extra["country"]))
+            if extra["country"] == countries[0][0]:
                 return 0  # nothing usable: passed over
             d["tracks"].append({"id": "c:" + extra["country"], "genre": genre, **extra})
             music.save(d)
@@ -50,10 +53,13 @@ class Daily(unittest.TestCase):
         music._take = fake_take
         try:
             d = music.daily(log=lambda *a: None)
-            self.assertEqual(calls, [music.COUNTRIES[0][0], music.COUNTRIES[1][0]])
-            self.assertEqual(d["daily"]["next"], 2)
+            self.assertEqual(calls, [("folk", countries[0][0]), ("folk", countries[1][0]), ("folk", countries[2][0]),
+                                     ("past", past[0][0])])
+            self.assertEqual(d["daily"]["got"], 3)
+            self.assertEqual((d["daily"]["nextC"], d["daily"]["nextP"]), (3, 1))
+            self.assertTrue(all(t.get("past") for t in d["tracks"] if t["genre"] == "past"))
             music.daily(log=lambda *a: None)  # same day: nothing more
-            self.assertEqual(len(calls), 2)
+            self.assertEqual(len(calls), 4)
         finally:
             music._take = old
 
