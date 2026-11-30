@@ -53,3 +53,7 @@
 - ⌥Space の小窓（Swift、Carbon のホットキー）を入れて起動した。本人が押す確認はまだ。
 - 調べもの（サブエージェント）の一番の収穫：OmniVoice を MLX（mlx-audio）で動かすと約4倍速い。15秒の声で Best 14秒→3.7秒。本番で 3.2秒。既定を Best に戻した。
 - 次の候補：Claude の返事を流しながら1文目から声に（ストリーミング）、話し終わりの自動検出（Silero VAD）、表情タグと視線、VRMA の動き、長期の記憶。
+
+## 追記（夜）
+- 本人が Mac の前で許可したので VRoid Studio を操作した。サンプル R（赤い髪の男性）を元に、髪を明るい赤・前髪をセンター分け・目を茶色・上着を黒に、耳と尾の飾りを外した。VRM0.0 で書き出し、`build_tatsuki.py` で寿司の帽子をのせた（髪が低いので帽子の高さ `HAT_DROP` を 0.072 に）。
+- VRoid の保存ダイアログでは Go to Folder が使えないので、書き出し先は書類フォルダ → `desk/data/aitatsuki/3d/base/tatsuki_vroid.vrm` に写す。VRoid の元データは書類の `AI Tatsuki.vroid`。前の VRM は `tatsuki-old.vrm`。
