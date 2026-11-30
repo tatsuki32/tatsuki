@@ -906,6 +906,8 @@ button.hname:hover{color:var(--ink)}
 .mcbh{font-size:var(--t2);font-weight:700;margin:var(--s4) 0 var(--s1)}
 .mccode{display:block;max-width:100%;overflow-wrap:anywhere;font-size:var(--t1);color:var(--ink);background:var(--line);padding:var(--s2);border-radius:var(--r-s)}
 .nsgo{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.aitav{display:flex;justify-content:center;margin:0 0 var(--s2)}
+.aitav svg{width:min(300px,100%);height:auto;display:block}
 .aitlog{display:flex;flex-direction:column;gap:var(--s2);margin:var(--s2) 0}
 .aitline{margin:0;padding:var(--s2);border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
 .aitline.user{align-self:flex-end;max-width:85%}
@@ -7975,7 +7977,90 @@ function aitTalk(){
   const ask=`<div class="nsgo"><input id="aitAsk" class="inp" type="text" placeholder="Or type here" aria-label="Say something by typing" style="flex:1 1 220px;min-width:0;width:auto"><button class="btn" id="aitSend"${S.aitThinking?" disabled":""}>Send</button></div>`;
   const st=`<p class="due" id="aitSt" role="status">${esc(S.aitSt||(voice?"Press Talk, speak, then press it again.":"No voice picked yet, so answers are text only."))}</p>`;
   const set=t?`<div class="nsgo"><label class="sub" for="aitModel">Thinking</label><select id="aitModel" class="inp">${Object.entries(t.models).map(([k,v])=>`<option value="${k}"${k===t.model?" selected":""}>${esc(v)}</option>`).join("")}</select><label class="sub" for="aitCap">Monthly limit $</label><input id="aitCap" class="inp" type="number" min="0" max="100" step="1" value="${t.cap}" style="width:72px"><span class="due">This month $${Number(t.spent).toFixed(2)}</span></div>`:"";
-  return mpanel("Talk","Talk with AI Tatsuki",`<div class="aitlog" aria-live="polite">${lines}</div>`+talk+ask+st+set);
+  return mpanel("Talk","Talk with AI Tatsuki",`<div class="aitav">${aitAvatar()}</div><div class="aitlog" aria-live="polite">${lines}</div>`+talk+ask+st+set);
+}
+/* The avatar: a VTuber-style drawing of Tatsuki (red, center-parted hair; from his founder photo), in parts that move:
+   the mouth follows the voice's loudness, the eyes blink, the body breathes, the head sways; thinking looks up. */
+const AV={skin:"#f6d5c2",skinSh:"#e9b9a2",hair:"#c9312c",hairDk:"#8f1d1f",hairHi:"#ec5b4c",iris:"#5a2c22",line:"#3b1d1a",shirt:"#1d1d22",shirtHi:"#33333b",blush:"#f08a8a"};
+function aitAvatar(){
+  const c=AV;
+  // bangs: points from the right side lock round to the left one; each strand tip is a soft curve
+  const R=[[294,176],[296,246],[280,216],[274,190],[264,204],[256,172],[242,196],[232,162],[218,186],[210,144],[200,132]];
+  const L=R.slice(0,-1).reverse().map(([x,y])=>[400-x,y]);
+  const pts=[...R,...L];
+  let d="M200 46 C264 46 310 102 294 176";
+  for(let i=1;i<pts.length;i++){const [x0,y0]=pts[i-1],[x1,y1]=pts[i];const mx=(x0+x1)/2,my=(y0+y1)/2-(y1>y0?4:-4);d+=` Q${mx.toFixed(1)} ${my.toFixed(1)} ${x1} ${y1}`}
+  d+=" C90 102 136 46 200 46 Z";
+  const eye=(cx,flip)=>{const s=flip?-1:1,x=v=>cx+s*v;
+    return `<path d="M${x(-22)} 208 Q${x(-4)} 184 ${x(22)} 202 L${x(21)} 214 Q${x(2)} 230 ${x(-20)} 216 Z" fill="#fff"/>
+      <g class="aviris"><ellipse cx="${cx}" cy="208" rx="12.5" ry="15" fill="${c.iris}"/><ellipse cx="${cx}" cy="212" rx="9" ry="8" fill="#7a3b2c" opacity=".6"/><ellipse cx="${cx}" cy="208" rx="5.5" ry="7" fill="${c.line}"/><circle cx="${x(-5)}" cy="201" r="4.2" fill="#fff"/><circle cx="${x(5)}" cy="215" r="2" fill="#fff" opacity=".85"/></g>
+      <path d="M${x(-24)} 209 Q${x(-2)} 183 ${x(24)} 205" fill="none" stroke="${c.line}" stroke-width="5" stroke-linecap="round"/>
+      <path d="M${x(24)} 205 L${x(28)} 209" fill="none" stroke="${c.line}" stroke-width="3" stroke-linecap="round"/>
+      <path d="M${x(-16)} 222 Q${x(2)} 228 ${x(18)} 216" fill="none" stroke="${c.line}" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>`};
+  return `<svg viewBox="0 0 400 430" role="img" aria-label="AI Tatsuki">
+  <g id="avBody">
+    <path d="M56 430 C62 372 104 342 158 332 L242 332 C296 342 338 372 344 430 Z" fill="${c.shirt}"/>
+    <path d="M120 372 C150 352 176 346 200 346 C224 346 250 352 280 372" fill="none" stroke="${c.shirtHi}" stroke-width="3" opacity=".7"/>
+    <rect x="180" y="266" width="40" height="44" rx="12" fill="${c.skinSh}"/>
+    <path d="M148 300 C160 322 180 330 200 330 C220 330 240 322 252 300 L254 318 C242 340 222 348 200 348 C178 348 158 340 146 318 Z" fill="${c.shirt}"/>
+    <path d="M152 306 C166 324 184 330 200 330 C216 330 234 324 248 306" fill="none" stroke="${c.shirtHi}" stroke-width="2.5"/>
+  </g>
+  <g id="avHead">
+    <path d="M98 230 C84 120 132 44 200 42 C268 44 316 120 302 230 C296 206 290 190 284 182 L116 182 C110 190 104 206 98 230 Z" fill="${c.hairDk}"/>
+    <ellipse cx="124" cy="214" rx="12" ry="20" fill="${c.skin}"/><ellipse cx="276" cy="214" rx="12" ry="20" fill="${c.skin}"/>
+    <path d="M128 174 C126 240 152 282 182 298 Q200 306 218 298 C248 282 274 240 272 174 C272 124 240 100 200 100 C160 100 128 124 128 174 Z" fill="${c.skin}"/>
+    <path d="M136 176 C160 196 240 196 264 176 L266 192 C240 210 160 210 134 192 Z" fill="${c.skinSh}" opacity=".5"/>
+    <ellipse cx="152" cy="246" rx="17" ry="9" fill="${c.blush}" opacity=".3"/><ellipse cx="248" cy="246" rx="17" ry="9" fill="${c.blush}" opacity=".3"/>
+    <g id="avEyes">${eye(164,false)}${eye(236,true)}</g>
+    <path d="M199 230 Q203 239 197 243" fill="none" stroke="${c.skinSh}" stroke-width="2.4" stroke-linecap="round"/>
+    <g id="avMouth"></g>
+    <path d="${d}" fill="${c.hair}" stroke="${c.hairDk}" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M200 132 L208 146 C214 120 222 96 236 80 C218 92 206 112 200 132 Z" fill="${c.hairDk}" opacity=".22"/>
+    <path d="M200 132 L192 146 C186 120 178 96 164 80 C182 92 194 112 200 132 Z" fill="${c.hairDk}" opacity=".22"/>
+    <path d="M128 112 C150 76 186 64 214 66 C250 68 274 86 286 112 C262 94 236 86 206 86 C176 86 150 96 128 112 Z" fill="${c.hairHi}" opacity=".55"/>
+    <path d="M152 96 C164 88 176 84 188 82" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".45"/>
+    <g id="avBrows" fill="none" stroke="${c.hairDk}" stroke-width="3.6" stroke-linecap="round" opacity=".85">
+      <path d="M146 184 Q160 178 178 177"/><path d="M222 177 Q240 178 254 184"/>
+    </g>
+  </g>
+</svg>`;
+}
+function avMouthPath(o){
+  // o: 0 closed smile .. 1 wide open; a happy, slightly wide mouth like the photo
+  if(o<.06)return `<path d="M182 259 Q200 272 218 259" fill="none" stroke="${AV.line}" stroke-width="3.2" stroke-linecap="round"/>`;
+  const w=17+5*o,h=4+18*o,top=258,cx=200;
+  const shape=`M${cx-w} ${top} Q${cx} ${top+4} ${cx+w} ${top} Q${cx+w*.7} ${top+h} ${cx} ${top+h+2} Q${cx-w*.7} ${top+h} ${cx-w} ${top} Z`;
+  const teeth=o>.18?`<path d="M${cx-w*.82} ${top+1.5} Q${cx} ${top+5} ${cx+w*.82} ${top+1.5} L${cx+w*.7} ${top+3+3*o} Q${cx} ${top+7+3*o} ${cx-w*.7} ${top+3+3*o} Z" fill="#fff"/>`:"";
+  const tongue=o>.4?`<ellipse cx="${cx}" cy="${top+h-3}" rx="${w*.45}" ry="${3+3*o}" fill="#d9646b"/>`:"";
+  return `<path d="${shape}" fill="#7d2630"/>${tongue}${teeth}<path d="${shape}" fill="none" stroke="${AV.line}" stroke-width="2" stroke-linejoin="round"/>`;
+}
+let avLevel=0,avBlinkAt=0,avBlinkEnd=0,avRAF=0,avAnalyser=null,avBuf=null,avCtx=null;
+function avAttach(audio){
+  try{avCtx=avCtx||new (window.AudioContext||window.webkitAudioContext)();if(avCtx.state==="suspended")avCtx.resume();
+    const src=avCtx.createMediaElementSource(audio);avAnalyser=avCtx.createAnalyser();avAnalyser.fftSize=512;avBuf=new Uint8Array(avAnalyser.fftSize);
+    src.connect(avAnalyser);avAnalyser.connect(avCtx.destination)}catch(e){avAnalyser=null}
+}
+function avLoop(){
+  cancelAnimationFrame(avRAF);
+  const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const step=t=>{
+    const head=document.getElementById("avHead");if(!head){avRAF=0;return}
+    let lv=0;
+    if(avAnalyser&&S.aitPlaying){avAnalyser.getByteTimeDomainData(avBuf);let sum=0;for(let i=0;i<avBuf.length;i++){const v=(avBuf[i]-128)/128;sum+=v*v}const rms=Math.sqrt(sum/avBuf.length);lv=rms<.012?0:Math.min(1,(rms-.012)*10)}
+    avLevel+=(lv-avLevel)*(lv>avLevel?.55:.25);
+    const m=document.getElementById("avMouth");if(m){const k=Math.round(avLevel*12)/12;if(m.dataset.k!==String(k)){m.dataset.k=k;m.innerHTML=avMouthPath(k)}}
+    if(t>avBlinkEnd&&t>avBlinkAt){avBlinkAt=t+2200+Math.random()*3200;avBlinkEnd=avBlinkAt+130}
+    const blink=t>avBlinkAt&&t<avBlinkEnd,eyes=document.getElementById("avEyes");
+    if(eyes)eyes.setAttribute("transform",blink?"translate(0 208) scale(1 .08) translate(0 -208)":"");
+    const think=!!S.aitThinking,listen=!!S.aitRec;
+    document.querySelectorAll("#avHead .aviris").forEach(g=>g.setAttribute("transform",think?"translate(4 -4)":""));
+    if(!still){
+      const sway=Math.sin(t/1600)*(S.aitPlaying?2.2:1.1)+(listen?4:0),bob=Math.sin(t/1100)*1.6+(S.aitPlaying?avLevel*-3:0);
+      head.setAttribute("transform",`rotate(${sway.toFixed(2)} 200 300) translate(0 ${bob.toFixed(2)})`);
+      const body=document.getElementById("avBody");if(body)body.setAttribute("transform",`translate(0 ${(Math.sin(t/1100)*1.2).toFixed(2)})`);
+    }
+    avRAF=requestAnimationFrame(step)};
+  avRAF=requestAnimationFrame(step);
 }
 let aitGen=0;
 function aitHush(){aitGen++;try{aitAudio?.pause()}catch(e){}S.aitPlaying=false}
@@ -7993,7 +8078,7 @@ async function aitSpeak(list,lang){
     if(gen!==aitGen)return;
     next=i+1<list.length?aitSayBlob(list[i+1],lang):null;
     aitStatus("Speaking…");
-    await new Promise(res=>{try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);aitAudio.onended=aitAudio.onerror=res;aitAudio.play().catch(res)});
+    await new Promise(res=>{try{aitAudio?.pause()}catch(e){}aitAudio=new Audio(url);avAttach(aitAudio);aitAudio.onended=aitAudio.onerror=res;aitAudio.play().catch(res)});
     if(gen!==aitGen)return;
     if(next)aitStatus("Making the next sentence…");
   }
@@ -8063,6 +8148,7 @@ function wireAit(){
   const any=$("#aitSayAny"),t=$("#aitText");
   if(any&&t){const go=()=>{const x=t.value.trim();if(x)aitSay(x,/[\u3040-\u30ff\u4e00-\u9fff]/.test(x)?"ja":"en",any)};any.onclick=go;t.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
   const tb=$("#aitTalkBtn");if(tb)tb.onclick=aitTalkPress;
+  if(document.getElementById("avHead"))avLoop();
   const hs=$("#aitHush");if(hs)hs.onclick=()=>{aitHush();aitStatus("");render()};
   const nw=$("#aitNew");if(nw)nw.onclick=()=>{aitHush();S.aitChat=[];S.aitSt="";render()};
   const sd=$("#aitSend"),ak=$("#aitAsk");if(sd&&ak){const go=()=>{const x=ak.value;ak.value="";aitSend(x)};sd.onclick=go;ak.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)go()}}
