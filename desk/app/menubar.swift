@@ -1,16 +1,17 @@
 // Menu Bar Next — the next event and the next task in the Mac's menu bar, with the minutes left.
 // Reads GET http://127.0.0.1:4747/api/menubar once a minute (desk/menubar.py) and nothing else; sends nothing anywhere.
-// The line switches between the next event and the next task every 10 seconds. Clicking opens today's list;
+// One line: the next event with its start time and the minutes left, then the next task. Clicking opens today's list;
 // a row opens that screen in Tatsuki's Desk. Built and started at login by desk/menubar-setup.sh.
 import Cocoa
 
 let port = ProcessInfo.processInfo.environment["DESK_PORT"] ?? "4747"
 let apiURL = URL(string: "http://127.0.0.1:\(port)/api/menubar")!
-// characters of a title in the menu bar, longest first. When the line does not fit beside the front app's menus,
-// macOS hides it, so it steps down to a shorter form (0 = only the time) and tries a longer one again later.
-let titleSteps = [20, 12, 6, 0]
+// characters of the event title and the task title in the menu bar, longest first (-1 = leave the task out,
+// 0 = no title). When the line does not fit beside the front app's menus, macOS hides it, so it steps down
+// to a shorter form and tries the longest again later.
+let titleSteps: [(event: Int, task: Int)] = [(18, 16), (12, 10), (10, -1), (0, -1)]
 let menuTitleMax = 48      // characters of a title in the list
-let flipSeconds = 10.0
+let redrawSeconds = 15.0
 let fetchSeconds = 60.0
 
 // no proxy: while websites are blocked the system proxy points at FocusBlock itself
@@ -59,7 +60,6 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var plan: [Task] = []
     var loaded = false
     var deskOff = false
-    var showTask = false
     var step = 0               // index into titleSteps
     var lastGrow = Date()
 
@@ -70,13 +70,16 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         draw()
         fetch()
         Timer.scheduledTimer(withTimeInterval: fetchSeconds, repeats: true) { _ in self.fetch() }
-        Timer.scheduledTimer(withTimeInterval: flipSeconds, repeats: true) { _ in
-            self.showTask.toggle()
+        Timer.scheduledTimer(withTimeInterval: redrawSeconds, repeats: true) { _ in
             if self.step > 0 && Date().timeIntervalSince(self.lastGrow) > 180 { self.step = 0; self.lastGrow = Date() }
             self.draw()
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
             self.step = 0; self.draw()
+        }
+        // the screen was off or locked: everything looked hidden, so start again from the longest form
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in self.step = 0; self.draw() }
         }
         // waking from sleep: read again at once, the old numbers are stale
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in self.fetch() }
@@ -127,14 +130,40 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return hcmcDay(d) == hcmcDay(n) ? "was due " + span(n - d) + " ago" : "overdue"
     }
 
-    func lineText() -> String {
-        let n = titleSteps[step]
-        let ev = nextEvent(), tk = due.first ?? plan.first
-        if ev == nil && tk == nil { return loaded ? (n > 0 ? "Nothing next" : "–") : (deskOff ? (n > 0 ? "Desk is off" : "Off") : "…") }
-        let useTask = (showTask && tk != nil) || ev == nil
-        if useTask, let t = tk { return n > 0 ? cut(t.title, n) + " · " + taskWhen(t) : "Task " + taskWhen(t) }
-        let e = ev!
-        return n > 0 ? cut(e.title, n) + " " + eventWhen(e) : "Next " + eventWhen(e)
+    /// the line as styled text: [calendar] 13:30 Title · in 3h 40m   [check] Task · overdue
+    func line() -> NSAttributedString {
+        let size = NSFont.menuBarFont(ofSize: 0).pointSize
+        let plain: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular)]
+        let strong: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .semibold)]
+        let soft: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular),
+                                                   .foregroundColor: NSColor.secondaryLabelColor]
+        let out = NSMutableAttributedString()
+        func add(_ t: String, _ a: [NSAttributedString.Key: Any]) { out.append(NSAttributedString(string: t, attributes: a)) }
+        func icon(_ name: String) {
+            guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: size - 1, weight: .regular)) else { return }
+            img.isTemplate = true
+            let a = NSTextAttachment(); a.image = img
+            a.bounds = NSRect(x: 0, y: -2, width: img.size.width, height: img.size.height)
+            out.append(NSAttributedString(attachment: a)); add(" ", plain)
+        }
+        let n = titleSteps[step], ev = nextEvent(), tk = due.first ?? plan.first
+        if ev == nil && tk == nil {
+            add(loaded ? "Nothing next" : (deskOff ? "Desk is off" : "…"), soft); return out
+        }
+        if let e = ev {
+            icon("calendar")
+            add(e.start > now ? clock(e.start) : "until " + clock(e.end), strong)
+            if n.event > 0 { add(" " + cut(e.title, n.event), plain) }
+            add(" · " + eventWhen(e), soft)
+        }
+        if let t = tk, n.task >= 0 || ev == nil {
+            if ev != nil { add("    ", plain) }
+            icon("checkmark.circle")
+            add(cut(t.title, max(n.task, 8)), plain)
+            add(" · " + taskWhen(t), soft)
+        }
+        return out
     }
 
     /// macOS hides a status item that collides with the front app's menus: shorten until it shows
@@ -149,8 +178,7 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func draw() {
         guard let b = item.button else { return }
-        let f = NSFont.menuBarFont(ofSize: 0)
-        b.attributedTitle = NSAttributedString(string: lineText(), attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: f.pointSize, weight: .regular)])
+        b.attributedTitle = line()
         fit()
     }
 
