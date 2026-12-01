@@ -96,7 +96,7 @@ def _add_spend(usd):
 def sentences(text):
     """Split an answer into sentences to speak one by one; tiny pieces join the one before."""
     text = re.sub(r"[*#`_>\[\]]", "", str(text or "")).strip()
-    parts = [p.strip() for p in re.split(r"(?<=[。！？!?])\s*|(?<=[.])\s+|\n+", text) if p and p.strip()]
+    parts = [p.strip() for p in re.split(r"(?<=[。！？!?])(?![」』）)])\s*(?=\S)|(?<=[.])\s+|\n+", text) if p and p.strip()]
     out = []
     for p in parts:
         if out and len(p) < 4:
@@ -195,7 +195,7 @@ class _Splitter:
     def feed(self, text):
         self.buf += text
         clean = re.sub(r"[*#`_>\[\]]", "", self.buf)
-        parts = re.split(r"(?<=[。！？!?])\s*|(?<=[.])\s+|\n+", clean)
+        parts = re.split(r"(?<=[。！？!?])(?![」』）)])\s*(?=\S)|(?<=[.])\s+|\n+", clean)
         if len(parts) < 2:
             return []
         done, last = parts[:-1], parts[-1]
