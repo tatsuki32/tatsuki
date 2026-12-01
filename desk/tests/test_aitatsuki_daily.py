@@ -14,7 +14,8 @@ import aitatsuki_daily as ad  # noqa: E402
 
 class Words(unittest.TestCase):
     def test_speakable_drops_what_the_engine_cannot_say(self):
-        self.assertEqual(ad.speakable("今日は「Mac」で3時間（長め）だった"), "今日はで3時間長めだった。")
+        self.assertEqual(ad.speakable("今日は「Mac」で3時間（長め）だった"), "今日はマックで3時間長めだった。")
+        self.assertEqual(ad.speakable("AIとfooの話"), "エーアイとの話。")
         self.assertEqual(ad.speakable("どう思う？"), "どう思う？")
 
     def test_long_sentences_are_cut_at_a_comma(self):

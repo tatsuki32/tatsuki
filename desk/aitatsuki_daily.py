@@ -55,6 +55,7 @@ STOP = (21, 30)       # bedtime: nothing after this
 KEEP_DAYS = 30
 RATE = 32000
 TAKES = 3
+SPEED = 1.35          # played faster, pitch kept (atempo); Tatsuki found 1.0 slow (2026-12-01)
 GOOD = 0.72           # how close whisper's words must be to the script for a take to pass
 TOPICS = {"0": "お金", "1": "体とダイエット", "2": "生活と習慣", "3": "悩み", "4": "キャリアと仕事", "5": "人生と幸せ", "6": "1週間の振り返り"}
 WEEK = "月火水木金土日"
@@ -76,6 +77,13 @@ def _write(path, value):
 
 def _p(*parts):
     return os.path.join(DATA, *parts)
+
+
+def speed():
+    try:
+        return max(1.0, min(1.8, float(_read(_p("settings.json"), {}).get("speed", SPEED))))
+    except (TypeError, ValueError):
+        return SPEED
 
 
 def settings():
@@ -154,18 +162,19 @@ def mind_bits(topic):
 
 # ---------- 2. the script ----------
 
-SYSTEM = """You write a 3-minute spoken talk for Tatsuki, read aloud in his own voice by a speech engine, which he listens to before bed.
-The speaker is AI Tatsuki: Tatsuki's own way of thinking, talking to Tatsuki as a close friend who knows him (call him 君, yourself 俺).
-Shape: a short greeting; what he did today and yesterday (2 to 4 sentences, real things from the records); then today's topic, looked at
-from his records and his own earlier words; one small, concrete idea for tomorrow; one question for him to think about; a short good night.
-Rules for the sound (very important, the engine reads Japanese only):
-- Japanese only. No English words or letters: write them in katakana (Mac → マック, YouTube → ユーチューブ). No symbols, no emoji, no brackets, no lists.
-- Short sentences, each under 45 characters, each ending in 。 or ？. Plain casual spoken Japanese.
-- Numbers as digits with Japanese units (3時間, 8000歩, 20ドル). Round them. Use only numbers that are in the records.
-- About 1000 to 1100 characters in all (at least 40 sentences): spoken, that is about 3 minutes.
-- Talk like a friend, not a host: do not start or end sentences with 君 as a call (no 「君、こんばんは」「おやすみ、君」); use 君 only where it is natural.
-- Facts about his life (sleep times, rules, plans) only when the records or the mind notes say them; no guesses.
-Never blame him. No medical or investment advice. If a record is missing, do not make it up; just leave it out.
+SYSTEM = """You write a 3-minute spoken monologue that Tatsuki listens to before bed. A speech engine reads it in his own voice,
+so it must sound like Tatsuki himself thinking out loud about his day, the way he really talks: 俺, casual, warm, a little rambling but clear.
+Study the samples of how he talks (his own typed and spoken words) and the persona note, and copy his rhythm and his habits
+(for example なんかさ, 〜じゃん, 〜だよね, 〜かも, 〜って感じ, だからさ), without overdoing any one of them.
+Shape, as one flowing talk (not a list of topics): what happened today and yesterday, told with a bit of feeling and why it mattered;
+then today's topic, thought through from the records and his earlier words, with one honest observation about himself;
+one small concrete thing to try tomorrow; a question he leaves himself; a short, natural ending (no formal good night speech).
+Sentences: natural spoken length, usually 30 to 80 characters, joined with 〜けど、〜から、〜し、 like real speech; vary the length.
+Rules for the sound (the engine reads Japanese only):
+- Japanese only. Write English words in katakana (Mac → マック). No symbols, no emoji, no brackets, no lists, no quotation marks.
+- Numbers as digits with Japanese units (3時間, 8000歩, 20ドル), rounded, only numbers that are in the records.
+- About 1300 to 1500 characters in all (it is played a little fast, so this is about 3 minutes).
+- Facts about his life only when the records or notes say them; no guesses. Never blame himself harshly. No medical or investment advice.
 Return JSON: title (Japanese, under 20 characters), summary (3 short Japanese lines for the mail), sentences (the talk, in order)."""
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["title", "summary", "sentences"], "properties": {
@@ -198,10 +207,27 @@ def _ask(user):
         raise DailyError("Claude's script could not be read") from None
 
 
+KANA = {"google chrome": "グーグルクローム", "chrome": "クローム", "mac": "マック", "claude": "クロード", "finder": "ファインダー",
+        "youtube": "ユーチューブ", "desk": "デスク", "safari": "サファリ", "wise": "ワイズ", "zoom": "ズーム", "instagram": "インスタ",
+        "line": "ライン", "anki": "アンキ", "gmail": "ジーメール", "google": "グーグル", "slack": "スラック", "notion": "ノーション",
+        "terminal": "ターミナル", "whatsapp": "ワッツアップ", "telegram": "テレグラム", "iphone": "アイフォン", "tiktok": "ティックトック"}
+LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "エー ビー シー ディー イー エフ ジー エイチ アイ ジェー ケー エル エム エヌ オー ピー キュー アール エス ティー ユー ブイ ダブリュー エックス ワイ ゼット".split()))
+
+
+def _kana(m):
+    w = m.group(0)
+    if w.lower() in KANA:
+        return KANA[w.lower()]
+    if w.isupper() and len(w) <= 4:  # AI, SNS: letter by letter
+        return "".join(LETTERS[c] for c in w)
+    return ""
+
+
 def speakable(s):
-    """What the engine reads: no brackets or symbols, letters it cannot say dropped, one ending mark."""
+    """What the engine reads: no brackets or symbols, English words in katakana (unknown ones dropped), one ending mark."""
     s = re.sub(r"[「」『』（）()\[\]【】\"'“”*#・…]", "", str(s or ""))
-    s = re.sub(r"[A-Za-z]+", "", s)
+    s = re.sub(r"(?i)google chrome", "グーグルクローム", s)
+    s = re.sub(r"[A-Za-z]+", _kana, s)
     s = " ".join(s.split()).strip(" 、")
     if s and s[-1] not in "。？！":
         s += "。"
@@ -221,11 +247,34 @@ def split_long(sentences, most=48):
     return [x for x in out if len(x) > 1]
 
 
+def talk_style():
+    import aitatsuki_persona
+    n = aitatsuki_persona.note().get("note") or ""
+    m = re.search(r"## 話し方(.*?)(\n## |$)", n, re.S)
+    return ((m.group(1) if m else "") + "\n" + aitatsuki_persona.mine())[:3000]
+
+
+CASUAL = re.compile(r"なんか|じゃん|だよね|かな|だから|けど|って")
+
+
+def samples(n=30):
+    """His own casual words (newest first): what the monologue copies its rhythm from."""
+    out = []
+    for _day, text, _h in reversed(aitatsuki_mind.messages()):
+        t = " ".join(text.split())
+        if 30 <= len(t) <= 400 and len(CASUAL.findall(t)) >= 2 and "http" not in t:
+            out.append("- " + t)
+        if len(out) >= n:
+            break
+    return "\n".join(out)
+
+
 def script(day):
     topic = topic_of(day)
     user = f"日付: {day}（{WEEK[datetime.date.fromisoformat(day).weekday()]}曜日）\n今日の話題: {topic}\n\n# 記録\n{facts(day)}\n\n# 心のノート（彼自身の言葉から）\n{mind_bits(topic)}"
+    user += "\n\n# 彼の話し方（人物ノート）\n" + talk_style() + "\n\n# 彼が実際に打った・話した言葉の例（口調をまねる）\n" + samples()
     res, usd = _ask(user)
-    sens = split_long([speakable(x) for x in res.get("sentences") or []])
+    sens = split_long([speakable(x) for x in res.get("sentences") or []], most=90)
     if len(sens) < 8:
         raise DailyError("The script came back too short")
     rec = {"day": day, "topic": topic, "title": speakable(res.get("title"))[:-1][:30] or topic,
@@ -271,8 +320,21 @@ def _wav16(pcm):
         aitatsuki.RATE = old
 
 
+def chunks(sentences, most=110):
+    """Sentences grouped into takes of up to `most` characters: the engine keeps the flow inside one take."""
+    out, cur = [], ""
+    for s in sentences:
+        if cur and len(cur) + len(s) > most:
+            out.append(cur)
+            cur = ""
+        cur += s
+    if cur:
+        out.append(cur)
+    return out
+
+
 def take(sentence):
-    """The best of up to TAKES takes of one sentence: (pcm, score, engine)."""
+    """The best of up to TAKES takes of some text: (pcm, score, engine)."""
     best = None
     for i in range(TAKES):
         wav = aitatsuki._gsv_speak(sentence, "ja", seed=1234 + i * 7919)
@@ -291,39 +353,46 @@ def take(sentence):
     return best
 
 
-def _trim(pcm, floor=300):
-    """Cut silence at both ends (16-bit samples under floor), keeping 60 ms."""
+def _trim(pcm, floor=80):
+    """Cut only real silence at both ends: 50 ms kept before, 300 ms after (soft endings like 〜よね fade slowly),
+    then a 60 ms fade out, so no take ends in a click or a cut-off syllable."""
     import array
     a = array.array("h", pcm)
     n = len(a)
-    s = next((i for i in range(n) if abs(a[i]) > floor), 0)
-    e = next((i for i in range(n - 1, -1, -1) if abs(a[i]) > floor), n - 1)
-    pad = int(RATE * 0.06)
-    return a[max(0, s - pad):min(n, e + pad)].tobytes()
+    win = int(RATE * 0.02)
+    loud = lambda i: max((abs(x) for x in a[i:i + win]), default=0) > floor  # noqa: E731
+    s = next((i for i in range(0, n, win) if loud(i)), 0)
+    e = next((i + win for i in range(n - win, -1, -win) if loud(i)), n)
+    a = a[max(0, s - int(RATE * 0.05)):min(n, e + int(RATE * 0.3))]
+    f = min(len(a), int(RATE * 0.06))
+    for k in range(f):
+        a[len(a) - f + k] = int(a[len(a) - f + k] * (f - k) / f)
+    return a.tobytes()
 
 
 def voice(rec):
     """Every sentence in his voice, joined with pauses, loudness evened, as MP3. Returns facts about the takes."""
     pause = lambda sec: b"\x00\x00" * int(RATE * sec)  # noqa: E731
     parts, marks, t, scores, engines = [pause(0.4)], [], 0.4, [], set()
-    for i, s in enumerate(rec["sentences"]):
-        _job["step"] = f"Voice {i + 1} of {len(rec['sentences'])}"
+    takes = chunks(rec["sentences"])
+    for i, s in enumerate(takes):
+        _job["step"] = f"Voice {i + 1} of {len(takes)}"
         pcm, score, engine = take(s)
         pcm = _trim(pcm)
         dur = len(pcm) / 2 / RATE
         marks.append({"s": s, "start": round(t, 2), "end": round(t + dur, 2), "score": round(score, 2)})
         scores.append(score)
         engines.add(engine)
-        gap = 0.75 if s.endswith("？") else 0.45
+        gap = 0.6 if s.endswith("？") else 0.35
         parts += [pcm, pause(gap)]
         t += dur + gap
     raw = b"".join(parts)
     _job["step"] = "Making the MP3"
-    mp3 = _ff("-f", "s16le", "-ac", "1", "-ar", str(RATE), "-i", "pipe:0", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+    mp3 = _ff("-f", "s16le", "-ac", "1", "-ar", str(RATE), "-i", "pipe:0", "-af", f"atempo={speed()},loudnorm=I=-16:TP=-1.5:LRA=11",
               "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1", data=raw)
     with open(_p(rec["day"], "talk.mp3"), "wb") as f:
         f.write(mp3)
-    rec.update(marks=marks, seconds=round(t, 1), worst=round(min(scores), 2), engines=sorted(engines), size=len(mp3))
+    rec.update(marks=marks, seconds=round(t / speed(), 1), worst=round(min(scores), 2), engines=sorted(engines), size=len(mp3))
     _write(_p(rec["day"], "script.json"), rec)
     return rec
 

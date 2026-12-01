@@ -10,6 +10,14 @@ his speech (MIT licence, Japanese and English). Everything stays on this Mac, un
   python3 desk/aitatsuki_train.py add <video or audio file>   take the sound out and write it down with whisper
   python3 desk/aitatsuki_train.py dataset                      cut every raw file into pieces and write list.txt
   python3 desk/aitatsuki_train.py status                       minutes gathered
+  python3 desk/aitatsuki_train.py harvest                      his own voice from Transcribe recordings (see harvest())
+  python3 desk/aitatsuki_train.py train-gpt                    teach the GPT part again on list_all.txt (videos + recordings)
+
+Recordings (2026-12-01, Tatsuki's request): Transcribe keeps meetings at 16 kHz with other people's voices too. Every
+3-10 s line whisper wrote is cut out and scored against his voice in the videos (speaker vectors, gsv_voicematch.py);
+only pieces that clearly sound like him are kept (rec-*.wav, list_all.txt). Because 16 kHz lacks the high sounds,
+only the GPT part (rhythm, intonation, how he talks) learns from them; the SoVITS part (the sound of the voice) stays
+trained on the clean videos, and list.txt (the reference clip) stays videos only.
 """
 import json
 import os
@@ -77,6 +85,96 @@ def _flush(cur, out):
     return None
 
 
+SESSIONS = os.path.join(HERE, "data", "transcribe", "sessions")
+CAND = os.path.join(TRAIN, "cand")
+NOISE = re.compile(r"ご視聴|チャンネル登録|字幕|(.)\1{5,}|ありがとうございました。?$")
+
+
+def _cand_pieces(segs):
+    """Transcribe's lines {start, end, text} -> pieces of 3-10 s (same rule as pieces())."""
+    out, cur = [], None
+    for x in segs:
+        text = " ".join(str(x.get("text") or "").split())
+        a, b = float(x.get("start") or 0), float(x.get("end") or 0)
+        if not text or NOISE.search(text) or b - a > MAX_S or b <= a:
+            cur = _flush(cur, out)
+            continue
+        if cur and a - cur[1] < 0.6 and b - cur[0] <= MAX_S:
+            cur = (cur[0], b, cur[2] + " " + text)
+        else:
+            cur = _flush(cur, out)
+            cur = (a, b, text)
+    _flush(cur, out)
+    return out
+
+
+def harvest(threshold=None):
+    """Cut every recording into candidate pieces, score them against his voice, keep the ones that are him."""
+    import glob
+    import shutil
+    shutil.rmtree(CAND, ignore_errors=True)
+    os.makedirs(CAND, mode=0o700)
+    texts = {}
+    for sdir in sorted(glob.glob(os.path.join(SESSIONS, "*"))):
+        sid = os.path.basename(sdir)
+        pcm = os.path.join(sdir, "audio.pcm")
+        if not os.path.exists(pcm) or os.path.getsize(pcm) < 16000 * 2 * 30:
+            continue
+        segs = []
+        for cf in sorted(glob.glob(os.path.join(sdir, "chunks", "*.json"))):
+            try:
+                with open(cf, encoding="utf-8") as f:
+                    segs += json.load(f)
+            except (OSError, ValueError):
+                pass
+        with open(pcm, "rb") as f:
+            raw = f.read()
+        for i, (a, b, text) in enumerate(_cand_pieces(sorted(segs, key=lambda x: x.get("start") or 0))):
+            a, b = max(0.0, a - 0.05), b + 0.1
+            chunk = raw[int(a * 16000) * 2:int(b * 16000) * 2]
+            if len(chunk) < 16000 * 2 * MIN_S:
+                continue
+            name = f"rec-{sid[:8]}-{i:04d}.wav"
+            with wave.open(os.path.join(CAND, name), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(16000)
+                w.writeframes(chunk)
+            texts[name] = text
+    with open(os.path.join(TRAIN, "cand.json"), "w", encoding="utf-8") as f:
+        json.dump(texts, f, ensure_ascii=False)
+    out = os.path.join(TRAIN, "cand-scores.json")
+    subprocess.run([GSV_PY, os.path.join(HERE, "omnivoice", "gsv_voicematch.py"), WAVS, CAND, out], check=True,
+                   cwd=os.path.join(HERE, "omnivoice"))
+    return select(threshold)
+
+
+def select(threshold=None):
+    """Keep pieces at least as close to his voice as the threshold (default: just under his own videos' lower range)."""
+    with open(os.path.join(TRAIN, "cand-scores.json")) as f:
+        res = json.load(f)
+    with open(os.path.join(TRAIN, "cand.json"), encoding="utf-8") as f:
+        texts = json.load(f)
+    ref = res["reference"]
+    th = threshold if threshold is not None else round(ref[max(0, len(ref) // 10)] - 0.05, 3)
+    keep = sorted(n for n, v in res["scores"].items() if v >= th)
+    for fn in os.listdir(WAVS):
+        if fn.startswith("rec-"):
+            os.remove(os.path.join(WAVS, fn))
+    lines, total = [], 0.0
+    for n in keep:
+        dst = os.path.join(WAVS, n)
+        subprocess.run(["afconvert", "-f", "WAVE", "-d", f"LEI16@{RATE}", "-c", "1", os.path.join(CAND, n), dst], check=True)
+        with wave.open(dst, "rb") as w:
+            total += w.getnframes() / w.getframerate()
+        lines.append(f"{dst}|tatsuki|ja|{texts[n]}")
+    with open(os.path.join(TRAIN, "list.txt"), encoding="utf-8") as f:
+        base = [x for x in f.read().splitlines() if x.strip()]
+    with open(os.path.join(TRAIN, "list_all.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(base + lines) + "\n")
+    return {"threshold": th, "candidates": len(res["scores"]), "kept": len(keep), "minutes": round(total / 60, 1)}
+
+
 def dataset():
     os.makedirs(WAVS, mode=0o700, exist_ok=True)
     lines, total = [], 0.0
@@ -129,11 +227,11 @@ def _run(script, log, **kw):
         raise SystemExit(f"{script} failed: see {os.path.join(TRAIN, log)}")
 
 
-def prepare():
+def prepare(listfile="list.txt"):
     """GPT-SoVITS steps 1a-1c: phonemes, HuBERT features and 32 kHz copies, speaker vector, semantic tokens."""
     opt = os.path.join(GSV, "logs", EXP)
     os.makedirs(opt, exist_ok=True)
-    common = {"inp_text": os.path.join(TRAIN, "list.txt"), "inp_wav_dir": "", "exp_name": EXP, "opt_dir": opt,
+    common = {"inp_text": os.path.join(TRAIN, listfile), "inp_wav_dir": "", "exp_name": EXP, "opt_dir": opt,
               "i_part": 0, "all_parts": 1}
     _run("GPT_SoVITS/prepare_datasets/1-get-text.py", "prepare.log", bert_pretrained_dir=f"{PRE}/chinese-roberta-wwm-ext-large", **common)
     os.replace(os.path.join(opt, "2-name2text-0.txt"), os.path.join(opt, "2-name2text.txt"))
@@ -216,6 +314,22 @@ if __name__ == "__main__":
     elif cmd == "train":
         train_sovits()
         train_gpt()
+        print("trained")
+    elif cmd == "harvest":
+        print(json.dumps(harvest(float(sys.argv[2]) if len(sys.argv) > 2 else None)))
+    elif cmd == "select":
+        print(json.dumps(select(float(sys.argv[2]) if len(sys.argv) > 2 else None)))
+    elif cmd == "train-gpt":
+        # the GPT part again on videos + recordings; the old GPT weights move aside so the new ones are used
+        import shutil
+        wd = os.path.join(GSV, f"GPT_weights_{VERSION}")
+        old = os.path.join(GSV, f"GPT_weights_{VERSION}-videos-only")
+        os.makedirs(old, exist_ok=True)
+        for fn in os.listdir(wd):
+            if fn.startswith(EXP):
+                shutil.move(os.path.join(wd, fn), os.path.join(old, fn))
+        prepare("list_all.txt")
+        train_gpt(epochs=int(sys.argv[2]) if len(sys.argv) > 2 else 10)
         print("trained")
     elif cmd == "dataset":
         n, total = dataset()
