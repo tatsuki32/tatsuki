@@ -9315,6 +9315,7 @@ function trAutoHtml(){
   return `<section class="card mfocus" aria-label="Auto-record" data-noauto><label class="trauto"><input type="checkbox" id="trAutoOn" ${a.on?"checked":""} ${a.ready?"":"disabled"}> <b>Auto-record meetings</b></label>
     <p class="mtalk">Starts when you join a meeting on your calendar that has a Meet, Zoom, Teams or Webex link. Ends 2 minutes after you leave. The others cannot see it, so tell them each time.</p>
     ${a.ready?"":`<p class="due" role="alert">One-time setup: run bash desk/transcribe/setup.sh</p>`}
+    ${a.on?`<label class="trauto"><input type="checkbox" id="trAutoCalls" ${a.calls!==false?"checked":""}> Also calls not on my calendar</label><p class="sub">Zoom, Teams, FaceTime or Webex using the mic, or Chrome or Brave with Meet, Zoom or Teams in front.</p>`:""}
     ${a.on&&!a.recording?`<p class="sub">${esc(nx)}</p>`:""}
     <div class="trperm"><span>Microphone: <b>${esc(mic)}</b></span>${a.ready&&["ask","denied"].includes(p.microphone)?`<button class="btn sm" type="button" id="trAutoMic">${p.microphone==="denied"?"Open settings":"Allow microphone"}</button>`:""}
     <span>Screen recording: <b>${a.problem==="screen"?"Not allowed":"Asked at the first recording"}</b></span>${a.problem==="screen"?`<button class="btn sm" type="button" id="trAutoScreen">Open settings</button>`:""}
@@ -9322,6 +9323,7 @@ function trAutoHtml(){
 }
 function wireTrAuto(){
   const on=$("#trAutoOn");if(on)on.onchange=()=>trAutoDo({op:"set",on:on.checked});
+  const cl=$("#trAutoCalls");if(cl)cl.onchange=()=>trAutoDo({op:"set",calls:cl.checked});
   const lg=$("#trAutoLang");if(lg)lg.onchange=()=>trAutoDo({op:"set",language:lg.value});
   const sc=$("#trAutoScreen");if(sc)sc.onclick=()=>trAutoDo({op:"settings",pane:"screen"});
   const mic=$("#trAutoMic");if(mic)mic.onclick=async()=>{if(S.tra?.permissions?.microphone==="denied")return trAutoDo({op:"settings",pane:"microphone"});

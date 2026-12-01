@@ -7,6 +7,10 @@
   Fathom, or this recorder. 10 seconds of that starts a recording (mode `meeting`: mic = Me, the Mac's sound = Them).
 - It ends when no call has used the microphone for 2 minutes, after 4 hours, or with Stop. Discard stops and erases it.
   After Stop or Discard the same event does not start again.
+- Calls not on the calendar (`calls`, on by default, 2026-12-01): a meeting app (Zoom, Teams, FaceTime, Webex) using the mic,
+  or a browser using it while the front tab of the last 3 minutes is a meeting site (Meet, Zoom, Teams, Webex, Whereby; read from
+  Tab Watch's desk/data/screentime/tabs/<date>.log, which holds the site name only). Same 10 seconds to start and 2 quiet minutes
+  to end. Such a recording has no `event`; after Stop or Discard none starts again until no call has used the mic for 2 minutes.
 - People in the call cannot see this recording (there is no bot), so every start shows a Mac notification that says to tell them.
 - Nothing new leaves this Mac. The notification holds the event title only.
 """
@@ -29,6 +33,10 @@ KEEP = 7 * 86400     # how long a stopped or discarded event is remembered
 # Chrome's and Edge's sound runs in a helper; Safari's in com.apple.WebKit.GPU. Prefixes, so helpers and web apps count too.
 CALLS = ('com.google.Chrome', 'com.brave.Browser', 'com.apple.Safari', 'com.apple.WebKit', 'com.microsoft.edgemac', 'company.thebrowser.',
          'org.mozilla.firefox', 'us.zoom.', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.apple.avconferenced', 'Cisco-Systems.Spark')
+# meeting apps: their using the mic is a call by itself. A browser needs a meeting site in front as well.
+CALL_APPS = ('us.zoom.', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.apple.avconferenced', 'Cisco-Systems.Spark')
+MEET_SITES = ('meet.google.com', 'zoom.us', 'teams.microsoft.com', 'teams.live.com', 'webex.com', 'whereby.com')
+ADHOC = 'adhoc'      # the skip key after a call without an event was stopped or discarded
 APP = os.environ.get('TRANSCRIBE_WATCH_APP') or os.path.expanduser('~/Applications/TatsukiMeetWatch.app')
 BIN = os.path.join(APP, 'Contents', 'MacOS', 'TatsukiMeetWatch')
 CMD = os.environ.get('TRANSCRIBE_WATCH_CMD')          # tests: a stand-in for the app
@@ -38,7 +46,7 @@ LANGS = ('auto', 'ja', 'en', 'vi', 'zh', 'ko')
 S = None             # desk/transcribe/server.py hands itself over in attach()
 lock = threading.RLock()
 # what the last look saw; nothing here is kept on disk
-now_state = {'since': None, 'app': '', 'event': None, 'last_mic': 0.0, 'problem': '', 'at': 0.0, 'next': None}
+now_state = {'last_call': 0.0, 'since': None, 'app': '', 'event': None, 'last_mic': 0.0, 'problem': '', 'at': 0.0, 'next': None}
 
 
 def attach(server):
@@ -54,7 +62,7 @@ def path():
 
 def load():
     d = S.read_json(path(), None) or {}
-    return {'on': bool(d.get('on')), 'language': d.get('language') if d.get('language') in LANGS else 'auto',
+    return {'on': bool(d.get('on')), 'calls': d.get('calls') is not False, 'language': d.get('language') if d.get('language') in LANGS else 'auto',
             'skip': d.get('skip') if isinstance(d.get('skip'), dict) else {}}
 
 
@@ -64,6 +72,14 @@ def save(**fields):
         d['skip'] = {k: t for k, t in d['skip'].items() if time.time() - t < KEEP}
         S.write_json(path(), d)
         return d
+
+
+def skip_meta(meta):
+    """After Stop, Discard or four hours: the same event, or the same call, does not start again."""
+    if meta.get('auto_call'):
+        save(skip={**load()['skip'], ADHOC: time.time()})
+    else:
+        skip_event((meta.get('event') or {}).get('id'))
 
 
 def skip_event(eid):
@@ -120,8 +136,37 @@ def who():
         return None
     for u in d.get('users') or []:
         if str(u.get('bundle') or '').startswith(CALLS):
-            return (u.get('name') or u['bundle'], bool(d.get('locked')))
-    return ('', bool(d.get('locked')))
+            return (u.get('name') or u['bundle'], bool(d.get('locked')), str(u['bundle']))
+    return ('', bool(d.get('locked')), '')
+
+
+def tabs_dir():
+    return os.environ.get('TRANSCRIBE_TABS') or os.path.join(os.path.dirname(S.DATA), 'screentime', 'tabs')
+
+
+def meeting_tab(now):
+    """The meeting site in the browser's front tab in the last 3 minutes (one line a minute), or ''."""
+    p = os.path.join(tabs_dir(), time.strftime('%Y-%m-%d', time.localtime(now)) + '.log')
+    try:
+        if now - os.path.getmtime(p) > 150:
+            return ''
+        with open(p, encoding='utf-8') as f:
+            lines = f.read().splitlines()[-3:]
+    except OSError:
+        return ''
+    for line in reversed(lines):
+        host = line.strip().split(' ')[-1].lower()
+        if any(host == h or host.endswith('.' + h) for h in MEET_SITES):
+            return host
+    return ''
+
+
+def adhoc(heard, now):
+    """A call that is not on the calendar, made into an event without an id, or None."""
+    bundle = heard[2] if len(heard) > 2 else ''
+    if not bundle.startswith(CALL_APPS) and not meeting_tab(now):
+        return None
+    return {'id': '', 'title': 'Call ' + time.strftime('%H:%M', time.localtime(now)), 'raw': {}, 'adhoc': True}
 
 
 def app_ready():
@@ -216,8 +261,11 @@ def begin(event, app):
     meta = S.create_session(event['title'], load()['language'], 'recording', 'recording', 'meeting')
     sid = meta['id']
     raw = event['raw']
-    S.update_meta(sid, auto=True, auto_app=app,
-                  event={'id': event['id'], 'title': event['title'], 'start': str(raw.get('start') or ''), 'end': str(raw.get('end') or '')})
+    if event.get('adhoc'):  # no event: Minutes links it later by time, if one turns up
+        S.update_meta(sid, auto=True, auto_app=app, auto_call=True)
+    else:
+        S.update_meta(sid, auto=True, auto_app=app,
+                      event={'id': event['id'], 'title': event['title'], 'start': str(raw.get('start') or ''), 'end': str(raw.get('end') or '')})
     start_mic(sid)
     now_state.update(last_mic=time.time(), sizes=None, problem='')
     print(f'[{sid[:8]}] auto-recording started', flush=True)
@@ -240,7 +288,7 @@ def discard(sid):
     meta = S.load_meta(sid)
     if not meta or not meta.get('auto'):
         return False
-    skip_event((meta.get('event') or {}).get('id'))
+    skip_meta(meta)
     S.touch(os.path.join(S.sdir(sid), 'mic-stop'))
     S.stop_tap(sid, wait=False)
     stop_mic(sid)
@@ -291,7 +339,7 @@ def tend(meta, now):
         start_mic(sid)
         notify('Still recording. Tell the others.', meta['title'])
     if age > MAX:
-        skip_event((meta.get('event') or {}).get('id'))
+        skip_meta(meta)
         return end(sid, 'four hours')
     if now - max(now_state['last_mic'], meta['created']) >= QUIET:
         return end(sid, 'call over')
@@ -314,11 +362,22 @@ def look(now=None):
                                   if m['end'] > now and m['id'] not in conf['skip']), None)
         now_state['problem'] = ''
         event = pick(now, [m for m in found if m['id'] not in conf['skip']])
-        if not conf['on'] or not event or not app_ready():
+        if not conf['on'] or not app_ready() or not (event or conf['calls']):
             now_state.update(since=None, event=None)
             return 'idle'
-        now_state['event'] = event['title']
         heard = who()
+        if heard and heard[0]:
+            now_state['last_call'] = now
+        elif ADHOC in conf['skip'] and heard is not None and now - now_state['last_call'] >= QUIET:
+            save(skip={k: t for k, t in conf['skip'].items() if k != ADHOC})  # that call is over
+            conf = load()
+        if not event:  # a meeting on the calendar that was stopped is not picked up again as a call
+            stopped = pick(now, [m for m in found if m['id'] in conf['skip']])
+            event = None if stopped or ADHOC in conf['skip'] or not heard or not heard[0] or heard[1] else adhoc(heard, now)
+            if not event:
+                now_state.update(since=None, event=None)
+                return 'idle'
+        now_state['event'] = event['title']
         if not heard or not heard[0] or heard[1] or other_recording():
             now_state.update(since=None)
             return 'waiting'
@@ -349,7 +408,7 @@ def watch():
 def view(check=False):
     conf = load()
     going = active()
-    out = {'on': conf['on'], 'language': conf['language'], 'ready': app_ready(), 'next': now_state['next'],
+    out = {'on': conf['on'], 'calls': conf['calls'], 'language': conf['language'], 'ready': app_ready(), 'next': now_state['next'],
            'watching': time.time() - now_state['at'] < 30, 'recording': None, 'problem': now_state['problem']}
     if going:
         out['recording'] = {'id': going['id'], 'title': going['title'], 'created': going['created'], 'app': going.get('auto_app', '')}
@@ -365,6 +424,8 @@ def act(data):
         fields = {}
         if 'on' in data:
             fields['on'] = bool(data['on'])
+        if 'calls' in data:
+            fields['calls'] = bool(data['calls'])
         if data.get('language') in LANGS:
             fields['language'] = data['language']
         save(**fields)
@@ -391,7 +452,7 @@ def act(data):
             if op == 'discard':
                 discard(going['id'])
             else:
-                skip_event((going.get('event') or {}).get('id'))
+                skip_meta(going)
                 end(going['id'], 'stopped')
         return 200, view()
     return 400, {'error': 'Unknown action'}

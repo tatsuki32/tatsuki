@@ -35,7 +35,7 @@ else:
     json.dump({'state': state, 'error': 'permission' if state == 'error' else None, 'started': time.time(), 'updated': time.time() + 9999, 'pid': 0},
               open(os.path.join(folder, 'mic.json'), 'w'))
 '''
-ENV = ('TRANSCRIBE_DIR', 'TRANSCRIBE_ENGINE', 'TRANSCRIBE_TAP_CMD', 'TRANSCRIBE_WATCH_CMD', 'TRANSCRIBE_CALENDAR', 'TRANSCRIBE_NO_NOTIFY')
+ENV = ('TRANSCRIBE_DIR', 'TRANSCRIBE_ENGINE', 'TRANSCRIBE_TAP_CMD', 'TRANSCRIBE_WATCH_CMD', 'TRANSCRIBE_CALENDAR', 'TRANSCRIBE_NO_NOTIFY', 'TRANSCRIBE_TABS')
 
 
 class AutoRecord(unittest.TestCase):
@@ -47,7 +47,8 @@ class AutoRecord(unittest.TestCase):
             f.write(FAKE_APP)
         os.environ.update(TRANSCRIBE_DIR=os.path.join(cls.tmp, 'transcribe'), TRANSCRIBE_ENGINE=os.path.join(cls.tmp, 'engine'),
                           TRANSCRIBE_TAP_CMD='/usr/bin/true', TRANSCRIBE_WATCH_CMD=f'{sys.executable} {app}',
-                          TRANSCRIBE_CALENDAR=os.path.join(cls.tmp, 'upcoming.json'), TRANSCRIBE_NO_NOTIFY='1')
+                          TRANSCRIBE_CALENDAR=os.path.join(cls.tmp, 'upcoming.json'), TRANSCRIBE_NO_NOTIFY='1',
+                          TRANSCRIBE_TABS=os.path.join(cls.tmp, 'tabs'))
         sys.modules.pop('auto', None)
         spec = importlib.util.spec_from_file_location('tr_server_auto', SERVER)
         cls.s = importlib.util.module_from_spec(spec)
@@ -67,7 +68,9 @@ class AutoRecord(unittest.TestCase):
         for n in ('who.json', 'mic.txt', 'upcoming.json'):
             if os.path.exists(os.path.join(self.tmp, n)):
                 os.remove(os.path.join(self.tmp, n))
-        self.a.now_state.update(since=None, app='', event=None, last_mic=0.0, problem='', sizes=None, next=None)
+        shutil.rmtree(os.path.join(self.tmp, 'tabs'), ignore_errors=True)
+        os.makedirs(os.path.join(self.tmp, 'tabs'))
+        self.a.now_state.update(last_call=0.0, since=None, app='', event=None, last_mic=0.0, problem='', sizes=None, next=None)
         self.told = []
         self.a.notify = lambda title, text: self.told.append(title)
         self.real_free = self.a.shutil.disk_usage
@@ -112,6 +115,69 @@ class AutoRecord(unittest.TestCase):
         self.assertEqual(self.told, ['Recording started. Tell the others.'])
         self.assertEqual(self.a.look(), 'recording')          # and only one
         self.assertEqual(len(self.s.list_sessions()), 1)
+
+    def tab(self, *hosts):
+        name = time.strftime('%Y-%m-%d') + '.log'
+        with open(os.path.join(self.tmp, 'tabs', name), 'w') as f:
+            f.write(''.join(f'chrome {h}\n' for h in hosts))
+
+    # ---- calls that are not on the calendar ----
+
+    def test_a_meeting_app_without_an_event_is_recorded(self):
+        self.mic('us.zoom.xos')
+        self.assertEqual(self.run_until_started(), 'started')
+        m = self.a.active()
+        self.assertTrue(m['auto_call'])
+        self.assertNotIn('event', m)
+        self.assertTrue(m['title'].startswith('Call '))
+        self.assertEqual(self.told, ['Recording started. Tell the others.'])
+
+    def test_a_browser_needs_a_meeting_site_in_front(self):
+        self.mic('com.google.Chrome.helper')
+        self.assertEqual(self.run_until_started(), 'idle')        # no tab log: dictation or a video, not a call
+        self.tab('meet.google.com', 'www.youtube.com')
+        self.assertEqual(self.run_until_started(), 'started')     # a meeting site in the last 3 minutes
+
+    def test_a_browser_on_another_site_is_not_a_call(self):
+        self.mic('com.google.Chrome.helper')
+        self.tab('www.youtube.com', 'localhost')
+        self.assertEqual(self.run_until_started(), 'idle')
+        self.tab('us02web.zoom.us')
+        self.assertEqual(self.run_until_started(), 'started')
+
+    def test_calls_can_be_switched_off(self):
+        self.a.act({'op': 'set', 'calls': False})
+        self.assertFalse(self.a.view()['calls'])
+        self.mic('us.zoom.xos')
+        self.assertEqual(self.run_until_started(), 'idle')
+        self.calendar(self.event())                                # a meeting on the calendar still is recorded
+        self.assertEqual(self.run_until_started(), 'started')
+
+    def test_a_stopped_call_starts_again_only_after_it_is_over(self):
+        self.mic('us.zoom.xos')
+        self.run_until_started()
+        sid = self.a.active()['id']
+        self.wait_mic(sid)
+        self.assertEqual(self.a.act({'op': 'stop', 'id': sid})[0], 200)
+        t = time.time()
+        self.assertEqual(self.run_until_started(), 'idle')         # the same call goes on
+        self.mic()
+        self.a.look(t + 30)
+        self.a.look(t + 200)                                       # 2 quiet minutes: that call is over
+        self.assertNotIn('adhoc', self.a.load()['skip'])
+        self.mic('us.zoom.xos')
+        self.assertEqual(self.a.look(t + 210), 'hearing')
+        self.assertEqual(self.a.look(t + 221), 'started')
+
+    def test_a_call_without_an_event_ends_when_quiet(self):
+        self.mic('us.zoom.xos')
+        self.run_until_started()
+        sid = self.a.active()['id']
+        self.wait_mic(sid)
+        self.mic()
+        self.a.now_state['last_mic'] = time.time() - 200
+        self.a.look(time.time() + 200)
+        self.assertEqual(self.s.load_meta(sid)['auto_end'], 'call over')
 
     def test_a_short_blip_does_not_start(self):
         self.calendar(self.event())
