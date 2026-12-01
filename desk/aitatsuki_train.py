@@ -368,7 +368,13 @@ if __name__ == "__main__":
         best = max(prev, key=lambda f: int(re.search(r"-e(\d+)", f).group(1))) if prev else None
         os.makedirs(old, exist_ok=True)
         start = shutil.copy(best, os.path.join(old, os.path.basename(best))) if best else None
-        prepare("list_all.txt")
+        sem = os.path.join(GSV, "logs", EXP, "6-name2semantic.tsv")
+        if not os.path.exists(sem) or os.path.getmtime(sem) < os.path.getmtime(os.path.join(TRAIN, "list_all.txt")):
+            prepare("list_all.txt")  # about 1.5 hours for 75 minutes of sound on an M1
+        # Lightning would go on from the last run's own checkpoint (and refuse it): that run's folder moves aside
+        s1 = os.path.join(GSV, "logs", EXP, f"logs_s1_{VERSION}")
+        if os.path.isdir(s1):
+            shutil.move(s1, s1 + "-" + _t.strftime("%Y%m%d-%H%M%S"))
         train_gpt(epochs=int(sys.argv[2]) if len(sys.argv) > 2 else 4, start=start, every=2)
         for f in prev:
             if os.path.exists(f) and os.path.getmtime(f) < began:
