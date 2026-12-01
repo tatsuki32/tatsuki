@@ -37,6 +37,7 @@ import netspeed
 import aitatsuki
 import aitatsuki_persona
 import aitatsuki_mind
+import aitatsuki_daily
 import aitatsuki_talk
 import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, every round in the morning (desk/lifebots.py)
 import daily_mail  # yesterday's record (sleep, steps, meals, money, tasks, screen, focus) -> one Japanese mail in the own inbox each morning
@@ -1283,6 +1284,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/aitatsuki/model.vrm":  # the 3D model (VRM), made in VRoid and Blender on this Mac
             code, out = aitatsuki.model_file()
             return self.send(code, out, "model/gltf-binary") if code == 200 else self.send(code, out)
+        if path == "/api/aitatsuki/daily":  # the evening talk in his voice: topics, made days, Drive links (desk/aitatsuki_daily.py)
+            return self.send(200, aitatsuki_daily.view())
+        m = re.match(r"^/api/aitatsuki/daily/(\d{4}-\d{2}-\d{2})\.mp3$", path)
+        if m:
+            code, out = aitatsuki_daily.audio(m.group(1))
+            return self.send(code, out, "audio/mpeg") if code == 200 else self.send(code, out)
         if path == "/api/aitatsuki/mind":  # the mind notes: worries, thinking habits, what he values (desk/aitatsuki_mind.py)
             return self.send(200, aitatsuki_mind.view())
         if path == "/api/aitatsuki/persona":  # the persona note and Tatsuki's own notes (desk/aitatsuki_persona.py)
@@ -1727,7 +1734,8 @@ class Handler(BaseHTTPRequestHandler):
                                                              "/api/aitatsuki/chat", "/api/aitatsuki/talk",
                                                              "/api/aitatsuki/steps", "/api/aitatsuki/warm",
                                                              "/api/aitatsuki/chat-stream", "/api/aitatsuki/record", "/api/aitatsuki/engine",
-                                                             "/api/aitatsuki/mind-read"):
+                                                             "/api/aitatsuki/mind-read", "/api/aitatsuki/daily-make",
+                                                             "/api/aitatsuki/daily-settings"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             sub = urlsplit(self.path).path.rsplit("/", 1)[1]
@@ -1768,6 +1776,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if sub == "talk":
                 return self.send(*aitatsuki_talk.set_settings(rec))
+            if sub == "daily-make":  # make today's talk now (put in Drive; the mail still comes at 20:30)
+                return self.send(*aitatsuki_daily.start_now())
+            if sub == "daily-settings":
+                return self.send(*aitatsuki_daily.put_settings(rec))
             if sub == "mind-read":  # read all unread words now, then write the mind note again
                 aitatsuki_mind.start(max_parts=50)
                 return self.send(200, aitatsuki_mind.view())
@@ -2290,6 +2302,7 @@ if __name__ == "__main__":
         except Exception as e:
             print("log habits:", e, file=sys.stderr)
         threading.Thread(target=lifebots.watch, daemon=True).start()  # Morning Log Bots: the spreadsheet's rows once a day after 5:00, the Mac's time zone to the bots
+        threading.Thread(target=aitatsuki_daily.watch, daemon=True).start()  # AI Tatsuki's evening talk: made at 19:00, mailed at 20:30
         threading.Thread(target=aitatsuki_mind.watch, daemon=True).start()  # AI Tatsuki's mind notes: new words he typed, a little at a time
         threading.Thread(target=daily_mail.watch, daemon=True).start()  # yesterday's record mail: once the morning answers and Wise are in, at noon at the latest
         threading.Thread(target=mail_replied.watch, daemon=True).start()  # Replies: a mail you answered in Gmail closes by itself, every 10 minutes

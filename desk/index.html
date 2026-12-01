@@ -8257,6 +8257,27 @@ async function aitMLoad(force){
   catch(e){S.aitMBusy=false}
 }
 const AITKIND={worry:"Worries",feeling:"Feelings",belief:"Beliefs",habit:"Thinking habits",wish:"Wishes",decision:"Decisions"};
+/* Evening talk (desk/aitatsuki_daily.py): 3 minutes in his voice on the weekday's topic, made at 19:00, in Drive, mailed at 20:30 */
+async function aitDLoad(force){
+  if(!LOCALAPI||S.aitDBusy||(!force&&S.aitD&&Date.now()-(S.aitDAt||0)<60000))return;
+  S.aitDBusy=true;S.aitDAt=Date.now();
+  try{const v=await api("GET","/api/aitatsuki/daily"),was=S.aitD;S.aitD=v;S.aitDBusy=false;
+    if((!was||JSON.stringify(was.job)!==JSON.stringify(v.job)||was.rows.length!==v.rows.length)&&viewId()==="aitatsuki"&&!S.aitPEdit&&!S.aitDEdit)render();
+    clearTimeout(S.aitDTimer);if(v.job.running)S.aitDTimer=setTimeout(()=>aitDLoad(true),5000)}
+  catch(e){S.aitDBusy=false}
+}
+const AITWD=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+function aitDaily(){
+  aitDLoad();const d=S.aitD;
+  if(!d)return mpanel("Evening talk","3 minutes in your voice, every evening",`<p class="due">Loading…</p>`);
+  const j=d.job||{};
+  const go=j.running?`<span class="due" role="status">${esc(j.step||"Working")}…</span>`:`<button class="btn" id="aitDMake">Make today's talk now</button>`;
+  const head=`<p class="due">Made at ${d.times.start}, in your Google Drive (folder “AI Tatsuki daily”), and a mail with the link at ${d.times.mail}. Today: ${esc(d.todayTopic)}.</p>`;
+  const sw=`<label class="sub"><input type="checkbox" id="aitDOn"${d.on?" checked":""}> Make it every evening</label>`;
+  const topics=`<details><summary class="sub">Topic for each day</summary>${AITWD.map((w,i)=>`<div class="nsgo"><label class="sub" for="aitDT${i}" style="width:40px">${w}</label><input class="inp" id="aitDT${i}" lang="ja" value="${esc(d.topics[String(i)]||"")}" style="flex:1 1 160px;min-width:0;width:auto"></div>`).join("")}<div class="nsgo"><button class="btn" id="aitDSave">Save topics</button></div></details>`;
+  const rows=(d.rows||[]).map(r=>`<div class="aitrow"><span class="aitw"><span class="sub">${esc(r.day)} · ${esc(r.topic||"")}${r.seconds?` · ${Math.floor(r.seconds/60)}:${String(Math.round(r.seconds%60)).padStart(2,"0")}`:""}${r.mailed?" · mailed":""}</span>${esc(r.title||"")}${r.error?`<span class="due" role="alert">${esc(r.error)}</span>`:""}</span>${r.local?`<button class="btn" data-aitdplay="${esc(r.day)}">Play</button>`:""}${r.url?`<a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Drive</a>`:""}</div>`).join("");
+  return mpanel("Evening talk","3 minutes in your voice on the day's topic",head+`<div class="nsgo">${go}</div>`+(j.error?`<p class="due" role="alert">${esc(j.error)}</p>`:"")+sw+topics+rows);
+}
 function aitMind(){
   aitMLoad();const m=S.aitM;
   if(!m)return mpanel("Mind notes","For looking back on yourself",`<p class="due">Loading…</p>`);
@@ -8307,7 +8328,7 @@ function aitView(){
     <blockquote class="aitread" lang="ja">こんにちは、タツキです。今日は、最近作っているものの話をします。考えたことをすぐ形にして、使いながら直すのが好きです。うまくいかないことも多いけど、それも含めて楽しんでいます。</blockquote>
     <div class="nsgo">${mr?`<button class="btn primary" id="aitMyStop">Stop and use it</button><span class="due" role="status" id="aitMyClock">Recording…</span><button class="btn" id="aitMyCancel">Cancel</button>`:`<button class="btn primary" id="aitMyRec">Record my voice</button>`}</div>${mrMsg?`<p class="due" role="status">${esc(mrMsg)}</p>`:""}`);
   const note=`<p class="sub">The voice engine (OmniVoice) is for personal use only. Talking, the avatar and the phone come in the next steps.</p>`;
-  return `<div class="money nsp" data-noauto>${head}${aitTalk()}${aitMind()}${aitPersona()}${hear}${rec}${pick}${lens}${vids}${note}</div>`;
+  return `<div class="money nsp" data-noauto>${head}${aitTalk()}${aitDaily()}${aitMind()}${aitPersona()}${hear}${rec}${pick}${lens}${vids}${note}</div>`;
 }
 async function aitMyFinish(){
   const r=S.aitMyRec;if(!r)return;clearInterval(S.aitMyT);S.aitMyRec=null;S.aitMyMsg="Making it your voice…";render();
@@ -8343,6 +8364,11 @@ function wireAit(){
   const md=$("#aitModel");if(md)md.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{model:md.value});toast("Saved")}catch(e){toast("Could not save")}};
   const cp=$("#aitCap");if(cp)cp.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{cap:Number(cp.value)});toast("Saved")}catch(e){toast("Could not save")}};
   if(!S.aitHashHook){S.aitHashHook=true;addEventListener("hashchange",()=>{if(viewId()!=="aitatsuki"){aitHush();if(S.aitRec){rflApi("POST","/api/voice/"+S.aitRec+"/cancel",{}).catch(()=>{});clearInterval(S.aitRecT);S.aitRec=null}}})}
+  const dm=$("#aitDMake");if(dm)dm.onclick=async()=>{dm.disabled=true;try{S.aitD=await api("POST","/api/aitatsuki/daily-make",{});render();aitDLoad(true)}catch(e){dm.disabled=false;toast(e.message||"Could not start")}};
+  const don=$("#aitDOn");if(don)don.onchange=async()=>{try{S.aitD=await api("POST","/api/aitatsuki/daily-settings",{on:don.checked});toast("Saved")}catch(e){toast("Could not save")}};
+  for(let i=0;i<7;i++){const t=$("#aitDT"+i);if(t)t.oninput=()=>{S.aitDEdit=true}}
+  const dsv=$("#aitDSave");if(dsv)dsv.onclick=async()=>{const topics={};for(let i=0;i<7;i++)topics[String(i)]=$("#aitDT"+i).value;try{S.aitD=await api("POST","/api/aitatsuki/daily-settings",{topics});S.aitDEdit=false;render();toast("Saved")}catch(e){toast("Could not save")}};
+  document.querySelectorAll("[data-aitdplay]").forEach(b=>b.onclick=()=>aitPlay("/api/aitatsuki/daily/"+b.dataset.aitdplay+".mp3",b));
   const mr2=$("#aitMRead");if(mr2)mr2.onclick=async()=>{mr2.disabled=true;try{S.aitM=await api("POST","/api/aitatsuki/mind-read",{});render();aitMLoad(true)}catch(e){mr2.disabled=false;toast("Could not start")}};
   const pb=$("#aitPBuild");if(pb)pb.onclick=async()=>{pb.disabled=true;try{S.aitP=await api("POST","/api/aitatsuki/persona-build",{});render();aitPWatch()}catch(e){pb.disabled=false;toast("Could not start")}};
   [["#aitPNote","note"],["#aitPMine","mine"]].forEach(([id,k])=>{const t=$(id);if(t){t.oninput=()=>{S.aitPEdit=true;S.aitPDraft={...(S.aitPDraft||{}),[k]:t.value}}}});

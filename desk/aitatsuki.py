@@ -734,11 +734,11 @@ def _gsv_ensure(wait=240):
     return False
 
 
-def _gsv_speak(text, lang):
-    """WAV bytes in the trained voice, or None (then OmniVoice speaks)."""
+def _gsv_speak(text, lang, seed=1234):
+    """WAV bytes in the trained voice, or None (then OmniVoice speaks). Another seed gives another take of the same words."""
     if not _gsv_ensure() or not _gsv_ping():
         return None
-    req = urllib.request.Request(GSV_URL + "/speak", data=json.dumps({"text": text, "lang": lang}).encode(),
+    req = urllib.request.Request(GSV_URL + "/speak", data=json.dumps({"text": text, "lang": lang, "seed": seed}).encode(),
                                  headers={"Content-Type": "application/json", "X-Token": _gsv_token()})
     try:
         with urllib.request.urlopen(req, timeout=300) as r:

@@ -78,16 +78,16 @@ def tts():
     return _tts
 
 
-def _inputs(text, lang, stream):
+def _inputs(text, lang, stream, seed=1234):
     ref = _ref
     lang = "ja" if lang not in ("en", "ja") else lang
     return {"text": text, "text_lang": "all_ja" if lang == "ja" else "en", "ref_audio_path": ref[0], "prompt_text": ref[1],
             "prompt_lang": "all_ja", "top_k": 15, "top_p": 1, "temperature": 1, "text_split_method": "cut5",
             "batch_size": 1, "speed_factor": 1.0, "parallel_infer": False, "repetition_penalty": 1.35,
-            "streaming_mode": 3 if stream else False, "seed": 1234}
+            "streaming_mode": 3 if stream else False, "seed": seed}
 
 
-def speak(text, lang):
+def speak(text, lang, seed=1234):
     import numpy as np
     text = " ".join(str(text or "").split())[:1200]
     if not text:
@@ -95,7 +95,7 @@ def speak(text, lang):
     with _lock:
         t = tts()
         parts, rate = [], 32000
-        for rate, audio in t.run(_inputs(text, lang, False)):
+        for rate, audio in t.run(_inputs(text, lang, False, seed)):
             parts.append(np.asarray(audio).reshape(-1))
     pcm = np.concatenate(parts).astype("<i2").tobytes() if parts else b""
     buf = io.BytesIO()
@@ -132,7 +132,7 @@ class H(BaseHTTPRequestHandler):
         try:
             rec = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
             if self.path == "/speak":
-                out = speak(rec.get("text"), rec.get("lang"))
+                out = speak(rec.get("text"), rec.get("lang"), int(rec.get("seed") or 1234) % 100000)
                 _last = time.time()
                 return self._send(200, out, "audio/wav")
             self._stream(rec)
