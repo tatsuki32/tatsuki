@@ -143,9 +143,43 @@ def harvest(threshold=None):
             texts[name] = text
     with open(os.path.join(TRAIN, "cand.json"), "w", encoding="utf-8") as f:
         json.dump(texts, f, ensure_ascii=False)
+    return rescore(threshold, again=False)
+
+
+def _meeting_ids():
+    """Recordings made in Meeting mode: there the microphone track is him and the others are on their own track."""
+    import glob
+    out = set()
+    for m in glob.glob(os.path.join(SESSIONS, "*", "meta.json")):
+        try:
+            with open(m, encoding="utf-8") as f:
+                if json.load(f).get("mode") == "meeting":
+                    out.add(os.path.basename(os.path.dirname(m))[:8])
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def _match(ref_names, again):
+    lst = os.path.join(TRAIN, "cand-ref.txt")
+    with open(lst, "w") as f:
+        f.write("\n".join(ref_names) + "\n")
     out = os.path.join(TRAIN, "cand-scores.json")
-    subprocess.run([GSV_PY, os.path.join(HERE, "omnivoice", "gsv_voicematch.py"), WAVS, CAND, out], check=True,
-                   cwd=os.path.join(HERE, "omnivoice"))
+    args = [GSV_PY, os.path.join(HERE, "omnivoice", "gsv_voicematch.py"), CAND, out, lst] + (["--again"] if again else [])
+    subprocess.run(args, check=True, cwd=os.path.join(HERE, "omnivoice"))
+    with open(out) as f:
+        return json.load(f)["scores"]
+
+
+def rescore(threshold=None, again=True):
+    """Two passes: first all pieces of his meeting microphone are the reference, then only the 60% most alike of them
+    (some of their lines are the other people coming out of his speakers)."""
+    meet = sorted(n for n in os.listdir(CAND) if n[4:12] in _meeting_ids())
+    if len(meet) < 30:
+        raise SystemExit("Not enough Meeting-mode recordings to learn how he sounds on the microphone")
+    first = _match(meet, again)
+    best = sorted(meet, key=lambda n: -first.get(n, 0))[:int(len(meet) * 0.6)]
+    _match(best, True)
     return select(threshold)
 
 
@@ -156,8 +190,9 @@ def select(threshold=None):
     with open(os.path.join(TRAIN, "cand.json"), encoding="utf-8") as f:
         texts = json.load(f)
     ref = res["reference"]
-    th = threshold if threshold is not None else round(ref[max(0, len(ref) // 10)] - 0.05, 3)
-    keep = sorted(n for n, v in res["scores"].items() if v >= th)
+    th = threshold if threshold is not None else round(ref[len(ref) // 4], 3)  # as close as the lower quarter of his own mic pieces
+    # Japanese only: the list says ja, and English words read as Japanese would teach it wrong sounds
+    keep = sorted(n for n, v in res["scores"].items() if v >= th and not re.search(r"[A-Za-z]{2,}", texts.get(n, "")))
     for fn in os.listdir(WAVS):
         if fn.startswith("rec-"):
             os.remove(os.path.join(WAVS, fn))
@@ -270,16 +305,16 @@ def train_sovits(epochs=8, batch=4):
     _run("GPT_SoVITS/s2_train.py", "train-sovits.log", args=["--config", cfg])
 
 
-def train_gpt(epochs=15, batch=4):
+def train_gpt(epochs=15, batch=4, start=None, every=5):
     exp = os.path.join(GSV, "logs", EXP)
     os.makedirs(os.path.join(exp, "logs_s1"), exist_ok=True)
     os.makedirs(os.path.join(GSV, f"GPT_weights_{VERSION}"), exist_ok=True)
     code = f"""
 import yaml
 d=yaml.load(open('GPT_SoVITS/configs/s1longer-v2.yaml'),Loader=yaml.FullLoader)
-d['train'].update(precision='32',batch_size={batch},epochs={epochs},save_every_n_epoch=5,if_save_every_weights=True,
+d['train'].update(precision='32',batch_size={batch},epochs={epochs},save_every_n_epoch={every},if_save_every_weights=True,
   if_save_latest=True,if_dpo=False,half_weights_save_dir='GPT_weights_{VERSION}',exp_name='{EXP}')
-d['pretrained_s1']='{PRE}/s1v3.ckpt'
+d['pretrained_s1']='{start or PRE + "/s1v3.ckpt"}'
 d['train_semantic_path']='{exp}/6-name2semantic.tsv'
 d['train_phoneme_path']='{exp}/2-name2text.txt'
 d['output_dir']='{exp}/logs_s1_{VERSION}'
@@ -317,19 +352,27 @@ if __name__ == "__main__":
         print("trained")
     elif cmd == "harvest":
         print(json.dumps(harvest(float(sys.argv[2]) if len(sys.argv) > 2 else None)))
+    elif cmd == "rescore":
+        print(json.dumps(rescore(float(sys.argv[2]) if len(sys.argv) > 2 else None, again=True)))
     elif cmd == "select":
         print(json.dumps(select(float(sys.argv[2]) if len(sys.argv) > 2 else None)))
     elif cmd == "train-gpt":
-        # the GPT part again on videos + recordings; the old GPT weights move aside so the new ones are used
+        # the GPT part again on videos + recordings, going on from the GPT trained on the videos. Its old files stay in
+        # place while it trains (the voice keeps working) and move aside once the new ones are there.
         import shutil
+        import time as _t
         wd = os.path.join(GSV, f"GPT_weights_{VERSION}")
         old = os.path.join(GSV, f"GPT_weights_{VERSION}-videos-only")
+        began = _t.time()
+        prev = [os.path.join(wd, f) for f in os.listdir(wd) if f.startswith(EXP)]
+        best = max(prev, key=lambda f: int(re.search(r"-e(\d+)", f).group(1))) if prev else None
         os.makedirs(old, exist_ok=True)
-        for fn in os.listdir(wd):
-            if fn.startswith(EXP):
-                shutil.move(os.path.join(wd, fn), os.path.join(old, fn))
+        start = shutil.copy(best, os.path.join(old, os.path.basename(best))) if best else None
         prepare("list_all.txt")
-        train_gpt(epochs=int(sys.argv[2]) if len(sys.argv) > 2 else 10)
+        train_gpt(epochs=int(sys.argv[2]) if len(sys.argv) > 2 else 4, start=start, every=2)
+        for f in prev:
+            if os.path.exists(f) and os.path.getmtime(f) < began:
+                shutil.move(f, os.path.join(old, os.path.basename(f)))
         print("trained")
     elif cmd == "dataset":
         n, total = dataset()
