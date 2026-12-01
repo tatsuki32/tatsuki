@@ -165,7 +165,12 @@ function say(bot, text, buttons) {
   if (buttons) p.reply_markup = { inline_keyboard: [buttons.map(function (b) { return { text: b[0], callback_data: b[1] }; })] };
   return tg(bot, 'sendMessage', p);
 }
+// the picture for Claude only: Anthropic refuses any key it does not know (a stray _blob gave HTTP 400 on 2026-12-01)
 function photoBase64(bot, message) {
+  var got = photoFile(bot, message);
+  return got ? got.image : null;
+}
+function photoFile(bot, message) {
   var fileId = null;
   if (message.photo && message.photo.length) {
     var pick = message.photo[message.photo.length - 1];
@@ -179,14 +184,13 @@ function photoBase64(bot, message) {
   if (!f || !f.ok) return null;
   var blob = UrlFetchApp.fetch('https://api.telegram.org/file/bot' + prop(TOKEN[bot]) + '/' + f.result.file_path).getBlob();
   var type = message.document ? message.document.mime_type : 'image/jpeg';
-  return { type: 'image', source: { type: 'base64', media_type: type, data: Utilities.base64Encode(blob.getBytes()) }, _blob: blob };
+  return { image: { type: 'image', source: { type: 'base64', media_type: type, data: Utilities.base64Encode(blob.getBytes()) } }, blob: blob };
 }
 // for the money bot: the picture for Claude, the file for Drive, and the smallest size as a data URL for the sheet's cell
 function photoParts(bot, message) {
-  var image = photoBase64(bot, message);
-  if (!image) return null;
-  var blob = image._blob, thumb = '';
-  delete image._blob;
+  var got = photoFile(bot, message);
+  if (!got) return null;
+  var image = got.image, blob = got.blob, thumb = '';
   if (message.photo && message.photo.length > 1) {
     try {
       var f = tg(bot, 'getFile', { file_id: message.photo[0].file_id });

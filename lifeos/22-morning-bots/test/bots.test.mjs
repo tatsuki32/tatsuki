@@ -293,6 +293,16 @@ test('a photo goes to Claude as an image', () => {
   w.tick();
   assert.equal(w.sent.find(s => s.method === 'getFile').payload.file_id, 'b');
   assert.equal(w.claudeAsked[0].messages[0].content[0].type, 'image');
+  assert.deepEqual(Object.keys(w.claudeAsked[0].messages[0].content[0]), ['type', 'source']);
+});
+
+test('a sleep screenshot goes to Claude with nothing but the image fields', () => {
+  const w = owned({ at: '2026-11-28T20:00:00Z' });
+  w.claudeAnswers.push({});
+  w.send('sleep', { photo: [{ file_id: 'a', width: 1280, height: 960 }] });
+  w.tick();
+  const img = w.claudeAsked[0].messages[0].content.find(c => c.type === 'image');
+  assert.deepEqual(Object.keys(img), ['type', 'source']);
 });
 
 test('time zone: /tz, a location pin, and the Mac', () => {
