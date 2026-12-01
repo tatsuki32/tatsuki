@@ -2,7 +2,7 @@
 Claude with the persona note (desk/aitatsuki_persona.py); the answer comes back split into sentences, and the page asks
 desk/aitatsuki.py to say each one in his voice, the first sentence first.
 
-Only the words of the conversation and the persona note go to Claude. Each month's spend is counted and stops at the cap.
+Only the words of the conversation, the persona note, the mind note and the mind entries that fit (desk/aitatsuki_mind.py) go to Claude. Each month's spend is counted and stops at the cap.
 
 Data: desk/data/aitatsuki/
   talks/<YYYY-MM-DD>.jsonl   one line per turn {at, said, reply, model, usd}; kept 30 days
@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 import aitatsuki  # noqa: E402
 import aitatsuki_persona  # noqa: E402
+import aitatsuki_mind  # noqa: E402
 
 API = "https://api.anthropic.com/v1/messages"
 MODELS = {"fast": "claude-haiku-5-5", "deep": "claude-sonnet-5-5"}
@@ -45,7 +46,8 @@ RULES = """You are AI Tatsuki: an AI that talks as Tatsuki, using the persona no
 - Never make up his past, people, numbers or dates. If the note does not say it, say you don't know (分からない) and ask.
 - If asked, say plainly you are AI Tatsuki, an AI made from his notes, not the real person.
 - You can only talk. Never promise to save, remember, send or do anything later.
-- Do not give medical, legal or investment advice."""
+- Do not give medical, legal or investment advice.
+- When he wants to look back on himself (worries, feelings, why he keeps doing something), use the mind note and his earlier words: name the pattern you see, quote his own words briefly with when he said them, then ask one question. Gently, never blame. You are not a therapist; if he sounds in real danger, tell him to reach a person he trusts or a professional."""
 
 
 class TalkError(Exception):
@@ -108,7 +110,19 @@ def _system():
     note = aitatsuki_persona.prompt()
     if not note:
         raise TalkError("Make the persona note first")
+    mind = aitatsuki_mind.note()
+    if mind:
+        note += "\n\n# 心のノート（君自身の悩み・考え方の癖。振り返りのときに使う）\n" + mind
     return [{"type": "text", "text": RULES + "\n\n" + note, "cache_control": {"type": "ephemeral"}}]
+
+
+def _turn(said):
+    """What goes to Claude for this turn: his words, with his earlier words that fit (the mind entries)."""
+    try:
+        ctx = aitatsuki_mind.context(said)
+    except Exception:  # noqa: BLE001 -- talking goes on without it
+        ctx = ""
+    return said + ("\n\n" + ctx if ctx else "")
 
 
 def _ask(messages, model):
@@ -154,7 +168,7 @@ def talk(said, history=None):
     if spent() >= st["cap"]:
         return 402, {"error": f"This month's limit (${st['cap']:.2f}) is used up. Raise it in Settings to keep talking."}
     model = MODELS[st["model"]]
-    messages = _clean_history(history) + [{"role": "user", "content": said}]
+    messages = _clean_history(history) + [{"role": "user", "content": _turn(said)}]
     try:
         reply, usd = _ask(messages, model)
     except TalkError as e:
@@ -273,7 +287,7 @@ def talk_stream(said, history=None):
         yield {"error": f"This month's limit (${st['cap']:.2f}) is used up. Raise it in Settings to keep talking."}
         return
     model = MODELS[st["model"]]
-    messages = _clean_history(history) + [{"role": "user", "content": said}]
+    messages = _clean_history(history) + [{"role": "user", "content": _turn(said)}]
     cut, text, usd, lang, first = _Splitter(), "", 0.0, None, True
     try:
         for kind, val in _ask_stream(messages, model):

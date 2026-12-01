@@ -8247,6 +8247,28 @@ async function aitTalkPress(){
     if(text)await aitSend(text);else{S.aitSt="Nothing was heard. Try again a little closer.";render()}}
   catch(e){S.aitThinking=false;S.aitSt=e.message;render()}
 }
+/* Mind notes (desk/aitatsuki_mind.py): worries, thinking habits and values pulled from what he typed, for looking back */
+async function aitMLoad(force){
+  if(!LOCALAPI||S.aitMBusy||(!force&&S.aitM&&Date.now()-(S.aitMAt||0)<60000))return;
+  S.aitMBusy=true;S.aitMAt=Date.now();
+  try{const v=await api("GET","/api/aitatsuki/mind"),was=S.aitM;S.aitM=v;S.aitMBusy=false;
+    if((!was||was.job.running!==v.job.running||was.entries!==v.entries||was.job.step!==v.job.step)&&viewId()==="aitatsuki"&&!S.aitPEdit)render();
+    clearTimeout(S.aitMTimer);if(v.job.running)S.aitMTimer=setTimeout(()=>aitMLoad(true),5000)}
+  catch(e){S.aitMBusy=false}
+}
+const AITKIND={worry:"Worries",feeling:"Feelings",belief:"Beliefs",habit:"Thinking habits",wish:"Wishes",decision:"Decisions"};
+function aitMind(){
+  aitMLoad();const m=S.aitM;
+  if(!m)return mpanel("Mind notes","For looking back on yourself",`<p class="due">Loading…</p>`);
+  const j=m.job||{},kinds=Object.entries(m.kinds||{}).filter(([,n])=>n).map(([k,n])=>`${AITKIND[k]||k} ${n}`).join(" · ");
+  const info=`<p class="due">${m.entries} notes from ${m.read} of your messages${kinds?` (${esc(kinds)})`:""}. ${m.pending?`${m.pending} messages not read yet; a few are read every half hour.`:"Everything you typed so far is read."} Cost so far $${Number(m.usd||0).toFixed(2)}.</p>`;
+  const go=j.running?`<span class="due" role="status">${esc(j.step||"Working")}…</span>`:`<button class="btn" id="aitMRead">${m.pending?"Read the rest now":"Write the note again"}</button><span class="due">Your words go to Claude to be read; passwords and keys are left out. It all stays on this Mac.</span>`;
+  const err=j.error?`<p class="due" role="alert">${esc(j.error)}</p>`:"";
+  const row=e=>`<div class="aitrow"><span class="aitw"><span class="sub">${esc(e.day)} · ${esc(e.topic)}</span>${esc(e.text)}${e.quote?`<span class="sub">“${esc(e.quote)}”</span>`:""}</span></div>`;
+  const lists=(m.worries?.length?`<p class="sub">Recent worries</p>${m.worries.map(row).join("")}`:"")+(m.habits?.length?`<p class="sub">Thinking habits</p>${m.habits.map(row).join("")}`:"");
+  const note=m.note?`<details><summary class="sub">The mind note (AI Tatsuki talks from this)</summary><div class="aitmind" lang="ja" style="white-space:pre-wrap">${esc(m.note)}</div></details>`:"";
+  return mpanel("Mind notes","Your worries, thinking habits and values, from what you typed. Ask AI Tatsuki to look back with you",info+`<div class="nsgo">${go}</div>`+err+note+lists);
+}
 function aitPersona(){
   const p=S.aitP;if(!p)return mpanel("Persona note","How AI Tatsuki thinks and talks",`<p class="due">Loading…</p>`);
   const j=p.job||{},when=p.at?new Date(p.at*1000).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"";
@@ -8285,7 +8307,7 @@ function aitView(){
     <blockquote class="aitread" lang="ja">こんにちは、タツキです。今日は、最近作っているものの話をします。考えたことをすぐ形にして、使いながら直すのが好きです。うまくいかないことも多いけど、それも含めて楽しんでいます。</blockquote>
     <div class="nsgo">${mr?`<button class="btn primary" id="aitMyStop">Stop and use it</button><span class="due" role="status" id="aitMyClock">Recording…</span><button class="btn" id="aitMyCancel">Cancel</button>`:`<button class="btn primary" id="aitMyRec">Record my voice</button>`}</div>${mrMsg?`<p class="due" role="status">${esc(mrMsg)}</p>`:""}`);
   const note=`<p class="sub">The voice engine (OmniVoice) is for personal use only. Talking, the avatar and the phone come in the next steps.</p>`;
-  return `<div class="money nsp" data-noauto>${head}${aitTalk()}${aitPersona()}${hear}${rec}${pick}${lens}${vids}${note}</div>`;
+  return `<div class="money nsp" data-noauto>${head}${aitTalk()}${aitMind()}${aitPersona()}${hear}${rec}${pick}${lens}${vids}${note}</div>`;
 }
 async function aitMyFinish(){
   const r=S.aitMyRec;if(!r)return;clearInterval(S.aitMyT);S.aitMyRec=null;S.aitMyMsg="Making it your voice…";render();
@@ -8321,6 +8343,7 @@ function wireAit(){
   const md=$("#aitModel");if(md)md.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{model:md.value});toast("Saved")}catch(e){toast("Could not save")}};
   const cp=$("#aitCap");if(cp)cp.onchange=async()=>{try{S.aitT=await api("POST","/api/aitatsuki/talk",{cap:Number(cp.value)});toast("Saved")}catch(e){toast("Could not save")}};
   if(!S.aitHashHook){S.aitHashHook=true;addEventListener("hashchange",()=>{if(viewId()!=="aitatsuki"){aitHush();if(S.aitRec){rflApi("POST","/api/voice/"+S.aitRec+"/cancel",{}).catch(()=>{});clearInterval(S.aitRecT);S.aitRec=null}}})}
+  const mr2=$("#aitMRead");if(mr2)mr2.onclick=async()=>{mr2.disabled=true;try{S.aitM=await api("POST","/api/aitatsuki/mind-read",{});render();aitMLoad(true)}catch(e){mr2.disabled=false;toast("Could not start")}};
   const pb=$("#aitPBuild");if(pb)pb.onclick=async()=>{pb.disabled=true;try{S.aitP=await api("POST","/api/aitatsuki/persona-build",{});render();aitPWatch()}catch(e){pb.disabled=false;toast("Could not start")}};
   [["#aitPNote","note"],["#aitPMine","mine"]].forEach(([id,k])=>{const t=$(id);if(t){t.oninput=()=>{S.aitPEdit=true;S.aitPDraft={...(S.aitPDraft||{}),[k]:t.value}}}});
   const ps=$("#aitPSave");if(ps)ps.onclick=async()=>{ps.disabled=true;const body={mine:$("#aitPMine").value};const n=$("#aitPNote");if(n&&n.value!==(S.aitP.note||""))body.note=n.value;
