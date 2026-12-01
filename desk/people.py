@@ -616,6 +616,27 @@ def parse_local():
                     continue
                 recs.append({"src": "Facebook follows", "row": i, "rawName": _pick(d, "名前"), "name": clean_name(_pick(d, "名前")),
                              "fbTie": fb, "where": "", "relation": "fbfollow"})
+    seen = set()  # the phone book Instagram keeps (connections/contacts/synced_contacts.json), the same in every account's zip
+    for f in sorted(os.listdir(src)):
+        if not re.match(r"instagram-.+-\d{4}-\d{2}-\d{2}.*\.zip$", f, re.I):
+            continue
+        try:
+            z = zipfile.ZipFile(os.path.join(src, f))
+            names = [n for n in z.namelist() if os.path.basename(n) == "synced_contacts.json"]
+            items = json.loads(z.read(names[0])).get("contacts_contact_info") or [] if names else []
+        except (OSError, ValueError, zipfile.BadZipFile, AttributeError):
+            continue
+        for i, x in enumerate(items, start=1):
+            m = x.get("string_map_data") or {}
+            val = lambda k: _fb_text(str((m.get(k) or {}).get("value") or ""))
+            name = clean_name(f'{val("First Name")} {val("Last Name")}'.strip())
+            point = val("Contact Information")
+            if not name or (name, point) in seen:
+                continue
+            seen.add((name, point))
+            mails, bad = split_mails(point)
+            recs.append({"src": "Phone contacts (Instagram)", "row": i, "rawName": name, "name": name, "mails": mails,
+                         "phones": [] if mails else split_phones("携帯:" + point), "relation": "phonebook"})
     fb = os.path.join(src, "facebook")
     for f in sorted(os.listdir(src)):  # a newer Meta export dropped as it came: unpack the files used here
         if re.match(r"facebook-.*\.zip$", f, re.I):
