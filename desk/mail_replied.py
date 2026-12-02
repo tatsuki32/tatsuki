@@ -21,7 +21,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 
-import sync  # noqa: E402
 
 EVERY = 600
 NEEDS = {"Action needed", "Reply drafted", "要対応", "返信案あり"}
@@ -43,6 +42,7 @@ def thread_of(item):
 
 def waiting():
     """[(day, key, thread, account)] for mail still waiting in Replies, newest day first, one per key."""
+    import sync  # lazy: sync -> server -> mail_replied would be circular
     days = sorted((d for d in sync.feed_docs("days") if d.get("id")), key=lambda d: d["id"], reverse=True)[:DAYS_BACK]
     seen, closed, out = set(), set(), []
     for d in days:
@@ -101,6 +101,7 @@ def once():
         done = 0
         for r in plan():
             try:
+                import sync
                 sync.cmd_mail_replied(r["day"], r["key"])
                 done += 1
             except SystemExit:
