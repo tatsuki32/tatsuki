@@ -442,3 +442,61 @@ test('deleting frees the room; the site picture stays; recount matches the real 
   const d = await (await t.call('GET', '/_/api/storage', { headers: { Authorization: 'Bearer ' + 'k'.repeat(40) } })).json();
   assert.equal(d.used, 2); assert.equal(d.cap, 9e9); assert.equal(d.files, undefined);
 });
+
+test('projects: the AI project is its own notebook, the owner\'s only, and never public', async () => {
+  const NK = 'n'.repeat(40);
+  const t = makeEnv({ NOTES_KEY: NK });
+  const tok = await t.signIn();
+  const AI = { ...t.W, 'X-RB-Project': 'ai' };
+  const putAs = (id, lines, headers, extra = {}) => t.call('PUT', '/_/api/page/' + id, { body: { lines, ...extra }, cookie: tok, headers });
+  // the same title lives in both projects; asking to publish an AI page leaves it private
+  assert.equal((await putAs('own000000001', ['Esperanto', 'my own note', '[言の葉]'], t.W, { pub: true })).status, 200);
+  const r = await putAs('ai0000000001', ['Esperanto', 'what Claude learned', '[言の葉]'], AI, { pub: true });
+  assert.equal(r.status, 200);
+  const ai = (await r.json()).page;
+  assert.equal(ai.project, 'ai');
+  assert.equal(ai.pub, false, 'an AI page is never public');
+  assert.equal((await putAs('ai0000000002', ['言の葉', 'words'], AI)).status, 200);
+  // a second AI page with a taken title is refused, inside its project only
+  assert.equal((await putAs('ai0000000003', ['esperanto', 'x'], AI)).status, 409);
+  // a page stays in its project even if the browser says another one
+  assert.equal((await putAs('ai0000000001', ['Esperanto', 'what Claude learned, again', '[言の葉]'], t.W, { baseRev: ai.rev })).status, 200);
+  // each project lists only its own pages
+  const own = (await (await t.call('GET', '/_/api/index', { cookie: tok })).json()).pages.map((p) => p.title);
+  const aiList = (await (await t.call('GET', '/_/api/index', { cookie: tok, headers: { 'X-RB-Project': 'ai' } })).json()).pages.map((p) => p.title).sort();
+  assert.deepEqual(own, ['Esperanto']);
+  assert.deepEqual(aiList, ['Esperanto', '言の葉']);
+  // a visitor gets nothing from the AI project: no list, no page, no search, no address, no sitemap
+  assert.deepEqual((await (await t.call('GET', '/_/api/index', { headers: { 'X-RB-Project': 'ai' } })).json()).pages, []);
+  assert.equal((await t.call('GET', '/_/api/page/ai0000000001', { headers: { 'X-RB-Project': 'ai' } })).status, 404);
+  assert.equal((await t.call('GET', '/_/api/page/ai0000000001')).status, 404);
+  assert.deepEqual((await (await t.call('GET', '/_/api/search?q=claude', { headers: { 'X-RB-Project': 'ai' } })).json()).ids, []);
+  for (const p of ['/@ai/', '/@ai/Esperanto', '/@ai/_/graph', '/@ai']) assert.equal((await t.call('GET', p)).status, 404, p);
+  const sm = await (await t.call('GET', '/sitemap.xml')).text();
+  assert.ok(sm.includes('/Esperanto') && !sm.includes('@ai'));
+  // the owner reads AI pages at /@ai/<title>, with links that stay inside the project
+  const page = await t.call('GET', '/@ai/Esperanto', { cookie: tok });
+  assert.equal(page.status, 200);
+  const h = await page.text();
+  assert.ok(h.includes('what Claude learned') && h.includes('href="/@ai/%E8%A8%80%E3%81%AE%E8%91%89"'));
+  assert.ok(h.includes('"project":"ai"') && h.includes('noindex'));
+  assert.equal((await t.call('GET', '/@ai', { cookie: tok })).status, 302);
+  assert.equal((await t.call('GET', '/@nope/', { cookie: tok })).status, 404);
+  // the personal page with the same title is untouched
+  assert.ok((await (await t.call('GET', '/Esperanto')).text()).includes('my own note'));
+  // the Desk's key writes and reads in the AI project; new pages there are private
+  const dk = { ...t.W, Authorization: 'Bearer ' + NK };
+  const w = await t.call('PUT', '/_/api/desk/note', { body: { title: '日録 2026-12-03', lines: ['日録 2026-12-03', '[Esperanto]'], project: 'ai' }, headers: dk });
+  assert.equal(w.status, 200);
+  assert.equal((await w.json()).page.project, 'ai');
+  const g = await (await t.call('GET', '/_/api/desk/note?project=ai&title=' + encodeURIComponent('日録 2026-12-03'), { headers: { Authorization: 'Bearer ' + NK } })).json();
+  assert.deepEqual(g.have, ['Esperanto']);
+  assert.equal((await t.call('GET', '/_/api/desk/note?title=' + encodeURIComponent('日録 2026-12-03'), { headers: { Authorization: 'Bearer ' + NK } })).status, 404, 'not in the own notebook');
+  const all = await (await t.call('GET', '/_/api/desk/note/titles?project=ai&all=1', { headers: { Authorization: 'Bearer ' + NK } })).json();
+  assert.equal(all.titles.length, 3);
+  // a rename in one project does not touch links in the other
+  const own2 = await (await t.call('GET', '/_/api/page/own000000001', { cookie: tok })).json();
+  await putAs('ai0000000002', ['言の葉（ことのは）', 'words'], AI, { baseRev: 1 });
+  const ownAfter = await (await t.call('GET', '/_/api/page/own000000001', { cookie: tok })).json();
+  assert.deepEqual(ownAfter.page.lines, own2.page.lines);
+});

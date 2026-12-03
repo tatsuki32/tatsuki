@@ -1,6 +1,8 @@
 // Rhizome Box server: every request comes here first (static files are served from public/ through ASSETS).
 // Privacy rule: anything a visitor can receive is read through visibleSql(owner), so a private page,
 // its title, its images and its links never leave the server unless the owner is signed in.
+// Projects (2026-12-03): pages live in the owner's own notebook (project '') or in another project ('ai': what Claude
+// wrote). Another project is the owner's only: its pages are always private, and a visitor gets nothing from it.
 
 import { derive, renderStatic, esc, filesOf, kindOfFile, resolveFile, FILE_PATH } from '../public/app/notation.js';
 import { pageHtml, homeHtml, shellHtml, notFoundHtml } from './html.js';
@@ -31,7 +33,10 @@ const safeEq = (a, b) => { a = String(a); b = String(b); if (a.length !== b.leng
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers } });
 const html = (body, status = 200, headers = {}) => new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', ...headers } });
 const parseJSON = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
-export const pageUrl = (title) => '/' + encodeURIComponent(title).replace(/%20/g, '_');
+export const PROJECTS = ['ai'];
+const projOf = (v) => { v = String(v || '').trim().toLowerCase(); return PROJECTS.includes(v) ? v : ''; };
+export const projBase = (proj) => (proj ? '/@' + proj : '');
+export const pageUrl = (title, proj = '') => projBase(proj) + '/' + encodeURIComponent(title).replace(/%20/g, '_');
 const decodePath = (p) => { try { return decodeURIComponent(p.slice(1)); } catch (e) { return p.slice(1); } };
 const likeEsc = (s) => s.replace(/[\\%_]/g, (c) => '\\' + c);
 
@@ -56,7 +61,7 @@ async function saveWords(env, ctx, body) {
   const add = body.lines;
   if (!Array.isArray(add) || add.some((l) => typeof l !== 'string')) return json({ error: 'lines' }, 400);
   const head = Array.isArray(body.head) ? body.head.filter((l) => typeof l === 'string').slice(0, 20) : [];
-  const old = await env.DB.prepare('SELECT * FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0').bind(title).first();
+  const old = await env.DB.prepare("SELECT * FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0 AND project = ''").bind(title).first();
   let lines, id;
   if (old) {
     id = old.id;
@@ -83,13 +88,13 @@ async function saveReflection(env, ctx, body) {
   const lines = body.lines;
   if (!Array.isArray(lines) || !lines.length || lines.some((l) => typeof l !== 'string') || lines[0].trim() !== title) return json({ error: 'lines' }, 400);
   const pub = typeof body.pub === 'boolean' ? body.pub : true;
-  const old = await env.DB.prepare('SELECT id FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0').bind(title).first();
+  const old = await env.DB.prepare("SELECT id FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0 AND project = ''").bind(title).first();
   const res = await savePage(env, ctx, old ? old.id : randHex(12), { lines, pub });
   if (res.status !== 200) return res;
   const out = await res.json();
   const idx = body.index;
   if (Array.isArray(idx) && idx.every((l) => typeof l === 'string')) {
-    const io = await env.DB.prepare('SELECT * FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0').bind(REFLECT_INDEX).first();
+    const io = await env.DB.prepare("SELECT * FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0 AND project = ''").bind(REFLECT_INDEX).first();
     const head = ['Reflections on what ran late or did not happen, and what I will try next.', ''];
     let il;
     if (io) {
@@ -108,62 +113,68 @@ async function saveReflection(env, ctx, body) {
    cannot rename a page, and makes a new page private. Writes keep the page's revision check, so nothing is overwritten. */
 const notesKeyOk = (req, env) => !!env.NOTES_KEY && safeEq((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, ''), env.NOTES_KEY);
 async function deskNote(env, ctx, req, url) {
+  // ?project=ai (or "project" in a PUT): the AI project, where the Desk files what Claude did (2026-12-03)
+  const qp = url.searchParams.get('project');
   if (req.method === 'GET' && url.pathname.endsWith('/titles')) {
+    const proj = projOf(qp);
     const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
-    const sql = q ? 'SELECT title, pub, updated FROM pages WHERE deleted = 0 AND instr(lower(title), ?) > 0 ORDER BY (lower(title) = ?) DESC, updated DESC LIMIT 20'
-      : 'SELECT title, pub, updated FROM pages WHERE deleted = 0 ORDER BY updated DESC LIMIT 20';
-    const { results } = await (q ? env.DB.prepare(sql).bind(q, q) : env.DB.prepare(sql)).all();
+    const sql = q ? 'SELECT title, pub, updated FROM pages WHERE deleted = 0 AND project = ? AND instr(lower(title), ?) > 0 ORDER BY (lower(title) = ?) DESC, updated DESC LIMIT 20'
+      : `SELECT title, pub, updated FROM pages WHERE deleted = 0 AND project = ? ORDER BY updated DESC LIMIT ${url.searchParams.get('all') ? 5000 : 20}`;
+    const { results } = await (q ? env.DB.prepare(sql).bind(proj, q, q) : env.DB.prepare(sql).bind(proj)).all();
     return json({ titles: results.map((r) => ({ title: r.title, pub: !!r.pub, updated: r.updated })) });
   }
   if (req.method === 'GET') {
+    const proj = projOf(qp);
     const title = (url.searchParams.get('title') || '').trim();
     if (!title) return json({ error: 'title' }, 400);
-    const r = await pageByTitle(env, title, true);
+    const r = await pageByTitle(env, title, true, proj);
     if (!r) return json({ error: 'not_found' }, 404);
     const e = entry(r, true);
-    const there = await pagesByTitles(env, e.links, true);  // which links lead to a page (shown like Scrapbox's link colors)
+    const there = await pagesByTitles(env, e.links, true, proj);  // which links lead to a page (shown like Scrapbox's link colors)
     return json({ page: e, have: e.links.filter((l) => there.has(l.toLowerCase())) });
   }
   if (req.method === 'PUT') {
     const body = await req.json().catch(() => ({}));
+    const proj = projOf(body.project ?? qp);
     const title = String(body.title || '').trim();
     const lines = body.lines;
     if (!title || !Array.isArray(lines) || !lines.length || String(lines[0]).trim() !== title) return json({ error: 'lines' }, 400);
-    const old = await env.DB.prepare('SELECT id, rev FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0').bind(title).first();
+    const old = await env.DB.prepare('SELECT id, rev FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0 AND project = ?').bind(title, proj).first();
     if (old && body.baseRev == null) return json({ error: 'base' }, 400);
-    return savePage(env, ctx, old ? old.id : randHex(12), { lines, baseRev: old ? body.baseRev : null, pub: old ? null : false });
+    return savePage(env, ctx, old ? old.id : randHex(12), { lines, baseRev: old ? body.baseRev : null, pub: old ? null : false, project: proj });
   }
   return json({ error: 'not_found' }, 404);
 }
 const bearerOk = (req, env) => !!env.BACKUP_KEY && safeEq((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, ''), env.BACKUP_KEY);
 
 /* ---------- pages ---------- */
-const visibleSql = (owner) => (owner ? 'deleted = 0' : 'deleted = 0 AND pub = 1');
+// proj is always one of PROJECTS or '' (projOf), so it can sit in the SQL. Another project is never shown to a visitor.
+const visibleSql = (owner, proj = '') => (proj ? (owner ? `deleted = 0 AND project = '${projOf(proj)}'` : '0') : (owner ? "deleted = 0 AND project = ''" : "deleted = 0 AND pub = 1 AND project = ''"));
 export function entry(r, withLines = false) {
   const e = {
-    id: r.id, title: r.title, pub: !!r.pub, pin: r.pin || 0, updated: r.updated, rev: r.rev,
+    id: r.id, title: r.title, project: r.project || '', pub: !!r.pub, pin: r.pin || 0, updated: r.updated, rev: r.rev,
     links: parseJSON(r.links, []), image: r.image || '', images: parseJSON(r.images, []), web: parseJSON(r.web, []), descr: r.descr || '',
   };
   if (r.css) e.css = r.css;
   if (withLines) e.lines = parseJSON(r.lines, []);
   return e;
 }
-async function listPages(env, owner) {
-  const { results } = await env.DB.prepare(`SELECT id, title, pub, pin, updated, rev, links, image, images, web, descr, css FROM pages WHERE ${visibleSql(owner)} ORDER BY updated DESC`).all();
+async function listPages(env, owner, proj = '') {
+  const { results } = await env.DB.prepare(`SELECT id, title, project, pub, pin, updated, rev, links, image, images, web, descr, css FROM pages WHERE ${visibleSql(owner, proj)} ORDER BY updated DESC`).all();
   return results.map((r) => entry(r));
 }
-async function pageById(env, id, owner) {
-  return env.DB.prepare(`SELECT * FROM pages WHERE id = ? AND ${visibleSql(owner)}`).bind(id).first();
+async function pageById(env, id, owner, proj = '') {
+  return env.DB.prepare(`SELECT * FROM pages WHERE id = ? AND ${visibleSql(owner, proj)}`).bind(id).first();
 }
-async function pageByTitle(env, title, owner) {
-  return env.DB.prepare(`SELECT * FROM pages WHERE title = ? COLLATE NOCASE AND ${visibleSql(owner)}`).bind(title).first();
+async function pageByTitle(env, title, owner, proj = '') {
+  return env.DB.prepare(`SELECT * FROM pages WHERE title = ? COLLATE NOCASE AND ${visibleSql(owner, proj)}`).bind(title).first();
 }
-async function pagesByTitles(env, titles, owner) {
+async function pagesByTitles(env, titles, owner, proj = '') {
   const out = new Map();
   const list = [...new Set(titles.map((t) => t.toLowerCase()))];
   for (let i = 0; i < list.length; i += 80) {
     const part = list.slice(i, i + 80);
-    const { results } = await env.DB.prepare(`SELECT id, title, pub, image FROM pages WHERE ${visibleSql(owner)} AND lower(title) IN (${part.map(() => '?').join(',')})`).bind(...part).all();
+    const { results } = await env.DB.prepare(`SELECT id, title, pub, image FROM pages WHERE ${visibleSql(owner, proj)} AND lower(title) IN (${part.map(() => '?').join(',')})`).bind(...part).all();
     for (const r of results) out.set(r.title.toLowerCase(), r);
   }
   return out;
@@ -194,15 +205,17 @@ async function savePage(env, ctx, id, body) {
   const bad = checkLines(lines);
   if (bad) return json({ error: bad }, 400);
   const title = lines[0].trim();
-  const clash = await env.DB.prepare('SELECT id FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0 AND id != ?').bind(title, id).first();
-  if (clash) return json({ error: 'title_taken', id: clash.id }, 409);
   const old = await env.DB.prepare('SELECT * FROM pages WHERE id = ?').bind(id).first();
+  // a page stays in the project it was made in; a new one goes where it was asked for
+  const project = old ? (old.project || '') : projOf(body.project);
+  const clash = await env.DB.prepare('SELECT id FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0 AND project = ? AND id != ?').bind(title, project, id).first();
+  if (clash) return json({ error: 'title_taken', id: clash.id }, 409);
   if (old && !old.deleted && body.baseRev != null && Number(body.baseRev) !== old.rev) {
     return json({ error: 'conflict', page: entry(old, true) }, 409);
   }
   const d = derive(lines);
   const t = now();
-  const pub = body.pub == null ? (old ? old.pub : 0) : (body.pub ? 1 : 0);
+  const pub = project ? 0 : body.pub == null ? (old ? old.pub : 0) : (body.pub ? 1 : 0);  // another project is never public
   const pin = body.pin == null ? (old ? old.pin : 0) : Math.max(0, Number(body.pin) || 0);
   const stmts = [];
   if (old && !old.deleted) {
@@ -213,14 +226,14 @@ async function savePage(env, ctx, id, body) {
     }
   }
   const rev = old ? old.rev + 1 : 1;
-  stmts.push(env.DB.prepare(`INSERT INTO pages (id, title, lines, pub, pin, created, updated, rev, deleted, links, image, images, web, descr, css)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+  stmts.push(env.DB.prepare(`INSERT INTO pages (id, title, lines, pub, pin, created, updated, rev, deleted, links, image, images, web, descr, css, project)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET title = excluded.title, lines = excluded.lines, pub = excluded.pub, pin = excluded.pin, updated = excluded.updated,
       rev = excluded.rev, deleted = 0, links = excluded.links, image = excluded.image, images = excluded.images, web = excluded.web, descr = excluded.descr, css = excluded.css`)
-    .bind(id, title, JSON.stringify(lines), pub, pin, old ? old.created : t, t, rev, JSON.stringify(d.links), d.image, JSON.stringify(d.images), JSON.stringify(d.web), d.descr, d.css));
+    .bind(id, title, JSON.stringify(lines), pub, pin, old ? old.created : t, t, rev, JSON.stringify(d.links), d.image, JSON.stringify(d.images), JSON.stringify(d.web), d.descr, d.css, project));
   const renamed = [];
   if (old && !old.deleted && old.title.toLowerCase() !== title.toLowerCase()) {
-    const { results } = await env.DB.prepare('SELECT * FROM pages WHERE deleted = 0 AND id != ? AND instr(lower(links), ?) > 0').bind(id, JSON.stringify(old.title.toLowerCase()).slice(1, -1)).all();
+    const { results } = await env.DB.prepare('SELECT * FROM pages WHERE deleted = 0 AND project = ? AND id != ? AND instr(lower(links), ?) > 0').bind(project, id, JSON.stringify(old.title.toLowerCase()).slice(1, -1)).all();
     for (const r of results) {
       const nl = renameIn(parseJSON(r.lines, []), old.title, title);
       if (JSON.stringify(nl) === r.lines) continue;
@@ -492,7 +505,7 @@ async function serveFile(req, env, name, owner) {
   return new Response(obj.body, { status: r ? 206 : 200, headers: h });
 }
 async function onPublicPage(env, name) {
-  const { results } = await env.DB.prepare("SELECT lines FROM pages WHERE deleted = 0 AND pub = 1 AND lines LIKE ? ESCAPE '\\' LIMIT 50").bind('%/files/' + likeEsc(name) + '%').all();
+  const { results } = await env.DB.prepare("SELECT lines FROM pages WHERE deleted = 0 AND pub = 1 AND project = '' AND lines LIKE ? ESCAPE '\\' LIMIT 50").bind('%/files/' + likeEsc(name) + '%').all();
   return results.some((r) => filesOf(parseJSON(r.lines, [])).includes(name));
 }
 
@@ -561,7 +574,7 @@ export async function fillMeta(env, urls, limit = 6) {
 async function linkMeta(env, urls, owner) {
   urls = urls.filter((u) => typeof u === 'string' && u.length < 2000).slice(0, 100);
   if (!owner) {
-    const { results } = await env.DB.prepare('SELECT web FROM pages WHERE deleted = 0 AND pub = 1').all();
+    const { results } = await env.DB.prepare("SELECT web FROM pages WHERE deleted = 0 AND pub = 1 AND project = ''").all();
     const pub = new Set(); results.forEach((r) => parseJSON(r.web, []).forEach((w) => pub.add(w.url)));
     urls = urls.filter((u) => pub.has(u));
   }
@@ -577,30 +590,31 @@ async function linkMeta(env, urls, owner) {
 
 /* ---------- server-made pages ---------- */
 async function userCss(env, owner) {
-  const s = await env.DB.prepare("SELECT css FROM pages WHERE deleted = 0 AND lower(title) = 'settings'").first();
+  const s = await env.DB.prepare("SELECT css FROM pages WHERE deleted = 0 AND project = '' AND lower(title) = 'settings'").first();
   let css = s ? s.css : '';
-  if (owner) { const m = await env.DB.prepare('SELECT css FROM pages WHERE deleted = 0 AND lower(title) = ?').bind(ME).first(); if (m && m.css) css += '\n' + m.css; }
+  if (owner) { const m = await env.DB.prepare("SELECT css FROM pages WHERE deleted = 0 AND project = '' AND lower(title) = ?").bind(ME).first(); if (m && m.css) css += '\n' + m.css; }
   return css.replace(/<\/(style)/gi, '<\\/$1');
 }
-function staticCtx(map, owner) {
+function staticCtx(map, owner, proj = '') {
   const link = (t, label) => {
     const p = map.get(t.toLowerCase());
-    if (p) return `<a class="page-link${p.pub ? '' : ' priv'}" href="${esc(pageUrl(p.title))}">${esc(label)}</a>`;
-    return owner ? `<a class="page-link empty-page-link" href="${esc(pageUrl(t))}">${esc(label)}</a>` : `<span class="hid">${esc(label)}</span>`;
+    if (p) return `<a class="page-link${p.pub ? '' : ' priv'}" href="${esc(pageUrl(p.title, proj))}">${esc(label)}</a>`;
+    return owner ? `<a class="page-link empty-page-link" href="${esc(pageUrl(t, proj))}">${esc(label)}</a>` : `<span class="hid">${esc(label)}</span>`;
   };
   const img = (u, cls) => `<img class="image ${esc(cls || '')}" src="${esc(resolveFile(u))}" alt="" loading="lazy">`;
   const icon = (name, n) => {
     const p = map.get(name.toLowerCase());
-    if (p && p.image) return `<a class="page-link icon-link" href="${esc(pageUrl(p.title))}">${`<img class="icon" src="${esc(resolveFile(p.image))}" alt="${esc(name)}">`.repeat(n)}</a>`;
+    if (p && p.image) return `<a class="page-link icon-link" href="${esc(pageUrl(p.title, proj))}">${`<img class="icon" src="${esc(resolveFile(p.image))}" alt="${esc(name)}">`.repeat(n)}</a>`;
     return link(name, name);
   };
   return { link, img, icon };
 }
 async function related(env, row, owner) {
+  const proj = row.project || '';
   const links = parseJSON(row.links, []);
-  const map = await pagesByTitles(env, links, owner);
+  const map = await pagesByTitles(env, links, owner, proj);
   const direct = [...map.values()].filter((p) => p.id !== row.id);
-  const { results: back } = await env.DB.prepare(`SELECT id, title, pub, image, descr FROM pages WHERE ${visibleSql(owner)} AND id != ? AND instr(lower(links), ?) > 0 LIMIT 60`)
+  const { results: back } = await env.DB.prepare(`SELECT id, title, pub, image, descr FROM pages WHERE ${visibleSql(owner, proj)} AND id != ? AND instr(lower(links), ?) > 0 LIMIT 60`)
     .bind(row.id, JSON.stringify(row.title.toLowerCase()).slice(1, -1)).all();  // instr, not LIKE: D1 refuses a LIKE pattern past 50 bytes (a long title)
   const seen = new Set(direct.map((p) => p.id)); const list = [...direct];
   for (const p of back) if (!seen.has(p.id)) { seen.add(p.id); list.push(p); }
@@ -626,7 +640,7 @@ export async function handle(req, env, ctx, deps) {
 
   if (path === '/sitemap.xml') {
     if (stage) return new Response('Not found', { status: 404 });
-    const { results } = await env.DB.prepare('SELECT title, updated FROM pages WHERE deleted = 0 AND pub = 1 ORDER BY updated DESC LIMIT 45000').all();
+    const { results } = await env.DB.prepare("SELECT title, updated FROM pages WHERE deleted = 0 AND pub = 1 AND project = '' ORDER BY updated DESC LIMIT 45000").all();
     const x = results.map((r) => `<url><loc>${esc(base + pageUrl(r.title))}</loc><lastmod>${new Date(r.updated).toISOString()}</lastmod></url>`).join('');
     return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${esc(base)}/</loc></url>${x}</urlset>`, { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=600' } });
   }
@@ -637,6 +651,7 @@ export async function handle(req, env, ctx, deps) {
 
   if (path.startsWith('/_/api/')) {
     const api = path.slice(7);
+    const proj = projOf(req.headers.get('X-RB-Project'));  // the page in the browser says which project it is in
     const write = method !== 'GET' && method !== 'HEAD';
     // Writes need the custom header: a form or image tag on another site cannot send it.
     if (write && req.headers.get('X-RB') !== '1') return json({ error: 'header' }, 403);
@@ -664,24 +679,24 @@ export async function handle(req, env, ctx, deps) {
     }
     if (api === 'index' && method === 'GET') {
       const mark = owner && env.BACKUP_KEY && !(await knownDevice(req, env)) ? { 'Set-Cookie': await deviceCookie(env) } : {};
-      return json({ pages: await listPages(env, owner), owner }, 200, mark);
+      return json({ pages: await listPages(env, owner, proj), owner, project: proj }, 200, mark);
     }
     if (api === 'search' && method === 'GET') {
       const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
       if (!q) return json({ ids: [] });
       const like = '%' + likeEsc(q.toLowerCase()) + '%';
-      const { results } = await env.DB.prepare(`SELECT id FROM pages WHERE ${visibleSql(owner)} AND (lower(title) LIKE ? ESCAPE '\\' OR lower(lines) LIKE ? ESCAPE '\\') ORDER BY updated DESC LIMIT 200`).bind(like, like).all();
+      const { results } = await env.DB.prepare(`SELECT id FROM pages WHERE ${visibleSql(owner, proj)} AND (lower(title) LIKE ? ESCAPE '\\' OR lower(lines) LIKE ? ESCAPE '\\') ORDER BY updated DESC LIMIT 200`).bind(like, like).all();
       return json({ ids: results.map((r) => r.id) });
     }
     if (api === 'linkmeta' && method === 'GET') return json(await linkMeta(env, url.searchParams.getAll('u'), owner));
     let m;
     if ((m = api.match(/^page\/([a-z0-9-]{6,40})$/))) {
       if (method === 'GET') {
-        const r = await pageById(env, m[1], owner);
+        const r = await pageById(env, m[1], owner, proj);
         return r ? json({ page: entry(r, true) }) : json({ error: 'not_found' }, 404);
       }
       if (!owner) return json({ error: 'auth' }, 401);
-      if (method === 'PUT') return savePage(env, ctx, m[1], await req.json().catch(() => ({})));
+      if (method === 'PUT') return savePage(env, ctx, m[1], { ...(await req.json().catch(() => ({}))), project: proj });
       if (method === 'DELETE') {
         await env.DB.prepare('UPDATE pages SET deleted = 1, updated = ?, rev = rev + 1 WHERE id = ?').bind(now(), m[1]).run();
         return json({ ok: true });
@@ -718,30 +733,41 @@ export async function handle(req, env, ctx, deps) {
 
   if (method !== 'GET' && method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
   const css = await userCss(env, owner);
-  const common = { owner, stage, base, css, me: ME };
+  const common0 = { owner, stage, base, css, me: ME, project: '' };
 
-  if (path === '/') {
-    const { results } = await env.DB.prepare(`SELECT id, title, pub, pin, updated, image, descr FROM pages WHERE ${visibleSql(owner)} ORDER BY (pin > 0) DESC, CASE WHEN pin > 0 THEN pin END, updated DESC LIMIT 300`).all();
+  // Another project lives under /@<project>/ and is the owner's only: a visitor gets the plain "not found".
+  let proj = '', path2 = path;
+  const pm = path.match(/^\/@([a-z0-9-]{1,20})(\/.*)?$/);
+  if (pm) {
+    proj = projOf(pm[1]);
+    if (!proj || !owner) return html(notFoundHtml(common0), 404);
+    if (!pm[2]) return Response.redirect(base + projBase(proj) + '/', 302);
+    path2 = pm[2];
+  }
+  const common = { ...common0, project: proj };
+
+  if (path2 === '/') {
+    const { results } = await env.DB.prepare(`SELECT id, title, pub, pin, updated, image, descr FROM pages WHERE ${visibleSql(owner, proj)} ORDER BY (pin > 0) DESC, CASE WHEN pin > 0 THEN pin END, updated DESC LIMIT 300`).all();
     return html(homeHtml({ ...common, pages: results }));
   }
-  if (path === '/_/login') return Response.redirect(base + '/_/code', 302); // the address before 2026-11-24
-  if (path.startsWith('/_/')) {
-    const view = path.slice(3);
+  if (path2 === '/_/login') return Response.redirect(base + '/_/code', 302); // the address before 2026-11-24
+  if (path2.startsWith('/_/')) {
+    const view = path2.slice(3);
     if (!['links', 'web', 'images', 'graph', 'code', 'new', ...(owner ? ['storage'] : [])].includes(view)) return html(notFoundHtml(common), 404);
     return html(shellHtml({ ...common, view }));
   }
-  const raw = decodePath(path);
+  const raw = decodePath(path2);
   // "_" in an address stands for a space, but a title may also really contain "_": try both.
-  const row = (await pageByTitle(env, raw, owner)) || (raw.includes('_') ? await pageByTitle(env, raw.replace(/_/g, ' '), owner) : null);
+  const row = (await pageByTitle(env, raw, owner, proj)) || (raw.includes('_') ? await pageByTitle(env, raw.replace(/_/g, ' '), owner, proj) : null);
   const title = raw.replace(/_/g, ' ');
   if (!row) {
     if (owner) return html(shellHtml({ ...common, view: 'new', newTitle: title }));
     return html(notFoundHtml(common), 404);
   }
   // one address per page: /<title> with spaces written as _
-  if (path !== pageUrl(row.title)) return Response.redirect(base + pageUrl(row.title), 301);
+  if (path !== pageUrl(row.title, proj)) return Response.redirect(base + pageUrl(row.title, proj), 301);
   const { map, list } = await related(env, row, owner);
   const lines = parseJSON(row.lines, []);
-  const body = renderStatic(lines, staticCtx(map, owner));
+  const body = renderStatic(lines, staticCtx(map, owner, proj));
   return html(pageHtml({ ...common, page: entry(row, true), body, related: list }));
 }

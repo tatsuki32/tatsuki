@@ -608,3 +608,8 @@ span.sthumb{display:grid;place-items:center;color:#fff;font-size:11px;font-weigh
 .login .say.err{color:#b3261e}
 [data-look="ink"] .login .say.err{color:#ff8a80}
 #code{letter-spacing:.2em;font-family:var(--mono)}
+/* Projects (2026-12-03): Personal / AI, the owner's switch in the top bar */
+.projsw a{display:flex;align-items:center;height:30px;padding:0 10px;border-radius:7px;font-size:13px;font-weight:500;color:var(--muted);text-decoration:none;white-space:nowrap}
+.projsw a[aria-current="page"]{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px rgba(16,24,40,.1),0 0 0 1px rgba(16,24,40,.04)}
+@media (max-width:480px){.projsw a{padding:0 7px;font-size:12px}}
+span.vis{cursor:default}

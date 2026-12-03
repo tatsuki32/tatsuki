@@ -10,7 +10,9 @@ const X_HANDLE = 'tatsuki3284';
 const COFFEE = 'https://buymeacoffee.com/tatsuki3284';
 export const SHARE_TAGS = ['TatsukiMitsuhashi', 'Notes', 'TANYLLC'];
 const FONTS = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=IBM+Plex+Mono:wght@400;500&family=Shippori+Mincho+B1:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap';
-const pageUrl = (title) => '/' + encodeURIComponent(title).replace(/%20/g, '_');
+const projBase = (proj) => (proj ? '/@' + proj : '');
+const pageUrl = (title, proj = '') => projBase(proj) + '/' + encodeURIComponent(title).replace(/%20/g, '_');
+const PROJ_NAMES = { '': 'Personal', ai: 'AI' };
 const abs = (base, u) => (u.startsWith('/') ? base + u : u);
 
 const XICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.78zm-1.08 16.17h1.7L7.4 4.74H5.58z"/></svg>';
@@ -46,11 +48,18 @@ ${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\
 </head><body>`;
 }
 
-function header(owner) {
+/* The owner moves between projects here (a full page load: each project is its own notebook). */
+function projSwitch(owner, proj) {
+  if (!owner) return '';
+  return `<nav class="seg projsw" aria-label="Project">${Object.entries(PROJ_NAMES).map(([k, n]) => `<a href="${projBase(k)}/" data-out${k === proj ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
+}
+function header(owner, proj = '') {
+  const home = projBase(proj) + '/';
   return `<header class="top"><div class="hd">
-<a class="brand" href="/" data-nav="/" aria-label="Rhizome Box home"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v2.2a2 2 0 1 0 4 0V3h7v7h-2.2a2 2 0 1 0 0 4H21v7h-7v-2.2a2 2 0 1 0-4 0V21H3v-7h2.2a2 2 0 1 0 0-4H3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><b>Rhizome Box</b><small>by Tatsuki Mitsuhashi</small></a>
+<a class="brand" href="${home}" data-nav="${home}" aria-label="Rhizome Box home"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v2.2a2 2 0 1 0 4 0V3h7v7h-2.2a2 2 0 1 0 0 4H21v7h-7v-2.2a2 2 0 1 0-4 0V21H3v-7h2.2a2 2 0 1 0 0-4H3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><b>Rhizome Box</b><small>by Tatsuki Mitsuhashi</small></a>
+${projSwitch(owner, proj)}
 <label class="search"><input id="q" type="search" placeholder="Search pages  /" aria-label="Search pages" autocomplete="off"></label>
-${owner ? `<div class="seg" role="group" aria-label="View as"><button id="asMe" aria-pressed="true">Me</button><button id="asVisitor" aria-pressed="false">Visitor</button></div>
+${owner ? `<div class="seg" role="group" aria-label="View as"${proj ? ' hidden' : ''}><button id="asMe" aria-pressed="true">Me</button><button id="asVisitor" aria-pressed="false">Visitor</button></div>
 <button class="btn primary new" id="newPage"><span>New page</span></button>` : '<a class="btn codebtn" href="/_/code" data-nav="/_/code" rel="nofollow">Code</a>'}
 <button class="btn icon lookbtn" id="lookBtn" aria-pressed="false" aria-label="Switch to the dark look"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36A5.5 5.5 0 0 1 13.36 3.1 9.3 9.3 0 0 0 12 3z"/></svg></button>
 <button class="btn icon" id="helpBtn" aria-label="Notation and keys" aria-expanded="false">?</button>
@@ -129,40 +138,42 @@ function tail(boot) {
 }
 
 const fileSrc = resolveFile;
-function card(p) {
-  return `<li class="${p.pin ? 'pinned' : ''}"><a class="card${p.pub ? '' : ' priv'}${p.pin ? ' pin' : ''}" href="${esc(pageUrl(p.title))}"><span class="t">${esc(p.title)}</span>${p.image ? `<span class="thumb"><img src="${esc(fileSrc(p.image))}" alt="" loading="lazy"></span>` : `<span class="s">${esc(p.descr || '')}</span>`}</a></li>`;
+function card(p, proj = '') {
+  return `<li class="${p.pin ? 'pinned' : ''}"><a class="card${p.pub ? '' : ' priv'}${p.pin ? ' pin' : ''}" href="${esc(pageUrl(p.title, proj))}"><span class="t">${esc(p.title)}</span>${p.image ? `<span class="thumb"><img src="${esc(fileSrc(p.image))}" alt="" loading="lazy"></span>` : `<span class="s">${esc(p.descr || '')}</span>`}</a></li>`;
 }
 
-export function homeHtml({ owner, stage, base, css, me, pages }) {
-  return head({ path: '/', base, stage, css, description: 'Notes that grow like roots: thinking in Japanese, English, Spanish and Russian, linked page to page.',
-    ld: { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: base + '/', author: { '@type': 'Person', name: AUTHOR, url: PROFILE } } })
-    + header(owner)
-    + `<main class="wrap" id="main"><nav class="tabs" aria-label="Views"><a href="/" aria-current="page">Pages</a><a href="/_/links">Links</a><a href="/_/web">Web links</a><a href="/_/images">Images</a><a href="/_/graph">Graph</a>${owner ? '<a href="/_/storage">Storage</a>' : ''}</nav>
-<ul class="grid">${pages.map(card).join('')}</ul></main>`
-    + footer(base, '') + help(owner) + tail({ owner, stage, base, me, view: 'home' });
+export function homeHtml({ owner, stage, base, css, me, pages, project = '' }) {
+  const b = projBase(project);
+  return head({ title: project ? PROJ_NAMES[project] || project : '', path: b + '/', base, stage, css, noindex: !!project, description: 'Notes that grow like roots: thinking in Japanese, English, Spanish and Russian, linked page to page.',
+    ld: project ? null : { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: base + '/', author: { '@type': 'Person', name: AUTHOR, url: PROFILE } } })
+    + header(owner, project)
+    + `<main class="wrap" id="main"><nav class="tabs" aria-label="Views"><a href="${b}/" aria-current="page">Pages</a><a href="${b}/_/links">Links</a><a href="${b}/_/web">Web links</a><a href="${b}/_/images">Images</a><a href="${b}/_/graph">Graph</a>${owner && !project ? '<a href="/_/storage">Storage</a>' : ''}</nav>
+<ul class="grid">${pages.map((p) => card(p, project)).join('')}</ul></main>`
+    + footer(base, '') + help(owner) + tail({ owner, stage, base, me, view: 'home', project });
 }
 
-export function pageHtml({ owner, stage, base, css, me, page, body, related }) {
-  const isMe = page.title.toLowerCase() === me;
+export function pageHtml({ owner, stage, base, css, me, page, body, related, project = '' }) {
+  const isMe = !project && page.title.toLowerCase() === me;
+  const b = projBase(project);
   const ld = page.pub ? { '@context': 'https://schema.org', '@type': isMe ? 'ProfilePage' : 'Article', headline: page.title, dateModified: new Date(page.updated).toISOString(),
     author: { '@type': 'Person', name: AUTHOR, url: PROFILE }, publisher: { '@type': 'Organization', name: 'TANY LLC' }, mainEntityOfPage: base + pageUrl(page.title) } : null;
-  return head({ title: page.title, description: page.descr, path: pageUrl(page.title), base, image: page.pub ? page.image : '', stage, noindex: !page.pub, css, type: 'article', ld })
-    + header(owner)
-    + `<main class="wrap" id="main"><div class="crumb"><a href="/" data-nav="/">← All pages</a></div>
+  return head({ title: page.title, description: page.descr, path: pageUrl(page.title, project), base, image: page.pub ? page.image : '', stage, noindex: !page.pub, css, type: 'article', ld })
+    + header(owner, project)
+    + `<main class="wrap" id="main"><div class="crumb"><a href="${b}/" data-nav="${b}/">← All pages</a></div>
 <article class="page${isMe ? ' profile' : ''}"><div id="body">${body}</div>
 <div class="pfoot"><div class="row"><a class="sbtn x sm" href="${esc(shareHref(base, page.title))}" target="_blank" rel="noopener">${XICON}Share on X</a><a class="sbtn coffee sm" href="${COFFEE}" target="_blank" rel="noopener">${CUPICON}Buy me a coffee</a></div>
 <a class="acard" href="${PROFILE}" target="_blank" rel="noopener"><img src="/files/avatar.jpg" alt=""><span class="who"><span class="eb">About me</span><b>Tatsuki Mitsuhashi</b><span class="intro">夜寝る前に「明日も楽しみだな」と思える人を、世界に増やしたい。</span><span class="roles">空白デザイナー · 多言語間翻訳作家 · 卒成長経営者</span></span><span class="go">Profile site ↗</span></a>
 <p class="copy">© 2026 Tatsuki Mitsuhashi · TANY LLC · Rhizome Box</p></div></article>
-${related.length ? `<section class="conn" aria-label="Connections"><div class="conn-head"><h2>Connections</h2></div><ul class="grid rgrid">${related.map((p) => card({ ...p, pin: 0 })).join('')}</ul></section>` : ''}
+${related.length ? `<section class="conn" aria-label="Connections"><div class="conn-head"><h2>Connections</h2></div><ul class="grid rgrid">${related.map((p) => card({ ...p, pin: 0 }, project)).join('')}</ul></section>` : ''}
 </main>`
-    + footer(base, page.pub ? page.title : '') + help(owner) + tail({ owner, stage, base, me, view: 'page', page });
+    + footer(base, page.pub ? page.title : '') + help(owner) + tail({ owner, stage, base, me, view: 'page', page, project });
 }
 
-export function shellHtml({ owner, stage, base, css, me, view, newTitle }) {
+export function shellHtml({ owner, stage, base, css, me, view, newTitle, project = '' }) {
   const names = { links: 'Links', web: 'Web links', images: 'Images', graph: 'Graph', storage: 'Storage', code: 'Code', new: newTitle };
-  return head({ title: names[view] || '', path: view === 'new' ? pageUrl(newTitle) : '/_/' + view, base, stage, noindex: true, css })
-    + header(owner) + `<main class="wrap" id="main"><p class="empty-note">Loading…</p></main>`
-    + footer(base, '') + help(owner) + tail({ owner, stage, base, me, view, newTitle: newTitle || '' });
+  return head({ title: names[view] || '', path: view === 'new' ? pageUrl(newTitle, project) : projBase(project) + '/_/' + view, base, stage, noindex: true, css })
+    + header(owner, project) + `<main class="wrap" id="main"><p class="empty-note">Loading…</p></main>`
+    + footer(base, '') + help(owner) + tail({ owner, stage, base, me, view, newTitle: newTitle || '', project });
 }
 
 export function notFoundHtml({ owner, stage, base, css, me }) {

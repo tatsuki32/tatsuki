@@ -7,6 +7,11 @@ import { pictureKind, looksLikePicture, cleanPicture } from './picture.js';
 (() => {
 const BOOT = JSON.parse((document.getElementById('boot') || {}).textContent || '{}');
 const OWNER = !!BOOT.owner;
+// Projects (2026-12-03): another project ('ai') is its own notebook under /@<project>/, the owner's only.
+const PROJ = BOOT.project || '';
+const PFX = PROJ ? '/@' + PROJ : '';
+const full = p => (PFX && p.startsWith('/') && !p.startsWith(PFX + '/') && !p.startsWith('/_/api/') && !p.startsWith('/files/') ? PFX + p : p);
+const here = () => { const p = location.pathname; return PFX && (p === PFX || p.startsWith(PFX + '/')) ? (p.slice(PFX.length) || '/') : p; };
 const ME = BOOT.me || 'tatsuki';
 const KEY = 'rb';
 const DAY = 864e5;
@@ -27,12 +32,13 @@ const byTitle = t => pages.find(p => title(p).toLowerCase() === String(t).toLowe
 const byId = id => pages.find(p => p.id === id);
 const visible = p => !S.visitor || p.pub;
 const visPages = () => pages.filter(visible);
-const pageUrl = t => '/' + encodeURIComponent(t).replace(/%20/g, '_');
+const pageUrl = t => PFX + '/' + encodeURIComponent(t).replace(/%20/g, '_');
 
 /* ---------- talking to the server ---------- */
 async function api(method, path, body, raw) {
   const o = { method, headers: {}, credentials: 'same-origin' };
   if (method !== 'GET') o.headers['X-RB'] = '1';
+  if (PROJ) o.headers['X-RB-Project'] = PROJ;
   if (body !== undefined) {
     if (raw) { o.body = body; o.headers['Content-Type'] = body.type || 'application/octet-stream'; }
     else { o.body = JSON.stringify(body); o.headers['Content-Type'] = 'application/json'; }
@@ -60,7 +66,7 @@ async function refreshIndex() {
 
 /* ---------- saving: a moment after you stop typing; kept on this device while offline ---------- */
 const dirty = new Set(); let flushT = 0, flushing = false;
-const PENDING = KEY + '-pending';
+const PENDING = KEY + (PROJ ? '-' + PROJ : '') + '-pending';
 const bodyEmpty = p => p.lines.slice(1).every(l => !l.trim());
 function save(p) {
   p = p || byId(S.cur); if (!p || !OWNER || !p.lines) return;
@@ -121,7 +127,7 @@ window.addEventListener('beforeunload', e => {
   for (const id of dirty) {
     const p = byId(id); if (!p || !p.lines || !(p.lines[0] || '').trim() || (p.fresh && bodyEmpty(p))) continue;
     keepPending(p);
-    try { fetch('/_/api/page/' + id, { method: 'PUT', keepalive: true, credentials: 'same-origin', headers: { 'X-RB': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ lines: p.lines, pub: !!p.pub, pin: p.pin || 0, baseRev: p.rev }) }); } catch (err) {}
+    try { fetch('/_/api/page/' + id, { method: 'PUT', keepalive: true, credentials: 'same-origin', headers: { 'X-RB': '1', 'Content-Type': 'application/json', ...(PROJ ? { 'X-RB-Project': PROJ } : {}) }, body: JSON.stringify({ lines: p.lines, pub: !!p.pub, pin: p.pin || 0, baseRev: p.rev }) }); } catch (err) {}
   }
 });
 
@@ -579,7 +585,7 @@ function strayHtml(p) {
 }
 
 /* Views */
-const tabsHtml = which => `<nav class="tabs" aria-label="Views">${[['home', 'Pages'], ['links', 'Links'], ['web', 'Web links'], ['images', 'Images'], ['graph', 'Graph'], ...(OWNER && !S.visitor ? [['storage', 'Storage']] : [])].map(([k, l]) => `<a href="${k === 'home' ? '/' : '/_/' + k}" ${which === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+const tabsHtml = which => `<nav class="tabs" aria-label="Views">${[['home', 'Pages'], ['links', 'Links'], ['web', 'Web links'], ['images', 'Images'], ['graph', 'Graph'], ...(OWNER && !S.visitor && !PROJ ? [['storage', 'Storage']] : [])].map(([k, l]) => `<a href="${full(k === 'home' ? '/' : '/_/' + k)}" ${which === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 /* On a phone the tabs scroll sideways: bring the current one into view. */
 const showTab = () => { const c = $('.tabs a[aria-current]'); if (c) { const t = c.parentNode; t.scrollLeft = Math.max(0, c.getBoundingClientRect().right + t.scrollLeft - t.getBoundingClientRect().right); } };
 const dropGraph = () => { if (S.graph) { S.graph.destroy(); S.graph = null; } S.graphSig = ''; };
@@ -661,7 +667,7 @@ function renderPage(p) {
     <div class="crumb"><a data-home>← All pages</a></div>
     <article class="page${title(p) === ME ? ' profile' : ''}">
       <div class="ph-bar">
-        ${S.visitor ? '' : `<button class="pinbtn" id="pinBtn" type="button" aria-pressed="${!!p.pin}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 3l6 6-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg><span>${p.pin ? 'Pinned' : 'Pin'}</span></button><button class="vis" id="vis" role="switch" aria-checked="${p.pub}"><span class="knob"></span><b>${p.pub ? 'Public' : 'Private'}</b></button><span class="pagetools" id="pagetools"><button id="copyBtn" type="button">Copy text</button><button id="histBtn" type="button">History</button><button id="delBtn" class="danger" type="button">Delete</button></span>`}
+        ${S.visitor ? '' : `<button class="pinbtn" id="pinBtn" type="button" aria-pressed="${!!p.pin}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 3l6 6-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg><span>${p.pin ? 'Pinned' : 'Pin'}</span></button>${PROJ ? '<span class="vis" aria-label="Only you can see this project"><b>Only me</b></span>' : `<button class="vis" id="vis" role="switch" aria-checked="${p.pub}"><span class="knob"></span><b>${p.pub ? 'Public' : 'Private'}</b></button>`}<span class="pagetools" id="pagetools"><button id="copyBtn" type="button">Copy text</button><button id="histBtn" type="button">History</button><button id="delBtn" class="danger" type="button">Delete</button></span>`}
         <span>Edited ${new Date(p.updated).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' })}</span>
       </div>
       ${title(p) === ME ? profileHero(p) : ''}
@@ -1380,7 +1386,7 @@ function webIcon(kind, host) {
 function renderWeb() {
   dropGraph(); S.cur = null; S.edit = -1; S.range = null;
   const all = collectWeb();
-  ensureMeta(all.map(e => e.url), () => { if (location.pathname === '/_/web') renderWeb(); });
+  ensureMeta(all.map(e => e.url), () => { if (here() === '/_/web') renderWeb(); });
   const counts = { all: all.length }; all.forEach(e => counts[e.kind] = (counts[e.kind] || 0) + 1);
   const f = S.webKind || 'all';
   const rows = all.filter(e => f === 'all' || e.kind === f).sort((a, b) => b.n - a.n || a.title.localeCompare(b.title, 'ja'));
@@ -1426,7 +1432,7 @@ async function renderStorage() {
   if (!st.data) $('#main').innerHTML = `${tabsHtml('storage')}<p class="empty-note">Loading…</p>`;
   else drawStorage();
   const r = await api('GET', '/_/api/storage').catch(() => null);
-  if (location.pathname !== '/_/storage' || S.visitor) return;
+  if (here() !== '/_/storage' || S.visitor) return;
   if (!r || !r.ok) { if (!st.data) $('#main').innerHTML = `${tabsHtml('storage')}<p class="empty-note">${r && r.status === 401 ? 'Sign in again to see Storage.' : 'Storage could not be loaded. Check the connection and reload.'}</p>`; return; }
   st.data = r.data; drawStorage();
 }
@@ -1508,7 +1514,7 @@ function newPage(t) {
   leavePage();
   const p = addPage({ lines: [name, ''] });
   S.edit = name ? 1 : 0; S.edInd = 0;
-  if (name) { history.pushState(null, '', pageUrl(name)); } else { S.newId = p.id; history.pushState(null, '', '/_/new'); }
+  if (name) { history.pushState(null, '', pageUrl(name)); } else { S.newId = p.id; history.pushState(null, '', full('/_/new')); }
   route(); window.scrollTo({ top: 0 });
 }
 /* An untouched new page disappears when you leave it, as in Scrapbox. */
@@ -1544,6 +1550,7 @@ function setVisitor(on) {
 function nav(path, replace) {
   if (S.edit >= 0) { commit(); S.edit = -1; }
   S.range = null; leavePage();
+  path = full(path);
   if (location.pathname !== path) history[replace ? 'replaceState' : 'pushState'](null, '', path);
   route(); window.scrollTo({ top: 0 });
 }
@@ -1556,7 +1563,7 @@ async function route() {
   dropGraph(); hidePeek(); closeShare(); renderBanner(); computeHeat(); applyUserCss();
   const m = $('#main'); m.classList.remove('fade'); void m.offsetWidth; m.classList.add('fade');
   setTimeout(() => { updateFoot(); showTab(); }, 0);
-  const path = location.pathname;
+  const path = here();
   if (path === '/') return renderHome();
   if (path.startsWith('/_/')) {
     const v = path.slice(3);
@@ -1577,7 +1584,7 @@ async function route() {
       S.cur = null;
       m.innerHTML = '<p class="empty-note">Loading…</p>';
       const ok = await loadPage(p).catch(() => false);
-      if (location.pathname !== path) return;
+      if (here() !== path) return;
       if (!ok) { m.innerHTML = '<p class="empty-note">This page could not be loaded. Check the connection and reload.</p>'; return; }
     }
     return renderPage(p);
@@ -1715,7 +1722,7 @@ function serverSearch(q) {
   searchT = setTimeout(async () => {
     const r = await api('GET', '/_/api/search?q=' + encodeURIComponent(q)).catch(() => null);
     if (!r || !r.ok || S.q.trim().toLowerCase() !== q) return;
-    S.searchQ = q; S.searchIds = new Set(r.data.ids); if (location.pathname === '/') renderHome();
+    S.searchQ = q; S.searchIds = new Set(r.data.ids); if (here() === '/') renderHome();
   }, 220);
 }
 
@@ -1723,6 +1730,7 @@ function serverSearch(q) {
 document.addEventListener('click', e => {
   if (e.target.closest('.selpop') || e.target.closest('.histpop')) return;
   const navA = e.target.closest('a[data-nav], a[href^="/"]');
+  if (navA && navA.hasAttribute('data-out')) return;  // to another project: a full page load
   if (navA && !navA.target && !navA.hasAttribute('data-go') && !navA.hasAttribute('data-new') && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && !navA.getAttribute('href').startsWith('/files/')) {
     e.preventDefault(); return nav(navA.getAttribute('data-nav') || navA.getAttribute('href'));
   }
@@ -1741,7 +1749,7 @@ document.addEventListener('click', e => {
   if (gs) {
     S.gstyle = gs.dataset.gstyle; store(KEY + '-gstyle', S.gstyle);
     document.querySelectorAll('[data-gstyle]').forEach(b => b.setAttribute('aria-pressed', b.dataset.gstyle === S.gstyle));
-    if (location.pathname === '/_/graph') mountMain(); else { const p = S.cur && byId(S.cur); if (p) { S.graphSig = ''; renderRelated(p); } }
+    if (here() === '/_/graph') mountMain(); else { const p = S.cur && byId(S.cur); if (p) { S.graphSig = ''; renderRelated(p); } }
     return;
   }
   if (e.target.closest('.gbox')) return;
@@ -1790,7 +1798,7 @@ document.addEventListener('keydown', e => {
   if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g')) { e.preventDefault(); $('#q').focus(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-go][tabindex]')) { e.preventDefault(); go(e.target.dataset.go); }
 });
-$('#q').addEventListener('input', e => { S.q = e.target.value; if (location.pathname !== '/') { history.pushState(null, '', '/'); dropGraph(); } renderHome(); serverSearch(S.q.trim().toLowerCase()); });
+$('#q').addEventListener('input', e => { S.q = e.target.value; if (here() !== '/') { history.pushState(null, '', full('/')); dropGraph(); } renderHome(); serverSearch(S.q.trim().toLowerCase()); });
 const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
 on('asMe', () => setVisitor(false));
 on('asVisitor', () => setVisitor(true));

@@ -18,9 +18,12 @@ CREATE TABLE IF NOT EXISTS pages (
   images TEXT NOT NULL DEFAULT '[]',
   web TEXT NOT NULL DEFAULT '[]',
   descr TEXT NOT NULL DEFAULT '',
-  css TEXT NOT NULL DEFAULT ''
+  css TEXT NOT NULL DEFAULT '',
+  project TEXT NOT NULL DEFAULT ''
 );
-CREATE UNIQUE INDEX IF NOT EXISTS pages_title ON pages (title COLLATE NOCASE) WHERE deleted = 0;
+-- project: '' = the owner's own notebook; 'ai' = what Claude wrote (2026-12-03). A title is unique inside its project.
+-- An older database gets the column from migrations/2026-12-03-projects.sql first.
+CREATE UNIQUE INDEX IF NOT EXISTS pages_ptitle ON pages (project, title COLLATE NOCASE) WHERE deleted = 0;
 CREATE INDEX IF NOT EXISTS pages_pub ON pages (pub, deleted);
 
 -- Earlier versions of a page: at most one every 5 minutes, the newest 100 kept.
