@@ -63,7 +63,12 @@ GSV_DIR = os.path.join(ROOT, "omnivoice", "engine", "gptsovits")
 GSV_PORT = int(os.environ.get("AITATSUKI_GSV_PORT", "8775"))
 GSV_URL = f"http://127.0.0.1:{GSV_PORT}"
 # short answers made in his voice ahead of time, played the moment he finishes talking while Claude thinks
-FILLERS = {"ja": ["うん。", "なるほどね。", "おけ。", "そうだね。", "ちょっと考えるね。"], "en": ["Mm.", "Got it.", "Right.", "Let me think."]}
+FILLERS = {"ja": ["うん。", "ちょっと考えるね。", "えっとね。"], "en": ["Mm.", "Let me think."]}
+# the first words of every answer come from this list (aitatsuki_talk.RULES), made ahead in his voice, so the answer starts
+# the moment its first line arrives instead of waiting for the voice engine (2026-12-03: "the lag is not usable")
+OPENERS = {"ja": ["おけ。", "なるほどね。", "いいね！", "うんうん。", "そうだね。", "たしかに。", "あー、わかる。", "へえ、そうなんだ。",
+                  "まじか。", "うーん、そうだなあ。", "それな。", "いい質問だね。"],
+           "en": ["Got it.", "I see.", "Nice!", "Right.", "Hmm, let me think.", "Oh, really?", "Good question."]}
 MAX_PER_SESSION = 2
 MAX_PER_FILE = 5
 FILE_MAX = 4 * 1024 ** 3
@@ -525,7 +530,7 @@ def say(text, lang="en", make=True):
             return 200, f.read()
     if not make:
         return 404, {"error": "not made yet"}
-    wav = _gsv_speak(text, lang) if trained else None
+    wav = _gsv_take(text, lang) if trained else None
     if wav is None:
         wav = _mlx_speak(text, vlang, lang, steps)
     if wav is None:
@@ -566,9 +571,10 @@ def warm():
     def run():
         _warm.update(running=True, at=time.time())
         try:
-            for lang, words in FILLERS.items():
-                for w in words:
-                    say(w, lang)
+            for table in (FILLERS, OPENERS):
+                for lang, words in table.items():
+                    for w in words:
+                        say(w, lang)
         except Exception:  # noqa: BLE001 -- warming is only a convenience
             pass
         finally:
@@ -745,6 +751,33 @@ def _gsv_speak(text, lang, seed=1234):
             return r.read()
     except (urllib.error.URLError, OSError):
         return None
+
+
+def _wav_seconds(wav):
+    import io
+    import wave
+    try:
+        with wave.open(io.BytesIO(wav)) as w:
+            return w.getnframes() / w.getframerate()
+    except (wave.Error, EOFError):
+        return 0.0
+
+
+def _gsv_take(text, lang):
+    """A take in the trained voice that is not far longer than the words need: a take that babbles or repeats comes out
+    several times too long (2026-12-03: 「へえ、そうなんだ。」 came out 5.9 s). Up to 3 takes; the shortest is kept."""
+    most = 1.2 + 0.3 * len(text) if lang == "ja" else 1.2 + 0.1 * len(text)
+    best = None
+    for i in range(3):
+        wav = _gsv_speak(text, lang, seed=1234 + i * 7919)
+        if wav is None:
+            break
+        sec = _wav_seconds(wav)
+        if best is None or sec < best[0]:
+            best = (sec, wav)
+        if sec <= most:
+            break
+    return best[1] if best else None
 
 
 def _check_clone(eo):

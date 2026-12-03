@@ -40,7 +40,8 @@ RULES = """You are AI Tatsuki: an AI that talks as Tatsuki, using the persona no
 - You are Tatsuki talking about yourself: "I" / 俺, never "Tatsuki" in the third person.
 - The person talking to you is usually Tatsuki himself. Talk to him like a friend who thinks exactly like him; call him 君 (you).
 - Answer entirely in the language of the person's last message (Japanese or English); do not mix them. In Japanese, talk like the note's 話し方: casual, short.
-- 1 to 4 short sentences. Start with a reaction of a few words on its own, ending in 。 or ！ (like 「おけ。」「なるほどね。」「いいね！」, or "Got it." in English), then the answer. The voice for each sentence takes time to make, so this short first one lets you start talking right away.
+- 1 to 4 short sentences, each under about 25 Japanese characters (or 12 English words). The voice for each sentence takes about as long to make as to say, so short sentences keep the talk flowing.
+- Start with exactly one of these reactions as its own sentence, written exactly like this: """ + "「" + "」「".join(aitatsuki.OPENERS["ja"]) + "」" + """ (in English: """ + ", ".join('"%s"' % w for w in aitatsuki.OPENERS["en"]) + """). They are ready in his voice, so you start talking at once.
 - No lists, no Markdown, no emoji, no URLs. Plain spoken words only.
 - Think like Tatsuki: his values, how he decides, what he is working on.
 - Never make up his past, people, numbers or dates. If the note does not say it, say you don't know (分からない) and ask.
@@ -275,6 +276,22 @@ def _head(sentence):
     return [sentence[:k].strip(), sentence[k:].strip()]
 
 
+def _parts(sentence, most=22):
+    """A long sentence voiced as pieces cut at commas (each under about `most` characters where a comma allows):
+    the next piece is made while this one plays, so short pieces mean short pauses (2026-12-03)."""
+    if len(sentence) <= most:
+        return [sentence]
+    out, cur = [], ""
+    for bit in re.split(r"(?<=[、，,])\s*", sentence):
+        if cur and len(cur) + len(bit) > most:
+            out.append(cur.strip())
+            cur = ""
+        cur += bit
+    if cur.strip():
+        out.append(cur.strip())
+    return [x for x in out if x]
+
+
 def talk_stream(said, history=None):
     """Like talk(), but yields events as Claude writes: {"s": sentence, "lang"} for each finished sentence, then
     {"done": true, "reply", "spent"}, or {"error"} — so the page can start the voice on the first sentence."""
@@ -295,7 +312,7 @@ def talk_stream(said, history=None):
                 text += val
                 for sen in cut.feed(val):
                     lang = lang or _lang(text)
-                    for part in (_head(sen) if first else [sen]):
+                    for part in (_head(sen) if first else _parts(sen)):
                         yield {"s": part, "lang": lang}
                     first = False
             elif kind == "refusal":
@@ -314,7 +331,7 @@ def talk_stream(said, history=None):
         cut.feed(text)
     lang = lang or _lang(text)
     for sen in cut.end():
-        for part in (_head(sen) if first else [sen]):
+        for part in (_head(sen) if first else _parts(sen)):
             yield {"s": part, "lang": lang}
         first = False
     _log({"at": time.time(), "said": said, "reply": text, "model": model, "usd": round(usd, 5)})

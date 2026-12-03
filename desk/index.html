@@ -8182,10 +8182,9 @@ const AIT_RATE=1.1;  // a little quicker than the engine speaks, pitch kept (Tat
 // sentence being played and the one after it are asked for (asking for all at once made the first one wait).
 function aitPlayer(gen){
   const texts=[],blobs=[];let ended=false,wake=null,cur=0,curReady=false;const poke=()=>{const w=wake;wake=null;if(w)w()};
-  // the first two pieces are made alone (the voice starts soon and the second is ready while the first plays); the rest is
-  // made as one piece, made while the second plays: fewer pauses than one per sentence
-  const blob=i=>{if(!blobs[i]){if(i>1&&ended&&texts.length>i+1){const rest=texts.splice(i);texts.push({t:rest.map(x=>x.t).join(" "),lang:rest[0].lang})}
-    blobs[i]=aitSayBlob(texts[i].t,texts[i].lang);blobs[i].catch(()=>{})}return blobs[i]};
+  // one sentence at a time, always one ahead: on this Mac a sentence takes about as long to make as to say, so one long
+  // piece for the rest of the answer meant one long silence (2026-12-03). The first sentence is a ready-made opener.
+  const blob=i=>{if(!blobs[i]){blobs[i]=aitSayBlob(texts[i].t,texts[i].lang);blobs[i].catch(()=>{})}return blobs[i]};
   (async()=>{
     while(true){
       while(cur>=texts.length&&!ended){await new Promise(r=>wake=r);if(gen!==aitGen)return}
@@ -8230,7 +8229,7 @@ async function aitTalkPress(){
     const talkLang=lastLang&&!/[\u3040-\u30ff\u4e00-\u9fff]/.test(lastLang)?"en":"ja";
     try{S.aitRec=(await rflApi("POST","/api/voice/start",{lang:talkLang})).id}catch(e){aitStatus(e.message);return}
     render();aitStatus("Listening… it sends when you stop talking.");
-    // end of speech: the mic app reports the loudest sample of each second. After you have spoken, about 1.8 s under the
+    // end of speech: the mic app reports the loudest sample of each second. After you have spoken, about 1 s under the
     // room's own noise level sends it by itself (pressing again still works).
     const vad={noise:null,heard:0,quietAt:0,t0:0};S.aitVad=vad;
     clearInterval(S.aitRecT);S.aitRecT=setInterval(async()=>{const id=S.aitRec;if(!id)return;let v;try{v=await rflApi("GET","/api/voice/"+id)}catch(e){return}
@@ -8240,7 +8239,7 @@ async function aitTalkPress(){
       if(now-vad.t0<2200){if(now-vad.t0>1000)vad.noise=vad.noise==null?L:Math.min(vad.noise,L);return}
       const n=vad.noise||0,loud=Math.max(.06,n*3),soft=Math.max(.035,n*1.8);
       if(L>=loud){vad.heard+=450;vad.quietAt=0}  // speech counts once it has lasted about a second
-      else if(vad.heard>=900&&L<soft){vad.quietAt=vad.quietAt||now;if(now-vad.quietAt>=1800&&S.aitRec===id)aitTalkPress()}
+      else if(vad.heard>=900&&L<soft){vad.quietAt=vad.quietAt||now;if(now-vad.quietAt>=1000&&S.aitRec===id)aitTalkPress()}
       else vad.quietAt=0},450);return}
   const id=S.aitRec;clearInterval(S.aitRecT);S.aitRec=null;S.aitThinking=true;S.aitSt="Turning your voice into text…";render();
   try{const {text}=await rflApi("POST","/api/voice/"+id+"/stop",{lang:"auto"});S.aitThinking=false;

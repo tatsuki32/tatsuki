@@ -114,5 +114,41 @@ class Stream(unittest.TestCase):
         self.assertEqual(list(at.talk_stream("hi")), [{"error": "Couldn't reach Claude"}])
 
 
+class Pieces(unittest.TestCase):
+    def test_long_sentences_are_voiced_in_comma_pieces(self):
+        s = "あと、社会のためにやるんじゃなくて、結果として社会のためになればいいって感じかな。"
+        self.assertEqual(at._parts(s), ["あと、社会のためにやるんじゃなくて、", "結果として社会のためになればいいって感じかな。"])
+        self.assertEqual("".join(at._parts(s)), s)
+        self.assertEqual(at._parts("短い文。"), ["短い文。"])
+
+    def test_openers_are_named_in_the_rules(self):
+        for w in aitatsuki.OPENERS["ja"] + aitatsuki.OPENERS["en"]:
+            self.assertIn(w, at.RULES)
+
+
+class Takes(unittest.TestCase):
+    def test_a_take_far_too_long_is_taken_again(self):
+        import io
+        import wave
+
+        def wav(sec):
+            b = io.BytesIO()
+            with wave.open(b, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(32000)
+                w.writeframes(b"\0\0" * int(32000 * sec))
+            return b.getvalue()
+        seeds, lengths = [], [6.0, 1.5]
+        old = aitatsuki._gsv_speak
+        aitatsuki._gsv_speak = lambda text, lang, seed=1234: (seeds.append(seed), wav(lengths[len(seeds) - 1]))[1]
+        try:
+            out = aitatsuki._gsv_take("へえ、そうなんだ。", "ja")
+        finally:
+            aitatsuki._gsv_speak = old
+        self.assertEqual(len(seeds), 2)
+        self.assertAlmostEqual(aitatsuki._wav_seconds(out), 1.5, places=2)
+
+
 if __name__ == "__main__":
     unittest.main()
