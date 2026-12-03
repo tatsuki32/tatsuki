@@ -37,6 +37,7 @@ import netspeed
 import aitatsuki
 import aitatsuki_persona
 import aitatsuki_mind
+import ainote
 import aitatsuki_daily
 import aitatsuki_talk
 import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, every round in the morning (desk/lifebots.py)
@@ -1249,7 +1250,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/reader/voices":
             return self.send(200, reader.voices_for(parse_qs(urlsplit(self.path).query).get("lang", ["en"])[0]))
         if path == "/api/rhizomebox":  # how much of Rhizome Box's room is used (numbers only)
-            return self.send(200, rhizomebox_backup.usage() if PORT == 4747 else {})
+            return self.send(200, {**rhizomebox_backup.usage(), "ainote": ainote.status()} if PORT == 4747 else {})
         if path == "/api/langbook":  # the language notebook pages in Rhizome Box (desk/langbook.py)
             return self.send(200, langbook.status(load_locked("lookups"), load_locked("cards")))
         if path == "/api/words":  # every word looked up or put in Anki, per language (desk/words.py)
@@ -2304,6 +2305,7 @@ if __name__ == "__main__":
         threading.Thread(target=lifebots.watch, daemon=True).start()  # Morning Log Bots: the spreadsheet's rows once a day after 5:00, the Mac's time zone to the bots
         threading.Thread(target=aitatsuki_daily.watch, daemon=True).start()  # AI Tatsuki's evening talk: made at 19:00, mailed at 20:30
         threading.Thread(target=aitatsuki_mind.watch, daemon=True).start()  # AI Tatsuki's mind notes: new words he typed, a little at a time
+        threading.Thread(target=ainote.watch, daemon=True).start()  # AI notebook: last day's Claude conversations -> Rhizome Box's AI project, once a night after 3:30
         threading.Thread(target=daily_mail.watch, daemon=True).start()  # yesterday's record mail: once the morning answers and Wise are in, at noon at the latest
         threading.Thread(target=mail_replied.watch, daemon=True).start()  # Replies: a mail you answered in Gmail closes by itself, every 10 minutes
         threading.Thread(target=news_sync.watch, daemon=True).start()  # Sift Daily's "Make it a task" -> Desk tasks, every 5 minutes

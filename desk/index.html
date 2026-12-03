@@ -6536,7 +6536,8 @@ function openToolUrl(id){
 }
 /* Rhizome Box: how much of its 9 GB is used, on its tile (desk/rhizomebox_backup.py usage) */
 const rbGb=n=>n>=1e9?(n/1e9).toFixed(1)+" GB":n>=1e6?Math.round(n/1e6)+" MB":Math.max(1,Math.round(n/1e3))+" KB";
-const rbLine=()=>{const u=S.rbUse;return u&&u.cap?`<br><span id="rbUse">${esc(rbGb(u.used))} of ${esc(rbGb(u.cap).replace(".0",""))} used · ${u.count} file${u.count===1?"":"s"}</span>`:`<span id="rbUse"></span>`};
+const rbAi=u=>{const a=u&&u.ainote;if(!a)return"";const l=a.last;return `<br>AI notes: ${l?`${l.wrote} written last night`:"not run yet"} · $${Number(a.month).toFixed(2)} of $${a.cap} this month${a.capped?" · stopped for this month":""}`};
+const rbLine=()=>{const u=S.rbUse;return u&&u.cap?`<br><span id="rbUse">${esc(rbGb(u.used))} of ${esc(rbGb(u.cap).replace(".0",""))} used · ${u.count} file${u.count===1?"":"s"}${rbAi(u)}</span>`:`<span id="rbUse"></span>`};
 async function rbLoad(){if(!LOCALAPI||S.rbAsked)return;S.rbAsked=true;try{S.rbUse=await api("GET","/api/rhizomebox");const el=$("#rbUse");if(el&&S.rbUse.cap){const t=document.createElement("div");t.innerHTML=rbLine();el.replaceWith(...t.childNodes)}}catch(e){}setTimeout(()=>{S.rbAsked=false},6e5)}
 function tileBody(t){
   const href=S.local&&t.local?t.local:(t.url||t.local||"");
