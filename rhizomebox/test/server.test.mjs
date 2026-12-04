@@ -500,3 +500,70 @@ test('projects: the AI project is its own notebook, the owner\'s only, and never
   const ownAfter = await (await t.call('GET', '/_/api/page/own000000001', { cookie: tok })).json();
   assert.deepEqual(ownAfter.page.lines, own2.page.lines);
 });
+
+test('link only: a private page opens with its secret link, with its files, and nowhere else', async () => {
+  const t = await setup();
+  const vis = (id, mode, extra = {}, cookie = t.tok) => t.call('PUT', `/_/api/page/${id}/visibility`, { body: { mode, ...extra }, cookie, headers: t.W });
+  // only the owner, with the header, and only the three modes
+  assert.equal((await vis('priv0001', 'link', {}, null)).status, 401);
+  assert.equal((await t.call('PUT', '/_/api/page/priv0001/visibility', { body: { mode: 'link' }, cookie: t.tok })).status, 403);
+  assert.equal((await vis('priv0001', 'everyone')).status, 400);
+  const r = await vis('priv0001', 'link');
+  assert.equal(r.status, 200);
+  const pg = (await r.json()).page;
+  assert.equal(pg.pub, false);
+  assert.match(pg.share, /^[0-9a-f]{32}$/);
+  const at = '/s/' + pg.share;
+  // a visitor with the link reads the page and its picture, but no list, search, sitemap or title address shows it
+  const open = await t.call('GET', at);
+  assert.equal(open.status, 200);
+  assert.match(open.headers.get('X-Robots-Tag'), /noindex/);
+  assert.equal(open.headers.get('Referrer-Policy'), 'no-referrer');
+  const h = await open.text();
+  assert.ok(h.includes(PRIV) && h.includes('noindex'));
+  assert.ok(h.includes(`src="${at}/files/priv.png"`), 'files go through the link');
+  assert.ok(!h.includes('"share":"' + pg.share), 'the boot data does not repeat the key');
+  assert.equal((await t.call('GET', at + '/files/priv.png')).status, 200);
+  assert.equal((await t.call('GET', at + '/files/pub.png')).status, 404, 'only files on this page');
+  assert.equal((await t.call('GET', '/files/priv.png')).status, 404);
+  assert.equal((await t.call('GET', '/_/api/page/priv0001')).status, 404);
+  assert.deepEqual((await (await t.call('GET', '/_/api/index')).json()).pages.map((p) => p.title).sort(), ['リゾーム', '誤配']);
+  assert.deepEqual((await (await t.call('GET', '/_/api/search?q=secret.example')).json()).ids, []);
+  assert.ok(!(await (await t.call('GET', '/sitemap.xml')).text()).includes('secret'));
+  assert.equal((await t.call('GET', '/' + encodeURIComponent(PRIV).replace(/%20/g, '_'))).status, 404);
+  // the owner who opens the link goes to the page itself
+  assert.equal((await t.call('GET', at, { cookie: t.tok })).status, 302);
+  // a wrong link is not found; editing the page keeps the link
+  assert.equal((await t.call('GET', '/s/' + '0'.repeat(32))).status, 404);
+  assert.equal((await t.call('GET', '/s/nothex')).status, 404);
+  const full = await (await t.call('GET', '/_/api/page/priv0001', { cookie: t.tok })).json();
+  assert.equal(full.page.share, pg.share);
+  await t.put('priv0001', [...full.page.lines, 'more'], { pub: false, baseRev: full.page.rev });
+  assert.equal((await t.call('GET', at)).status, 200);
+  // asking again keeps the same link; renew makes a new one and the old stops
+  assert.equal((await (await vis('priv0001', 'link')).json()).page.share, pg.share);
+  const nw = (await (await vis('priv0001', 'link', { renew: true })).json()).page.share;
+  assert.notEqual(nw, pg.share);
+  assert.equal((await t.call('GET', at)).status, 404);
+  assert.equal((await t.call('GET', '/s/' + nw)).status, 200);
+  // public or private ends the link
+  await vis('priv0001', 'public');
+  assert.equal((await t.call('GET', '/s/' + nw)).status, 404);
+  assert.equal((await t.call('GET', '/_/api/page/priv0001')).status, 200);
+  const l2 = (await (await vis('priv0001', 'link')).json()).page.share;
+  assert.equal((await t.call('GET', '/_/api/page/priv0001')).status, 404, 'link only is not public');
+  await vis('priv0001', 'private');
+  assert.equal((await t.call('GET', '/s/' + l2)).status, 404);
+  // saving a page as public (the old switch) also ends its link
+  const l3 = (await (await vis('priv0001', 'link')).json()).page.share;
+  const f3 = await (await t.call('GET', '/_/api/page/priv0001', { cookie: t.tok })).json();
+  await t.put('priv0001', f3.page.lines, { pub: true, baseRev: f3.page.rev });
+  assert.equal((await t.call('GET', '/s/' + l3)).status, 404);
+  // a deleted page's link stops; the AI project has no links
+  const l4 = (await (await vis('pub00002', 'link')).json()).page.share;
+  assert.equal((await t.call('GET', '/s/' + l4)).status, 200);
+  await t.call('DELETE', '/_/api/page/pub00002', { cookie: t.tok, headers: t.W });
+  assert.equal((await t.call('GET', '/s/' + l4)).status, 404);
+  await t.call('PUT', '/_/api/page/ai0000000009', { body: { lines: ['AI note', 'x'] }, cookie: t.tok, headers: { ...t.W, 'X-RB-Project': 'ai' } });
+  assert.equal((await vis('ai0000000009', 'link')).status, 400);
+});

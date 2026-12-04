@@ -152,21 +152,23 @@ export function homeHtml({ owner, stage, base, css, me, pages, project = '' }) {
     + footer(base, '') + help(owner) + tail({ owner, stage, base, me, view: 'home', project });
 }
 
-export function pageHtml({ owner, stage, base, css, me, page, body, related, project = '' }) {
+export function pageHtml({ owner, stage, base, css, me, page, body, related, project = '', shared = '' }) {
   const isMe = !project && page.title.toLowerCase() === me;
   const b = projBase(project);
   const ld = page.pub ? { '@context': 'https://schema.org', '@type': isMe ? 'ProfilePage' : 'Article', headline: page.title, dateModified: new Date(page.updated).toISOString(),
     author: { '@type': 'Person', name: AUTHOR, url: PROFILE }, publisher: { '@type': 'Organization', name: 'TANY LLC' }, mainEntityOfPage: base + pageUrl(page.title) } : null;
-  return head({ title: page.title, description: page.descr, path: pageUrl(page.title, project), base, image: page.pub ? page.image : '', stage, noindex: !page.pub, css, type: 'article', ld })
+  const here = shared ? '/s/' + shared : pageUrl(page.title, project);
+  const shareA = shared ? `<a class="sbtn x sm" href="${esc(`https://x.com/intent/post?text=${encodeURIComponent(page.title)}&url=${encodeURIComponent(base + here)}`)}" target="_blank" rel="noopener">${XICON}Share on X</a>` : `<a class="sbtn x sm" href="${esc(shareHref(base, page.title))}" target="_blank" rel="noopener">${XICON}Share on X</a>`;
+  return head({ title: page.title, description: page.descr, path: here, base, image: page.pub ? page.image : '', stage, noindex: !page.pub, css, type: 'article', ld })
     + header(owner, project)
     + `<main class="wrap" id="main"><div class="crumb"><a href="${b}/" data-nav="${b}/">← All pages</a></div>
 <article class="page${isMe ? ' profile' : ''}"><div id="body">${body}</div>
-<div class="pfoot"><div class="row"><a class="sbtn x sm" href="${esc(shareHref(base, page.title))}" target="_blank" rel="noopener">${XICON}Share on X</a><a class="sbtn coffee sm" href="${COFFEE}" target="_blank" rel="noopener">${CUPICON}Buy me a coffee</a></div>
+<div class="pfoot"><div class="row">${shareA}<a class="sbtn coffee sm" href="${COFFEE}" target="_blank" rel="noopener">${CUPICON}Buy me a coffee</a></div>
 <a class="acard" href="${PROFILE}" target="_blank" rel="noopener"><img src="/files/avatar.jpg" alt=""><span class="who"><span class="eb">About me</span><b>Tatsuki Mitsuhashi</b><span class="intro">夜寝る前に「明日も楽しみだな」と思える人を、世界に増やしたい。</span><span class="roles">空白デザイナー · 多言語間翻訳作家 · 卒成長経営者</span></span><span class="go">Profile site ↗</span></a>
 <p class="copy">© 2026 Tatsuki Mitsuhashi · TANY LLC · Rhizome Box</p></div></article>
 ${related.length ? `<section class="conn" aria-label="Connections"><div class="conn-head"><h2>Connections</h2></div><ul class="grid rgrid">${related.map((p) => card({ ...p, pin: 0 }, project)).join('')}</ul></section>` : ''}
 </main>`
-    + footer(base, page.pub ? page.title : '') + help(owner) + tail({ owner, stage, base, me, view: 'page', page, project });
+    + footer(base, page.pub ? page.title : '') + help(owner) + tail({ owner, stage, base, me, view: 'page', page, project, ...(shared ? { shared } : {}) });
 }
 
 export function shellHtml({ owner, stage, base, css, me, view, newTitle, project = '' }) {

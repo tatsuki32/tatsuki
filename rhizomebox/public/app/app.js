@@ -13,6 +13,8 @@ const PFX = PROJ ? '/@' + PROJ : '';
 const full = p => (PFX && p.startsWith('/') && !p.startsWith(PFX + '/') && !p.startsWith('/_/api/') && !p.startsWith('/files/') ? PFX + p : p);
 const here = () => { const p = location.pathname; return PFX && (p === PFX || p.startsWith(PFX + '/')) ? (p.slice(PFX.length) || '/') : p; };
 const ME = BOOT.me || 'tatsuki';
+// Link only (2026-12-04): a reader who opened /s/<share> sees that one private page; its files come through the link.
+const SHARED = BOOT.shared || '';
 const KEY = 'rb';
 const DAY = 864e5;
 const AVATAR = '/files/avatar.jpg';
@@ -100,7 +102,7 @@ async function flush() {
       catch (e) { keepPending(p); offline = true; dirty.add(id); continue; }
       if (r.ok) {
         const e = r.data.page;
-        Object.assign(p, { rev: e.rev, links: e.links, image: e.image, images: e.images, web: e.web, descr: e.descr, css: e.css || '', updated: e.updated, saved: true, fresh: false, titleTaken: false });
+        Object.assign(p, { rev: e.rev, pub: e.pub, share: e.share || '', links: e.links, image: e.image, images: e.images, web: e.web, descr: e.descr, css: e.css || '', updated: e.updated, saved: true, fresh: false, titleTaken: false });
         p.title = e.title;
         dropPending(id);
         if (JSON.stringify(p.lines) !== sent) dirty.add(id);
@@ -133,7 +135,8 @@ window.addEventListener('beforeunload', e => {
 
 /* Files and images */
 
-const resolve = resolveFile;
+const viaLink = h => (SHARED ? h.replace(/(=")\/files\//g, '$1/s/' + SHARED + '/files/') : h);
+const resolve = u => { const r = resolveFile(u); return SHARED && r.startsWith('/files/') ? '/s/' + SHARED + r : r; };
 function imgHtml(u, cls) {
   const src = resolve(u);
   if (!src) return `<span class="img-miss">image not found</span>`;
@@ -198,7 +201,8 @@ function codeBlocks(p, name) {
   if (p.lines) return codeOfLines(p.lines, name);
   return name === 'style.css' && p.css ? [p.css] : [];
 }
-function bodyHtml(p) {
+function bodyHtml(p) { return viaLink(bodyHtml0(p)); }
+function bodyHtml0(p) {
   let h = '', blk = null, sec = 0;
   const flush = () => {
     if (blk && blk.k === 'code' && /\.html?$/i.test(blk.name) && !(S.edit > blk.start && S.edit <= blk.end)) {
@@ -603,7 +607,7 @@ function renderHome() {
       <span>${S.visitor ? `${list.length} public pages` : `${list.length} pages · ${pub} public · ${pages.length - pub} private`}</span></div>
     ${list.length ? `<ul class="grid">${list.map(p => { const im = titleImage(p); const lv = levelOf(title(p)); return `<li class="${p.pin ? 'pinned' : ''}"><div class="card${p.pub ? '' : ' priv'}${p.pin ? ' pin' : ''}" data-go="${p.id}" role="link" tabindex="0" style="--h:${lv}" title="${countOf(title(p))} pages link here · heat ${lv}/100">
       <div class="t">${esc(title(p))}</div>${im ? `<div class="thumb"><img src="${esc(im)}" alt=""></div>` : `<div class="s">${esc(textLines(p).slice(0, 5).join(' '))}</div>`}
-      ${!S.visitor && !p.pub ? '<span class="tag">Private</span>' : ''}</div></li>`; }).join('')}</ul>`
+      ${!S.visitor && !p.pub ? `<span class="tag">${p.share ? 'Link only' : 'Private'}</span>` : ''}</div></li>`; }).join('')}</ul>`
       : `<p class="empty-note">No page has “${esc(S.q.trim())}”. Press Enter to make a page with this title.</p>`}`;
 }
 function renderLinks() {
@@ -659,7 +663,7 @@ function cardHtml(p, i) {
   const im = titleImage(p), lv = levelOf(title(p));
   return `<li class="rin" style="--i:${i}"><div class="card${p.pub ? '' : ' priv'}${p.pin ? ' pin' : ''}" data-go="${p.id}" role="link" tabindex="0" style="--h:${lv}" title="${countOf(title(p))} pages link here · heat ${lv}/100">
     <div class="t">${esc(title(p))}</div>${im ? `<div class="thumb"><img src="${esc(im)}" alt=""></div>` : `<div class="s">${esc(textLines(p).slice(0, 5).join(' '))}</div>`}
-    ${!S.visitor && !p.pub ? '<span class="tag">Private</span>' : ''}</div></li>`;
+    ${!S.visitor && !p.pub ? `<span class="tag">${p.share ? 'Link only' : 'Private'}</span>` : ''}</div></li>`;
 }
 function renderPage(p) {
   S.cur = p.id;
@@ -667,9 +671,10 @@ function renderPage(p) {
     <div class="crumb"><a data-home>← All pages</a></div>
     <article class="page${title(p) === ME ? ' profile' : ''}">
       <div class="ph-bar">
-        ${S.visitor ? '' : `<button class="pinbtn" id="pinBtn" type="button" aria-pressed="${!!p.pin}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 3l6 6-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg><span>${p.pin ? 'Pinned' : 'Pin'}</span></button>${PROJ ? '<span class="vis" aria-label="Only you can see this project"><b>Only me</b></span>' : `<button class="vis" id="vis" role="switch" aria-checked="${p.pub}"><span class="knob"></span><b>${p.pub ? 'Public' : 'Private'}</b></button>`}<span class="pagetools" id="pagetools"><button id="copyBtn" type="button">Copy text</button><button id="histBtn" type="button">History</button><button id="delBtn" class="danger" type="button">Delete</button></span>`}
+        ${S.visitor ? '' : `<button class="pinbtn" id="pinBtn" type="button" aria-pressed="${!!p.pin}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 3l6 6-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg><span>${p.pin ? 'Pinned' : 'Pin'}</span></button>${PROJ ? '<span class="vis" aria-label="Only you can see this project"><b>Only me</b></span>' : `<span id="visbox">${visHtml(p)}</span>`}<span class="pagetools" id="pagetools"><button id="copyBtn" type="button">Copy text</button><button id="histBtn" type="button">History</button><button id="delBtn" class="danger" type="button">Delete</button></span>`}
         <span>Edited ${new Date(p.updated).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' })}</span>
       </div>
+      ${S.visitor || PROJ ? '' : `<div id="sharebox">${shareBoxHtml(p)}</div>`}
       ${title(p) === ME ? profileHero(p) : ''}
       <div id="body">${bodyHtml(p)}</div>
       ${S.visitor ? '' : `<div class="addfile"><button class="btn sm" id="addFile" type="button">Add file</button><input id="filePick" type="file" multiple hidden aria-label="Choose files"></div>`}
@@ -687,7 +692,7 @@ function renderPage(p) {
   markBody();
   renderRelated(p);
   const af = $('#addFile'); if (af) { af.onclick = () => $('#filePick').click(); $('#filePick').onchange = e => { addFiles([...e.target.files], p); e.target.value = ''; }; }
-  const v = $('#vis'); if (v) v.onclick = () => toggleVis(p);
+  wireVis(p);
   const pb = $('#pinBtn'); if (pb) pb.onclick = () => togglePin(p);
   const cb = $('#copyBtn'); if (cb) cb.onclick = () => copyText(p);
   const hb = $('#histBtn'); if (hb) hb.onclick = () => openHistory(p);
@@ -1241,21 +1246,29 @@ function pageTags(p) {
   });
   return [...out.slice(0, 3), 'RhizomeBox'];
 }
+/* The address to share: the page's own for a public page, its secret link for a link-only page, else none. */
+function linkOf(p) {
+  if (!p) return SITE;
+  if (p.pub) return SITE + pageUrl(title(p)).slice(1);
+  if (p.share) return SITE + 's/' + p.share;
+  if (SHARED && BOOT.page && p.id === BOOT.page.id) return SITE + 's/' + SHARED;
+  return null;
+}
 function shareHref(p) {
-  const url = p ? SITE + pageUrl(title(p)).slice(1) : SITE;
+  const url = linkOf(p) || SITE;
   const text = p ? title(p) : 'Rhizome Box: notes that grow like roots';
   const tags = SHARE_TAGS;
   return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}&hashtags=${encodeURIComponent(tags.join(','))}`;
 }
 function pfootHtml(p) {
-  const priv = !p.pub;
+  const priv = !linkOf(p);
   const me = byTitle(ME), img = (me && titleImage(me)) || AVATAR;
   return `<div class="row">
       <a class="sbtn x sm" href="${esc(shareHref(p))}" target="_blank" rel="noopener" aria-disabled="${priv}">${XICON}Share on X</a>
       <span class="sharewrap"><button class="sbtn more sm" type="button" data-share="${p.id}" aria-haspopup="true" aria-expanded="false" ${priv ? 'aria-disabled="true"' : ''}>${SHAREICON}Share</button></span>
       <a class="sbtn coffee sm" href="${COFFEE}" target="_blank" rel="noopener">${CUPICON}Buy me a coffee</a>
     </div>
-    ${priv ? '<p class="preview">This page is private. Turn it public to share it.</p>' : ''}
+    ${priv ? '<p class="preview">This page is private. Turn it public or link only to share it.</p>' : !p.pub && !S.visitor ? '<p class="preview">Link only: sharing sends the secret link to this page.</p>' : ''}
     <a class="acard" href="${PROFILE_SITE}" target="_blank" rel="noopener" aria-label="About me: open Tatsuki Mitsuhashi's profile site">
       <img src="${esc(img)}" alt="">
       <span class="who"><span class="eb">About me</span><b>Tatsuki Mitsuhashi</b><span class="intro">夜寝る前に「明日も楽しみだな」と思える人を、世界に増やしたい。</span><span class="roles">空白デザイナー · 多言語間翻訳作家 · 卒成長経営者</span></span>
@@ -1268,7 +1281,7 @@ const CUPICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" s
 const SHAREICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>`;
 /* Other places to share. Each opens that service's own share page; nothing is posted until the reader confirms there. */
 function shareTargets(p) {
-  const url = p ? SITE + pageUrl(title(p)).slice(1) : SITE;
+  const url = linkOf(p) || SITE;
   const text = (p ? title(p) : 'Rhizome Box: notes that grow like roots') + ' ' + SHARE_TAGS.map(t => '#' + t).join(' ');
   const e = encodeURIComponent;
   return [
@@ -1284,10 +1297,10 @@ function openShare(btn) {
   const open = btn.getAttribute('aria-expanded') === 'true';
   closeShare(); if (open) return;
   const p = btn.dataset.share === 'home' ? (S.cur && byId(S.cur)) || null : byId(btn.dataset.share);
-  if (p && !p.pub) { toast('This page is private. Turn it public to share it.'); return; }
+  if (p && !linkOf(p)) { toast('This page is private. Turn it public or link only to share it.'); return; }
   const pop = document.createElement('div');
   pop.className = 'sharepop'; pop.setAttribute('role', 'menu');
-  pop.innerHTML = shareTargets(p).map(([n, u]) => `<a role="menuitem" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('') + `<button role="menuitem" type="button" data-copylink="${esc(p ? SITE + pageUrl(title(p)).slice(1) : SITE)}">Copy link</button>`;
+  pop.innerHTML = shareTargets(p).map(([n, u]) => `<a role="menuitem" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('') + `<button role="menuitem" type="button" data-copylink="${esc(linkOf(p) || SITE)}">Copy link</button>`;
   btn.parentNode.appendChild(pop); btn.setAttribute('aria-expanded', 'true');
 }
 function togglePin(p) {
@@ -1304,7 +1317,7 @@ function setLook(look) {
 function updateFoot() {
   const p = S.cur && byId(S.cur);
   const a = $('#shareX'), note = $('#shareNote'); if (!a) return;
-  const priv = p && !p.pub;
+  const priv = p && !linkOf(p);
   a.href = shareHref(p);
   const pf = $('#pfoot'); if (pf && p) pf.innerHTML = pfootHtml(p);
   a.setAttribute('aria-disabled', priv ? 'true' : 'false');
@@ -1523,10 +1536,37 @@ function leavePage() {
   if (!p || !p.lines || !p.fresh) return;
   if (!(p.lines[0] || '').trim() || bodyEmpty(p)) { pages = pages.filter(x => x !== p); dirty.delete(p.id); }
 }
-function toggleVis(p) {
-  p.pub = !p.pub; save(p);
-  const v = $('#vis'); v.setAttribute('aria-checked', p.pub); v.querySelector('b').textContent = p.pub ? 'Public' : 'Private';
-  toast(p.pub ? 'Public. Anyone can open and search this page.' : 'Private. Only you can see this page.');
+/* Who can see a page: Public, Link only (a secret link, not listed or searchable) or Private. */
+const modeOf = p => (p.pub ? 'public' : p.share ? 'link' : 'private');
+const shareUrl = p => SITE + 's/' + p.share;
+function visHtml(p) {
+  const m = modeOf(p);
+  return `<span class="seg sm vseg" role="group" aria-label="Who can see this page">${[['public', 'Public'], ['link', 'Link only'], ['private', 'Private']].map(([k, n]) => `<button type="button" data-vis="${k}" aria-pressed="${m === k}">${n}</button>`).join('')}</span>`;
+}
+function shareBoxHtml(p) {
+  if (modeOf(p) !== 'link') return '';
+  return `<div class="sharelink"><span class="lbl">Anyone with this link can read this page. It is not listed or searchable.</span>
+    <span class="row"><input id="shareUrl" type="text" readonly value="${esc(shareUrl(p))}" aria-label="Link to this page"><button class="btn sm" id="shareCopy" type="button">Copy link</button><button class="btn sm" id="shareNew" type="button">New link</button></span></div>`;
+}
+function wireVis(p) {
+  document.querySelectorAll('[data-vis]').forEach(b => { b.onclick = () => setVis(p, b.dataset.vis); });
+  const c = $('#shareCopy'); if (c) c.onclick = () => { const u = shareUrl(p); if (navigator.clipboard) navigator.clipboard.writeText(u).then(() => toast('Link copied.'), () => toast(u)); else toast(u); };
+  const n = $('#shareNew'); if (n) n.onclick = () => { if (confirm('Make a new link? The old link will stop working.')) setVis(p, 'link', true); };
+  const i = $('#shareUrl'); if (i) i.onfocus = () => i.select();
+}
+async function setVis(p, mode, renew) {
+  if (mode === modeOf(p) && !renew) return;
+  if (S.edit >= 0) commit();
+  await flush();
+  let r = null;
+  try { r = await api('PUT', '/_/api/page/' + p.id + '/visibility', { mode, renew: !!renew }); } catch (e) {}
+  if (!r || !r.ok) { toast(r && r.status === 404 ? 'Write something on the page first, then choose who can see it.' : 'That did not change. Check the connection and try again.'); return; }
+  const e = r.data.page;
+  p.pub = e.pub; p.share = e.share || '';
+  const vb = $('#visbox'); if (vb) vb.innerHTML = visHtml(p);
+  const sb = $('#sharebox'); if (sb) sb.innerHTML = shareBoxHtml(p);
+  wireVis(p);
+  toast(renew ? 'New link made. The old link no longer works.' : mode === 'public' ? 'Public. Anyone can open and search this page.' : mode === 'link' ? 'Link only. Anyone with the link can read it; it is not listed or searchable.' : 'Private. Only you can see this page.');
   updateFoot();
 }
 function fit(id) {
@@ -1564,6 +1604,7 @@ async function route() {
   const m = $('#main'); m.classList.remove('fade'); void m.offsetWidth; m.classList.add('fade');
   setTimeout(() => { updateFoot(); showTab(); }, 0);
   const path = here();
+  if (SHARED && path === '/s/' + SHARED) { const sp = BOOT.page && byId(BOOT.page.id); return sp ? renderPage(sp) : renderMissing(); }
   if (path === '/') return renderHome();
   if (path.startsWith('/_/')) {
     const v = path.slice(3);

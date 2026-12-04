@@ -19,12 +19,16 @@ CREATE TABLE IF NOT EXISTS pages (
   web TEXT NOT NULL DEFAULT '[]',
   descr TEXT NOT NULL DEFAULT '',
   css TEXT NOT NULL DEFAULT '',
-  project TEXT NOT NULL DEFAULT ''
+  project TEXT NOT NULL DEFAULT '',
+  share TEXT NOT NULL DEFAULT ''
 );
+-- share: the secret part of a link-only page's address /s/<share> (32 hex). '' = no link. Only while pub = 0 (2026-12-04).
+-- An older database gets the column from migrations/2026-12-04-share.sql first.
 -- project: '' = the owner's own notebook; 'ai' = what Claude wrote (2026-12-03). A title is unique inside its project.
 -- An older database gets the column from migrations/2026-12-03-projects.sql first.
 CREATE UNIQUE INDEX IF NOT EXISTS pages_ptitle ON pages (project, title COLLATE NOCASE) WHERE deleted = 0;
 CREATE INDEX IF NOT EXISTS pages_pub ON pages (pub, deleted);
+CREATE INDEX IF NOT EXISTS pages_share ON pages (share) WHERE share != '';
 
 -- Earlier versions of a page: at most one every 5 minutes, the newest 100 kept.
 CREATE TABLE IF NOT EXISTS versions (

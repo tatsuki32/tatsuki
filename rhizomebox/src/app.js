@@ -1,6 +1,9 @@
 // Rhizome Box server: every request comes here first (static files are served from public/ through ASSETS).
 // Privacy rule: anything a visitor can receive is read through visibleSql(owner), so a private page,
 // its title, its images and its links never leave the server unless the owner is signed in.
+// Link only (2026-12-04): a page in the owner's notebook can also be private with a secret link (pages.share).
+// Anyone with /s/<share> can read that one page and its files; it is never listed, searched or indexed.
+// A page is public (pub = 1, share ''), link only (pub = 0, share set) or private (pub = 0, share '').
 // Projects (2026-12-03): pages live in the owner's own notebook (project '') or in another project ('ai': what Claude
 // wrote). Another project is the owner's only: its pages are always private, and a visitor gets nothing from it.
 
@@ -152,7 +155,7 @@ const bearerOk = (req, env) => !!env.BACKUP_KEY && safeEq((req.headers.get('Auth
 const visibleSql = (owner, proj = '') => (proj ? (owner ? `deleted = 0 AND project = '${projOf(proj)}'` : '0') : (owner ? "deleted = 0 AND project = ''" : "deleted = 0 AND pub = 1 AND project = ''"));
 export function entry(r, withLines = false) {
   const e = {
-    id: r.id, title: r.title, project: r.project || '', pub: !!r.pub, pin: r.pin || 0, updated: r.updated, rev: r.rev,
+    id: r.id, title: r.title, project: r.project || '', pub: !!r.pub, share: r.share || '', pin: r.pin || 0, updated: r.updated, rev: r.rev,
     links: parseJSON(r.links, []), image: r.image || '', images: parseJSON(r.images, []), web: parseJSON(r.web, []), descr: r.descr || '',
   };
   if (r.css) e.css = r.css;
@@ -160,7 +163,7 @@ export function entry(r, withLines = false) {
   return e;
 }
 async function listPages(env, owner, proj = '') {
-  const { results } = await env.DB.prepare(`SELECT id, title, project, pub, pin, updated, rev, links, image, images, web, descr, css FROM pages WHERE ${visibleSql(owner, proj)} ORDER BY updated DESC`).all();
+  const { results } = await env.DB.prepare(`SELECT id, title, project, pub, ${owner ? 'share, ' : ''}pin, updated, rev, links, image, images, web, descr, css FROM pages WHERE ${visibleSql(owner, proj)} ORDER BY updated DESC`).all();
   return results.map((r) => entry(r));
 }
 async function pageById(env, id, owner, proj = '') {
@@ -229,7 +232,7 @@ async function savePage(env, ctx, id, body) {
   stmts.push(env.DB.prepare(`INSERT INTO pages (id, title, lines, pub, pin, created, updated, rev, deleted, links, image, images, web, descr, css, project)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET title = excluded.title, lines = excluded.lines, pub = excluded.pub, pin = excluded.pin, updated = excluded.updated,
-      rev = excluded.rev, deleted = 0, links = excluded.links, image = excluded.image, images = excluded.images, web = excluded.web, descr = excluded.descr, css = excluded.css`)
+      rev = excluded.rev, deleted = 0, share = CASE WHEN excluded.pub = 1 THEN '' ELSE pages.share END, links = excluded.links, image = excluded.image, images = excluded.images, web = excluded.web, descr = excluded.descr, css = excluded.css`)
     .bind(id, title, JSON.stringify(lines), pub, pin, old ? old.created : t, t, rev, JSON.stringify(d.links), d.image, JSON.stringify(d.images), JSON.stringify(d.web), d.descr, d.css, project));
   const renamed = [];
   if (old && !old.deleted && old.title.toLowerCase() !== title.toLowerCase()) {
@@ -248,6 +251,23 @@ async function savePage(env, ctx, id, body) {
   if (d.web.length && ctx && ctx.waitUntil) ctx.waitUntil(fillMeta(env, d.web.map((w) => w.url)).catch(() => {}));
   return json({ page: entry(row), renamed });
 }
+
+/* Public, link only or private. Only the owner; never in another project. Link only keeps the same link until the
+   page turns public or private (then the old link stops working) or a new link is asked for (renew). */
+const MODES = ['public', 'link', 'private'];
+async function setVisibility(env, id, b) {
+  const mode = String(b.mode || '');
+  if (!MODES.includes(mode)) return json({ error: 'mode' }, 400);
+  const row = await env.DB.prepare('SELECT * FROM pages WHERE id = ? AND deleted = 0').bind(id).first();
+  if (!row) return json({ error: 'not_found' }, 404);
+  if (row.project) return json({ error: 'project' }, 400);
+  const share = mode === 'link' ? (row.share && !b.renew ? row.share : randHex(16)) : '';
+  await env.DB.prepare('UPDATE pages SET pub = ?, share = ? WHERE id = ?').bind(mode === 'public' ? 1 : 0, share, id).run();
+  return json({ page: entry(await env.DB.prepare('SELECT * FROM pages WHERE id = ?').bind(id).first()) });
+}
+const SHARE_RE = /^[0-9a-f]{32}$/;
+const pageByShare = (env, tok) => (SHARE_RE.test(tok) ? env.DB.prepare("SELECT * FROM pages WHERE share = ? AND deleted = 0 AND pub = 0 AND project = ''").bind(tok).first() : null);
+export const sharePath = (tok) => '/s/' + tok;
 
 /* ---------- sign-in ---------- */
 /* One statement counts and answers, so many requests at once cannot slip past. True = over the limit. */
@@ -481,14 +501,14 @@ function rangeOf(h, size) {
   else { a = +m[1]; b = m[2] ? Math.min(+m[2], size - 1) : size - 1; }
   return a >= size || a > b ? false : { offset: a, length: b - a + 1 };
 }
-async function serveFile(req, env, name, owner) {
+async function serveFile(req, env, name, owner, shared = false) {
   const none = () => new Response('Not found', { status: 404 });
   if (!/^[\w.-]+$/.test(name)) return none();
-  if (!owner && !bearerOk(req, env) && !await onPublicPage(env, name)) return none();
+  if (!owner && !shared && !bearerOk(req, env) && !await onPublicPage(env, name)) return none();
   const head = await env.FILES.head(name);
   if (!head) return none();
   const type = TYPES[extOf(name)];
-  const h = { 'Content-Type': type || 'application/octet-stream', 'Cache-Control': owner ? 'private, max-age=3600' : 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' };
+  const h = { 'Content-Type': type || 'application/octet-stream', 'Cache-Control': owner || shared ? 'private, max-age=3600' : 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' };
   if (!type) h['Content-Security-Policy'] = "default-src 'none'; sandbox";
   if (kindOfFile(name) !== 'image') {
     const i = await env.DB.prepare('SELECT orig FROM fileinfo WHERE name = ?').bind(name).first();
@@ -690,6 +710,10 @@ export async function handle(req, env, ctx, deps) {
     }
     if (api === 'linkmeta' && method === 'GET') return json(await linkMeta(env, url.searchParams.getAll('u'), owner));
     let m;
+    if ((m = api.match(/^page\/([a-z0-9-]{6,40})\/visibility$/)) && method === 'PUT') {
+      if (!owner) return json({ error: 'auth' }, 401);
+      return setVisibility(env, m[1], await req.json().catch(() => ({})));
+    }
     if ((m = api.match(/^page\/([a-z0-9-]{6,40})$/))) {
       if (method === 'GET') {
         const r = await pageById(env, m[1], owner, proj);
@@ -732,6 +756,24 @@ export async function handle(req, env, ctx, deps) {
   }
 
   if (method !== 'GET' && method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
+  // A link-only page: /s/<share>, and its files at /s/<share>/files/<name>. A wrong or old link is the plain "not found".
+  const sm = path.match(/^\/s\/([^/]+)(?:\/files\/([^/]+))?$/);
+  if (sm) {
+    const row = await pageByShare(env, sm[1]);
+    if (sm[2] !== undefined) {
+      if (!row || !filesOf(parseJSON(row.lines, [])).includes(sm[2])) return new Response('Not found', { status: 404 });
+      return serveFile(req, env, sm[2], false, true);
+    }
+    const c0 = { owner, stage, base, css: await userCss(env, owner), me: ME, project: '' };
+    if (!row) return html(notFoundHtml(c0), 404, { 'X-Robots-Tag': 'noindex' });
+    if (owner) return Response.redirect(base + pageUrl(row.title), 302);
+    // the reader sees it as any visitor would: links only to public pages, and files through this link
+    const { map, list } = await related(env, row, false);
+    const fp = sharePath(sm[1]) + '/files/';
+    const body = renderStatic(parseJSON(row.lines, []), staticCtx(map, false)).replace(/(=")\/files\//g, '$1' + fp);
+    const page = { ...entry(row, true), share: '' };
+    return html(pageHtml({ ...c0, page, body, related: list, shared: sm[1] }), 200, { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
+  }
   const css = await userCss(env, owner);
   const common0 = { owner, stage, base, css, me: ME, project: '' };
 
