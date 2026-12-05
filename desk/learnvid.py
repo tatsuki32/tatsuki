@@ -178,12 +178,21 @@ def remove(vid):
 
 # ---------------------------------------------------------------- Gemini
 
-PROMPT = """あなたは学ぶための動画を、見る前に読む要約にする係です。この YouTube 動画を最後まで見て（音声と画面の両方）、日本語で答えてください。
+VERSION = 2  # 2026-12-05: the content itself (scenes with who, when, what, numbers; facts; lessons; background), not a short gist
 
-- summary：動画の内容の要約。5行くらい。結論や大事な点を先に。動画にないことは書かない。
-- toc：場面ごとの目次を5〜12個。t は始まりの秒数（整数）、label は日本語で短く。
-- verdict：見る価値の一言（例：「全体像を10分でつかむなら見る価値あり。細部は浅い」）。1〜2文。
-- trust：内容の確かさの一言。誰が作ったか（大学・博物館・専門家・個人など分かる範囲で）、根拠や出典を示しているか、誇張や偏りがあるか。分からないことは「分からない」と書く。1〜2文。
+PROMPT = """あなたは、動画を見る前に「中身」を読めるようにする係です。この YouTube 動画を最後まで見て（音声と画面の両方）、日本語で書いてください。
+大事なのは、抽象的にまとめないことです。「テンポよく伝えている」「分かりやすく解説している」のような、動画の作り方の感想は書かず、動画の中で実際に語られた中身を書きます。
+歴史や解説なら、出てきた出来事・人名・年・場所・数字・原因と結果を、動画が言ったとおりに具体的に。
+物語・映画・童話・エンタメなら、登場人物・あらすじ（何が起きて、どうなったか）・構成（始まり・転換・山場・結末）・時代や社会の背景・伝えたいこと・何の比喩か。
+動画にないことは書かない。動画が間違っていそうな所は trust に書く。
+
+- overview：どんな動画で、いちばん言いたいことは何か。2〜3文。
+- sections：場面ごとの中身を、動画の順に5〜12個。t は始まりの秒数（整数）、title は短い見出し、detail はその場面で実際に語られた内容を3〜8文で具体的に（誰が・いつ・どこで・何をして・どうなったか・数字）。
+- facts：動画に出てきた具体的な事実やデータ、物語なら大事な出来事を、1つ1文で5〜15個。年・数字・固有名詞をそのまま入れる。
+- lessons：この動画から学べること・考えるきっかけになることを3〜5個。1つ1〜2文。一般論ではなく、この動画の中身に結びつけて。
+- background：理解に要る時代・社会・人物の背景。動画が触れた範囲で2〜5文。要らなければ空文字。
+- verdict：見る価値の一言。何が得られて、何は浅いか。1〜2文。
+- trust：内容の確かさ。誰が作ったか（大学・博物館・専門家・個人など分かる範囲で）、根拠や出典を示しているか、誇張・偏り・省略。分からないことは「分からない」と書く。1〜3文。
 - title・channel：動画の題とチャンネル名（画面の表記のまま）。
 - durationSec：動画の長さ（秒、整数）。
 """
@@ -194,13 +203,17 @@ SCHEMA = {
         "title": {"type": "STRING"},
         "channel": {"type": "STRING"},
         "durationSec": {"type": "INTEGER"},
-        "summary": {"type": "STRING"},
-        "toc": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
-            "t": {"type": "INTEGER"}, "label": {"type": "STRING"}}, "required": ["t", "label"]}},
+        "overview": {"type": "STRING"},
+        "sections": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "t": {"type": "INTEGER"}, "title": {"type": "STRING"}, "detail": {"type": "STRING"}},
+            "required": ["t", "title", "detail"]}},
+        "facts": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "lessons": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "background": {"type": "STRING"},
         "verdict": {"type": "STRING"},
         "trust": {"type": "STRING"},
     },
-    "required": ["summary", "toc", "verdict", "trust", "title", "channel", "durationSec"],
+    "required": ["overview", "sections", "facts", "lessons", "background", "verdict", "trust", "title", "channel", "durationSec"],
 }
 
 
@@ -217,7 +230,9 @@ def _key():
 
 def _fake(url):
     return {"title": "Test video", "channel": "Test channel", "durationSec": 600,
-            "summary": "テストの要約です。\n二行目。", "toc": [{"t": 0, "label": "はじめに"}, {"t": 120, "label": "本題"}],
+            "overview": "テストの動画です。言いたいことは一つ。",
+            "sections": [{"t": 0, "title": "はじめに", "detail": "1861年に始まった。"}, {"t": 120, "title": "本題", "detail": "62万人が亡くなった。"}],
+            "facts": ["1861年4月12日に開戦した。"], "lessons": ["妥協の先送りは高くつく。"], "background": "奴隷制をめぐる対立。",
             "verdict": "テストなので見なくてよい。", "trust": "テスト用の偽物。"}, "fake"
 
 
@@ -231,7 +246,7 @@ def _ask_gemini(url):
     body = json.dumps({
         "contents": [{"parts": [{"file_data": {"file_uri": url}}, {"text": PROMPT}]}],
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": SCHEMA,
-                             "mediaResolution": "MEDIA_RESOLUTION_LOW", "temperature": 0.3},
+                             "mediaResolution": "MEDIA_RESOLUTION_LOW", "temperature": 0.3, "maxOutputTokens": 16384},
     }).encode()
     last = "Gemini did not answer."
     for model in MODELS:
@@ -266,24 +281,26 @@ def _ask_gemini(url):
 
 
 def _clean(ans, model):
-    toc = []
-    for row in ans.get("toc") or []:
+    secs = []
+    for row in ans.get("sections") or []:
         if not isinstance(row, dict):
             continue
         try:
             t = max(0, int(row.get("t") or 0))
         except (TypeError, ValueError):
             continue
-        label = _clip(row.get("label"), 120)
-        if label:
-            toc.append({"t": t, "label": label})
-    toc.sort(key=lambda x: x["t"])
+        title, detail = _clip(row.get("title"), 120), _clip(row.get("detail"), 2000)
+        if title or detail:
+            secs.append({"t": t, "title": title, "detail": detail})
+    secs.sort(key=lambda x: x["t"])
+    lines = lambda k, n, m: [x for x in (_clip(v, m) for v in (ans.get(k) or []) if isinstance(v, str)) if x][:n]
     try:
         dur = max(0, int(ans.get("durationSec") or 0))
     except (TypeError, ValueError):
         dur = 0
-    return {"state": "done", "text": _clip(ans.get("summary"), 2000), "toc": toc[:20],
-            "verdict": _clip(ans.get("verdict"), 400), "trust": _clip(ans.get("trust"), 400),
+    return {"state": "done", "v": VERSION, "text": _clip(ans.get("overview"), 1000), "sections": secs[:16],
+            "facts": lines("facts", 20, 300), "lessons": lines("lessons", 6, 400), "background": _clip(ans.get("background"), 1500),
+            "verdict": _clip(ans.get("verdict"), 400), "trust": _clip(ans.get("trust"), 600),
             "title": _clip(ans.get("title"), 200), "channel": _clip(ans.get("channel"), 120),
             "durationSec": dur, "model": model, "at": _now()}
 
@@ -298,7 +315,7 @@ def summarize(vid):
     try:
         ans, model = _ask_gemini(row["url"])
         s = _clean(ans, model)
-        if not s["text"]:
+        if not s["text"] and not s["sections"]:
             raise LearnError("Gemini's answer was empty.")
     except BusyError as e:
         tries = ((row.get("summary") or {}).get("tries") or 0) + 1
@@ -344,7 +361,8 @@ def due(now=None):
         s = r.get("summary") or {}
         if r.get("deleted"):
             continue
-        if s.get("state") in ("pending", "running") or (s.get("state") == "waiting" and (s.get("nextAt") or 0) <= now):
+        if s.get("state") in ("pending", "running") or (s.get("state") == "waiting" and (s.get("nextAt") or 0) <= now) \
+                or (s.get("state") == "done" and (s.get("v") or 1) < VERSION):  # a summary in the old short form is made again
             out.append(r["id"])
     return out
 

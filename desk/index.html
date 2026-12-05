@@ -1878,6 +1878,13 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
 .lvsec{margin-top:var(--s4)}
 .lvsec h3{font-size:var(--t1);color:var(--muted);font-weight:700;margin:0 0 var(--s2)}
 .lvsec p,.lvsum p{font-size:var(--t3);line-height:1.7;margin:0 0 var(--s2)}
+.lvparts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.lvparts li{border-top:1px solid var(--line);padding:var(--s3) 0}
+.lvparts p{font-size:var(--t3);line-height:1.8;margin:var(--s2) 0 0;color:var(--ink)}
+.lvjump{display:flex;gap:var(--s3);align-items:baseline;background:none;border:0;padding:0;color:var(--ink);font-size:var(--t3);cursor:pointer;text-align:left}
+.lvjump:hover b{color:var(--accent)}
+.lvli{margin:0;padding-left:1.2em}
+.lvli li{font-size:var(--t3);line-height:1.8;margin-bottom:var(--s1)}
 .lvtoc{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .lvtoc button{display:flex;gap:var(--s3);width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:var(--s2) 0;color:var(--ink);font-size:var(--t2);cursor:pointer;line-height:1.5}
 .lvtoc button:hover{color:var(--accent)}
@@ -7988,8 +7995,13 @@ function lvDetail(){
   const player=S.lv.play===v.id?`<div class="lvplayer"><iframe id="lvFrame" src="https://www.youtube-nocookie.com/embed/${esc(v.id)}?autoplay=1&rel=0&playsinline=1&start=${Math.max(0,S.lv.t|0)}" title="${esc(v.title||"Video")}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`:"";
   let body;
   if(s.state==="done"){
-    body=`<section class="lvsec"><h3>Summary</h3><div class="lvsum">${(s.text||"").split("\n").filter(x=>x.trim()).map(x=>`<p>${esc(x)}</p>`).join("")}</div></section>`
-      +(s.toc?.length?`<section class="lvsec"><h3>Contents</h3><ol class="lvtoc">${s.toc.map(r=>`<li><button data-lvt="${r.t|0}"><span class="lvtt">${lvDur(r.t)}</span>${esc(r.label)}</button></li>`).join("")}</ol></section>`:"")
+    const li=a=>a.map(x=>`<li>${esc(x)}</li>`).join("");
+    const secs=s.sections||(s.toc||[]).map(r=>({t:r.t,title:r.label,detail:""})); // the old short form had only a contents list
+    body=(s.text?`<section class="lvsec"><h3>What it is about</h3><div class="lvsum">${s.text.split("\n").filter(x=>x.trim()).map(x=>`<p>${esc(x)}</p>`).join("")}</div></section>`:"")
+      +(secs.length?`<section class="lvsec"><h3>What happens, part by part</h3><ol class="lvparts">${secs.map(r=>`<li><button class="lvjump" data-lvt="${r.t|0}"><span class="lvtt">${lvDur(r.t)}</span><b>${esc(r.title)}</b></button>${r.detail?`<p>${esc(r.detail)}</p>`:""}</li>`).join("")}</ol></section>`:"")
+      +(s.facts?.length?`<section class="lvsec"><h3>Facts and key events</h3><ul class="lvli">${li(s.facts)}</ul></section>`:"")
+      +(s.lessons?.length?`<section class="lvsec"><h3>What you can learn</h3><ul class="lvli">${li(s.lessons)}</ul></section>`:"")
+      +(s.background?`<section class="lvsec"><h3>Background</h3><p>${esc(s.background)}</p></section>`:"")
       +(s.verdict?`<section class="lvsec"><h3>Worth watching?</h3><p>${esc(s.verdict)}</p></section>`:"")
       +(s.trust?`<section class="lvsec"><h3>How reliable</h3><p>${esc(s.trust)}</p></section>`:"");
   }else if(s.state==="error"){

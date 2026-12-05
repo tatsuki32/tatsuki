@@ -73,7 +73,11 @@ class Summary(unittest.TestCase):
         s = r["summary"]
         self.assertEqual(s["state"], "done")
         self.assertTrue(s["text"])
-        self.assertEqual([x["t"] for x in s["toc"]], [0, 120])
+        self.assertEqual(s["v"], learnvid.VERSION)
+        self.assertEqual([x["t"] for x in s["sections"]], [0, 120])
+        self.assertIn("62万人", s["sections"][1]["detail"])
+        self.assertEqual(s["facts"], ["1861年4月12日に開戦した。"])
+        self.assertTrue(s["lessons"] and s["background"])
         self.assertEqual(r["title"], "Test video")
         self.assertEqual(r["duration"], 600)
 
@@ -102,11 +106,18 @@ class Summary(unittest.TestCase):
         self.assertEqual(learnvid.due(now=10 ** 15 + 1), ["abcdefghijk"])
 
     def test_clean_drops_bad_rows(self):
-        s = learnvid._clean({"summary": "x", "toc": [{"t": "a", "label": "x"}, {"t": 30, "label": ""},
-                                                     {"t": 90, "label": "b"}, {"t": 10, "label": "a"}],
-                             "durationSec": "zz"}, "m")
-        self.assertEqual(s["toc"], [{"t": 10, "label": "a"}, {"t": 90, "label": "b"}])
+        s = learnvid._clean({"overview": "x", "sections": [{"t": "a", "title": "x"}, {"t": 30, "title": "", "detail": ""},
+                                                           {"t": 90, "title": "b", "detail": "d"}, {"t": 10, "title": "a"}],
+                             "facts": ["f", "", 3], "durationSec": "zz"}, "m")
+        self.assertEqual(s["sections"], [{"t": 10, "title": "a", "detail": ""}, {"t": 90, "title": "b", "detail": "d"}])
+        self.assertEqual(s["facts"], ["f"])
         self.assertEqual(s["durationSec"], 0)
+
+    def test_old_short_summary_is_made_again(self):
+        learnvid._update("abcdefghijk", lambda r: r.update({"summary": {"state": "done", "text": "old", "toc": []}}))
+        self.assertEqual(learnvid.due(), ["abcdefghijk"])
+        learnvid.summarize("abcdefghijk")
+        self.assertEqual(learnvid.due(), [])
 
 
 class Handle(unittest.TestCase):
