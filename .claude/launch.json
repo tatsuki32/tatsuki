@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "desk-learnvid-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "T=/tmp/claude/desk-learnvid-test && rm -rf $T && mkdir -p $T && cd desk && export DESK_DATA_DIR=$T LEARNVID_FAKE=1 && DESK_PORT=${PORT:-4767} exec python3 server.py"],
+      "port": 4767
+    },
+    {
       "name": "desk-aitatsuki-test",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": ["-c", "T=/tmp/claude/desk-aitatsuki-test && mkdir -p $T/data && cd desk && export DESK_DATA_DIR=$T/data AITATSUKI_DIR=$T/ai OMNIVOICE_PORT=8778 && DESK_PORT=${PORT:-4768} exec python3 server.py"],

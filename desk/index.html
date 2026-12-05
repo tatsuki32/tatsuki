@@ -1855,6 +1855,42 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
 .wthumb{position:relative;flex:1;border:0;padding:0;cursor:pointer;background:#000 center/cover no-repeat;display:grid;place-items:center;min-height:0}
 .wthumb .play{width:54px;height:38px;border-radius:12px;background:rgba(0,0,0,.7);display:grid;place-items:center;font-size:18px;color:#fff}
 .wthumb:hover .play{background:#e33}
+/* Learn videos */
+.lv{max-width:1200px}
+.lvask{display:flex;gap:var(--s2);margin:var(--s3) 0 var(--s2)}
+.lvask input{flex:1;min-width:0;min-height:36px}
+.lvgrid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:var(--s4);margin-top:var(--s3);align-items:start}
+.lvlist{display:flex;flex-direction:column;gap:var(--s2)}
+.lvrow{display:flex;gap:var(--s3);align-items:flex-start;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-s);padding:var(--s2);cursor:pointer;color:var(--ink);width:100%}
+.lvrow:hover{border-color:var(--line-2)}
+.lvrow.on{border-color:var(--accent)}
+.lvth{width:120px;aspect-ratio:16/9;object-fit:cover;border-radius:4px;flex:none;background:var(--surface-2)}
+.lvrt{display:flex;flex-direction:column;gap:var(--s1);min-width:0}
+.lvrt b{font-size:var(--t2);line-height:1.4;overflow-wrap:anywhere}
+.lvm,.lvs{font-size:var(--t1);color:var(--muted);overflow-wrap:anywhere}
+.lvs{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lvs.err,.lverr{color:var(--red)}
+.lvcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4)}
+.lvcard h2{font-size:var(--t4);margin:0 0 var(--s1);line-height:1.4;overflow-wrap:anywhere}
+.lvwhy{font-size:var(--t2);color:var(--ink-2);margin:var(--s2) 0 0}
+.lvplayer{position:relative;aspect-ratio:16/9;margin:var(--s3) 0;border-radius:var(--r-s);overflow:hidden;background:#000}
+.lvplayer iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.lvsec{margin-top:var(--s4)}
+.lvsec h3{font-size:var(--t1);color:var(--muted);font-weight:700;margin:0 0 var(--s2)}
+.lvsec p,.lvsum p{font-size:var(--t3);line-height:1.7;margin:0 0 var(--s2)}
+.lvtoc{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.lvtoc button{display:flex;gap:var(--s3);width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:var(--s2) 0;color:var(--ink);font-size:var(--t2);cursor:pointer;line-height:1.5}
+.lvtoc button:hover{color:var(--accent)}
+.lvtt{color:var(--muted);font-variant-numeric:tabular-nums;min-width:48px;flex:none}
+.lvacts{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s4)}
+.lvhint{padding:var(--s4) 0}
+@media (max-width:899px){
+  .lvgrid{grid-template-columns:minmax(0,1fr)}
+  .lv:not(.open) .lvdet{display:none}
+  .lv.open .lvdet{order:-1}
+  .lvcard{padding:var(--s3)}
+  .lvth{width:96px}
+}
 .wcard .wfoot{display:flex;gap:var(--s2);align-items:center;padding:4px 10px;font-size:var(--t1);color:var(--muted);border-top:1px solid var(--line)}
 .wcard .wfoot a{color:var(--ink-2);text-decoration:none;margin-left:auto}
 .wcard .wfoot a:hover{color:var(--accent)}
@@ -2689,6 +2725,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="habits")+1,0,{id:"body",e:"
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="followups")+1,0,{id:"mailclean",e:"🧹",label:"Inbox Cleanup",g:"in"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="heritage")+1,0,{id:"translate",e:"🔤",label:"Translate",g:"read"}); // translate inside Desk; every lookup kept, one meaning across languages (desk/translate.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"words",e:"📒",label:"Words",g:"read"}); // every word looked up or put in Anki, per language; Rhizome Box word pages (desk/words.py)
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="words")+1,0,{id:"learnvids",e:"🎬",label:"Learn videos",g:"read"}); // YouTube to learn from: summary by Gemini first, Watch after (desk/learnvid.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"langmap",e:"🗺️",label:"Language Map",g:"read"}); // every country and its languages, regions and peoples, with my learned words (desk/langmap.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="presents")+1,0,{id:"ideas",e:"💡",label:"Ideas",g:"in"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="presents")+1,0,{id:"site",e:"📈",label:"Site",g:"in"}); // tany.im analytics (desk/site_sync.py)
@@ -6249,7 +6286,7 @@ function navCount(id){
 const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make & share"],["mac","Money & Mac"],["look","Look back"]];
 const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
-  reader:"learn",translate:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
+  reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
   notes:"make",aitatsuki:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
@@ -7611,6 +7648,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="mailclean"){mcLoad();$("#view").innerHTML=searchResults()+mcView();wire();wireMc();return}
   if(viewId()==="footprint"){fpLoad();$("#view").innerHTML=searchResults()+fpView();wire();wireFp();return}
   if(viewId()==="aitatsuki"){aitLoad();$("#view").innerHTML=searchResults()+aitView();wire();wireAit();return}
+  if(viewId()==="learnvids"){lvLoad();lvDraw();return}
   if(viewId()==="netspeed"){nsLoad();$("#view").innerHTML=searchResults()+nsView();wire();wireNs();return}
   if(viewId()==="wifi"){wfLoad();if(!$("#wfView")||!document.activeElement?.closest?.(".wffield"))wfDraw();return} // a redraw from elsewhere never takes the password being typed
   if(viewId()==="transcribe"){trLoad();mnLoad();if(Date.now()-(S.traCheck||0)>60000){S.traCheck=Date.now();trAutoLoad(true)}$("#view").innerHTML=searchResults()+trView();wire();wireTr();return}
@@ -7908,6 +7946,114 @@ function wlOpen(){
   go();
 }
 document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("[data-wl]")){e.preventDefault();wlOpen()}});
+/* Learn videos (desk/learnvid.py): Claude finds videos for a topic, or you paste one YouTube link.
+   The summary (Gemini, in Japanese) comes first; the player loads only on Watch. While a video plays, a redraw from
+   elsewhere only refreshes the list, so the player keeps going. */
+S.lv={d:null,at:0,busy:false,err:false,open:null,play:null,t:0,q:"",msg:"",asked:0,force:false};
+const lvDur=s=>{s=Math.max(0,Math.round(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}`:`${m}:${String(x).padStart(2,"0")}`};
+const lvIsLink=t=>/(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(t);
+const lvVids=()=>S.lv.d?.videos||[];
+const lvWaiting=v=>["pending","running","waiting"].includes(v.summary?.state);
+async function lvLoad(force){
+  if(!LOCALAPI||S.lv.busy||(!force&&S.lv.d&&Date.now()-S.lv.at<5000))return;
+  S.lv.busy=true;S.lv.at=Date.now();
+  try{const v=await api("GET","/api/learnvids"),same=JSON.stringify(v)===JSON.stringify(S.lv.d);S.lv.d=v;S.lv.err=false;S.lv.busy=false;if(!same&&viewId()==="learnvids")render();lvWatch()}
+  catch(e){const was=S.lv.err;S.lv.err=true;S.lv.busy=false;if(!was&&viewId()==="learnvids")render()}
+}
+function lvWatch(){
+  clearTimeout(S.lv.timer);
+  const wait=lvVids().some(lvWaiting), asked=Date.now()-S.lv.asked<10*60000;
+  if(!wait&&!asked)return;
+  S.lv.timer=setTimeout(()=>{if(viewId()==="learnvids")lvLoad(true);else lvWatch()},wait?4000:8000);
+}
+function lvState(v){
+  const s=v.summary||{};
+  if(s.state==="done")return (s.text||"").split("\n").find(x=>x.trim())||"";
+  if(s.state==="waiting")return "Gemini is busy. It will try again by itself.";
+  if(s.state==="error")return "Summary failed: "+(s.error||"");
+  return "Gemini is writing the summary…";
+}
+function lvList(){
+  const vs=lvVids();
+  if(!vs.length)return `<p class="due">No videos yet. Write a topic above and Claude will find some, or paste a YouTube link.</p>`;
+  return vs.map(v=>{
+    const mark=v.status==="watched"?"Watched":v.status==="summary"?"Read the summary":"";
+    return `<button class="lvrow${S.lv.open===v.id?" on":""}" data-lvopen="${esc(v.id)}"><img class="lvth" src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy"><span class="lvrt"><b>${esc(v.title||"YouTube video")}</b><span class="lvm">${esc([v.channel,v.duration?lvDur(v.duration):"",v.by==="claude"?"Picked by Claude":"Added by you",mark].filter(Boolean).join(" · "))}</span><span class="lvs${v.summary?.state==="error"?" err":""}">${esc(lvState(v))}</span></span></button>`}).join("");
+}
+function lvDetail(){
+  const v=lvVids().find(x=>x.id===S.lv.open);
+  if(!v)return `<p class="due lvhint">Pick a video to read its summary.</p>`;
+  const s=v.summary||{}, ready=s.state==="done"||s.state==="error";
+  const meta=[v.channel,v.duration?lvDur(v.duration):""].filter(Boolean).join(" · ");
+  const player=S.lv.play===v.id?`<div class="lvplayer"><iframe id="lvFrame" src="https://www.youtube-nocookie.com/embed/${esc(v.id)}?autoplay=1&rel=0&playsinline=1&start=${Math.max(0,S.lv.t|0)}" title="${esc(v.title||"Video")}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`:"";
+  let body;
+  if(s.state==="done"){
+    body=`<section class="lvsec"><h3>Summary</h3><div class="lvsum">${(s.text||"").split("\n").filter(x=>x.trim()).map(x=>`<p>${esc(x)}</p>`).join("")}</div></section>`
+      +(s.toc?.length?`<section class="lvsec"><h3>Contents</h3><ol class="lvtoc">${s.toc.map(r=>`<li><button data-lvt="${r.t|0}"><span class="lvtt">${lvDur(r.t)}</span>${esc(r.label)}</button></li>`).join("")}</ol></section>`:"")
+      +(s.verdict?`<section class="lvsec"><h3>Worth watching?</h3><p>${esc(s.verdict)}</p></section>`:"")
+      +(s.trust?`<section class="lvsec"><h3>How reliable</h3><p>${esc(s.trust)}</p></section>`:"");
+  }else if(s.state==="error"){
+    body=`<p class="lverr" role="status">${esc(s.error||"The summary could not be made.")}</p><button class="btn sm" data-lvagain="${esc(v.id)}">Try again</button>`;
+  }else if(s.state==="waiting"){
+    body=`<p class="due" role="status">Gemini is busy right now. It will try again by itself${s.nextAt?` at ${new Date(s.nextAt).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}`:""}.</p><button class="btn sm" data-lvagain="${esc(v.id)}">Try now</button>`;
+  }else body=`<p class="due" role="status">Gemini is watching the video and writing the summary. Usually under a few minutes.</p>`;
+  const acts=[
+    ready&&S.lv.play!==v.id?`<button class="btn primary" data-lvplay="${esc(v.id)}">Watch</button>`:"",
+    ready&&v.status==="new"?`<button class="btn" data-lvst="summary" data-id="${esc(v.id)}">Done with the summary</button>`:"",
+    `<button class="btn" data-lvdel="${esc(v.id)}">Remove</button>`,
+    `<button class="btn" data-lvclose>Close</button>`].filter(Boolean).join("");
+  return `<article class="lvcard"><h2>${esc(v.title||"YouTube video")}</h2>${meta?`<p class="due">${esc(meta)}</p>`:""}${v.why?`<p class="lvwhy">Why Claude picked it: ${esc(v.why)}</p>`:""}${player}${body}<div class="lvacts">${acts}</div></article>`;
+}
+function lvView(){
+  const head=`<h1>Learn videos</h1><p class="due">Claude finds videos to learn from, or paste a YouTube link. Read the summary first, then watch if you want.</p>`;
+  const ask=`<form class="lvask" id="lvAsk"><input id="lvQ" type="text" placeholder="A topic to learn, or a YouTube link" value="${esc(S.lv.q)}" maxlength="300" autocomplete="off" aria-label="Topic or YouTube link"><button class="btn primary" type="submit">Ask</button></form>${S.lv.msg?`<p class="due" role="status">${esc(S.lv.msg)}</p>`:""}`;
+  if(S.lv.err)return `<div class="lv">${head}<p class="due">Could not load. Restarting the server may help.</p></div>`;
+  if(!S.lv.d)return `<div class="lv">${head}<p class="due">Loading…</p></div>`;
+  const key=S.lv.d.key?"":`<p class="lverr">The Gemini key is not set, so summaries can't be made yet.</p>`;
+  return `<div class="lv${S.lv.open?" open":""}">${head}${ask}${key}<div class="lvgrid"><div class="lvlist" id="lvList">${lvList()}</div><div class="lvdet" id="lvDet">${lvDetail()}</div></div></div>`;
+}
+function lvDraw(){
+  // a redraw from elsewhere while a video plays only refreshes the list, so the player keeps going
+  if(S.lv.play&&$("#lvFrame")&&!S.lv.force){const l=$("#lvList");if(l)l.innerHTML=lvList();return}
+  S.lv.force=false;
+  const f=document.activeElement,keep=f?.id==="lvQ"?{s:f.selectionStart}:null;
+  $("#view").innerHTML=searchResults()+lvView();wire();wireLv();
+  if(keep){const q=$("#lvQ");q.focus();try{q.setSelectionRange(keep.s,keep.s)}catch(e){}}
+}
+const lvRe=()=>{S.lv.force=true;render()};
+async function lvAdd(url){
+  const r=await fetch("/api/learnvids/add",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,by:"me"})});
+  const out=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(out.error||"Could not add it");
+  return out;
+}
+function wireLv(){
+  const v=$("#view");
+  $("#lvQ")&&($("#lvQ").oninput=e=>{S.lv.q=e.target.value});
+  $("#lvAsk")&&($("#lvAsk").onsubmit=async e=>{
+    e.preventDefault();const q=($("#lvQ").value||"").trim();if(!q)return;
+    if(lvIsLink(q)){
+      try{const out=await lvAdd(q);S.lv.q="";S.lv.open=out.video.id;S.lv.play=null;S.lv.msg=out.created?"Added. Gemini is writing the summary.":"That video is already here.";await lvLoad(true);lvRe()}
+      catch(err){S.lv.msg=err.message;lvRe()}
+      return;
+    }
+    try{await api("POST","/api/claude",{cmd:"/learn-video",arg:q.slice(0,300)});S.lv.q="";S.lv.asked=Date.now();S.lv.msg="Claude is looking in Terminal. New videos show up here.";lvWatch();lvRe()}
+    catch(err){S.lv.msg="Could not open Terminal.";lvRe()}
+  });
+  v.querySelectorAll("[data-lvopen]").forEach(b=>b.onclick=()=>{const id=b.dataset.lvopen;S.lv.msg="";if(S.lv.open!==id){S.lv.open=id;S.lv.play=null}lvRe();if(matchMedia("(max-width:899px)").matches)$("#lvDet")?.scrollIntoView({block:"start"})});
+  v.querySelectorAll("[data-lvclose]").forEach(b=>b.onclick=()=>{S.lv.open=null;S.lv.play=null;lvRe()});
+  v.querySelectorAll("[data-lvplay]").forEach(b=>b.onclick=()=>lvPlay(b.dataset.lvplay,0));
+  v.querySelectorAll("[data-lvt]").forEach(b=>b.onclick=()=>lvPlay(S.lv.open,+b.dataset.lvt||0));
+  v.querySelectorAll("[data-lvst]").forEach(b=>b.onclick=async()=>{try{await api("PUT","/api/learnvids/"+encodeURIComponent(b.dataset.id),{status:b.dataset.lvst});S.lv.open=null;S.lv.play=null;await lvLoad(true);lvRe()}catch(e){toast("Could not save")}});
+  v.querySelectorAll("[data-lvagain]").forEach(b=>b.onclick=async()=>{try{await api("POST","/api/learnvids/"+encodeURIComponent(b.dataset.lvagain)+"/summarize",{});await lvLoad(true);lvRe()}catch(e){toast("Could not start it")}});
+  v.querySelectorAll("[data-lvdel]").forEach(b=>b.onclick=async()=>{try{await api("POST","/api/learnvids/"+encodeURIComponent(b.dataset.lvdel)+"/remove",{});S.lv.open=null;S.lv.play=null;await lvLoad(true);lvRe();toast("Removed")}catch(e){toast("Could not remove it")}});
+}
+async function lvPlay(id,t){
+  if(!id)return;
+  S.lv.play=id;S.lv.t=t||0;lvRe();
+  const v=lvVids().find(x=>x.id===id);
+  if(v&&v.status!=="watched"){try{await api("PUT","/api/learnvids/"+encodeURIComponent(id),{status:"watched"});v.status="watched";const l=$("#lvList");if(l)l.innerHTML=lvList()}catch(e){}}
+}
 /* Internet Speed: measured only when asked. Numbers and verdicts come from desk/netspeed.py; a run keeps going when the page moves on. */
 const NSWORD={ok:"Enough",tight:"Barely",short:"Not enough"};
 const nsMbps=v=>v>=100?String(Math.round(v)):Number(v).toFixed(1);
@@ -12210,7 +12356,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   followers:"Instagram followers, fans, who does not follow back, unfollowers, CSV, look up an ID インスタ フォロワー 管理 ファン 片思い",site:"tany.im company site visitors, inquiries, search, SEO, heat map アクセス解析 サイト 計測",
   screentime:"time spent in apps and sites スクリーンタイム",pc:"running apps, memory and CPU, close apps PC メモリ",
   reader:"read a book or pasted text with read-aloud, tap a word for its meaning and add it to Anki 読む 本 リーダー 読み上げ 洋書 epub",cards:"words on their way to Anki, Anki status, send to Anki, flashcards 暗記カード 単語 Anki アンキ 単語帳 復習",
-  netspeed:"measure internet speed 回線 速度 Wi-Fi",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
+  learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
   log:"Claude's daily work report Claude Log 日報",timelog:"time tracking 時間",tools:"all tools as cards ツール",
   lifeos:"Life OS small tools ライフOS",gear:"belongings list, export 持ち物",usage:"which parts of Desk you use 使い方",
   utilities:"QR code, character count, URL shortener, PDF compression 小さな道具 QR 文字数 短縮 PDF圧縮",
