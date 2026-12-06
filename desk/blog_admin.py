@@ -13,6 +13,7 @@ A post taken back to drafts, or moved later, has its files removed again until i
 Requirements: https://claude.ai/artifact/CwcfWBobbiGCMNeHYLJhvN
 
   python3 desk/blog_admin.py status | once | library
+  python3 desk/blog_admin.py draft <post.md> [photo folder]   a new draft in the admin page (for the owner to finish and queue)
 Keys: keychain tatsuki-desk-blogadmin (= the Worker's BLOG_KEY); Claude's key is lifelog.api_key(). Tests use BLOGADMIN_URL and
 BLOGADMIN_KEY, DESK_BLOG_DIR / DESK_TANY_SITE for the folders, BLOGADMIN_DEPLOY=echo and BLOGADMIN_FAKE_AI=1.
 """
@@ -361,6 +362,51 @@ def watch():
         time.sleep(EVERY)
 
 
+# ---------- a draft started on the Mac (from a voice memo, say) ----------
+
+def _jpeg(path):
+    """Any photo -> a JPEG at most 1600 px on the long side, metadata stripped (sips, then strip_meta)."""
+    import tempfile
+    out = os.path.join(tempfile.mkdtemp(), "p.jpg")
+    r = subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "85", "-Z", "1600", path, "--out", out], capture_output=True, text=True)
+    if r.returncode or not os.path.exists(out):
+        raise RuntimeError(f"could not read the photo {path}")
+    data = blog.strip_meta(open(out, "rb").read())
+    if data[:2] != b"\xff\xd8":
+        raise RuntimeError(f"not a JPEG after converting: {path}")
+    return data
+
+
+def _upload(draft_id, data):
+    req = urllib.request.Request(_url() + f"/blog/api/desk/drafts/{draft_id}/media", data=data, method="POST",
+                                 headers={"Authorization": f"Bearer {_key()}", "Content-Type": "image/jpeg", "User-Agent": "tatsuki-desk"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.loads(r.read())["name"]
+
+
+def draft(md_path, photo_dir=""):
+    """A post file (front matter + body) -> a new draft in tany.im/blog/admin. Pictures written as ![..](img/<file>) are
+    taken from photo_dir (or <md folder>/img), redrawn as JPEG, uploaded, and the text points at their new names."""
+    p = blog.read_post(md_path)
+    body = p.pop("body")
+    meta = {k: p.get(k, "") for k in ("place", "when", "cost", "days", "lead")}
+    r = api("POST", "drafts", {"title": p.get("title", ""), "slug": p.get("slug", ""), "body": "", "memo": p.get("memo", ""), "meta": meta})
+    did = r["id"]
+    folder = photo_dir or os.path.join(os.path.dirname(os.path.abspath(md_path)), "img")
+    names = {}
+    for ref in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(img/([^)]+)\)", body + "\n![](img/" + (p.get("image") or "").replace("img/", "") + ")")):
+        src = os.path.join(folder, ref)
+        if ref and os.path.exists(src):
+            names[ref] = _upload(did, _jpeg(src))
+    for old, new in names.items():
+        body = body.replace(f"(img/{old})", f"(img/{new})")
+    img = (p.get("image") or "").replace("img/", "")
+    if img in names:
+        meta["image"] = "img/" + names[img]
+    api("PUT", f"drafts/{did}", {"title": p.get("title", ""), "body": body.strip() + "\n", "meta": meta})
+    return {"id": did, "slug": r.get("slug"), "photos": len(names), "url": _url() + "/blog/admin#d-" + did}
+
+
 def status():
     s = _load()
     return {"key": bool(_key()), "last": s.get("last"), "error": s.get("error"), "prepared": s.get("prepared")}
@@ -368,6 +414,9 @@ def status():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if a and a[0] == "draft" and len(a) >= 2:
+        print(json.dumps(draft(a[1], a[2] if len(a) > 2 else ""), ensure_ascii=False, indent=1))
+        sys.exit(0)
     if not a or a[0] not in ("status", "once", "library"):
         print(__doc__)
         sys.exit(1)
