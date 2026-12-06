@@ -102,6 +102,29 @@ class TranscribeSpeakers(unittest.TestCase):
         self.assertEqual(s.play_path(sid), s.mix_path(sid))
         self.assertEqual(s.public_meta(s.load_meta(sid))['speakers'], {'me': 'Me', 'them': 'Them'})
 
+    def test_mp3_is_made_once_and_named_by_day_and_title(self):
+        s = self.s
+        meta = s.create_session('Manga: what/to read', 'ja', 'recording', 'recording', 'inperson')
+        sid = meta['id']
+        self.assertTrue(s.mp3_name(meta).endswith(' Manga  what to read.mp3'))
+        self.assertRegex(s.mp3_name(meta), r'^\d{4}-\d{2}-\d{2} ')
+        with self.assertRaises(s.Mp3Error):  # no audio yet
+            s.make_mp3(sid)
+        s.append_chunk(sid, 0, tone(2, 1000))
+        if not os.path.exists(s.FFMPEG):
+            self.skipTest('no ffmpeg on this Mac')
+        out = s.make_mp3(sid)
+        with open(out, 'rb') as f:
+            head = f.read(3)
+        self.assertTrue(head == b'ID3' or head[0] == 0xFF)
+        first = os.path.getmtime(out)
+        self.assertEqual(s.make_mp3(sid), out)
+        self.assertEqual(os.path.getmtime(out), first)  # not made again
+        s.append_chunk(sid, 2 * 32000, tone(1, 1000))
+        s.make_mp3(sid)
+        with open(out + '.src') as f:
+            self.assertTrue(f.read().endswith(f':{3 * 32000}'))  # made again for the longer audio
+
     def test_rename_and_fix_one_line(self):
         s = self.s
         sid = s.create_session('Call', 'en', 'recording', 'recording', 'meeting')['id']

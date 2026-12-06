@@ -1316,6 +1316,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, footprint.home())
         if path == "/api/transcribe":
             return self.send(200, transcribe_desk.view())
+        if re.match(r"^/api/transcribe/[0-9a-f]{32}/text$", path):  # Copy text on the list (the transcriber's own text)
+            return self.send(*transcribe_desk.text(path.split("/")[3]))
         if path == "/api/transcribe/auto":  # auto-recording: on or off, and the one going on
             return self.send(*transcribe_desk.auto(check="check=1" in urlsplit(self.path).query))
         if path.startswith("/api/utilities/file/"):
@@ -1807,6 +1809,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(415, {"error": "json only"})
             netspeed.start()
             return self.send(200, netspeed.view())
+        if method == "POST" and re.match(r"^/api/transcribe/[0-9a-f]{32}/copy$", urlsplit(self.path).path):
+            return self.send(*transcribe_desk.copy(urlsplit(self.path).path.split("/")[3]))
         if method == "POST" and urlsplit(self.path).path == "/api/transcribe/start":
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})

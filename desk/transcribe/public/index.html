@@ -617,6 +617,7 @@ async function renderDetail() {
     <div class="toolbar">
       ${hasText ? '<button id="copy">Copy all</button>' : ''}
       ${hasText ? `<button id="txt">Save as text</button>` : ''}
+      ${m.duration > 0 && !isText && m.status !== 'recording' ? '<button id="mp3">Save as MP3</button>' : ''}
       ${m.mode === 'inperson' && hasSpk ? '<button id="swap">Swap A and B</button>' : ''}
       ${m.has_room && ['done', 'partial'].includes(m.status) ? '<button id="roomSwap" title="For the parts recorded with “The room”">Swap Me and Them (room parts)</button>' : ''}
       ${canSplit ? `<select id="splitPeople" aria-label="How many people">${[2, 3, 4].map((n) => `<option value="${n}" ${n === (m.people || 2) ? 'selected' : ''}>${n} people</option>`).join('')}</select><button id="split" ${status.diar_ready ? '' : 'disabled title="Run setup.sh once"'}>${m.mode === 'inperson' ? 'Split again' : 'Split by speaker'}</button>` : ''}
@@ -666,6 +667,25 @@ async function renderDetail() {
     setTimeout(() => { e.target.textContent = 'Copy all'; }, 1500);
   };
   if ($('txt')) $('txt').onclick = () => { location.href = `/api/sessions/${m.id}/transcript.txt?ts=1`; };
+  if ($('mp3')) $('mp3').onclick = async (e) => {
+    // MP3 to hand to other apps (2026-12-06). The first time it is made, so say so while waiting.
+    const b = e.target;
+    b.disabled = true; b.textContent = 'Making the MP3…';
+    try {
+      const r = await fetch(`/api/sessions/${m.id}/audio.mp3`);
+      if (!r.ok) { let v = {}; try { v = await r.json(); } catch (err) {} throw new Error(v.error || 'Could not make the MP3'); }
+      const cd = r.headers.get('Content-Disposition') || '', got = /filename\*=UTF-8''([^;]+)/.exec(cd);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await r.blob());
+      a.download = got ? decodeURIComponent(got[1]) : 'recording.mp3';
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      b.textContent = 'Saved';
+    } catch (err) {
+      b.textContent = err.message;
+    }
+    setTimeout(() => { b.textContent = 'Save as MP3'; b.disabled = false; }, 2500);
+  };
   const action = async (body) => { renderedKey = ''; await post(`/api/sessions/${m.id}/transcribe`, body); await refreshList(); renderMain(); };
   if ($('resume')) $('resume').onclick = () => action({});
   if ($('retry')) $('retry').onclick = () => action({});

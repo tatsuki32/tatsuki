@@ -10,6 +10,7 @@ stay in desk/data/transcribe/; backup_data.py never sends that folder anywhere.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -94,6 +95,35 @@ def sessions(limit=60):
                     "total": m.get("total_chunks", 0), "auto": bool(m.get("auto")), "failed": len(m.get("failed_chunks") or [])})
     out.sort(key=lambda x: x["created"], reverse=True)
     return out if limit is None else out[:limit]
+
+
+def text(sid):
+    """The whole transcript with times and speakers (Copy text on the Desk's list): (code, {text} or {error})."""
+    if not re.match(r"^[0-9a-f]{32}$", sid or ""):
+        return 400, {"error": "Not a recording"}
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/sessions/{sid}/transcript.txt?ts=1", timeout=20) as r:
+            return 200, {"text": r.read().decode("utf-8")}
+    except urllib.error.HTTPError:
+        return 404, {"error": "No text for this one yet"}
+    except OSError:
+        return 503, {"error": "The recorder is off. Open Record or import once"}
+
+
+def copy(sid):
+    """Copy text on the list: the whole transcript straight onto the Mac's clipboard. The page cannot do it itself, because
+    the click's right to copy is gone once the text has arrived. (code, {ok, chars} or {error})."""
+    code, got = text(sid)
+    if code != 200:
+        return code, got
+    env = dict(os.environ, LANG="en_US.UTF-8", LC_ALL="en_US.UTF-8", __CF_USER_TEXT_ENCODING=f"{os.getuid():#x}:0x8000100:0x8000100")
+    board = os.environ.get("DESK_TRANSCRIBE_PBOARD")  # a test copies to another pasteboard
+    try:
+        subprocess.run(["/usr/bin/pbcopy"] + (["-pboard", board] if board else []), input=got["text"].encode("utf-8"), env=env,
+                       check=True, timeout=10, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return 500, {"error": "Could not copy"}
+    return 200, {"ok": True, "chars": len(got["text"])}
 
 
 def month(now=None):

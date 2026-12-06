@@ -49,7 +49,7 @@ import time
 import uuid
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repo root: lifeos.lib.tasks
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -88,6 +88,7 @@ def people_of(meta):
     return meta.get('people') if meta.get('people') in PEOPLE else 2
 
 RATE = 16000
+FFMPEG = os.environ.get('TRANSCRIBE_FFMPEG') or os.path.join(os.path.dirname(ROOT), 'omnivoice', 'engine', 'gsv', 'bin', 'ffmpeg')
 BYTES_PER_SEC = RATE * 2
 CHUNK_SEC = 300          # 1区間の長さの目安
 SEARCH_SEC = 60          # 区間の終わり何秒の中から最も静かな位置を探すか
@@ -151,6 +152,49 @@ def file_size(path):
 
 def pcm_size(sid):
     return file_size(pcm_path(sid))
+
+
+def mp3_name(meta):
+    """'2026-12-06 Manga I want to read.mp3': the day it was recorded and its title, safe as a file name."""
+    day = datetime.datetime.fromtimestamp(meta.get('created') or 0).strftime('%Y-%m-%d')
+    title = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', str(meta.get('title') or 'Recording')).strip()[:80] or 'Recording'
+    return f'{day} {title}.mp3'
+
+
+class Mp3Error(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def make_mp3(sid):
+    """The path of the recording as an MP3. Made once with the ffmpeg the voice engine brought (desk/omnivoice), kept next
+    to the recording (audio.mp3) and made again only when the audio changed. Raises Mp3Error."""
+    src = play_path(sid)
+    if not os.path.exists(src) or not file_size(src):
+        raise Mp3Error(404, 'This one has no audio')
+    if not os.path.exists(FFMPEG):
+        raise Mp3Error(503, 'No ffmpeg on this Mac yet. Run desk/omnivoice/gsv_setup.sh once')
+    out, mark = os.path.join(sdir(sid), 'audio.mp3'), os.path.join(sdir(sid), 'audio.mp3.src')
+    key = f'{os.path.basename(src)}:{file_size(src)}'
+    if os.path.exists(out) and os.path.exists(mark):
+        with open(mark) as f:
+            if f.read() == key:
+                return out
+    tmp = f'{out}.{threading.get_ident()}.part'
+    try:
+        r = subprocess.run([FFMPEG, '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', src,
+                            '-c:a', 'libmp3lame', '-b:a', '64k', '-f', 'mp3', tmp], capture_output=True, timeout=1800)
+    except (OSError, subprocess.SubprocessError):
+        r = None
+    if not r or r.returncode or not os.path.exists(tmp):
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise Mp3Error(500, 'Could not make the MP3')
+    os.replace(tmp, out)
+    with open(mark, 'w') as f:
+        f.write(key)
+    return out
 
 
 def mix_path(sid):
@@ -1026,6 +1070,26 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def send_mp3(self, sid, meta):
+        """The recording as an MP3 to hand to other apps or AIs (2026-12-06)."""
+        if meta['status'] == 'recording':
+            return self.fail(409, 'Wait until the recording ends')
+        try:
+            out = make_mp3(sid)
+        except Mp3Error as e:
+            return self.fail(e.code, str(e))
+        name = mp3_name(meta)
+        size = file_size(out)
+        self.send_response(200)
+        self.send_header('Content-Type', 'audio/mpeg')
+        self.send_header('Content-Length', str(size))
+        self.send_header('Content-Disposition', f"attachment; filename=\"recording.mp3\"; filename*=UTF-8''{quote(name)}")
+        self.end_headers()
+        if self.command == 'HEAD':
+            return
+        with open(out, 'rb') as f:
+            shutil.copyfileobj(f, self.wfile, 1 << 18)
+
     def send_body(self, code, body, ctype='application/json; charset=utf-8', extra=None):
         self.send_response(code)
         self.send_header('Content-Type', ctype)
@@ -1202,7 +1266,7 @@ class Handler(BaseHTTPRequestHandler):
                     shutil.rmtree(sdir(sid), ignore_errors=True)
                 return self.send_obj({'ok': True})
         action = rest[0] if rest else ''
-        if meta.get('kind') == 'text' and action in ('chunk', 'finish', 'transcribe', 'split', 'voice', 'audio.wav'):
+        if meta.get('kind') == 'text' and action in ('chunk', 'finish', 'transcribe', 'split', 'voice', 'audio.wav', 'audio.mp3'):
             return self.fail(409, 'This entry is text, not a recording')
         if action == 'notes':
             return self.handle_notes(method, sid, meta, rest[1:])
@@ -1299,6 +1363,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_obj({'ok': True})
         if action == 'audio.wav' and method == 'GET':
             return self.send_audio(sid)
+        if action == 'audio.mp3' and method == 'GET':
+            return self.send_mp3(sid, meta)
         if action == 'transcript.txt' and method == 'GET':
             with_time = query.get('ts', ['0'])[0] == '1'
             lines = transcript_lines(sid, with_time)
