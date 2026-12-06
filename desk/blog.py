@@ -73,6 +73,72 @@ LANG_NAMES = [("ja", "JA", "日本語"), ("en", "EN", "English"), ("ru", "RU", "
               ("ar", "AR", "العربية"), ("ta", "TA", "தமிழ்"), ("sw", "SW", "Kiswahili")]
 
 
+# ---------- languages ----------
+# Translations live in desk/data/blog/i18n/<lang>/<slug>.md (same front matter, translated body) and
+# i18n/<lang>/ui.json (the interface words). i18n/ui.source.json holds the Japanese words and an English reference.
+I18N = os.path.join(DATA, "i18n")
+_L = "ja"          # the language of the page being built
+_UI = {}
+_HOMES = {}        # lang -> /blog/<lang>/ for every language that has posts
+
+
+def ui_words(lang):
+    if lang in _UI:
+        return _UI[lang]
+    src = json.load(open(os.path.join(I18N, "ui.source.json"), encoding="utf-8")) if os.path.exists(os.path.join(I18N, "ui.source.json")) else {}
+    words = {k: v[0] if lang == "ja" else v[1] for k, v in src.items() if isinstance(v, list)}
+    path = os.path.join(I18N, lang, "ui.json")
+    if lang != "ja" and os.path.exists(path):
+        words.update({k: v for k, v in json.load(open(path, encoding="utf-8")).items() if isinstance(v, str) and v.strip()})
+    _UI[lang] = words
+    return words
+
+
+def T(key, **kw):
+    w = ui_words(_L).get(key, key)
+    return w.format(**kw) if kw else w
+
+
+def set_lang(lang):
+    global _L
+    _L = lang
+
+
+def home_url():
+    return "/blog/" if _L == "ja" else f"/blog/{_L}/"
+
+
+def post_url(slug):
+    return f"{home_url()}{slug}/"
+
+
+def translations(all_posts):
+    """lang -> {slug: post} for every translated post whose Japanese original is published."""
+    ja = {p["slug"]: p for p in all_posts}
+    out = {}
+    if not os.path.isdir(I18N):
+        return out
+    for lang in sorted(os.listdir(I18N)):
+        folder = os.path.join(I18N, lang)
+        if not os.path.isdir(folder) or lang not in dict((c, 1) for c, _, _ in LANG_NAMES):
+            continue
+        got = {}
+        for name in os.listdir(folder):
+            if not name.endswith(".md"):
+                continue
+            t = read_post(os.path.join(folder, name))
+            src = ja.get(t["slug"])
+            if not src or not t.get("title"):
+                continue
+            for k in ("date", "updated", "_img", "_views", "note"):
+                t[k] = src.get(k)
+            t["_min"] = read_min(src["body"])
+            got[t["slug"]] = t
+        if got:
+            out[lang] = got
+    return out
+
+
 # ---------- note -> Markdown ----------
 
 class _Note(HTMLParser):
@@ -341,7 +407,7 @@ def _inline(s, notes):
     return e
 
 
-def render(md, prefix=""):
+def render(md, prefix="", credit="写真：筆者"):
     """Body HTML, the headings for the table of contents, the footnotes and the pictures."""
     notes = {}
     for m in re.finditer(r"^\[\^(\d+)\]:\s*(.+)$", md, flags=re.M):
@@ -377,7 +443,6 @@ def render(md, prefix=""):
             m = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", b.strip())
             cap, src = m.group(1).strip(), m.group(2)
             pics.append(src)
-            credit = "写真：筆者"
             cap_html = (_inline(cap, notes) + " · " if cap else "") + credit
             out.append(f'<figure><img src="{html.escape(prefix + src)}" alt="{html.escape(cap)}" loading="lazy" decoding="async"><figcaption>{cap_html}</figcaption></figure>')
         else:
@@ -408,49 +473,69 @@ def fmt(d):
 def lang_picker(have):
     """Language marks. Languages with a version are links; the others say "準備中" and do nothing."""
     items = []
+    cur = dict((c, (m, n)) for c, m, n in LANG_NAMES).get(_L, ("JA", "日本語"))
+    have = dict(have)
+    have.setdefault("ja", "/blog/")
     for code, mark, name in LANG_NAMES:
-        if code == "ja":
-            items.append(f'<li><a aria-current="true" href="{e(have.get("ja", "/blog/"))}"><span class="lm">{mark}</span> {name}</a></li>')
+        if code == _L:
+            items.append(f'<li><a aria-current="true" href="{e(have.get(code, home_url()))}"><span class="lm">{mark}</span> {name}</a></li>')
         elif code in have:
             items.append(f'<li><a href="{e(have[code])}" hreflang="{code}" lang="{code}"><span class="lm">{mark}</span> {name}</a></li>')
         else:
-            items.append(f'<li><span class="soon" lang="{code}"><span class="lm">{mark}</span> {name} <small>準備中</small></span></li>')
-    return ('<details class="lang"><summary aria-label="言語を選ぶ"><span class="lm">JA</span><span class="lname"> 日本語</span></summary><ul>'
+            items.append(f'<li><span class="soon" lang="{code}"><span class="lm">{mark}</span> {name} <small>{e(T("lang_soon"))}</small></span></li>')
+    return (f'<details class="lang"><summary aria-label="{e(T("choose_lang"))}"><span class="lm">{cur[0]}</span><span class="lname"> {cur[1]}</span></summary><ul>'
             + "".join(items) + "</ul></details>")
 
 
-def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_class="", head_extra="", scripts=("deco.js", "ui.js"), up="/blog/", langs=None):
+def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_class="", head_extra="", scripts=("deco.js", "ui.js"), up="/blog/", langs=None, alts=None):
     a = "/blog/assets/"
     c = conf()
     og = image or BASE + a + "og.png"
-    nav = (f'<nav><a href="{up}">トップ</a><a href="{up}posts/">記事</a><a href="{up}about/">プロフィール</a><a class="hide-s" href="{up}chat/">無料相談</a>{lang_picker(langs or {})}</nav>')
-    menu = ('<details class="burger"><summary aria-label="メニュー"><span></span><span></span><span></span></summary><nav aria-label="メニュー">'
-            f'<a href="{up}">トップ</a><a href="{up}posts/">記事の一覧</a><a href="{up}about/">プロフィール</a><a href="{up}works/">作ったもの・アジト</a>'
-            f'<a href="{up}letter/">メルマガ</a><a href="{up}chat/">旅の無料相談</a><a href="{BASE}/">会社（Tany）</a><a href="#top" data-up>↑ ページの上へ</a></nav></details>')
+    hu = home_url()
+    posts_u = "/blog/posts/" if _L == "ja" else hu
+    if langs is None:  # a page with no translation: the other languages go to their home pages
+        langs = dict(_HOMES)
+    nav = (f'<nav><a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("nav_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a class="hide-s" href="/blog/chat/">{e(T("nav_consult"))}</a>{lang_picker(langs)}</nav>')
+    menu = (f'<details class="burger"><summary aria-label="Menu"><span></span><span></span><span></span></summary><nav aria-label="Menu">'
+            f'<a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("menu_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a href="/blog/works/">{e(T("menu_works"))}</a>'
+            f'<a href="/blog/letter/">{e(T("menu_letter"))}</a><a href="/blog/chat/">{e(T("menu_consult"))}</a><a href="{BASE}/">{e(T("menu_company"))}</a><a href="#top" data-up>{e(T("menu_up"))}</a></nav></details>')
+    alt_links = ""
+    if alts and len(alts) > 1:
+        alt_links = "".join(f'<link rel="alternate" hreflang="{k}" href="{BASE}{v}">' for k, v in alts.items())
+        alt_links += f'<link rel="alternate" hreflang="x-default" href="{BASE}{alts.get("ja", "/blog/")}">'
+    words = {k: T(k) for k in ("goal", "congrats", "copied", "side_widen", "side_narrow")}
+    i18n_js = '<script id="tb-i18n" type="application/json">' + json.dumps(words, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+    dir_attr = ' dir="rtl"' if _L == "ar" else ""
+    locale = {"ja": "ja_JP", "en": "en_US", "ru": "ru_RU", "eo": "eo", "fr": "fr_FR", "ar": "ar_AR", "ta": "ta_IN", "sw": "sw_KE"}.get(_L, _L)
     full = title if title == TITLE else f"{title} | {TITLE}"
     feed = f'<link rel="alternate" type="application/rss+xml" title="{TITLE}" href="{BASE}/blog/feed.xml">'
     js = "".join(f'<script src="{a}{s}" defer></script>' for s in scripts)
     foot_sns = " · ".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
-    return f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    return f"""<!DOCTYPE html><html lang="{_L}"{dir_attr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(full)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{BASE}{url}">
-<meta property="og:type" content="{kind}"><meta property="og:site_name" content="{TITLE}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{BASE}{url}"><meta property="og:image" content="{e(og)}"><meta property="og:locale" content="ja_JP"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="{a}avatar.svg" type="image/svg+xml">{feed}<link rel="stylesheet" href="{a}blog.css">{head_extra}
+<meta property="og:type" content="{kind}"><meta property="og:site_name" content="{TITLE}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{BASE}{url}"><meta property="og:image" content="{e(og)}"><meta property="og:locale" content="{locale}"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{a}avatar.svg" type="image/svg+xml">{feed}<link rel="stylesheet" href="{a}blog.css">{alt_links}{head_extra}{i18n_js}
 <script src="/t.js" defer></script></head><body{' class="' + body_class + '"' if body_class else ''}>
 <div class="jungle" aria-hidden="true" id="top"></div>
 {menu}
-<header class="wrap top"><a class="brand" href="{up}"><img src="{a}avatar.svg" alt="" width="36" height="36"><span>{TITLE}<small>{SUB}</small></span></a>{nav}</header>
+<header class="wrap top"><a class="brand" href="{hu}"><img src="{a}avatar.svg" alt="" width="36" height="36"><span>{TITLE}<small>{e(T("site_sub"))}</small></span></a>{nav}</header>
 {main}
 <div class="ground" aria-hidden="true"></div>
-<footer class="wrap foot"><p>© {date.today().year} <a href="{BASE}/">Tany LLC</a> · <a href="{BASE}/privacy/">プライバシー</a> · <a href="{up}feed.xml">RSS</a>{' · ' + foot_sns if foot_sns else ''}</p></footer>
+<footer class="wrap foot"><p>© {date.today().year} <a href="{BASE}/">Tany LLC</a> · <a href="{BASE}/privacy/">{e(T("privacy"))}</a> · <a href="/blog/feed.xml">RSS</a>{' · ' + foot_sns if foot_sns else ''}</p></footer>
 {js}</body></html>
 """
 
 
-def letter(src, title="メルマガ（週に1回）", text="新しい記事と、ブログに書かない話を手紙で届けます。"):
+def letter(src, title=None, text=None):
+    if _L != "ja":  # outside Japanese the box always says the letter is in Japanese
+        title, text = T("letter_title"), T("letter_text")
+    title = title or "メルマガ（週に1回）"
+    text = text or T("letter_text")
+    more = ' <a href="/blog/letter/">メルマガについて</a>' if _L == "ja" else ""
     return (f'<section class="letter" id="letter"><h2>{e(title)}</h2><p>{e(text)}</p>'
-            f'<form method="post" action="/campus/subscribe"><input type="email" name="email" required placeholder="メールアドレス" aria-label="メールアドレス" autocomplete="email">'
+            f'<form method="post" action="/campus/subscribe"><input type="email" name="email" required placeholder="{e(T("email_ph"))}" aria-label="{e(T("email_ph"))}" autocomplete="email">'
             f'<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="from" value="{e(src)}">'
-            f'<button class="btn-ink">手紙を受け取る</button></form><small class="fine">確認のメールが届きます。いつでも1クリックで止められます。 <a href="/blog/letter/">メルマガについて</a></small></section>')
+            f'<button class="btn-ink">{e(T("letter_btn"))}</button></form><small class="fine">{e(T("letter_fine"))}{more}</small></section>')
 
 
 def memo(p, short=False):
@@ -458,14 +543,15 @@ def memo(p, short=False):
     if p.get("place"):
         items.append(f"<li>📍 <b>{e(p['place'])}</b></li>")
     if not short:
-        for k, label in (("when", "いつ"), ("days", "日数"), ("cost", "費用")):
+        for k, label in (("when", T("when")), ("days", T("days")), ("cost", T("cost"))):
             if p.get(k):
                 items.append(f"<li>{label} <b>{e(p[k])}</b></li>")
     upd = ""
     if not short and p.get("updated") and p.get("updated") != p.get("date"):
-        upd = f'（更新日：<time datetime="{e(p["updated"])}">{fmt(p["updated"])}</time>）'
+        upd = (f'（{T("updated")}：' if _L == "ja" else f' ({T("updated")}: ') + f'<time datetime="{e(p["updated"])}">{fmt(p["updated"])}</time>' + ("）" if _L == "ja" else ")")
     items.append(f'<li><time datetime="{e(p.get("date"))}">{fmt(p.get("date"))}</time>{upd}</li>')
-    items.append(f"<li>{'' if short else '読む時間 '}{read_min(p['body'])}分</li>")
+    n = p.get("_min") or read_min(p["body"])
+    items.append(f"<li>{e(T('min', n=n) if short else T('read_min', n=n))}</li>")
     return '<ul class="memo">' + "".join(items) + "</ul>"
 
 
@@ -475,7 +561,7 @@ def thumb(p):
 
 
 def item(p):
-    return f'<li class="item" data-date="{e(p["date"])}" data-views="{p.get("_views", 0)}"><a href="/blog/{p["slug"]}/">{thumb(p)}<div><h3>{e(p["title"])}</h3>{memo(p, True)}</div></a></li>'
+    return f'<li class="item" data-date="{e(p["date"])}" data-views="{p.get("_views", 0)}"><a href="{post_url(p["slug"])}">{thumb(p)}<div><h3>{e(p["title"])}</h3>{memo(p, True)}</div></a></li>'
 
 
 def tag_slug(t):
@@ -487,16 +573,18 @@ def tagline(tags):
 
 
 def author_box():
-    c = conf()
+    c = dict(conf())
+    if _L != "ja":
+        c.update(name=c.get("name_plain", "Tatsuki Mitsuhashi"), titles=T("author_titles"), bio=T("author_bio"))
     sns = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
-    return (f'<section class="author"><img src="/blog/assets/avatar.svg" alt="" class="av" data-boing><div><p class="by">この記事を書いた人</p><h2>{e(c.get("name", "三橋龍起"))}</h2>'
-            f'<p class="titles">{e(c.get("titles", ""))}</p><p>{e(c.get("bio", ""))}</p><div class="links"><a href="/blog/about/">プロフィール</a>{sns}</div></div></section>'
-            '<section class="consult"><a class="btn-salmon" href="/blog/chat/">旅の無料相談を送る</a><small>旅・留学・ワーホリ・言葉のこと。フォームから送ると、メールで返事が届きます。</small></section>')
+    return (f'<section class="author"><img src="/blog/assets/avatar.svg" alt="" class="av" data-boing><div><p class="by">{e(T("written_by"))}</p><h2>{e(c.get("name", "三橋龍起"))}</h2>'
+            f'<p class="titles">{e(c.get("titles", ""))}</p><p>{e(c.get("bio", ""))}</p><div class="links"><a href="/blog/about/">{e(T("nav_about"))}</a>{sns}</div></div></section>'
+            f'<section class="consult"><a class="btn-salmon" href="/blog/chat/">{e(T("consult_btn"))}</a><small>{e(T("consult_note") if _L != "ja" else "旅・留学・ワーホリ・言葉のこと。フォームから送ると、メールで返事が届きます。")}</small></section>')
 
 
 def share(p, where):
     """Share links. Each carries utm_source so the site's numbers show where readers came from."""
-    u = f"{BASE}/blog/{p['slug']}/"
+    u = f"{BASE}{post_url(p['slug'])}"
     q = urllib.request.quote
     def to(src):
         return q(f"{u}?utm_source={src}&utm_medium=social&utm_campaign=share", safe="")
@@ -506,30 +594,31 @@ def share(p, where):
              ("LINE", f"https://social-plugins.line.me/lineit/share?url={to('line')}", "line"),
              ("Threads", f"https://www.threads.net/intent/post?text={t}%20{to('threads')}", "th")]
     a = "".join(f'<a class="sh sh-{k}" href="{e(h)}" target="_blank" rel="noopener" data-share-to="{k}">{n}</a>' for n, h, k in links)
-    a += f'<button type="button" class="sh sh-copy" data-copy="{e(u)}">リンクをコピー</button>'
-    a += f'<button type="button" class="sh sh-more" data-share="{e(u)}" data-title="{e(p["title"])}" hidden>Instagram など</button>'
-    head = "シェアする" if where == "top" else "読んでよかったら、シェアしてもらえるとうれしいです"
+    a += f'<button type="button" class="sh sh-copy" data-copy="{e(u)}">{e(T("copy_link"))}</button>'
+    a += f'<button type="button" class="sh sh-more" data-share="{e(u)}" data-title="{e(p["title"])}" hidden>{e(T("share_more"))}</button>'
+    head = T("share_top") if where == "top" else T("share_end")
     return f'<div class="share share-{where}"><p>{head}</p><div class="sh-row">{a}</div></div>'
 
 
-def post_page(p, all_posts, tags_of):
-    body, toc, notes, pics = render(p["body"])
-    tags = tags_of[p["slug"]]
+def post_page(p, all_posts, tags_of, have=None):
+    tr = _L != "ja"
+    body, toc, notes, pics = render(p["body"], prefix=f"/blog/{p['slug']}/" if tr else "", credit=T("photo_by"))
+    tags = [] if tr else tags_of[p["slug"]]
     lead = p.get("lead") or ""
     hero = ""
     if p.get("_img"):
-        hero = f'<figure class="hero"><img src="{e(p["_img"])}" alt="" decoding="async"><figcaption>{e(p.get("place") or "")}{" · " if p.get("place") else ""}写真：筆者</figcaption></figure>'
+        hero = f'<figure class="hero"><img src="{e(("/blog/" + p["slug"] + "/") if tr else "")}{e(p["_img"])}" alt="" decoding="async"><figcaption>{e(p.get("place") or "")}{" · " if p.get("place") else ""}{e(T("photo_by"))}</figcaption></figure>'
     pr = ""
     if re.search(AD_LINKS, p["body"]):
-        pr = '<p class="pr">この記事には広告リンク（PR）を含みます。紹介しているのは、私が実際に使ったものだけです。</p>\n'
+        pr = f'<p class="pr">{e(T("pr"))}</p>\n'
     toc_html = ""
     if len(toc) >= 3:
-        toc_html = '<nav class="toc" aria-label="目次"><h2>目次</h2><ol>' + "".join(f'<li><a href="#{i}">{e(t)}</a></li>' for i, t in toc) + "</ol></nav>"
+        toc_html = f'<nav class="toc" aria-label="{e(T("toc"))}"><h2>{e(T("toc"))}</h2><ol>' + "".join(f'<li><a href="#{i}">{e(t)}</a></li>' for i, t in toc) + "</ol></nav>"
     # the letter box goes in the middle, before the heading nearest the half of the post
     heads = [m.start() for m in re.finditer(r"<h2 ", body)]
     if len(heads) >= 3:
         mid = min(heads, key=lambda x: abs(x - len(body) / 2))
-        body = body[:mid] + letter("blog-" + p["slug"], "続きの話はメルマガで", "ブログに書かない話を、週に1回の手紙で届けます。") + "\n" + body[mid:]
+        body = body[:mid] + letter("blog-" + p["slug"] + ("" if not tr else "-" + _L), "続きの話はメルマガで", "ブログに書かない話を、週に1回の手紙で届けます。") + "\n" + body[mid:]
     src_items = []
     for n, v in sorted(notes.items(), key=lambda x: int(x[0])):
         parts = [x.strip() for x in v.split("|")]
@@ -540,32 +629,44 @@ def post_page(p, all_posts, tags_of):
             t += f" {e(parts[2])}"
         src_items.append(f'<li id="s{n}">{t}</li>')
     if p.get("note"):
-        src_items.append(f'<li>初出：<a href="{e(p["note"])}" target="_blank" rel="noopener">note（{fmt(p.get("date"))}）</a>。このブログに移すときに見出しと写真を整えました。</li>')
-    sources = f'<section class="sources" id="src"><h2>出典とメモ</h2><ol>{"".join(src_items)}</ol></section>' if src_items else ""
+        if tr:
+            src_items.append(f'<li><a href="{e(p["note"])}" target="_blank" rel="noopener">{e(T("first_on_note", date=fmt(p.get("date"))))}</a></li>')
+        else:
+            src_items.append(f'<li>初出：<a href="{e(p["note"])}" target="_blank" rel="noopener">note（{fmt(p.get("date"))}）</a>。このブログに移すときに見出しと写真を整えました。</li>')
+    sources = f'<section class="sources" id="src"><h2>{e(T("sources"))}</h2><ol>{"".join(src_items)}</ol></section>' if src_items else ""
     i = all_posts.index(p)
     newer, older = (all_posts[i - 1] if i > 0 else None), (all_posts[i + 1] if i + 1 < len(all_posts) else None)
-    pager = '<nav class="pager">' + (f'<a href="/blog/{older["slug"]}/">← 前の記事<br><b>{e(older["title"])}</b></a>' if older else "<span></span>") + \
-        (f'<a href="/blog/{newer["slug"]}/">次の記事 →<br><b>{e(newer["title"])}</b></a>' if newer else "<span></span>") + "</nav>"
-    rel = [q for q in all_posts if q is not p and set(tags_of[q["slug"]]) & set(tags)]
-    rel.sort(key=lambda q: -len(set(tags_of[q["slug"]]) & set(tags)))
+    pager = '<nav class="pager">' + (f'<a href="{post_url(older["slug"])}">{e(T("prev"))}<br><b>{e(older["title"])}</b></a>' if older else "<span></span>") + \
+        (f'<a href="{post_url(newer["slug"])}">{e(T("next"))}<br><b>{e(newer["title"])}</b></a>' if newer else "<span></span>") + "</nav>"
+    jt = set(tags_of[p["slug"]])
+    rel = [q for q in all_posts if q is not p and set(tags_of[q["slug"]]) & jt]
+    rel.sort(key=lambda q: -len(set(tags_of[q["slug"]]) & jt))
     related = ""
     if rel:
-        related = f'<section class="related"><h2 class="sec-h">関連記事</h2><ul class="list">{"".join(item(q) for q in rel[:4])}</ul></section>'
+        related = f'<section class="related"><h2 class="sec-h">{e(T("related"))}</h2><ul class="list">{"".join(item(q) for q in rel[:4])}</ul></section>'
     ld = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": p["title"], "datePublished": p.get("date"), "dateModified": p.get("updated") or p.get("date"),
-          "author": {"@type": "Person", "name": conf().get("name_plain", "Tatsuki Mitsuhashi"), "url": BASE + "/blog/about/"}, "inLanguage": "ja",
-          "mainEntityOfPage": f"{BASE}/blog/{p['slug']}/", "keywords": ", ".join(tags)}
+          "author": {"@type": "Person", "name": conf().get("name_plain", "Tatsuki Mitsuhashi"), "url": BASE + "/blog/about/"}, "inLanguage": _L,
+          "mainEntityOfPage": f"{BASE}{post_url(p['slug'])}", "keywords": ", ".join(tags)}
     if p.get("_img"):
         ld["image"] = f"{BASE}/blog/{p['slug']}/{p['_img']}"
     pop = sorted([q for q in all_posts if q is not p], key=lambda q: (-q.get("_views", 0), q["date"]), reverse=False)[:4]
-    side_toc = ('<nav class="side-toc" aria-label="目次"><h2>目次</h2><ol>' + "".join(f'<li><a href="#{i}">{e(t)}</a></li>' for i, t in toc) + "</ol></nav>") if toc else ""
-    c = conf()
-    side = (f'<aside class="side" aria-label="サイドバー"><button type="button" class="widen" data-widen aria-pressed="false">本文を広げる</button>{side_toc}'
-            f'<section class="side-me"><img src="/blog/assets/avatar.svg" alt="" width="56" height="56" data-boing><b>{e(c.get("name", "三橋龍起"))}</b><small>{e(c.get("titles", ""))}</small><a href="/blog/about/">プロフィール</a></section>'
-            '<section class="side-pop"><h2>よく読まれている記事</h2><ol>' + "".join(f'<li><a href="/blog/{q["slug"]}/">{e(q["title"])}</a></li>' for q in pop) + '</ol></section>'
-            '<a class="side-letter" href="/blog/letter/">メルマガ（週に1回）を受け取る</a></aside>')
+    side_toc = (f'<nav class="side-toc" aria-label="{e(T("toc"))}"><h2>{e(T("toc"))}</h2><ol>' + "".join(f'<li><a href="#{i}">{e(t)}</a></li>' for i, t in toc) + "</ol></nav>") if toc else ""
+    c = dict(conf())
+    if tr:
+        c.update(name=c.get("name_plain", "Tatsuki Mitsuhashi"), titles=T("author_titles"))
+    side = (f'<aside class="side" aria-label="Side"><button type="button" class="widen" data-widen aria-pressed="false">{e(T("side_widen"))}</button>{side_toc}'
+            f'<section class="side-me"><img src="/blog/assets/avatar.svg" alt="" width="56" height="56" data-boing><b>{e(c.get("name", "三橋龍起"))}</b><small>{e(c.get("titles", ""))}</small><a href="/blog/about/">{e(T("nav_about"))}</a></section>'
+            f'<section class="side-pop"><h2>{e(T("side_popular"))}</h2><ol>' + "".join(f'<li><a href="{post_url(q["slug"])}">{e(q["title"])}</a></li>' for q in pop) + '</ol></section>'
+            f'<a class="side-letter" href="/blog/letter/">{e(T("side_letter"))}</a></aside>')
+    ai_note = ""
+    if tr:
+        ai_note = f'<p class="ai-note">{e(T("ai_note"))} <a href="/blog/{p["slug"]}/" hreflang="ja" lang="ja">{e(T("original"))}</a></p>'
+    crumb = (f'<p class="crumb"><a href="/blog/">トップ</a> › <a href="/blog/posts/">記事</a>' + (' › <a href="/blog/tags/' + tag_slug(tags[0]) + '/">' + e(tags[0]) + '</a>' if tags else '') + '</p>') if not tr else \
+        f'<p class="crumb"><a href="{home_url()}">{e(T("nav_top"))}</a></p>'
     main = f"""<main class="wrap with-side"><article class="narrow">
-<header class="article-head"><p class="crumb"><a href="/blog/">トップ</a> › <a href="/blog/posts/">記事</a>{' › <a href="/blog/tags/' + tag_slug(tags[0]) + '/">' + e(tags[0]) + '</a>' if tags else ''}</p><h1 class="art-h1">{e(p["title"])}</h1>
-{memo(p)}{tagline(tags)}{share(p, "top")}</header>
+<header class="article-head">{crumb}<h1 class="art-h1">{e(p["title"])}</h1>
+{memo(p)}{tagline(tags) if tags else ''}{share(p, "top")}</header>
+{ai_note}
 {hero}
 <div class="body art-body">
 {'<p class="lead">' + e(lead) + '</p>' if lead else ''}
@@ -582,10 +683,18 @@ def post_page(p, all_posts, tags_of):
     desc = lead or plain(p["body"])[:110]
     img = f"{BASE}/blog/{p['slug']}/{p['_img']}" if p.get("_img") else ""
     head = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>"
-    return shell(p["title"], main, desc=desc, url=f"/blog/{p['slug']}/", image=img, kind="article", body_class="is-article", head_extra=head)
+    have = have or {}
+    return shell(p["title"], main, desc=desc, url=post_url(p["slug"]), image=img, kind="article", body_class="is-article", head_extra=head, langs=have, alts=have)
 
 
 def isles():
+    if _L != "ja":
+        return (f'<nav class="isles" aria-label="Tatsania">'
+                f'<a data-isle="posts" href="{home_url()}"><b>{e(T("nav_posts"))}</b><small></small></a>'
+                f'<a data-isle="about" href="/blog/about/"><b>{e(T("nav_about"))}</b><small>日本語</small></a>'
+                f'<a data-isle="chat" href="/blog/chat/"><b>{e(T("nav_consult"))}</b><small></small></a>'
+                f'<a data-isle="works" href="/blog/works/"><b>{e(T("menu_works"))}</b><small>日本語</small></a>'
+                f'<a data-isle="made" href="{BASE}/"><b>{e(T("menu_company"))}</b><small></small></a></nav>')
     return """<h2 class="sec-h">島めぐり</h2>
 <nav class="isles" aria-label="ブログの島">
 <a data-isle="posts" href="/blog/posts/"><b>記事の島</b><small>記事の一覧</small></a>
@@ -623,7 +732,7 @@ def home(all_posts, counts):
 {isles()}
 {letter("blog-home", text="新しい記事と、ブログに書かない話を手紙で届けます。")}
 </main>"""
-    return shell(TITLE, main, desc="三橋龍起が世界を回りながら学んだことを書くブログ。旅・留学・ワーホリ・ノマド生活の、本当の数字と失敗。", url="/blog/", scripts=("world.js", "deco.js", "ui.js"))
+    return shell(TITLE, main, desc="三橋龍起が世界を回りながら学んだことを書くブログ。旅・留学・ワーホリ・ノマド生活の、本当の数字と失敗。", url="/blog/", scripts=("world.js", "deco.js", "ui.js"), alts=dict(_HOMES))
 
 
 def order_row(title):
@@ -683,6 +792,23 @@ def works_page():
 <p>お仕事の相談は <a href="{BASE}/">tany.im</a> から。</p>
 </article></main>"""
     return shell("作ったもの・アジト", main, desc="三橋龍起がこれまでに開いた店や会社、作ったもの。", url="/blog/works/")
+
+
+def lang_home(lang_posts, have):
+    """The home page of one language: the world, a hello, and the posts translated into it."""
+    main = f"""<section class="worldwrap" aria-label="Tatsania">
+<div class="worldbox"><svg id="world" role="img" aria-label="Tatsania"></svg></div>
+<div class="wrap hello"><h1>{e(T("home_h1"))}</h1><p>{e(T("home_intro"))}</p></div>
+</section>
+<main class="wrap">
+<div class="sec-row"><h2 class="sec-h" data-title-new="{e(T("posts_in_lang"))}" data-title-pop="{e(T("popular"))}">{e(T("posts_in_lang"))}</h2><div class="order" role="group">
+<button type="button" aria-pressed="true" data-order="new">{e(T("sort_new"))}</button><button type="button" aria-pressed="false" data-order="old">{e(T("sort_old"))}</button><button type="button" aria-pressed="false" data-order="pop">{e(T("sort_pop"))}</button></div></div>
+<ul class="list" id="list">{"".join(item(p) for p in lang_posts)}</ul>
+<p class="more"><a class="btn-ink" href="/blog/" hreflang="ja">{e(T("jp_only_more"))}</a></p>
+{isles()}
+{letter("blog-home-" + _L)}
+</main>"""
+    return shell(TITLE, main, desc=T("home_desc"), url=home_url(), scripts=("world.js", "deco.js", "ui.js"), langs=have, alts=have)
 
 
 def tag_page(t, ps, counts):
@@ -800,12 +926,23 @@ def build():
         if name.startswith(".") or not os.path.isfile(os.path.join(ASSETS, name)):
             continue
         shutil.copy2(os.path.join(ASSETS, name), os.path.join(OUT, "assets", name))
+    trans = translations(all_posts)
+    _HOMES.clear()
+    _HOMES.update({l: f"/blog/{l}/" for l in trans})
+    _HOMES["ja"] = "/blog/"
+    set_lang("ja")
     _write("index.html", home(all_posts, counts))
+
+    def have_for(slug):
+        h = {"ja": f"/blog/{slug}/"}
+        h.update({l: f"/blog/{l}/{slug}/" for l, ps in trans.items() if slug in ps})
+        return h
     for p in all_posts:
-        _write(f"{p['slug']}/index.html", post_page(p, all_posts, tags_of))
+        _write(f"{p['slug']}/index.html", post_page(p, all_posts, tags_of, have_for(p["slug"])))
         pics = os.path.join(POSTS, p["slug"], "img")
         if os.path.isdir(pics):
             shutil.copytree(pics, os.path.join(OUT, p["slug"], "img"))
+    today_s = f"{date.today():%Y-%m-%d}"
     for t, _ in counts:
         _write(f"tags/{t}/index.html", tag_page(t, [p for p in all_posts if t in tags_of[p["slug"]]], counts))
     _write("about/index.html", about_page())
@@ -814,13 +951,23 @@ def build():
     _write("works/index.html", works_page())
     _write("chat/index.html", chat_page())
     _write("chat/thanks/index.html", chat_thanks())
+    lang_urls = []
+    for lang, ps in trans.items():
+        set_lang(lang)
+        lp = [ps[p["slug"]] for p in all_posts if p["slug"] in ps]  # same order as Japanese (newest first)
+        _write(f"{lang}/index.html", lang_home(lp, dict(_HOMES)))
+        lang_urls.append((f"/blog/{lang}/", today_s))
+        for t in lp:
+            _write(f"{lang}/{t['slug']}/index.html", post_page(t, lp, tags_of, have_for(t["slug"])))
+            lang_urls.append((f"/blog/{lang}/{t['slug']}/", t.get("updated") or t["date"]))
+    set_lang("ja")
     _write("feed.xml", feed(all_posts))
     today = f"{date.today():%Y-%m-%d}"
     urls = [("/blog/", today), ("/blog/posts/", today), ("/blog/about/", today), ("/blog/chat/", today), ("/blog/letter/", today), ("/blog/works/", today)]
     urls += [(f"/blog/{p['slug']}/", p.get("updated") or p["date"]) for p in all_posts]
     urls += [(f"/blog/tags/{tag_slug(t)}/", today) for t, _ in counts]
-    _sitemap(urls)
-    print(f"built {len(all_posts)} posts, {len(counts)} tags -> {OUT}")
+    _sitemap(urls + lang_urls)
+    print(f"built {len(all_posts)} posts, {len(counts)} tags, languages: {', '.join(f'{l}({len(ps)})' for l, ps in trans.items()) or 'ja only'} -> {OUT}")
     for p in all_posts:
         print(f"  {p['slug']}: {', '.join(tags_of[p['slug']])}")
 
