@@ -987,10 +987,15 @@ def build():
     _write("letter/index.html", letter_page())
     if os.path.isdir(WORKS_IMG):
         for name in os.listdir(WORKS_IMG):
-            if not name.startswith(".") and name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
-                os.makedirs(os.path.join(OUT, "works"), exist_ok=True)
+            # only JPEG and PNG, whose location data strip_meta can remove; anything else is not published
+            if not name.startswith(".") and name.lower().endswith((".jpg", ".jpeg", ".png")):
                 with open(os.path.join(WORKS_IMG, name), "rb") as f:
-                    data = strip_meta(f.read())
+                    raw = f.read()
+                if not (raw[:2] == b"\xff\xd8" or raw[:8] == b"\x89PNG\r\n\x1a\n"):
+                    print(f"  skipped works/{name}: not a real JPEG or PNG")
+                    continue
+                data = strip_meta(raw)
+                os.makedirs(os.path.join(OUT, "works"), exist_ok=True)
                 with open(os.path.join(OUT, "works", name), "wb") as f:
                     f.write(data)
     _write("works/index.html", works_page())
