@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Tatsuki's Desk — the Mac side of tany.im/blog/admin: queued posts become real Tany Blog posts at their slot.
+
+The admin page (desk/data/tany/site/blogadmin.js, outside git) keeps drafts and the weekly queue in D1 and photos in R2.
+Every 5 minutes (server.py, port 4747 only) this:
+  1. sends the list of published posts and two of them as Claude's examples (once an hour),
+  2. takes the queued posts whose slot is within 2 hours: writes desk/data/blog/posts/<slug>.md with
+     `publish_at:` (blog.py leaves it out of the site until then), the photos (metadata stripped again) and the
+     translations into every language of blog.LANG_NAMES (Claude Sonnet; cached by the text, so a re-take costs nothing),
+  3. at the slot: builds the site, deploys it, checks the page answers, and tells the Worker (which mails the owner).
+A post more than 12 hours late (the Mac was off) is not published: the Worker moves it to the next open slot.
+A post taken back to drafts, or moved later, has its files removed again until it is due.
+Requirements: https://claude.ai/artifact/CwcfWBobbiGCMNeHYLJhvN
+
+  python3 desk/blog_admin.py status | once | library
+Keys: keychain tatsuki-desk-blogadmin (= the Worker's BLOG_KEY); Claude's key is lifelog.api_key(). Tests use BLOGADMIN_URL and
+BLOGADMIN_KEY, DESK_BLOG_DIR / DESK_TANY_SITE for the folders, BLOGADMIN_DEPLOY=echo and BLOGADMIN_FAKE_AI=1.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blog  # noqa: E402
+
+JST = timezone(timedelta(hours=9))
+AHEAD = 2 * 3600            # take a post this long before its slot
+LATE = 12 * 3600            # later than this, the post goes to the next slot instead
+EVERY = 300
+LIBRARY_EVERY = 3600
+MARK = "（出典が要る）"
+MODEL = "claude-sonnet-5-5"
+KEYCHAIN = "tatsuki-desk-blogadmin"
+STATE = os.path.join(blog.DATA, "admin", "state.json")
+CACHE = os.path.join(blog.DATA, "admin", "tr")
+LOCK = threading.Lock()
+
+
+def _url():
+    return (os.environ.get("BLOGADMIN_URL") or blog.BASE).rstrip("/")
+
+
+def _key():
+    v = os.environ.get("BLOGADMIN_KEY")
+    if v:
+        return v
+    if os.environ.get("DESK_BLOG_DIR"):
+        return ""  # tests never read the keychain
+    try:
+        r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN, "-w"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def api(method, path, body=None, raw=False):
+    key = _key()
+    if not key:
+        raise RuntimeError("no key (keychain tatsuki-desk-blogadmin)")
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(_url() + "/blog/api/desk/" + path, data=data, method=method,
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "tatsuki-desk"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        out = r.read()
+    return out if raw else json.loads(out or b"{}")
+
+
+def _load():
+    try:
+        return json.load(open(STATE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"prepared": {}, "library": 0, "last": 0, "error": ""}
+
+
+def _save(s):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(s, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, STATE)
+
+
+# ---------- the published list, for the admin page and Claude's examples ----------
+
+def library():
+    ps = blog.posts()
+    out = [{"slug": p["slug"], "title": p.get("title", ""), "date": p.get("date", ""), "url": f"{blog.BASE}/blog/{p['slug']}/", "lead": p.get("lead", "")} for p in ps]
+    # the two longest posts written by hand show Claude the voice; posts from the admin page are not used as examples
+    mine = [p for p in ps if not p.get("admin")]
+    ex = sorted(mine, key=lambda p: -len(p["body"]))[:2]
+    api("PUT", "library", {"posts": out, "examples": [f"# {p.get('title', '')}\n\n{p['body'][:8000]}" for p in ex]})
+    return len(out)
+
+
+# ---------- files of one post ----------
+
+def _paths(slug):
+    return os.path.join(blog.POSTS, slug + ".md"), os.path.join(blog.POSTS, slug)
+
+
+def _front(d, slot):
+    m = d.get("meta") or {}
+    day = datetime.fromtimestamp(slot / 1000, JST)
+    lines = ["---", f"title: {d['title'].strip()}", f"slug: {d['slug']}", f"date: {day:%Y-%m-%d}", f"updated: {day:%Y-%m-%d}"]
+    for k in ("place", "when", "cost", "days", "lead", "image"):
+        lines.append(f"{k}: {(m.get(k) or '').strip()}")
+    lines += [f"publish_at: {day.isoformat(timespec='minutes')}", f"admin: {d['id']}", "---"]
+    return "\n".join(lines) + "\n"
+
+
+def _clean_body(body):
+    n = body.count(MARK)
+    body = body.replace(MARK, "")
+    return body.strip() + "\n", n
+
+
+def _remove(slug, keep_cache=True):
+    md, folder = _paths(slug)
+    for p in [md] + [os.path.join(blog.I18N, lang, slug + ".md") for lang, _, _ in blog.LANG_NAMES if lang != "ja"]:
+        if os.path.exists(p):
+            os.remove(p)
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
+
+
+def _owner(slug):
+    md, _ = _paths(slug)
+    if not os.path.exists(md):
+        return None
+    return blog.read_post(md).get("admin") or "hand"
+
+
+# ---------- translations ----------
+
+TR_RULES = """You translate one post of Tany Blog (a Japanese travel and life blog) into {name}.
+Rules:
+- Translate the whole post. Leave nothing out and add nothing.
+- Output the file only: the same front matter block between --- lines, then the body. No comments before or after.
+- Front matter: translate only title, place, when, cost, days, lead. Copy slug, date, updated, image, publish_at, admin as they are. Write `tags:` empty.
+- Keep the Markdown as it is: "## " and "### " headings, "- " lists, "> " quotes, **bold**, links [text](url) (translate the text, keep the url),
+  pictures ![caption](img/...) (translate the caption, keep the path), footnote marks [^n] exactly where they are.
+- Footnote lines "[^n]: title | url | YYYY.MM.DD に確認": translate the title and "に確認" (checked on), keep the url and the date.
+- Delete lines that are only hashtags.
+- Natural, plain {name}, in the writer's first person."""
+
+
+def _claude(system, text):
+    if os.environ.get("BLOGADMIN_FAKE_AI") == "1":
+        return f"FAKE\n{text}"
+    import lifelog
+    key = lifelog.api_key()
+    if not key:
+        raise RuntimeError("no Claude key")
+    req = urllib.request.Request("https://api.anthropic.com/v1/messages", method="POST",
+                                 data=json.dumps({"model": MODEL, "max_tokens": 16000, "system": system, "messages": [{"role": "user", "content": text}]}).encode(),
+                                 headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "user-agent": "tatsuki-desk"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        j = json.loads(r.read())
+    return "".join(c.get("text", "") for c in j.get("content", []) if c.get("type") == "text").strip()
+
+
+def _translate_one(lang, name, src):
+    for _ in range(2):
+        out = _claude(TR_RULES.format(name=name), src)
+        if out.startswith("FAKE\n"):
+            out = out[5:].replace("title: ", f"title: [{lang}] ", 1)
+        out = re.sub(r"^```[a-z]*\n|\n```\s*$", "", out.strip()) + "\n"
+        if out.startswith("---") and out.count("[^") == src.count("[^") and out.count("![") == src.count("!["):
+            out = re.sub(r"^tags:.*$", "tags:", out, count=1, flags=re.M)
+            return out
+    return ""
+
+
+def translate(d, src):
+    """lang -> file text, from the cache when the Japanese file is the same."""
+    h = hashlib.sha256(src.encode()).hexdigest()[:16]
+    folder = os.path.join(CACHE, d["id"])
+    os.makedirs(folder, exist_ok=True)
+    langs = [(l, n) for l, _, n in blog.LANG_NAMES if l != "ja"]
+    out, todo = {}, []
+    for lang, name in langs:
+        p = os.path.join(folder, f"{lang}.{h}.md")
+        if os.path.exists(p):
+            out[lang] = open(p, encoding="utf-8").read()
+        else:
+            todo.append((lang, name, p))
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for (lang, name, p), text in zip(todo, ex.map(lambda t: _safe_tr(t[0], t[1], src), todo)):
+            if text:
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(text)
+                out[lang] = text
+    return out
+
+
+def _safe_tr(lang, name, src):
+    try:
+        return _translate_one(lang, name, src)
+    except Exception as e:  # one language failing does not stop the post
+        print(f"blog_admin: {lang} translation failed: {e}", flush=True)
+        return ""
+
+
+def prepare(d):
+    """Writes the post, its photos and translations. Returns (fixes, languages) or raises with the reason."""
+    slug = d["slug"]
+    if not re.fullmatch(r"[a-z0-9-]{3,60}", slug or ""):
+        raise RuntimeError("the URL (slug) is not set")
+    who = _owner(slug)
+    if who and who != d["id"]:
+        raise RuntimeError(f"a post with the URL {slug} already exists")
+    body, fixes = _clean_body(d["body"])
+    md, folder = _paths(slug)
+    img = os.path.join(folder, "img")
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)
+    os.makedirs(img, exist_ok=True)
+    for m in d.get("media") or []:
+        name = m["name"]
+        if not re.fullmatch(r"[0-9a-f]{10}\.jpg", name) or f"img/{name}" not in body + json.dumps(d.get("meta") or {}):
+            continue  # photos not used in the text stay out
+        raw = api("GET", f"media/{d['id']}/{name}", raw=True)
+        if raw[:2] != b"\xff\xd8":
+            raise RuntimeError(f"photo {name} is not a JPEG")
+        with open(os.path.join(img, name), "wb") as f:
+            f.write(blog.strip_meta(raw))
+    src = _front(d, d["slot"]) + body
+    os.makedirs(blog.POSTS, exist_ok=True)
+    with open(md, "w", encoding="utf-8") as f:
+        f.write(src)
+    langs = translate(d, src)
+    for lang, text in langs.items():
+        os.makedirs(os.path.join(blog.I18N, lang), exist_ok=True)
+        with open(os.path.join(blog.I18N, lang, slug + ".md"), "w", encoding="utf-8") as f:
+            f.write(text)
+    return fixes, sorted(langs)
+
+
+def deploy():
+    if os.environ.get("BLOGADMIN_DEPLOY") == "echo":
+        return ""
+    npx = shutil.which("npx") or ("/usr/local/bin/npx" if os.path.exists("/usr/local/bin/npx") else "/opt/homebrew/bin/npx")
+    env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(npx), "/usr/local/bin", "/opt/homebrew/bin", os.environ.get("PATH", "/usr/bin:/bin")])}
+    try:
+        r = subprocess.run([npx, "--yes", "wrangler", "deploy"], cwd=blog.SITE, env=env, capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"could not run wrangler: {e}"
+    if r.returncode:
+        return "deploy failed: " + " ".join((r.stderr or r.stdout or "").strip().splitlines()[-3:])[:300]
+    return ""
+
+
+def _live(url):
+    if os.environ.get("BLOGADMIN_DEPLOY") == "echo":
+        return True
+    for _ in range(6):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "tatsuki-desk"}), timeout=20) as r:
+                if r.status == 200:
+                    return True
+        except (urllib.error.URLError, OSError):
+            pass
+        time.sleep(10)
+    return False
+
+
+# ---------- one round ----------
+
+def once(now=None):
+    with LOCK:
+        return _once(now)
+
+
+def _once(now=None):
+    now_ms = int((now or time.time()) * 1000)
+    s = _load()
+    s["last"] = now_ms
+    if now_ms - s.get("library", 0) > LIBRARY_EVERY * 1000:
+        library()
+        s["library"] = now_ms
+    due = api("GET", f"due?ahead={AHEAD}").get("due", [])
+    seen, done = set(), []
+    for d in due:
+        seen.add(d["id"])
+        p = s["prepared"].get(d["id"])
+        if p and p.get("slug") != d["slug"]:
+            _remove(p["slug"])
+            p = None
+        late = now_ms - (d.get("slot") or now_ms)
+        try:
+            if d["status"] == "queued" and late > LATE * 1000:
+                if p:
+                    _remove(p["slug"])
+                s["prepared"].pop(d["id"], None)
+                api("POST", f"{d['id']}/state", {"state": "requeue"})
+                done.append((d["id"], "requeued"))
+                continue
+            if not p or p.get("updated") != d["updated"] or p.get("slot") != d["slot"]:
+                fixes, langs = prepare(d)
+                p = s["prepared"][d["id"]] = {"slug": d["slug"], "updated": d["updated"], "slot": d["slot"], "fixes": fixes, "langs": langs}
+                _save(s)
+            if late >= 0:
+                if d["status"] == "queued":
+                    api("POST", f"{d['id']}/state", {"state": "publishing"})
+                blog.build()
+                err = deploy()
+                if err:
+                    raise RuntimeError(err)
+                url = f"{blog.BASE}/blog/{d['slug']}/"
+                if not _live(url):
+                    raise RuntimeError("the page did not answer after the deploy")
+                api("POST", f"{d['id']}/state", {"state": "published", "url": url, "late": int(late / 1000) if late > 600000 else 0, "fixes": p.get("fixes", 0)})
+                p["published"] = now_ms
+                done.append((d["id"], "published"))
+        except Exception as e:
+            reason = str(e)[:300]
+            print(f"blog_admin: {d['id']} {d.get('slug')}: {reason}", flush=True)
+            if p and not p.get("published"):
+                _remove(p["slug"])
+            s["prepared"].pop(d["id"], None)
+            try:
+                api("POST", f"{d['id']}/state", {"state": "failed", "error": reason})
+            except Exception:
+                pass
+            done.append((d["id"], "failed: " + reason))
+    # taken back to drafts or moved later: its files go away until it is due again (the translations stay cached)
+    for i, p in list(s["prepared"].items()):
+        if i not in seen and not p.get("published"):
+            _remove(p["slug"])
+            del s["prepared"][i]
+        elif p.get("published") and now_ms - p["published"] > 7 * 864e5:
+            del s["prepared"][i]
+    s["error"] = ""
+    _save(s)
+    return done
+
+
+def watch():
+    time.sleep(90)
+    while True:
+        try:
+            if _key():
+                r = once()
+                if r:
+                    print("blog_admin:", r, flush=True)
+        except Exception as e:
+            s = _load()
+            s["error"] = str(e)[:300]
+            _save(s)
+            print("blog_admin:", e, flush=True)
+        time.sleep(EVERY)
+
+
+def status():
+    s = _load()
+    return {"key": bool(_key()), "last": s.get("last"), "error": s.get("error"), "prepared": s.get("prepared")}
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a or a[0] not in ("status", "once", "library"):
+        print(__doc__)
+        sys.exit(1)
+    print(json.dumps({"status": status, "once": once, "library": library}[a[0]](), ensure_ascii=False, indent=1))

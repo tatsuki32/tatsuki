@@ -34,6 +34,7 @@ import bank
 import accounts
 import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import netspeed
+import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
 import aitatsuki_persona
@@ -2294,6 +2295,7 @@ if __name__ == "__main__":
         threading.Thread(target=study_notify.watch, daemon=True).start()  # Study Focus: a notification at each break and focus
         threading.Thread(target=music.watch, daemon=True).start()  # Study Focus: one song of the day from the next country
         threading.Thread(target=learnvid.watch, daemon=True).start()  # Learn videos: summaries cut off by a restart, or waiting while Gemini was busy
+        threading.Thread(target=blog_admin.watch, daemon=True).start()  # Tany Blog: queued posts from tany.im/blog/admin, translated and published at their slot
         threading.Thread(target=bedtime.watch, daemon=True).start()  # after 21:30, while the Mac is in use: time for bed
         threading.Thread(target=glance.watch, daemon=True).start()  # camera + screen every 15 minutes, once turned on in the Desk
         threading.Thread(target=checkin.watch, args=(load, save, LOCK), daemon=True).start()  # in-progress timers: ask every 10 minutes

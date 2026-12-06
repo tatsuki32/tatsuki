@@ -152,6 +152,12 @@
       "port": 8790
     },
     {
+      "name": "tany-blogadmin-worker",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "rm -rf /tmp/claude/blogadmin-test && mkdir -p /tmp/claude/blogadmin-test && cp -R desk/data/tany/site /tmp/claude/blogadmin-test/ && cd /tmp/claude/blogadmin-test/site && sed -i '' 's#// \"r2_buckets\"#\"r2_buckets\"#' wrangler.jsonc && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8764} --ip 127.0.0.1 --var BLOG_FAKE:1 --var BLOG_KEY:testkey --var RESEND_KEY:fake --var ADMIN_EMAIL:owner@example.com"],
+      "port": 8764
+    },
+    {
       "name": "tany-campus-worker",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": ["-c", "cd /tmp/claude/campus-test/site && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8797} --ip 127.0.0.1 --var CAMPUS_FAKE_SEND:1 --var CAMPUS_KEY:testkey --var RESEND_KEY:fake"],

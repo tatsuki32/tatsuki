@@ -19,6 +19,7 @@ Post file:
   lead: ...             one line under the title; otherwise the first paragraph
   image: img/1.jpg      the picture for the top and for sharing; otherwise the first picture
   note: https://...     where the post first appeared
+  publish_at: 2026-12-08T19:00+09:00   (posts from tany.im/blog/admin) not on the site before this time
   ---
   Body: "## " / "### " headings, paragraphs (one line break = <br>), "- " and "1. " lists, "> " quotes,
   "![caption](img/1.jpg)", "[text](url)", "**bold**", "---", footnotes "[^1]" with "[^1]: title | url | checked".
@@ -32,7 +33,7 @@ import struct
 import subprocess
 import sys
 import urllib.request
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -350,14 +351,27 @@ def read_post(path):
     return meta
 
 
+def _due(p):
+    """A post from the admin page carries publish_at (its slot): it stays off the site until then."""
+    v = p.get("publish_at", "")
+    if not v:
+        return True
+    try:
+        now = datetime.fromtimestamp(float(os.environ["BLOG_NOW"]), timezone.utc) if os.environ.get("BLOG_NOW") else datetime.now(timezone.utc)  # tests
+        return datetime.fromisoformat(v) <= now
+    except ValueError:
+        return False
+
+
 def posts():
     out = []
     if os.path.isdir(POSTS):
         for name in os.listdir(POSTS):
             if name.endswith(".md"):
                 p = read_post(os.path.join(POSTS, name))
-                if p.get("draft", "").lower() not in ("yes", "true", "1"):
-                    out.append(p)
+                if p.get("draft", "").lower() in ("yes", "true", "1") or not _due(p):
+                    continue
+                out.append(p)
     out.sort(key=lambda p: p.get("date", ""), reverse=True)
     return out
 
