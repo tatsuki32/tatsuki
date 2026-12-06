@@ -77,6 +77,7 @@ LANG_NAMES = [("ja", "JA", "日本語"), ("en", "EN", "English"), ("ru", "RU", "
 # Translations live in desk/data/blog/i18n/<lang>/<slug>.md (same front matter, translated body) and
 # i18n/<lang>/ui.json (the interface words). i18n/ui.source.json holds the Japanese words and an English reference.
 I18N = os.path.join(DATA, "i18n")
+ASSET_V = datetime.now().strftime("%Y%m%d%H%M")  # changes every build, so browsers load new css and js
 _L = "ja"          # the language of the page being built
 _UI = {}
 _HOMES = {}        # lang -> /blog/<lang>/ for every language that has posts
@@ -509,12 +510,12 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
     locale = {"ja": "ja_JP", "en": "en_US", "ru": "ru_RU", "eo": "eo", "fr": "fr_FR", "ar": "ar_AR", "ta": "ta_IN", "sw": "sw_KE"}.get(_L, _L)
     full = title if title == TITLE else f"{title} | {TITLE}"
     feed = f'<link rel="alternate" type="application/rss+xml" title="{TITLE}" href="{BASE}/blog/feed.xml">'
-    js = "".join(f'<script src="{a}{s}" defer></script>' for s in scripts)
+    js = "".join(f'<script src="{a}{s}?v={ASSET_V}" defer></script>' for s in scripts)
     foot_sns = " · ".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
     return f"""<!DOCTYPE html><html lang="{_L}"{dir_attr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(full)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{BASE}{url}">
 <meta property="og:type" content="{kind}"><meta property="og:site_name" content="{TITLE}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{BASE}{url}"><meta property="og:image" content="{e(og)}"><meta property="og:locale" content="{locale}"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="{a}avatar.svg" type="image/svg+xml">{feed}<link rel="stylesheet" href="{a}blog.css">{alt_links}{head_extra}{i18n_js}
+<link rel="icon" href="{a}avatar.svg" type="image/svg+xml">{feed}<link rel="stylesheet" href="{a}blog.css?v={ASSET_V}">{alt_links}{head_extra}{i18n_js}
 <script src="/t.js" defer></script></head><body{' class="' + body_class + '"' if body_class else ''}>
 <div class="jungle" aria-hidden="true" id="top"></div>
 {menu}
