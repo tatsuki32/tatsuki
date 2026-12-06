@@ -216,6 +216,12 @@
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": ["-c", "cd desk && D=/tmp/claude/rfl-test && mkdir -p $D && for f in tasks habits routines routinelog wins; do [ -f $D/$f.json ] || cp data/$f.json $D/; done && REFLECT_FAKE=1 REFLECT_DIR=$D/reflect REFLECT_SITE=http://localhost:8794 REFLECT_KEY=test-reflect-key-0000000000 DESK_DATA_DIR=$D DESK_PORT=${PORT:-4772} exec python3 server.py"],
       "port": 4772
+    },
+    {
+      "name": "blog-mockup",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "4766", "--bind", "127.0.0.1", "--directory", "desk/data/blog/mockup"],
+      "port": 4766
     }
   ]
 }
