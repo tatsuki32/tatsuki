@@ -423,7 +423,10 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
     a = "/blog/assets/"
     c = conf()
     og = image or BASE + a + "og.png"
-    nav = (f'<nav><a href="{up}">記事</a><a href="{up}about/">プロフィール</a><a href="{up}chat/">無料相談</a>{lang_picker(langs or {})}</nav>')
+    nav = (f'<nav><a href="{up}">トップ</a><a href="{up}posts/">記事</a><a href="{up}about/">プロフィール</a><a class="hide-s" href="{up}chat/">無料相談</a>{lang_picker(langs or {})}</nav>')
+    menu = ('<details class="burger"><summary aria-label="メニュー"><span></span><span></span><span></span></summary><nav aria-label="メニュー">'
+            f'<a href="{up}">トップ</a><a href="{up}posts/">記事の一覧</a><a href="{up}about/">プロフィール</a><a href="{up}works/">作ったもの・アジト</a>'
+            f'<a href="{up}letter/">メルマガ</a><a href="{up}chat/">旅の無料相談</a><a href="{BASE}/">会社（Tany）</a><a href="#top" data-up>↑ ページの上へ</a></nav></details>')
     full = title if title == TITLE else f"{title} | {TITLE}"
     feed = f'<link rel="alternate" type="application/rss+xml" title="{TITLE}" href="{BASE}/blog/feed.xml">'
     js = "".join(f'<script src="{a}{s}" defer></script>' for s in scripts)
@@ -433,7 +436,8 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
 <meta property="og:type" content="{kind}"><meta property="og:site_name" content="{TITLE}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{BASE}{url}"><meta property="og:image" content="{e(og)}"><meta property="og:locale" content="ja_JP"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{a}avatar.svg" type="image/svg+xml">{feed}<link rel="stylesheet" href="{a}blog.css">{head_extra}
 <script src="/t.js" defer></script></head><body{' class="' + body_class + '"' if body_class else ''}>
-<div class="jungle" aria-hidden="true"></div>
+<div class="jungle" aria-hidden="true" id="top"></div>
+{menu}
 <header class="wrap top"><a class="brand" href="{up}"><img src="{a}avatar.svg" alt="" width="36" height="36"><span>{TITLE}<small>{SUB}</small></span></a>{nav}</header>
 {main}
 <div class="ground" aria-hidden="true"></div>
@@ -446,7 +450,7 @@ def letter(src, title="メルマガ（週に1回）", text="新しい記事と�
     return (f'<section class="letter" id="letter"><h2>{e(title)}</h2><p>{e(text)}</p>'
             f'<form method="post" action="/campus/subscribe"><input type="email" name="email" required placeholder="メールアドレス" aria-label="メールアドレス" autocomplete="email">'
             f'<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="from" value="{e(src)}">'
-            f'<button class="btn-ink">手紙を受け取る</button></form><small class="fine">確認のメールが届きます。いつでも1クリックで止められます。</small></section>')
+            f'<button class="btn-ink">手紙を受け取る</button></form><small class="fine">確認のメールが届きます。いつでも1クリックで止められます。 <a href="/blog/letter/">メルマガについて</a></small></section>')
 
 
 def memo(p, short=False):
@@ -457,9 +461,10 @@ def memo(p, short=False):
         for k, label in (("when", "いつ"), ("days", "日数"), ("cost", "費用")):
             if p.get(k):
                 items.append(f"<li>{label} <b>{e(p[k])}</b></li>")
-    items.append(f'<li><time datetime="{e(p.get("date"))}">{fmt(p.get("date"))}</time></li>')
+    upd = ""
     if not short and p.get("updated") and p.get("updated") != p.get("date"):
-        items.append(f"<li>更新 {fmt(p['updated'])}</li>")
+        upd = f'（更新日：<time datetime="{e(p["updated"])}">{fmt(p["updated"])}</time>）'
+    items.append(f'<li><time datetime="{e(p.get("date"))}">{fmt(p.get("date"))}</time>{upd}</li>')
     items.append(f"<li>{'' if short else '読む時間 '}{read_min(p['body'])}分</li>")
     return '<ul class="memo">' + "".join(items) + "</ul>"
 
@@ -470,7 +475,7 @@ def thumb(p):
 
 
 def item(p):
-    return f'<li class="item"><a href="/blog/{p["slug"]}/">{thumb(p)}<div><h3>{e(p["title"])}</h3>{memo(p, True)}</div></a></li>'
+    return f'<li class="item" data-date="{e(p["date"])}" data-views="{p.get("_views", 0)}"><a href="/blog/{p["slug"]}/">{thumb(p)}<div><h3>{e(p["title"])}</h3>{memo(p, True)}</div></a></li>'
 
 
 def tag_slug(t):
@@ -545,14 +550,21 @@ def post_page(p, all_posts, tags_of):
     rel.sort(key=lambda q: -len(set(tags_of[q["slug"]]) & set(tags)))
     related = ""
     if rel:
-        related = f'<section class="related"><h2 class="sec-h">似たタグの記事</h2><ul class="list">{"".join(item(q) for q in rel[:4])}</ul></section>'
+        related = f'<section class="related"><h2 class="sec-h">関連記事</h2><ul class="list">{"".join(item(q) for q in rel[:4])}</ul></section>'
     ld = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": p["title"], "datePublished": p.get("date"), "dateModified": p.get("updated") or p.get("date"),
           "author": {"@type": "Person", "name": conf().get("name_plain", "Tatsuki Mitsuhashi"), "url": BASE + "/blog/about/"}, "inLanguage": "ja",
           "mainEntityOfPage": f"{BASE}/blog/{p['slug']}/", "keywords": ", ".join(tags)}
     if p.get("_img"):
         ld["image"] = f"{BASE}/blog/{p['slug']}/{p['_img']}"
-    main = f"""<main class="wrap"><article class="narrow">
-<header class="article-head"><p class="crumb"><a href="/blog/">記事</a>{' › <a href="/blog/tags/' + tag_slug(tags[0]) + '/">' + e(tags[0]) + '</a>' if tags else ''}</p><h1 class="art-h1">{e(p["title"])}</h1>
+    pop = sorted([q for q in all_posts if q is not p], key=lambda q: (-q.get("_views", 0), q["date"]), reverse=False)[:4]
+    side_toc = ('<nav class="side-toc" aria-label="目次"><h2>目次</h2><ol>' + "".join(f'<li><a href="#{i}">{e(t)}</a></li>' for i, t in toc) + "</ol></nav>") if toc else ""
+    c = conf()
+    side = (f'<aside class="side" aria-label="サイドバー"><button type="button" class="widen" data-widen aria-pressed="false">本文を広げる</button>{side_toc}'
+            f'<section class="side-me"><img src="/blog/assets/avatar.svg" alt="" width="56" height="56" data-boing><b>{e(c.get("name", "三橋龍起"))}</b><small>{e(c.get("titles", ""))}</small><a href="/blog/about/">プロフィール</a></section>'
+            '<section class="side-pop"><h2>よく読まれている記事</h2><ol>' + "".join(f'<li><a href="/blog/{q["slug"]}/">{e(q["title"])}</a></li>' for q in pop) + '</ol></section>'
+            '<a class="side-letter" href="/blog/letter/">メルマガ（週に1回）を受け取る</a></aside>')
+    main = f"""<main class="wrap with-side"><article class="narrow">
+<header class="article-head"><p class="crumb"><a href="/blog/">トップ</a> › <a href="/blog/posts/">記事</a>{' › <a href="/blog/tags/' + tag_slug(tags[0]) + '/">' + e(tags[0]) + '</a>' if tags else ''}</p><h1 class="art-h1">{e(p["title"])}</h1>
 {memo(p)}{tagline(tags)}{share(p, "top")}</header>
 {hero}
 <div class="body art-body">
@@ -565,7 +577,8 @@ def post_page(p, all_posts, tags_of):
 {author_box()}
 {pager}
 {related}
-</article></main>"""
+</article>
+{side}</main>"""
     desc = lead or plain(p["body"])[:110]
     img = f"{BASE}/blog/{p['slug']}/{p['_img']}" if p.get("_img") else ""
     head = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>"
@@ -575,11 +588,12 @@ def post_page(p, all_posts, tags_of):
 def isles():
     return """<h2 class="sec-h">島めぐり</h2>
 <nav class="isles" aria-label="ブログの島">
-<a data-isle="posts" href="#list"><b>記事の島</b><small>持ち物・お金・言葉</small></a>
+<a data-isle="posts" href="/blog/posts/"><b>記事の島</b><small>記事の一覧</small></a>
 <a data-isle="about" href="/blog/about/"><b>たつきの家</b><small>プロフィール</small></a>
 <a data-isle="chat" href="/blog/chat/"><b>相談の島</b><small>旅の無料相談</small></a>
-<a data-isle="letter" href="#letter"><b>手紙の灯台</b><small>メルマガ</small></a>
-<a data-isle="made" href="https://tany.im/"><b>芽の島</b><small>つくったもの</small></a>
+<a data-isle="letter" href="/blog/letter/"><b>メルマガ</b><small>週に1回の手紙</small></a>
+<a data-isle="works" href="/blog/works/"><b>アジト</b><small>作ったもの</small></a>
+<a data-isle="made" href="https://tany.im/"><b>会社</b><small>Tany</small></a>
 </nav>"""
 
 
@@ -601,14 +615,74 @@ def home(all_posts, counts):
 <div class="wrap hello"><h1>世界を回りながら、<br>学んだことを手紙のように。</h1><p>ようこそ、タッツァニア共和国へ。持ち物、お金、言葉、人。旅と留学とノマド生活の、本当の数字と失敗をそのまま書いています。</p></div>
 </section>
 <main class="wrap">
-<div class="sec-row"><h2 class="sec-h">新着</h2><div class="order" role="group" aria-label="並べ方"><button type="button" aria-pressed="true" data-order="new">新しい順</button><button type="button" aria-pressed="false" data-order="old">古い順</button></div></div>
-<ul class="list" id="list">{"".join(item(p) for p in all_posts)}</ul>
+{order_row("新着")}
+<ul class="list cap" id="list" data-cap="3">{"".join(item(p) for p in all_posts)}</ul>
+<p class="more"><a class="btn-ink" href="/blog/posts/">記事の一覧を開く（{len(all_posts)}本）</a></p>
 <h2 class="sec-h">タグ</h2>
 {filters(counts)}
 {isles()}
 {letter("blog-home", text="新しい記事と、ブログに書かない話を手紙で届けます。")}
 </main>"""
     return shell(TITLE, main, desc="三橋龍起が世界を回りながら学んだことを書くブログ。旅・留学・ワーホリ・ノマド生活の、本当の数字と失敗。", url="/blog/", scripts=("world.js", "deco.js", "ui.js"))
+
+
+def order_row(title):
+    return (f'<div class="sec-row"><h2 class="sec-h" data-title-new="{e(title)}" data-title-pop="人気">{e(title)}</h2><div class="order" role="group" aria-label="並べ方">'
+            '<button type="button" aria-pressed="true" data-order="new">新しい順</button><button type="button" aria-pressed="false" data-order="old">古い順</button>'
+            '<button type="button" aria-pressed="false" data-order="pop">人気順</button></div></div>')
+
+
+def posts_page(all_posts, counts):
+    main = f"""<main class="wrap"><h1 class="tag-h">記事の一覧 <small>{len(all_posts)}本</small></h1>
+{order_row("すべての記事")}
+<ul class="list" id="list">{"".join(item(p) for p in all_posts)}</ul>
+<h2 class="sec-h">タグ</h2>
+{filters(counts)}
+{letter("blog-posts")}
+</main>"""
+    return shell("記事の一覧", main, desc=f"Tany Blog の記事 {len(all_posts)} 本。新しい順・古い順・人気順。", url="/blog/posts/")
+
+
+def letter_page():
+    main = f"""<main class="wrap"><article class="narrow">
+<header class="article-head"><h1 class="art-h1">メルマガ「地球キャンパス通信」</h1>
+<p class="lead">週に1回、世界のどこかから手紙を送ります。無料です。</p></header>
+<div class="body">
+<h2>届くもの</h2>
+<ul class="checks"><li>ブログの新しい記事のお知らせ</li><li>ブログには書かない、旅の途中の話と本当の数字</li><li>メルマガだけで読めるもの（限定の記事や資料）</li></ul>
+<h2>受け取り方</h2>
+<p>メールアドレスを入れて送ると、確認のメールが届きます。中のボタンを押すと登録が終わります。止めるときは、毎回のメールの下から1クリックです。</p>
+</div>
+{letter("blog-letter", "手紙を受け取る", "週に1回。いつでも止められます。")}
+<p>これまでの号は <a href="{BASE}/campus/">tany.im/campus</a> で読めます。</p>
+</article></main>"""
+    return shell("メルマガ", main, desc="週に1回の無料のメルマガ「地球キャンパス通信」。新しい記事と、ブログに書かない話。", url="/blog/letter/")
+
+
+WORK_STATES = {"open": "開業中", "sleep": "休眠中", "closed": "閉じた", "done": "終わった", "handed": "引き継いだ"}
+
+
+def works_page():
+    """Things he made, kept like hideouts (アジト): open, sleeping, or closed. From works.json (not in the public repo)."""
+    path = os.path.join(DATA, "works.json")
+    items = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else []
+    cards = []
+    for w in items:
+        if w.get("hide"):
+            continue
+        st = WORK_STATES.get(w.get("state", ""), "")
+        badge = f'<span class="st st-{e(w.get("state"))}">{e(st)}</span>' if st else ""
+        link = f'<a href="{e(w["url"])}" target="_blank" rel="noopener">見る</a>' if w.get("url") else ""
+        cards.append(f'<li class="work"><div class="work-top"><b>{e(w.get("name"))}</b>{badge}</div>'
+                     f'<p class="work-meta">{e(w.get("place", ""))}{" · " if w.get("place") and w.get("years") else ""}{e(w.get("years", ""))}</p>'
+                     f'<p>{e(w.get("what", ""))}</p>{link}</li>')
+    main = f"""<main class="wrap"><article class="narrow">
+<header class="article-head"><h1 class="art-h1">作ったもの・アジト</h1>
+<p class="lead">これまでに開いた店や会社、作ったもの。閉じたものも、アジトとして残しています。</p></header>
+<ul class="works">{"".join(cards) or "<li>準備中です。</li>"}</ul>
+<p>お仕事の相談は <a href="{BASE}/">tany.im</a> から。</p>
+</article></main>"""
+    return shell("作ったもの・アジト", main, desc="三橋龍起がこれまでに開いた店や会社、作ったもの。", url="/blog/works/")
 
 
 def tag_page(t, ps, counts):
@@ -676,6 +750,29 @@ def _write(rel, text):
         f.write(text)
 
 
+def page_views(days=90):
+    """Page views per post in the last 90 days, from the site's own counter (desk/data/site/events). Used for 人気順."""
+    folder = os.path.join(ROOT, "data", "site", "events")
+    out = {}
+    if not os.path.isdir(folder):
+        return out
+    since = f"{date.fromordinal(date.today().toordinal() - days):%Y-%m-%d}"
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".jsonl") or name[:10] < since:
+            continue
+        for line in open(os.path.join(folder, name), encoding="utf-8"):
+            if '"pv"' not in line:
+                continue
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            m = re.fullmatch(r"/blog/([a-z0-9-]+)/?", (r.get("p") or "").split("?")[0])
+            if r.get("e") == "pv" and m:
+                out[m.group(1)] = out.get(m.group(1), 0) + 1
+    return out
+
+
 def build():
     if not os.path.isdir(PUBLIC):
         raise SystemExit(f"No site folder at {PUBLIC}")
@@ -685,6 +782,9 @@ def build():
             raise SystemExit(f"{p['slug']}: needs title and date")
         img = p.get("image") or next(iter(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", p["body"])), "")
         p["_img"] = img if img and os.path.exists(os.path.join(POSTS, p["slug"], img)) else ""
+    views = page_views()
+    for p in all_posts:
+        p["_views"] = views.get(p["slug"], 0)
     tags_of = {p["slug"]: auto_tags(p) for p in all_posts}
     count = {}
     for ts in tags_of.values():
@@ -708,11 +808,14 @@ def build():
     for t, _ in counts:
         _write(f"tags/{t}/index.html", tag_page(t, [p for p in all_posts if t in tags_of[p["slug"]]], counts))
     _write("about/index.html", about_page())
+    _write("posts/index.html", posts_page(all_posts, counts))
+    _write("letter/index.html", letter_page())
+    _write("works/index.html", works_page())
     _write("chat/index.html", chat_page())
     _write("chat/thanks/index.html", chat_thanks())
     _write("feed.xml", feed(all_posts))
     today = f"{date.today():%Y-%m-%d}"
-    urls = [("/blog/", today), ("/blog/about/", today), ("/blog/chat/", today)]
+    urls = [("/blog/", today), ("/blog/posts/", today), ("/blog/about/", today), ("/blog/chat/", today), ("/blog/letter/", today), ("/blog/works/", today)]
     urls += [(f"/blog/{p['slug']}/", p.get("updated") or p["date"]) for p in all_posts]
     urls += [(f"/blog/tags/{tag_slug(t)}/", today) for t, _ in counts]
     _sitemap(urls)
