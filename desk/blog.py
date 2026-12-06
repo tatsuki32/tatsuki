@@ -770,29 +770,65 @@ def letter_page():
 
 
 WORK_STATES = {"open": "開業中", "sleep": "休眠中", "closed": "閉じた", "done": "終わった", "handed": "引き継いだ"}
+WORK_KINDS = {"shop": "お店", "company": "会社", "event": "イベント", "service": "サービス", "tool": "道具"}
+WORKS_IMG = os.path.join(DATA, "works")   # photos for the works page: desk/data/blog/works/<file>
+
+
+def work_cover(kind, i):
+    """A drawn cover in the blog's sticker style, used until a real photo is added."""
+    sky = ["#CFE9F7", "#FFF3C4", "#F9D3DF", "#D7E9D9", "#E6DBF6"][i % 5]
+    ink = "#22201C"
+    face = (f'<circle cx="150" cy="118" r="7" fill="#fff" stroke="{ink}" stroke-width="3"/><circle cx="178" cy="118" r="7" fill="#fff" stroke="{ink}" stroke-width="3"/>'
+            f'<circle cx="151" cy="118" r="3" fill="{ink}"/><circle cx="179" cy="118" r="3" fill="{ink}"/><path d="M156 132 Q164 140 172 132" fill="none" stroke="{ink}" stroke-width="3" stroke-linecap="round"/>'
+            '<ellipse cx="138" cy="130" rx="6" ry="3.5" fill="#F29CB7"/><ellipse cx="190" cy="130" rx="6" ry="3.5" fill="#F29CB7"/>')
+    if kind == "shop":
+        art = (f'<rect x="96" y="80" width="136" height="110" rx="6" fill="#FFF8E8" stroke="{ink}" stroke-width="4"/>'
+               f'<path d="M86 82 L242 82 L232 52 L96 52 Z" fill="#E8735A" stroke="{ink}" stroke-width="4" stroke-linejoin="round"/>'
+               f'<path d="M112 52 L106 82 M138 52 L134 82 M164 52 L164 82 M190 52 L194 82 M216 52 L222 82" stroke="#FFF8E8" stroke-width="7"/>'
+               f'<rect x="146" y="148" width="36" height="42" fill="#7FC8B8" stroke="{ink}" stroke-width="4"/>'
+               f'<path d="M60 190 Q70 150 80 190 M248 190 Q258 140 268 190" fill="#B9DFA8" stroke="{ink}" stroke-width="3"/>' + face)
+    elif kind == "event":
+        art = (f'<path d="M70 190 L258 190 L240 150 L88 150 Z" fill="#B48CE0" stroke="{ink}" stroke-width="4" stroke-linejoin="round"/>'
+               f'<rect x="120" y="70" width="88" height="60" rx="8" fill="#F5D34A" stroke="{ink}" stroke-width="4"/>'
+               + "".join(f'<circle cx="{x}" cy="172" r="12" fill="{c}" stroke="{ink}" stroke-width="3"/>' for x, c in ((100, "#F29CB7"), (134, "#7DB3F0"), (168, "#7FC8B8"), (202, "#E8735A"), (236, "#F5D34A")))
+               + face.replace('cy="118"', 'cy="98"').replace("M156 132 Q164 140 172 132", "M156 110 Q164 118 172 110").replace('cy="130"', 'cy="108"'))
+    elif kind in ("service", "tool"):
+        art = (f'<rect x="104" y="60" width="120" height="130" rx="18" fill="#7DB3F0" stroke="{ink}" stroke-width="4"/>'
+               f'<rect x="118" y="78" width="92" height="70" rx="8" fill="#FFF8E8" stroke="{ink}" stroke-width="3"/>'
+               f'<circle cx="164" cy="170" r="9" fill="#F5D34A" stroke="{ink}" stroke-width="3"/>' + face.replace('cy="118"', 'cy="108"').replace("M156 132 Q164 140 172 132", "M156 122 Q164 130 172 122").replace('cy="130"', 'cy="120"'))
+    else:  # company
+        art = (f'<rect x="110" y="50" width="108" height="140" rx="6" fill="#7DB3F0" stroke="{ink}" stroke-width="4"/>'
+               + "".join(f'<rect x="{x}" y="{y}" width="18" height="14" fill="#FFF8E8" stroke="{ink}" stroke-width="2"/>' for x in (124, 155, 186) for y in (64, 86))
+               + f'<rect x="150" y="160" width="28" height="30" fill="#E8735A" stroke="{ink}" stroke-width="4"/>' + face.replace('cy="118"', 'cy="126"').replace("M156 132 Q164 140 172 132", "M156 140 Q164 148 172 140").replace('cy="130"', 'cy="138"'))
+    return (f'<svg viewBox="0 0 328 220" role="img" aria-hidden="true" preserveAspectRatio="xMidYMid slice"><rect width="328" height="220" fill="{sky}"/>'
+            f'<circle cx="280" cy="40" r="18" fill="#F5D34A" stroke="{ink}" stroke-width="3"/><path d="M0 190 H328 V220 H0 Z" fill="#B9DFA8" stroke="{ink}" stroke-width="3"/>{art}</svg>')
 
 
 def works_page():
-    """Things he made, kept like hideouts (アジト): open, sleeping, or closed. From works.json (not in the public repo)."""
+    """Things he made (shops, companies, events, and later services), as a picture gallery. From works.json (not in the public repo)."""
     path = os.path.join(DATA, "works.json")
-    items = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else []
+    items = [w for w in (json.load(open(path, encoding="utf-8")) if os.path.exists(path) else []) if not w.get("hide")]
+    items.sort(key=lambda w: (not w.get("featured"), w.get("state") != "open"))
     cards = []
-    for w in items:
-        if w.get("hide"):
-            continue
+    for i, w in enumerate(items):
         st = WORK_STATES.get(w.get("state", ""), "")
         badge = f'<span class="st st-{e(w.get("state"))}">{e(st)}</span>' if st else ""
-        link = f'<a href="{e(w["url"])}" target="_blank" rel="noopener">見る</a>' if w.get("url") else ""
-        cards.append(f'<li class="work"><div class="work-top"><b>{e(w.get("name"))}</b>{badge}</div>'
-                     f'<p class="work-meta">{e(w.get("place", ""))}{" · " if w.get("place") and w.get("years") else ""}{e(w.get("years", ""))}</p>'
-                     f'<p>{e(w.get("what", ""))}</p>{link}</li>')
-    main = f"""<main class="wrap"><article class="narrow">
-<header class="article-head"><h1 class="art-h1">作ったもの・アジト</h1>
-<p class="lead">これまでに開いた店や会社、作ったもの。閉じたものも、アジトとして残しています。</p></header>
-<ul class="works">{"".join(cards) or "<li>準備中です。</li>"}</ul>
+        kind = WORK_KINDS.get(w.get("kind", ""), "")
+        img = w.get("image") or ""
+        cover = (f'<img src="/blog/works/{e(img)}" alt="{e(w.get("name"))}" loading="lazy" decoding="async">'
+                 if img and os.path.exists(os.path.join(WORKS_IMG, img)) else work_cover(w.get("kind", ""), i))
+        link = f'<a class="work-link" href="{e(w["url"])}" target="_blank" rel="noopener">くわしく見る</a>' if w.get("url") else ""
+        cls = "work featured" if w.get("featured") else "work"
+        cards.append(f'<li class="{cls}"><div class="work-cover">{cover}{badge}</div><div class="work-body">'
+                     f'<p class="work-kind">{e(kind)}</p><h2>{e(w.get("name"))}</h2>'
+                     f'<p class="work-meta">📍 {e(w.get("place", ""))}{" · " if w.get("place") and w.get("years") else ""}{e(w.get("years", ""))}</p>'
+                     f'<p>{e(w.get("what", ""))}</p>{link}</div></li>')
+    main = f"""<main class="wrap"><header class="article-head"><h1 class="art-h1">作ったもの・アジト</h1>
+<p class="lead">これまでに開いた店や会社、イベント。閉じたものも、アジトとして残しています。これから作る道具やサービスも、ここに並べていきます。</p></header>
+<ul class="works gallery">{"".join(cards) or "<li>準備中です。</li>"}</ul>
 <p>お仕事の相談は <a href="{BASE}/">tany.im</a> から。</p>
-</article></main>"""
-    return shell("作ったもの・アジト", main, desc="三橋龍起がこれまでに開いた店や会社、作ったもの。", url="/blog/works/")
+</main>"""
+    return shell("作ったもの・アジト", main, desc="三橋龍起がこれまでに開いた店や会社、イベント。", url="/blog/works/")
 
 
 def lang_home(lang_posts, have):
@@ -949,6 +985,14 @@ def build():
     _write("about/index.html", about_page())
     _write("posts/index.html", posts_page(all_posts, counts))
     _write("letter/index.html", letter_page())
+    if os.path.isdir(WORKS_IMG):
+        for name in os.listdir(WORKS_IMG):
+            if not name.startswith(".") and name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                os.makedirs(os.path.join(OUT, "works"), exist_ok=True)
+                with open(os.path.join(WORKS_IMG, name), "rb") as f:
+                    data = strip_meta(f.read())
+                with open(os.path.join(OUT, "works", name), "wb") as f:
+                    f.write(data)
     _write("works/index.html", works_page())
     _write("chat/index.html", chat_page())
     _write("chat/thanks/index.html", chat_thanks())
