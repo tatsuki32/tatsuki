@@ -602,6 +602,8 @@ def _anthropic_key():
 PROMPT = """You write meeting minutes for Tatsuki's Desk. The transcript below was made from a recording.
 Speakers' names appear as "Name: words" when known. Write in the language most of the meeting was spoken in: a Japanese
 meeting gets Japanese minutes, an English meeting English minutes; if that is unclear, use English. Keep names and terms as they were said.
+Summarizing means leaving out only what is not needed (small talk, repeats, filler, false starts), never making what matters
+vague: the bullets keep the specifics that were said (names, numbers, dates, reasons, what was said about each thing).
 Names are the most useful part of the record: never drop or generalize them. Every proper noun that is said (titles of
 books, manga, films and other works; people; places; companies, products, services, tools) must appear in "items" by name, and
 in the bullets where it belongs. When the talk lists things one by one, list every one by name: write "読みたい漫画：『アルテ』…",
@@ -620,8 +622,10 @@ Return only one JSON object with these keys:
 - "todos": a list of {"text": "...", "owner": "...", "due": "YYYY-MM-DD or empty"} for things someone agreed to do (may be empty)
 - "open": bullets of what was not decided or still has to be checked (may be empty)
 - "topics": a list of {"heading": "...", "points": ["..."]} for the flow of the talk, at most 8
-- "items": every named thing in the talk, in the order it came up, as {"name": "...", "note": "what was said about it, one short line"}
-  (works, people, places, products, services; may be empty; never merged into a category)
+- "items": every named thing in the talk, in the order it came up, as {"name": "...", "note": "what was said about it, one short line",
+  "sure": true or false} (works, people, places, products, services; may be empty; never merged into a category). "sure" is true
+  only when you know the thing and the name is written exactly as it is officially; any other title, or a name that may be
+  misheard, is false. Names that are not sure are looked up on the web afterwards.
 
 Transcript:
 """
@@ -630,6 +634,8 @@ Transcript:
 SOLO_PROMPT = """You write a short work memo for Tatsuki's Desk. The transcript below is one person (the owner) talking alone
 while working, made from a recording. It is not a meeting. Write in the language most of it was spoken in (Japanese talk gets a
 Japanese memo; if unclear, English). Keep names and terms as they were said.
+Summarizing means leaving out only what is not needed (small talk, repeats, filler, false starts), never making what matters
+vague: the bullets keep the specifics that were said (names, numbers, dates, reasons, what was said about each thing).
 Names are the most useful part of the record: never drop or generalize them. Every proper noun that is said (titles of
 books, manga, films and other works; people; places; companies, products, services, tools) must appear in "items" by name, and
 in the bullets where it belongs. When the talk lists things one by one, list every one by name: write "読みたい漫画：『アルテ』…",
@@ -647,8 +653,10 @@ Return only one JSON object with these keys:
 - "todos": a list of {"text": "...", "owner": "Me", "due": "YYYY-MM-DD or empty"} for what to do next (may be empty)
 - "open": bullets of questions left open (may be empty)
 - "topics": always empty
-- "items": every named thing in the talk, in the order it came up, as {"name": "...", "note": "what was said about it, one short line"}
-  (works, people, places, products, services; may be empty; never merged into a category)
+- "items": every named thing in the talk, in the order it came up, as {"name": "...", "note": "what was said about it, one short line",
+  "sure": true or false} (works, people, places, products, services; may be empty; never merged into a category). "sure" is true
+  only when you know the thing and the name is written exactly as it is officially; any other title, or a name that may be
+  misheard, is false. Names that are not sure are looked up on the web afterwards.
 
 Transcript:
 """
@@ -700,7 +708,74 @@ def summarize(text, title="", extra="", solo=False):
         parsed = json.loads(out[out.find("{"): out.rfind("}") + 1])
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return sanitize(parsed)
+    out = sanitize(parsed)
+    return check_names(out, title, key) if out else out
+
+
+LOOKUP_MAX = 30  # unsure names looked up per minute
+LOOKUP_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["results"], "properties": {"results": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["heard", "name", "url"],
+                               "properties": {"heard": {"type": "string"}, "name": {"type": "string"}, "url": {"type": "string"}}}}}}
+
+
+def _lookup(names, title, key):
+    """Claude with web search: {heard: (real name, url)} for the names it found a page for. Only the names, what was said
+    about each (one line) and the minute's title are sent, never the transcript."""
+    lst = "\n".join(f"- {n['name']}: {n['note']}" for n in names)
+    q = (f"These names come from a machine transcript of a talk titled \"{title}\". Speech recognition often mishears names, "
+         "so each may be written wrongly. For each one, search the web for the real work, person, place or product it most "
+         "likely is, using what was said about it. Accept it only when a page shows that name with matching details; url = "
+         "that page. Write the real name as it is officially written (in Japanese for Japanese works). If nothing matches, "
+         "name and url are empty. Never guess. heard = the name exactly as given below.\n" + lst)
+    body = {"model": MODEL, "max_tokens": 8000, "output_config": {"format": {"type": "json_schema", "schema": LOOKUP_SCHEMA}},
+            "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": min(2 * len(names), 20)}],
+            "messages": [{"role": "user", "content": q}]}
+    req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(body).encode("utf-8"),
+                                 headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=240) as r:
+        data = json.load(r)
+    raw = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
+    got = {}
+    for x in (json.loads(raw).get("results") or []):
+        heard, name, url = _line(x.get("heard"), 120), _line(x.get("name"), 120), _line(x.get("url"), 500)
+        if heard and name and re.match(r"^https?://", url):
+            got[heard] = (name, url)
+    return got
+
+
+GUESS = re.compile(r"[（(][^（()）]*か[）)]$")  # "青のみどろ（『青のミブロ』か）": Claude's own guess, still to be checked
+
+
+def check_names(s, title="", key=None):
+    """Names Claude was not sure of are looked up on the web. Found: the real name, what was heard and the page (in "items"),
+    and the heard form is replaced in the other bullets. Not found: marked as such. Any failure leaves the summary as it was."""
+    unsure = [t for t in s.get("items") or [] if not t.get("sure", True) or GUESS.search(t["name"])][:LOOKUP_MAX]
+    if not unsure or os.environ.get("MINUTES_FAKE") == "1" or not key:
+        return s
+    try:
+        got = _lookup(unsure, title, key)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return s
+    for t in unsure:
+        heard = t["name"]
+        if heard in got:
+            name, url = got[heard]
+            t.update(name=name, heard=GUESS.sub("", heard).strip() or heard, url=url, checked=True)
+        else:
+            t["checked"] = False
+
+    def fix(v):
+        for heard, (name, _) in got.items():
+            if len(heard) >= 2 and heard != name:
+                v = v.replace(heard, name)
+        return v
+    for k in ("summary", "decisions", "open"):
+        s[k] = [fix(x) for x in s.get(k) or []]
+    for tp in s.get("topics") or []:
+        tp["points"] = [fix(x) for x in tp.get("points") or []]
+        tp["heading"] = fix(tp["heading"])
+    s["purpose"] = fix(s.get("purpose", ""))
+    return s
 
 
 def sanitize(j):
@@ -722,7 +797,7 @@ def sanitize(j):
     items = []
     for t in (j.get("items") if isinstance(j.get("items"), list) else [])[:80]:
         if isinstance(t, dict) and _line(t.get("name"), 120):
-            items.append({"name": _line(t.get("name"), 120), "note": _line(t.get("note"), 300)})
+            items.append({"name": _line(t.get("name"), 120), "note": _line(t.get("note"), 300), "sure": t.get("sure") is not False})
     options = []
     for o in (j.get("options") if isinstance(j.get("options"), list) else [])[:8]:
         if isinstance(o, dict) and _line(o.get("option"), 200):
@@ -805,8 +880,17 @@ def items_md(h, items):
     """Every named thing (work, person, place, product) with what was said about it ('' when none)."""
     if not items:
         return ""
-    sep = "：" if h.get("purpose") in ("目的・決めること", "結論") else ": "
-    return f"## {h['items']}\n" + "\n".join("- " + t["name"] + (sep + t["note"] if t.get("note") else "") for t in items)
+    ja = h.get("purpose") in ("目的・決めること", "結論")
+    sep = "：" if ja else ": "
+
+    def name(t):
+        if t.get("checked") and t.get("url"):
+            src = f"[{'出典' if ja else 'source'}]({t['url'].replace(')', '%29').replace(' ', '%20')})"
+            return t["name"] + (f"（「{t['heard']}」と聞こえた・調べた{src}）" if ja else f" (heard as \"{t['heard']}\", looked up: {src})")
+        if t.get("checked") is False:
+            return t["name"] + ("（調べても分からず）" if ja else " (not found when looked up)")
+        return t["name"]
+    return f"## {h['items']}\n" + "\n".join("- " + name(t) + (sep + t["note"] if t.get("note") else "") for t in items)
 
 
 def _cell(v):

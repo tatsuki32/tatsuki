@@ -246,13 +246,31 @@ class Minutes(unittest.TestCase):
     def test_named_things_are_kept_by_name(self):
         s = minutes.sanitize({"title": "Manga", "summary": ["読みたい漫画を挙げた"], "decisions": [], "todos": [], "topics": [],
                               "items": [{"name": "『アルテ』", "note": "ルネサンスのフィレンツェの画家工房"}, {"name": ""}, "bad"]})
-        self.assertEqual(s["items"], [{"name": "『アルテ』", "note": "ルネサンスのフィレンツェの画家工房"}])
+        self.assertEqual(s["items"], [{"name": "『アルテ』", "note": "ルネサンスのフィレンツェの画家工房", "sure": True}])
         meeting = minutes.build_body(s, "transcript")
         self.assertIn("## 出てきた名前\n- 『アルテ』：ルネサンスのフィレンツェの画家工房", meeting)
         memo = minutes.build_body(s, "transcript", solo=True)
         self.assertIn("『アルテ』", memo)
         self.assertIn('"items"', minutes.PROMPT)
         self.assertIn('"items"', minutes.SOLO_PROMPT)
+
+    def test_unsure_names_are_looked_up(self):
+        s = minutes.sanitize({"title": "Manga", "summary": ["青のみどろを挙げた"], "topics": [], "items": [
+            {"name": "青のみどろ", "note": "幕末京都と新選組", "sure": False}, {"name": "ハー", "note": "最澄と空海", "sure": False},
+            {"name": "アルテ", "note": "フィレンツェ", "sure": True}, {"name": "スラン戦記（『アルスラーン戦記』か）", "note": "", "sure": True}]})
+        with mock.patch.dict(os.environ, {"MINUTES_FAKE": ""}), \
+                mock.patch.object(minutes, "_lookup", return_value={"青のみどろ": ("青のミブロ", "https://example.com/a"),
+                                                                     "スラン戦記（『アルスラーン戦記』か）": ("アルスラーン戦記", "https://example.com/b")}) as lk:
+            out = minutes.check_names(s, "Manga", "k")
+        self.assertEqual([n.get("heard", n["name"]) for n in lk.call_args[0][0]], ["青のみどろ", "ハー", "スラン戦記"])  # sure names are not looked up, own guesses are
+        self.assertEqual(out["summary"], ["青のミブロを挙げた"])
+        body = minutes.items_md(minutes.RECORD_JA, out["items"])
+        self.assertIn("- 青のミブロ（「青のみどろ」と聞こえた・調べた[出典](https://example.com/a)）：幕末京都と新選組", body)
+        self.assertIn("- ハー（調べても分からず）：最澄と空海", body)
+        self.assertIn("- アルスラーン戦記（「スラン戦記」と聞こえた", body)
+        with mock.patch.dict(os.environ, {"MINUTES_FAKE": ""}), mock.patch.object(minutes, "_lookup", side_effect=OSError):
+            s2 = minutes.sanitize({"title": "t", "items": [{"name": "x", "note": "", "sure": False}]})
+            self.assertNotIn("checked", minutes.check_names(s2, "t", "k")["items"][0])  # a failed lookup changes nothing
 
 
 if __name__ == "__main__":
