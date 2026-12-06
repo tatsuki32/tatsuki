@@ -13,7 +13,8 @@ A post taken back to drafts, or moved later, has its files removed again until i
 Requirements: https://claude.ai/artifact/CwcfWBobbiGCMNeHYLJhvN
 
   python3 desk/blog_admin.py status | once | library
-  python3 desk/blog_admin.py draft <post.md> [photo folder] [--into <id>]   a new draft (or that draft rewritten) in the admin page (for the owner to finish and queue)
+  python3 desk/blog_admin.py draft <post.md> [photo folder] [--into <id>]   a new draft (or that draft rewritten)
+  python3 desk/blog_admin.py queue <id>   put that draft in the next free slot (only when the owner asked) in the admin page (for the owner to finish and queue)
 Keys: keychain tatsuki-desk-blogadmin (= the Worker's BLOG_KEY); Claude's key is lifelog.api_key(). Tests use BLOGADMIN_URL and
 BLOGADMIN_KEY, DESK_BLOG_DIR / DESK_TANY_SITE for the folders, BLOGADMIN_DEPLOY=echo and BLOGADMIN_FAKE_AI=1.
 """
@@ -22,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -364,11 +366,37 @@ def watch():
 
 # ---------- a draft started on the Mac (from a voice memo, say) ----------
 
+def _orientation(data):
+    """The EXIF orientation of a JPEG (1 = upright), read by hand: sips does not always report it."""
+    i = data.find(b"Exif\x00\x00")
+    if data[:2] != b"\xff\xd8" or i < 0:
+        return 1
+    t = data[i + 6:]
+    e = "<" if t[:2] == b"II" else ">"
+    try:
+        off = struct.unpack(e + "I", t[4:8])[0]
+        for k in range(struct.unpack(e + "H", t[off:off + 2])[0]):
+            tag, _, _, val = struct.unpack(e + "HHI4s", t[off + 2 + 12 * k:off + 14 + 12 * k])
+            if tag == 0x112:
+                return struct.unpack(e + "H", val[:2])[0]
+    except struct.error:
+        pass
+    return 1
+
+
+# orientation -> sips steps that make the pixels upright (sips turns clockwise)
+_TURN = {2: ["-f", "horizontal"], 3: ["-r", "180"], 4: ["-f", "vertical"], 5: ["-r", "90", "-f", "horizontal"],
+         6: ["-r", "90"], 7: ["-r", "270", "-f", "horizontal"], 8: ["-r", "270"]}
+
+
 def _jpeg(path):
-    """Any photo -> a JPEG at most 1600 px on the long side, metadata stripped (sips, then strip_meta)."""
+    """Any photo -> an upright JPEG at most 1600 px on the long side, metadata stripped (sips, then strip_meta).
+    The pixels are turned first, because stripping the metadata also drops the "turn me" tag."""
     import tempfile
     out = os.path.join(tempfile.mkdtemp(), "p.jpg")
-    r = subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "85", "-Z", "1600", path, "--out", out], capture_output=True, text=True)
+    with open(path, "rb") as f:
+        turn = _TURN.get(_orientation(f.read(256 * 1024)), [])
+    r = subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "85", "-Z", "1600", *turn, path, "--out", out], capture_output=True, text=True)
     if r.returncode or not os.path.exists(out):
         raise RuntimeError(f"could not read the photo {path}")
     data = blog.strip_meta(open(out, "rb").read())
@@ -422,6 +450,9 @@ if __name__ == "__main__":
         into = a[a.index("--into") + 1] if "--into" in a else ""
         rest = [x for i, x in enumerate(a) if x != "--into" and (i == 0 or a[i - 1] != "--into")]
         print(json.dumps(draft(rest[1], rest[2] if len(rest) > 2 else "", into), ensure_ascii=False, indent=1))
+        sys.exit(0)
+    if a and a[0] == "queue" and len(a) == 2:  # only when the owner asked to post it
+        print(json.dumps(api("POST", f"drafts/{a[1]}/queue", {}), ensure_ascii=False))
         sys.exit(0)
     if not a or a[0] not in ("status", "once", "library"):
         print(__doc__)

@@ -101,6 +101,15 @@ class T(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(blog.POSTS, "hotel-life.md")))
         self.assertFalse(os.path.exists(os.path.join(blog.I18N, "en", "hotel-life.md")))
 
+    def test_orientation_is_read_so_photos_are_turned_upright(self):
+        import struct
+        ifd = struct.pack("<H", 1) + struct.pack("<HHI4s", 0x112, 3, 1, struct.pack("<H", 6) + b"\x00\x00") + b"\x00" * 4
+        exif = b"Exif\x00\x00" + b"II*\x00" + struct.pack("<I", 8) + ifd
+        jpeg = b"\xff\xd8\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif + b"\xff\xd9"
+        self.assertEqual(blog_admin._orientation(jpeg), 6)
+        self.assertEqual(blog_admin._TURN[6], ["-r", "90"])
+        self.assertEqual(blog_admin._orientation(JPEG), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
