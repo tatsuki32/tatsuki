@@ -7,6 +7,7 @@ moving world picture, one page per post, one page per tag, the profile, Travel c
 It never deploys by itself: `deploy` runs `npx wrangler deploy` only when the person asks for it.
 
   python3 desk/blog.py import-note <note key> <slug>   one note article -> posts/<slug>.md and its pictures
+  python3 desk/blog.py new <slug> [題]                 a new post to write (a draft until "draft:" is removed)
   python3 desk/blog.py build                           all posts -> public/blog/
   python3 desk/blog.py status
   python3 desk/blog.py deploy                          (asks nothing: run it only after the person said yes)
@@ -67,7 +68,9 @@ TAG_WORDS = {
     "キルギス": ["キルギス", "ビシュケク"],
 }
 AD_LINKS = r"a\.r10\.to|hb\.afl\.rakuten|amzn\.to|amazon\.[a-z.]+/[^)]*tag=|px\.a8\.net|af\.moshimo|click\.linksynergy|valuecommerce"
-LANG_NAMES = [("ja", "JA", "日本語")]  # versions in other languages are added here when they exist
+# The language marks in the header. A language without a version of the page shows "準備中".
+LANG_NAMES = [("ja", "JA", "日本語"), ("en", "EN", "English"), ("ru", "RU", "Русский"), ("eo", "EO", "Esperanto"), ("fr", "FR", "Français"),
+              ("ar", "AR", "العربية"), ("ta", "TA", "தமிழ்"), ("cy", "CY", "Cymraeg"), ("sw", "SW", "Kiswahili")]
 
 
 # ---------- note -> Markdown ----------
@@ -402,12 +405,25 @@ def fmt(d):
         return d or ""
 
 
-def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_class="", head_extra="", scripts=("ui.js",), up="/blog/"):
+def lang_picker(have):
+    """Language marks. Languages with a version are links; the others say "準備中" and do nothing."""
+    items = []
+    for code, mark, name in LANG_NAMES:
+        if code == "ja":
+            items.append(f'<li><a aria-current="true" href="{e(have.get("ja", "/blog/"))}"><span class="lm">{mark}</span> {name}</a></li>')
+        elif code in have:
+            items.append(f'<li><a href="{e(have[code])}" hreflang="{code}" lang="{code}"><span class="lm">{mark}</span> {name}</a></li>')
+        else:
+            items.append(f'<li><span class="soon" lang="{code}"><span class="lm">{mark}</span> {name} <small>準備中</small></span></li>')
+    return ('<details class="lang"><summary aria-label="言語を選ぶ"><span class="lm">JA</span><span class="lname"> 日本語</span></summary><ul>'
+            + "".join(items) + "</ul></details>")
+
+
+def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_class="", head_extra="", scripts=("deco.js", "ui.js"), up="/blog/", langs=None):
     a = "/blog/assets/"
     c = conf()
     og = image or BASE + a + "og.png"
-    lang = '<span class="lm">JA</span> 日本語'
-    nav = (f'<nav><a href="{up}">記事</a><a href="{up}about/">プロフィール</a><a href="{up}chat/">Travel chat</a></nav>')
+    nav = (f'<nav><a href="{up}">記事</a><a href="{up}about/">プロフィール</a><a href="{up}chat/">無料相談</a>{lang_picker(langs or {})}</nav>')
     full = title if title == TITLE else f"{title} | {TITLE}"
     feed = f'<link rel="alternate" type="application/rss+xml" title="{TITLE}" href="{BASE}/blog/feed.xml">'
     js = "".join(f'<script src="{a}{s}" defer></script>' for s in scripts)
@@ -417,8 +433,10 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
 <meta property="og:type" content="{kind}"><meta property="og:site_name" content="{TITLE}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{BASE}{url}"><meta property="og:image" content="{e(og)}"><meta property="og:locale" content="ja_JP"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{a}avatar.svg" type="image/svg+xml">{feed}<link rel="stylesheet" href="{a}blog.css">{head_extra}
 <script src="/t.js" defer></script></head><body{' class="' + body_class + '"' if body_class else ''}>
+<div class="jungle" aria-hidden="true"></div>
 <header class="wrap top"><a class="brand" href="{up}"><img src="{a}avatar.svg" alt="" width="36" height="36"><span>{TITLE}<small>{SUB}</small></span></a>{nav}</header>
 {main}
+<div class="ground" aria-hidden="true"></div>
 <footer class="wrap foot"><p>© {date.today().year} <a href="{BASE}/">Tany LLC</a> · <a href="{BASE}/privacy/">プライバシー</a> · <a href="{up}feed.xml">RSS</a>{' · ' + foot_sns if foot_sns else ''}</p></footer>
 {js}</body></html>
 """
@@ -466,9 +484,27 @@ def tagline(tags):
 def author_box():
     c = conf()
     sns = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
-    return (f'<section class="author"><img src="/blog/assets/avatar.svg" alt="" class="av"><div><h2>{e(c.get("name", "三橋龍起（Tany）"))}</h2>'
-            f'<p>{e(c.get("bio", ""))}</p><div class="links"><a href="/blog/about/">プロフィール</a>{sns}</div></div></section>'
-            '<section class="consult"><a class="btn-salmon" href="/blog/chat/">Travel chat：旅の相談を送る</a><small>フォームから送ると、メールで返事が届きます。</small></section>')
+    return (f'<section class="author"><img src="/blog/assets/avatar.svg" alt="" class="av" data-boing><div><p class="by">この記事を書いた人</p><h2>{e(c.get("name", "三橋龍起"))}</h2>'
+            f'<p class="titles">{e(c.get("titles", ""))}</p><p>{e(c.get("bio", ""))}</p><div class="links"><a href="/blog/about/">プロフィール</a>{sns}</div></div></section>'
+            '<section class="consult"><a class="btn-salmon" href="/blog/chat/">旅の無料相談を送る</a><small>旅・留学・ワーホリ・言葉のこと。フォームから送ると、メールで返事が届きます。</small></section>')
+
+
+def share(p, where):
+    """Share links. Each carries utm_source so the site's numbers show where readers came from."""
+    u = f"{BASE}/blog/{p['slug']}/"
+    q = urllib.request.quote
+    def to(src):
+        return q(f"{u}?utm_source={src}&utm_medium=social&utm_campaign=share", safe="")
+    t = q(p["title"], safe="")
+    links = [("X", f"https://x.com/intent/post?text={t}&url={to('x')}", "x"),
+             ("Facebook", f"https://www.facebook.com/sharer/sharer.php?u={to('facebook')}", "fb"),
+             ("LINE", f"https://social-plugins.line.me/lineit/share?url={to('line')}", "line"),
+             ("Threads", f"https://www.threads.net/intent/post?text={t}%20{to('threads')}", "th")]
+    a = "".join(f'<a class="sh sh-{k}" href="{e(h)}" target="_blank" rel="noopener" data-share-to="{k}">{n}</a>' for n, h, k in links)
+    a += f'<button type="button" class="sh sh-copy" data-copy="{e(u)}">リンクをコピー</button>'
+    a += f'<button type="button" class="sh sh-more" data-share="{e(u)}" data-title="{e(p["title"])}" hidden>Instagram など</button>'
+    head = "シェアする" if where == "top" else "読んでよかったら、シェアしてもらえるとうれしいです"
+    return f'<div class="share share-{where}"><p>{head}</p><div class="sh-row">{a}</div></div>'
 
 
 def post_page(p, all_posts, tags_of):
@@ -517,7 +553,7 @@ def post_page(p, all_posts, tags_of):
         ld["image"] = f"{BASE}/blog/{p['slug']}/{p['_img']}"
     main = f"""<main class="wrap"><article class="narrow">
 <header class="article-head"><p class="crumb"><a href="/blog/">記事</a>{' › <a href="/blog/tags/' + tag_slug(tags[0]) + '/">' + e(tags[0]) + '</a>' if tags else ''}</p><h1 class="art-h1">{e(p["title"])}</h1>
-{memo(p)}{tagline(tags)}</header>
+{memo(p)}{tagline(tags)}{share(p, "top")}</header>
 {hero}
 <div class="body art-body">
 {'<p class="lead">' + e(lead) + '</p>' if lead else ''}
@@ -525,6 +561,7 @@ def post_page(p, all_posts, tags_of):
 {body}
 {sources}
 </div>
+{share(p, "end")}
 {author_box()}
 {pager}
 {related}
@@ -540,51 +577,42 @@ def isles():
 <nav class="isles" aria-label="ブログの島">
 <a data-isle="posts" href="#list"><b>記事の島</b><small>持ち物・お金・言葉</small></a>
 <a data-isle="about" href="/blog/about/"><b>たつきの家</b><small>プロフィール</small></a>
-<a data-isle="chat" href="/blog/chat/"><b>相談の島</b><small>Travel chat</small></a>
+<a data-isle="chat" href="/blog/chat/"><b>相談の島</b><small>旅の無料相談</small></a>
 <a data-isle="letter" href="#letter"><b>手紙の灯台</b><small>メルマガ</small></a>
 <a data-isle="made" href="https://tany.im/"><b>芽の島</b><small>つくったもの</small></a>
 </nav>"""
 
 
 def filters(counts, here=None):
+    """A tag cloud: every tag, bigger when more posts have it, in the island colors."""
     cur0 = ' aria-current="true"' if here is None else ""
-    a = '<nav class="filters" aria-label="タグ">' + f'<a href="/blog/"{cur0}>すべて</a>'
-    def chip(t, n):
+    a = '<nav class="filters cloud" aria-label="タグ">' + f'<a href="/blog/"{cur0}>すべて</a>'
+    top = max([n for _, n in counts] or [1])
+    for i, (t, n) in enumerate(counts):
         cur = ' aria-current="true"' if t == here else ""
-        return f'<a href="/blog/tags/{tag_slug(t)}/"{cur}>#{e(t)} <small>{n}</small></a>'
-    main = [(t, n) for t, n in counts if n >= 2 or t == here]
-    rest = [(t, n) for t, n in counts if (t, n) not in main]
-    a += "".join(chip(t, n) for t, n in main)
-    if rest:
-        a += f'<details><summary>ほかのタグ {len(rest)}</summary>' + "".join(chip(t, n) for t, n in rest) + "</details>"
+        size = 3 if n == top and n > 1 else (2 if n > 1 else 1)
+        a += f'<a class="t{size} c{i % 6}" href="/blog/tags/{tag_slug(t)}/"{cur}>#{e(t)} <small>{n}</small></a>'
     return a + "</nav>"
 
 
 def home(all_posts, counts):
-    top = all_posts[0] if all_posts else None
-    card = ""
-    if top:
-        img = f'<img src="/blog/{top["slug"]}/{e(top["_img"])}" alt="" decoding="async">' if top.get("_img") else '<div class="ph"></div>'
-        lead = top.get("lead") or plain(top["body"])[:90] + "…"
-        card = f'<a class="postcard" href="/blog/{top["slug"]}/"><div class="photo">{img}</div><div>{memo(top, True)}<h2>{e(top["title"])}</h2><p>{e(lead)}</p></div></a>'
     main = f"""<section class="worldwrap" aria-label="タッツァニア共和国">
 <div class="worldbox"><svg id="world" role="img" aria-label="赤い髪の龍起といろいろな人が、顔のある建物の並ぶ小さな星を歩いている絵"></svg></div>
 <div class="wrap hello"><h1>世界を回りながら、<br>学んだことを手紙のように。</h1><p>ようこそ、タッツァニア共和国へ。持ち物、お金、言葉、人。旅と留学とノマド生活の、本当の数字と失敗をそのまま書いています。</p></div>
 </section>
 <main class="wrap">
-{card}
-<h2 class="sec-h">記事とタグ</h2>
+<div class="sec-row"><h2 class="sec-h">新着</h2><div class="order" role="group" aria-label="並べ方"><button type="button" aria-pressed="true" data-order="new">新しい順</button><button type="button" aria-pressed="false" data-order="old">古い順</button></div></div>
+<ul class="list" id="list">{"".join(item(p) for p in all_posts)}</ul>
+<h2 class="sec-h">タグ</h2>
 {filters(counts)}
-<p class="hint">タグは記事から自動でできます。多いものから並びます。</p>
-<ul class="list" id="list">{"".join(item(p) for p in all_posts[1:])}</ul>
 {isles()}
 {letter("blog-home", text="新しい記事と、ブログに書かない話を手紙で届けます。")}
 </main>"""
-    return shell(TITLE, main, desc="三橋龍起が世界を回りながら学んだことを書くブログ。旅・留学・ワーホリ・ノマド生活の、本当の数字と失敗。", url="/blog/", scripts=("world.js", "ui.js"))
+    return shell(TITLE, main, desc="三橋龍起が世界を回りながら学んだことを書くブログ。旅・留学・ワーホリ・ノマド生活の、本当の数字と失敗。", url="/blog/", scripts=("world.js", "deco.js", "ui.js"))
 
 
 def tag_page(t, ps, counts):
-    main = f"""<main class="wrap"><h1 class="tag-h">#{e(t)}</h1>
+    main = f"""<main class="wrap"><h1 class="tag-h">#{e(t)} <small>{len(ps)}本</small></h1>
 {filters(counts, t)}
 <ul class="list">{"".join(item(p) for p in ps)}</ul>
 {letter("blog-tag")}
@@ -601,7 +629,7 @@ def about_page():
 
 def chat_page():
     main = """<main class="wrap"><article class="narrow">
-<header class="article-head"><h1 class="art-h1">Travel chat</h1><p class="lead">旅、留学、ワーホリ、ノマド生活のことを気軽に送ってください。読んだらメールで返事をします。</p></header>
+<header class="article-head"><h1 class="art-h1">旅の無料相談</h1><p class="lead">旅、留学、ワーホリ、ノマド生活、言葉の勉強のことを気軽に送ってください。読んだらメールで返事をします。お金はかかりません。</p></header>
 <form class="chatform" method="post" action="/blog/chat">
 <label>お名前<input name="name" autocomplete="name" maxlength="80"></label>
 <label>メールアドレス<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
@@ -612,7 +640,7 @@ def chat_page():
 <small class="fine">送った内容は返事をするためだけに使います。送ったことの控えがメールで届きます。</small>
 </form>
 </article></main>"""
-    return shell("Travel chat", main, desc="旅・留学・ワーホリ・ノマド生活の相談を送るフォーム。", url="/blog/chat/")
+    return shell("旅の無料相談", main, desc="旅・留学・ワーホリ・ノマド生活・言葉の勉強の相談を、無料で送れるフォーム。", url="/blog/chat/")
 
 
 def chat_thanks():
@@ -693,6 +721,63 @@ def build():
         print(f"  {p['slug']}: {', '.join(tags_of[p['slug']])}")
 
 
+TEMPLATE = """---
+title: {title}
+slug: {slug}
+date: {today}
+updated: {today}
+place:
+when:
+cost:
+days:
+tags:
+lead:
+image:
+note:
+draft: yes
+---
+最初の段落。ここに書いた文がそのまま記事になります。
+改行1つは、そのまま改行になります。
+
+空の行で、段落が分かれます。
+
+## 大きい見出し（目次に出ます）
+
+### 小さい見出し
+
+- 箇条書きは「- 」で始めます
+- **太字** と [リンクの文字](https://example.com)
+
+1. 番号つきの箇条書き
+1. 2つめ
+
+> 引用は「> 」で始めます
+
+![写真の説明（場所、年月）](img/1.jpg)
+
+数字や制度には出典の番号を付けます[^1]。
+
+#ハッシュタグ を書くと、記事のタグになります
+
+[^1]: 資料の題（発行元、年月） | https://example.com | {today_dot} に確認
+"""
+
+
+def new_post(slug, title=""):
+    """A new post file with every field and a short example of each way of writing. It stays a draft until draft: is removed."""
+    if not re.fullmatch(r"[a-z0-9-]{3,60}", slug):
+        raise SystemExit("slug: 半角の小文字・数字・ハイフンで3〜60字（例：vietnam-budget）")
+    path = os.path.join(POSTS, slug + ".md")
+    if os.path.exists(path):
+        raise SystemExit(f"{slug}.md はもうあります")
+    os.makedirs(os.path.join(POSTS, slug, "img"), exist_ok=True)
+    t = date.today()
+    open(path, "w", encoding="utf-8").write(TEMPLATE.format(title=title or "題をここに", slug=slug, today=f"{t:%Y-%m-%d}", today_dot=f"{t:%Y.%m.%d}"))
+    print(path)
+    print(f"写真は {os.path.join(POSTS, slug, 'img')} に入れて ![説明](img/ファイル名) と書きます。")
+    print("書けたら draft: yes の行を消して、python3 desk/blog.py build で http://localhost:4765/blog/ に出ます。")
+
+
 def status():
     for p in posts():
         print(p.get("date"), p["slug"], read_min(p["body"]), "min", "|", ", ".join(auto_tags(p)))
@@ -704,10 +789,12 @@ def deploy():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("import-note", "build", "status", "deploy"):
+    if not a or a[0] not in ("import-note", "new", "build", "status", "deploy"):
         print(__doc__)
         sys.exit(1)
     if a[0] == "import-note":
         import_note(a[1], a[2], force="--force" in a)
+    elif a[0] == "new":
+        new_post(a[1], " ".join(a[2:]))
     else:
         {"build": build, "status": status, "deploy": deploy}[a[0]]()
