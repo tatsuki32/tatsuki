@@ -222,6 +222,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "4766", "--bind", "127.0.0.1", "--directory", "desk/data/blog/mockup"],
       "port": 4766
+    },
+    {
+      "name": "tany-site-static",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "4765", "--bind", "127.0.0.1", "--directory", "desk/data/tany/site/public"],
+      "port": 4765
     }
   ]
 }

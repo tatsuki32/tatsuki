@@ -1,0 +1,713 @@
+#!/usr/bin/env python3
+"""Tatsuki's Desk — Tany Blog, built into tany.im/blog/.
+
+Posts are small Markdown files in desk/data/blog/posts/<slug>.md (outside git, backed up privately). This script
+turns them into static pages inside the tany.im site (desk/data/tany/site/public/blog/): the home page with the
+moving world picture, one page per post, one page per tag, the profile, Travel chat, an RSS feed and the sitemap.
+It never deploys by itself: `deploy` runs `npx wrangler deploy` only when the person asks for it.
+
+  python3 desk/blog.py import-note <note key> <slug>   one note article -> posts/<slug>.md and its pictures
+  python3 desk/blog.py build                           all posts -> public/blog/
+  python3 desk/blog.py status
+  python3 desk/blog.py deploy                          (asks nothing: run it only after the person said yes)
+
+Post file:
+  ---
+  title: ...            slug, date (YYYY-MM-DD, when first written), updated, place, when, cost, days
+  tags: 持ち物, お金    optional; otherwise tags come from the words in the post (auto_tags)
+  lead: ...             one line under the title; otherwise the first paragraph
+  image: img/1.jpg      the picture for the top and for sharing; otherwise the first picture
+  note: https://...     where the post first appeared
+  ---
+  Body: "## " / "### " headings, paragraphs (one line break = <br>), "- " and "1. " lists, "> " quotes,
+  "![caption](img/1.jpg)", "[text](url)", "**bold**", "---", footnotes "[^1]" with "[^1]: title | url | checked".
+"""
+import html
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import urllib.request
+from datetime import date, datetime
+from html.parser import HTMLParser
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.environ.get("DESK_BLOG_DIR") or os.path.join(ROOT, "data", "blog")
+POSTS = os.path.join(DATA, "posts")
+ASSETS = os.path.join(DATA, "assets")      # blog.css, world.js, ui.js, avatar.svg, author.jpg
+CONF = os.path.join(DATA, "site.json")     # bio, SNS links, profile page body (not in the public repo)
+SITE = os.environ.get("DESK_TANY_SITE") or os.path.join(ROOT, "data", "tany", "site")
+PUBLIC = os.path.join(SITE, "public")
+OUT = os.path.join(PUBLIC, "blog")
+BASE = "https://tany.im"
+TITLE = "Tany Blog"
+SUB = "三橋龍起が世界を回って学んだこと"
+UA = "Mozilla/5.0 (Macintosh) TanyBlog/1"
+
+# Tags grow from the words in each post (Scrapbox style): a tag is used when its words show up often enough.
+TAG_WORDS = {
+    "持ち物": ["持ち物", "荷物", "リュック", "バックパック", "パッキング"],
+    "お金": ["お金", "費用", "円", "ドル", "予算", "節約", "給料", "時給", "物価"],
+    "言葉": ["言語", "語学", "単語", "発音", "文法", "ロシア語", "英語", "エスペラント"],
+    "留学": ["留学", "奨学金"],
+    "トビタテ": ["トビタテ"],
+    "ワーホリ": ["ワーキングホリデー", "ワーホリ"],
+    "オーストラリア": ["オーストラリア", "シドニー", "メルボルン", "ブリスベン"],
+    "世界一周": ["世界一周"],
+    "一人旅": ["一人旅", "1人旅", "ひとり旅"],
+    "安全": ["ぼったくり", "詐欺", "トラブル", "安全", "スリ"],
+    "ノマド": ["ノマド"],
+    "ADHD": ["ADHD"],
+    "経営": ["経営", "起業", "経営者"],
+    "ZEN大学": ["ZEN大学"],
+    "ベトナム": ["ベトナム", "ホーチミン", "ハノイ"],
+    "キルギス": ["キルギス", "ビシュケク"],
+}
+AD_LINKS = r"a\.r10\.to|hb\.afl\.rakuten|amzn\.to|amazon\.[a-z.]+/[^)]*tag=|px\.a8\.net|af\.moshimo|click\.linksynergy|valuecommerce"
+LANG_NAMES = [("ja", "JA", "日本語")]  # versions in other languages are added here when they exist
+
+
+# ---------- note -> Markdown ----------
+
+class _Note(HTMLParser):
+    """note's article HTML -> our small Markdown. Keeps the writer's words as they are."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.buf, self.stack, self.lists = [], [], [], []
+        self.links, self.imgs, self.fig, self.cap, self.inquote = [], [], None, None, False
+
+    def _flush(self, prefix=""):
+        text = "".join(self.buf).strip("\n")
+        self.buf = []
+        lines = [l.rstrip() for l in text.split("\n")]
+        text = "\n".join(lines).strip()
+        if not text.replace("　", "").strip():
+            return
+        if self.inquote:
+            prefix = "> "
+        self.out.append("\n".join(prefix + l for l in text.split("\n")))
+
+    def handle_starttag(self, tag, a):
+        a = dict(a)
+        if tag in ("strong", "b"):
+            self.buf.append("**")
+        elif tag == "em":
+            self.buf.append("*")
+        elif tag == "br":
+            self.buf.append("\n")
+        elif tag == "a":
+            self.links.append(a.get("href") or "")
+            self.buf.append("[")
+        elif tag in ("ul", "ol"):
+            self.lists.append([tag, 0])
+        elif tag == "li":
+            self.lists[-1][1] += 1
+        elif tag == "figure":
+            self.fig = {"img": None, "cap": "", "src": a.get("data-src"), "kind": a.get("embedded-service") or ""}
+        elif tag == "img" and self.fig is not None:
+            self.fig["img"] = a.get("src")
+        elif tag == "figcaption":
+            self.cap = []
+        elif tag == "blockquote":
+            self.inquote = True
+        elif tag == "hr":
+            self.out.append("---")
+        self.stack.append(tag)
+
+    def handle_endtag(self, tag):
+        while self.stack and self.stack[-1] != tag:
+            self.stack.pop()
+        if self.stack:
+            self.stack.pop()
+        if tag in ("strong", "b"):
+            self.buf.append("**")
+        elif tag == "em":
+            self.buf.append("*")
+        elif tag == "a":
+            href = self.links.pop() if self.links else ""
+            self.buf.append(f"]({href})" if href else "]")
+        elif tag in ("h2", "h3"):
+            t = "".join(self.buf).replace("\n", " ").strip()
+            self.buf = []
+            if t:
+                self.out.append(("## " if tag == "h2" else "### ") + t)
+        elif tag == "p":
+            if self.lists and "li" in self.stack:
+                return
+            if self.cap is not None:
+                return
+            self._flush()
+        elif tag == "li":
+            kind, n = self.lists[-1]
+            t = "".join(self.buf).strip().replace("\n", " ")
+            self.buf = []
+            if t:
+                self.out.append(("1. " if kind == "ol" else "- ") + t)
+        elif tag in ("ul", "ol"):
+            self.lists.pop()
+        elif tag == "figcaption":
+            if self.fig is not None:
+                self.fig["cap"] = "".join(self.cap).strip()
+            self.cap = None
+        elif tag == "blockquote":
+            self._flush()
+            self.inquote = False
+        elif tag == "figure":
+            f, self.fig = self.fig, None
+            if f and f["img"]:
+                self.imgs.append(f["img"])
+                self.out.append(f"![{f['cap'].replace(']', '')}](img/{len(self.imgs)}.jpg)")
+            elif f and f.get("src") and f["src"].startswith("http"):  # an embedded file or page: keep it as a link
+                label = {"googleDriveFile": "資料を開く（Google ドライブ）"}.get(f["kind"], "リンクを開く")
+                self.out.append(f"[{label}]({f['src']})")
+            elif f and f["cap"]:
+                self.out.append("> " + f["cap"])
+
+    def handle_data(self, d):
+        if "table-of-contents" in self.stack:
+            return
+        if self.fig is not None and self.fig.get("src") and self.cap is None:
+            return  # the preview card of an embedded page: the link is kept, its text is not
+        if self.cap is not None:
+            self.cap.append(d)
+        else:
+            self.buf.append(d)
+
+
+def note_to_md(body):
+    p = _Note()
+    p.feed(body)
+    p.close()
+    md = "\n\n".join(p.out)
+    md = re.sub(r"\*\*\s*\*\*", "", md)
+    md = re.sub(r"\n(- |1\. )([^\n]*)\n\n(?=- |1\. )", lambda m: "\n" + m.group(1) + m.group(2) + "\n", md)
+    for _ in range(3):
+        md = re.sub(r"^((?:- |1\. ).*)\n\n(?=(?:- |1\. ))", r"\1\n", md, flags=re.M)
+    md = re.sub(r"\n{3,}", "\n\n", md).strip()
+    return md, p.imgs
+
+
+def strip_meta(data):
+    """Drops EXIF and the like (where a photo was taken) from a JPEG or PNG. The picture itself is not touched."""
+    if data[:2] == b"\xff\xd8":
+        out, i = bytearray(b"\xff\xd8"), 2
+        while i < len(data) - 4 and data[i] == 0xFF:
+            marker = data[i + 1]
+            if marker == 0xDA:  # start of scan: the picture data follows
+                out += data[i:]
+                return bytes(out)
+            n = struct.unpack(">H", data[i + 2:i + 4])[0]
+            if not (0xE1 <= marker <= 0xEF or marker == 0xFE):  # keep APP0 (JFIF) and the real segments
+                out += data[i:i + 2 + n]
+            i += 2 + n
+        return bytes(out) if len(out) > 2 else data
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        out, i = bytearray(data[:8]), 8
+        while i < len(data):
+            n = struct.unpack(">I", data[i:i + 4])[0]
+            kind = data[i + 4:i + 8]
+            if kind not in (b"eXIf", b"tEXt", b"iTXt", b"zTXt"):
+                out += data[i:i + 12 + n]
+            i += 12 + n
+        return bytes(out)
+    return data
+
+
+def _get(url, tries=4):
+    import time
+    for n in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except Exception:
+            if n == tries - 1:
+                raise
+            time.sleep(2 * (n + 1))
+
+
+def import_note(key, slug, force=False):
+    if not re.fullmatch(r"n[0-9a-f]{12}", key) or not re.fullmatch(r"[a-z0-9-]{3,60}", slug):
+        raise SystemExit("usage: import-note <note key like n0123456789ab> <slug like my-post>")
+    path = os.path.join(POSTS, slug + ".md")
+    if os.path.exists(path) and not force:
+        raise SystemExit(f"{slug}.md is already there (it may have your edits). Use --force to write it again.")
+    cache = os.path.join(DATA, "note", key + ".json")
+    if os.path.exists(cache):
+        d = json.load(open(cache, encoding="utf-8"))["data"]
+    else:
+        raw = _get(f"https://note.com/api/v3/notes/{key}")
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        open(cache, "wb").write(raw)
+        d = json.loads(raw)["data"]
+    md, imgs = note_to_md(d.get("body") or "")
+    pics = os.path.join(POSTS, slug, "img")
+    os.makedirs(pics, exist_ok=True)
+    for n, src in enumerate(imgs, 1):
+        url = src.split("?")[0] + "?width=1600"
+        open(os.path.join(pics, f"{n}.jpg"), "wb").write(strip_meta(_get(url)))
+    eye, cover = d.get("eyecatch"), ""
+    if eye:
+        data = strip_meta(_get(eye.split("?")[0] + "?width=1600"))
+        cover = "cover.png" if data[:4] == b"\x89PNG" else "cover.jpg"
+        open(os.path.join(pics, cover), "wb").write(data)
+    when = (d.get("publish_at") or "")[:10]
+    user = (d.get("user") or {}).get("urlname") or ""
+    head = ["---", f"title: {d.get('name', '').strip()}", f"slug: {slug}", f"date: {when}", f"updated: {date.today():%Y-%m-%d}",
+            "place: ", "when: ", "cost: ", "days: ", "tags: ", "lead: ", "image: " + ("img/" + cover if eye else ""),
+            f"note: https://note.com/{user}/n/{key}" if user else "note: ", "---", ""]
+    open(path, "w", encoding="utf-8").write("\n".join(head) + md + "\n")
+    print(f"{slug}: {len(md)} chars, {len(imgs)} pictures")
+
+
+# ---------- reading posts ----------
+
+def read_post(path):
+    src = open(path, encoding="utf-8").read()
+    meta, body = {}, src
+    m = re.match(r"---\n(.*?)\n---\n?(.*)", src, flags=re.S)
+    if m:
+        for line in m.group(1).split("\n"):
+            k, _, v = line.partition(":")
+            meta[k.strip()] = v.strip()
+        body = m.group(2)
+    meta.setdefault("slug", os.path.splitext(os.path.basename(path))[0])
+    meta["body"] = body
+    return meta
+
+
+def posts():
+    out = []
+    if os.path.isdir(POSTS):
+        for name in os.listdir(POSTS):
+            if name.endswith(".md"):
+                p = read_post(os.path.join(POSTS, name))
+                if p.get("draft", "").lower() not in ("yes", "true", "1"):
+                    out.append(p)
+    out.sort(key=lambda p: p.get("date", ""), reverse=True)
+    return out
+
+
+def plain(md):
+    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", md)
+    t = re.sub(r"\[\^\d+\]:.*", "", t)
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"[#>*`\-]|\[\^\d+\]", "", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def auto_tags(p, limit=6):
+    if p.get("tags"):
+        return [t.strip().lstrip("#") for t in re.split(r"[,、]", p["tags"]) if t.strip()]
+    text = p.get("title", "") * 3 + plain(p["body"])
+    found = re.findall(r"(?<![\w#])#([^\s#、。,]{1,20})", p["body"])  # tags written in the post itself
+    score = {}
+    for tag, words in TAG_WORDS.items():
+        n = sum(text.count(w) for w in words)
+        if n >= 3 or any(w in p.get("title", "") for w in words):
+            score[tag] = n
+    tags = list(dict.fromkeys(sorted(score, key=lambda t: -score[t]) + found))
+    return tags[:limit]
+
+
+def read_min(md):
+    return max(1, round(len(plain(md)) / 500))
+
+
+# ---------- Markdown -> HTML ----------
+
+def _inline(s, notes):
+    e = html.escape(s, quote=False)
+    e = re.sub(r"\[\^(\d+)\]", lambda m: f'<sup><a href="#s{m.group(1)}">[{m.group(1)}]</a></sup>' if m.group(1) in notes else "", e)
+
+    def link(m):
+        text, url = m.group(1), html.unescape(m.group(2)).strip()
+        if not re.match(r"^(https?://|/|#|mailto:)", url):
+            return text
+        ext = url.startswith("http") and not url.startswith(BASE)
+        rel = ' target="_blank" rel="noopener"' if ext else ""
+        return f'<a href="{html.escape(url)}"{rel}>{text or html.escape(url)}</a>'
+    e = re.sub(r"\[([^\]]*)\]\(([^)\s]+)\)", link, e)
+    e = re.sub(r"(?<![\"'=>])(https?://[^\s<>()]+)", lambda m: f'<a href="{m.group(1)}" target="_blank" rel="noopener">{m.group(1)}</a>', e)
+    e = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", e)
+    e = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", e)
+    return e
+
+
+def render(md, prefix=""):
+    """Body HTML, the headings for the table of contents, the footnotes and the pictures."""
+    notes = {}
+    for m in re.finditer(r"^\[\^(\d+)\]:\s*(.+)$", md, flags=re.M):
+        notes[m.group(1)] = m.group(2)
+    md = re.sub(r"^\[\^\d+\]:.*$", "", md, flags=re.M)
+    out, toc, pics, n_h = [], [], [], 0
+    blocks = re.split(r"\n\s*\n", md.strip())
+    for b in blocks:
+        b = b.strip("\n")
+        if not b.strip():
+            continue
+        lines = b.split("\n")
+        if all(re.fullmatch(r"(#[^#\s]+\s*)+", l.strip()) for l in lines):
+            continue  # a line of hashtags: they become the post's tags, not text
+        if b.strip() == "---":
+            out.append('<hr>')
+        elif re.match(r"^#{2,3} ", b):
+            for line in lines:
+                lvl = 2 if line.startswith("## ") else 3
+                t = line[lvl + 1:].strip()
+                n_h += 1
+                hid = f"h{n_h}"
+                if lvl == 2:
+                    toc.append((hid, plain(t)))
+                out.append(f'<h{lvl} id="{hid}">{_inline(t, notes)}</h{lvl}>')
+        elif all(re.match(r"^- ", l) for l in lines):
+            out.append("<ul>" + "".join(f"<li>{_inline(l[2:], notes)}</li>" for l in lines) + "</ul>")
+        elif all(re.match(r"^\d+\. ", l) for l in lines):
+            out.append("<ol>" + "".join("<li>" + _inline(re.sub(r"^\d+\. ", "", l), notes) + "</li>" for l in lines) + "</ol>")
+        elif all(l.startswith(">") for l in lines):
+            out.append("<blockquote><p>" + "<br>".join(_inline(l.lstrip(">").strip(), notes) for l in lines) + "</p></blockquote>")
+        elif re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", b.strip()):
+            m = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", b.strip())
+            cap, src = m.group(1).strip(), m.group(2)
+            pics.append(src)
+            credit = "写真：筆者"
+            cap_html = (_inline(cap, notes) + " · " if cap else "") + credit
+            out.append(f'<figure><img src="{html.escape(prefix + src)}" alt="{html.escape(cap)}" loading="lazy" decoding="async"><figcaption>{cap_html}</figcaption></figure>')
+        else:
+            out.append("<p>" + "<br>".join(_inline(l.strip(), notes) for l in lines) + "</p>")
+    return "\n".join(out), toc, notes, pics
+
+
+# ---------- pages ----------
+
+def conf():
+    try:
+        return json.load(open(CONF, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def e(s):
+    return html.escape(str(s or ""))
+
+
+def fmt(d):
+    try:
+        return datetime.strptime(d, "%Y-%m-%d").strftime("%Y.%m.%d")
+    except ValueError:
+        return d or ""
+
+
+def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_class="", head_extra="", scripts=("ui.js",), up="/blog/"):
+    a = "/blog/assets/"
+    c = conf()
+    og = image or BASE + a + "og.png"
+    lang = '<span class="lm">JA</span> 日本語'
+    nav = (f'<nav><a href="{up}">記事</a><a href="{up}about/">プロフィール</a><a href="{up}chat/">Travel chat</a></nav>')
+    full = title if title == TITLE else f"{title} | {TITLE}"
+    feed = f'<link rel="alternate" type="application/rss+xml" title="{TITLE}" href="{BASE}/blog/feed.xml">'
+    js = "".join(f'<script src="{a}{s}" defer></script>' for s in scripts)
+    foot_sns = " · ".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
+    return f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{e(full)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{BASE}{url}">
+<meta property="og:type" content="{kind}"><meta property="og:site_name" content="{TITLE}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{BASE}{url}"><meta property="og:image" content="{e(og)}"><meta property="og:locale" content="ja_JP"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="{a}avatar.svg" type="image/svg+xml">{feed}<link rel="stylesheet" href="{a}blog.css">{head_extra}
+<script src="/t.js" defer></script></head><body{' class="' + body_class + '"' if body_class else ''}>
+<header class="wrap top"><a class="brand" href="{up}"><img src="{a}avatar.svg" alt="" width="36" height="36"><span>{TITLE}<small>{SUB}</small></span></a>{nav}</header>
+{main}
+<footer class="wrap foot"><p>© {date.today().year} <a href="{BASE}/">Tany LLC</a> · <a href="{BASE}/privacy/">プライバシー</a> · <a href="{up}feed.xml">RSS</a>{' · ' + foot_sns if foot_sns else ''}</p></footer>
+{js}</body></html>
+"""
+
+
+def letter(src, title="メルマガ（週に1回）", text="新しい記事と、ブログに書かない話を手紙で届けます。"):
+    return (f'<section class="letter" id="letter"><h2>{e(title)}</h2><p>{e(text)}</p>'
+            f'<form method="post" action="/campus/subscribe"><input type="email" name="email" required placeholder="メールアドレス" aria-label="メールアドレス" autocomplete="email">'
+            f'<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="from" value="{e(src)}">'
+            f'<button class="btn-ink">手紙を受け取る</button></form><small class="fine">確認のメールが届きます。いつでも1クリックで止められます。</small></section>')
+
+
+def memo(p, short=False):
+    items = []
+    if p.get("place"):
+        items.append(f"<li>📍 <b>{e(p['place'])}</b></li>")
+    if not short:
+        for k, label in (("when", "いつ"), ("days", "日数"), ("cost", "費用")):
+            if p.get(k):
+                items.append(f"<li>{label} <b>{e(p[k])}</b></li>")
+    items.append(f'<li><time datetime="{e(p.get("date"))}">{fmt(p.get("date"))}</time></li>')
+    if not short and p.get("updated") and p.get("updated") != p.get("date"):
+        items.append(f"<li>更新 {fmt(p['updated'])}</li>")
+    items.append(f"<li>{'' if short else '読む時間 '}{read_min(p['body'])}分</li>")
+    return '<ul class="memo">' + "".join(items) + "</ul>"
+
+
+def thumb(p):
+    img = p.get("_img")
+    return f'<div class="thumb"><img src="/blog/{p["slug"]}/{e(img)}" alt="" loading="lazy" decoding="async"></div>' if img else '<div class="thumb"></div>'
+
+
+def item(p):
+    return f'<li class="item"><a href="/blog/{p["slug"]}/">{thumb(p)}<div><h3>{e(p["title"])}</h3>{memo(p, True)}</div></a></li>'
+
+
+def tag_slug(t):
+    return urllib.request.quote(t, safe="")
+
+
+def tagline(tags):
+    return '<p class="tags">' + "".join(f'<a href="/blog/tags/{tag_slug(t)}/">#{e(t)}</a>' for t in tags) + "</p>"
+
+
+def author_box():
+    c = conf()
+    sns = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
+    return (f'<section class="author"><img src="/blog/assets/avatar.svg" alt="" class="av"><div><h2>{e(c.get("name", "三橋龍起（Tany）"))}</h2>'
+            f'<p>{e(c.get("bio", ""))}</p><div class="links"><a href="/blog/about/">プロフィール</a>{sns}</div></div></section>'
+            '<section class="consult"><a class="btn-salmon" href="/blog/chat/">Travel chat：旅の相談を送る</a><small>フォームから送ると、メールで返事が届きます。</small></section>')
+
+
+def post_page(p, all_posts, tags_of):
+    body, toc, notes, pics = render(p["body"])
+    tags = tags_of[p["slug"]]
+    lead = p.get("lead") or ""
+    hero = ""
+    if p.get("_img"):
+        hero = f'<figure class="hero"><img src="{e(p["_img"])}" alt="" decoding="async"><figcaption>{e(p.get("place") or "")}{" · " if p.get("place") else ""}写真：筆者</figcaption></figure>'
+    pr = ""
+    if re.search(AD_LINKS, p["body"]):
+        pr = '<p class="pr">この記事には広告リンク（PR）を含みます。紹介しているのは、私が実際に使ったものだけです。</p>\n'
+    toc_html = ""
+    if len(toc) >= 3:
+        toc_html = '<nav class="toc" aria-label="目次"><h2>目次</h2><ol>' + "".join(f'<li><a href="#{i}">{e(t)}</a></li>' for i, t in toc) + "</ol></nav>"
+    # the letter box goes in the middle, before the heading nearest the half of the post
+    heads = [m.start() for m in re.finditer(r"<h2 ", body)]
+    if len(heads) >= 3:
+        mid = min(heads, key=lambda x: abs(x - len(body) / 2))
+        body = body[:mid] + letter("blog-" + p["slug"], "続きの話はメルマガで", "ブログに書かない話を、週に1回の手紙で届けます。") + "\n" + body[mid:]
+    src_items = []
+    for n, v in sorted(notes.items(), key=lambda x: int(x[0])):
+        parts = [x.strip() for x in v.split("|")]
+        t = e(parts[0])
+        if len(parts) > 1 and parts[1].startswith("http"):
+            t = f'<a href="{e(parts[1])}" target="_blank" rel="noopener">{t}</a>'
+        if len(parts) > 2 and parts[2]:
+            t += f" {e(parts[2])}"
+        src_items.append(f'<li id="s{n}">{t}</li>')
+    if p.get("note"):
+        src_items.append(f'<li>初出：<a href="{e(p["note"])}" target="_blank" rel="noopener">note（{fmt(p.get("date"))}）</a>。このブログに移すときに見出しと写真を整えました。</li>')
+    sources = f'<section class="sources" id="src"><h2>出典とメモ</h2><ol>{"".join(src_items)}</ol></section>' if src_items else ""
+    i = all_posts.index(p)
+    newer, older = (all_posts[i - 1] if i > 0 else None), (all_posts[i + 1] if i + 1 < len(all_posts) else None)
+    pager = '<nav class="pager">' + (f'<a href="/blog/{older["slug"]}/">← 前の記事<br><b>{e(older["title"])}</b></a>' if older else "<span></span>") + \
+        (f'<a href="/blog/{newer["slug"]}/">次の記事 →<br><b>{e(newer["title"])}</b></a>' if newer else "<span></span>") + "</nav>"
+    rel = [q for q in all_posts if q is not p and set(tags_of[q["slug"]]) & set(tags)]
+    rel.sort(key=lambda q: -len(set(tags_of[q["slug"]]) & set(tags)))
+    related = ""
+    if rel:
+        related = f'<section class="related"><h2 class="sec-h">似たタグの記事</h2><ul class="list">{"".join(item(q) for q in rel[:4])}</ul></section>'
+    ld = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": p["title"], "datePublished": p.get("date"), "dateModified": p.get("updated") or p.get("date"),
+          "author": {"@type": "Person", "name": conf().get("name_plain", "Tatsuki Mitsuhashi"), "url": BASE + "/blog/about/"}, "inLanguage": "ja",
+          "mainEntityOfPage": f"{BASE}/blog/{p['slug']}/", "keywords": ", ".join(tags)}
+    if p.get("_img"):
+        ld["image"] = f"{BASE}/blog/{p['slug']}/{p['_img']}"
+    main = f"""<main class="wrap"><article class="narrow">
+<header class="article-head"><p class="crumb"><a href="/blog/">記事</a>{' › <a href="/blog/tags/' + tag_slug(tags[0]) + '/">' + e(tags[0]) + '</a>' if tags else ''}</p><h1 class="art-h1">{e(p["title"])}</h1>
+{memo(p)}{tagline(tags)}</header>
+{hero}
+<div class="body art-body">
+{'<p class="lead">' + e(lead) + '</p>' if lead else ''}
+{pr}{toc_html}
+{body}
+{sources}
+</div>
+{author_box()}
+{pager}
+{related}
+</article></main>"""
+    desc = lead or plain(p["body"])[:110]
+    img = f"{BASE}/blog/{p['slug']}/{p['_img']}" if p.get("_img") else ""
+    head = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+    return shell(p["title"], main, desc=desc, url=f"/blog/{p['slug']}/", image=img, kind="article", body_class="is-article", head_extra=head)
+
+
+def isles():
+    return """<h2 class="sec-h">島めぐり</h2>
+<nav class="isles" aria-label="ブログの島">
+<a data-isle="posts" href="#list"><b>記事の島</b><small>持ち物・お金・言葉</small></a>
+<a data-isle="about" href="/blog/about/"><b>たつきの家</b><small>プロフィール</small></a>
+<a data-isle="chat" href="/blog/chat/"><b>相談の島</b><small>Travel chat</small></a>
+<a data-isle="letter" href="#letter"><b>手紙の灯台</b><small>メルマガ</small></a>
+<a data-isle="made" href="https://tany.im/"><b>芽の島</b><small>つくったもの</small></a>
+</nav>"""
+
+
+def filters(counts, here=None):
+    cur0 = ' aria-current="true"' if here is None else ""
+    a = '<nav class="filters" aria-label="タグ">' + f'<a href="/blog/"{cur0}>すべて</a>'
+    def chip(t, n):
+        cur = ' aria-current="true"' if t == here else ""
+        return f'<a href="/blog/tags/{tag_slug(t)}/"{cur}>#{e(t)} <small>{n}</small></a>'
+    main = [(t, n) for t, n in counts if n >= 2 or t == here]
+    rest = [(t, n) for t, n in counts if (t, n) not in main]
+    a += "".join(chip(t, n) for t, n in main)
+    if rest:
+        a += f'<details><summary>ほかのタグ {len(rest)}</summary>' + "".join(chip(t, n) for t, n in rest) + "</details>"
+    return a + "</nav>"
+
+
+def home(all_posts, counts):
+    top = all_posts[0] if all_posts else None
+    card = ""
+    if top:
+        img = f'<img src="/blog/{top["slug"]}/{e(top["_img"])}" alt="" decoding="async">' if top.get("_img") else '<div class="ph"></div>'
+        lead = top.get("lead") or plain(top["body"])[:90] + "…"
+        card = f'<a class="postcard" href="/blog/{top["slug"]}/"><div class="photo">{img}</div><div>{memo(top, True)}<h2>{e(top["title"])}</h2><p>{e(lead)}</p></div></a>'
+    main = f"""<section class="worldwrap" aria-label="タッツァニア共和国">
+<div class="worldbox"><svg id="world" role="img" aria-label="赤い髪の龍起といろいろな人が、顔のある建物の並ぶ小さな星を歩いている絵"></svg></div>
+<div class="wrap hello"><h1>世界を回りながら、<br>学んだことを手紙のように。</h1><p>ようこそ、タッツァニア共和国へ。持ち物、お金、言葉、人。旅と留学とノマド生活の、本当の数字と失敗をそのまま書いています。</p></div>
+</section>
+<main class="wrap">
+{card}
+<h2 class="sec-h">記事とタグ</h2>
+{filters(counts)}
+<p class="hint">タグは記事から自動でできます。多いものから並びます。</p>
+<ul class="list" id="list">{"".join(item(p) for p in all_posts[1:])}</ul>
+{isles()}
+{letter("blog-home", text="新しい記事と、ブログに書かない話を手紙で届けます。")}
+</main>"""
+    return shell(TITLE, main, desc="三橋龍起が世界を回りながら学んだことを書くブログ。旅・留学・ワーホリ・ノマド生活の、本当の数字と失敗。", url="/blog/", scripts=("world.js", "ui.js"))
+
+
+def tag_page(t, ps, counts):
+    main = f"""<main class="wrap"><h1 class="tag-h">#{e(t)}</h1>
+{filters(counts, t)}
+<ul class="list">{"".join(item(p) for p in ps)}</ul>
+{letter("blog-tag")}
+</main>"""
+    return shell(f"#{t} の記事", main, desc=f"Tany Blog の #{t} の記事 {len(ps)} 本。", url=f"/blog/tags/{tag_slug(t)}/")
+
+
+def about_page():
+    c = conf()
+    body = c.get("about_html") or "<p>準備中です。</p>"
+    main = f'<main class="wrap"><article class="narrow">{body}{letter("blog-about")}</article></main>'
+    return shell("このブログと私について", main, desc=c.get("bio", ""), url="/blog/about/", body_class="is-about")
+
+
+def chat_page():
+    main = """<main class="wrap"><article class="narrow">
+<header class="article-head"><h1 class="art-h1">Travel chat</h1><p class="lead">旅、留学、ワーホリ、ノマド生活のことを気軽に送ってください。読んだらメールで返事をします。</p></header>
+<form class="chatform" method="post" action="/blog/chat">
+<label>お名前<input name="name" autocomplete="name" maxlength="80"></label>
+<label>メールアドレス<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+<label>どんなこと<select name="topic"><option>旅・バックパック</option><option>留学・トビタテ</option><option>ワーホリ</option><option>ノマド・お金</option><option>言葉の勉強</option><option>そのほか</option></select></label>
+<label>聞きたいこと<textarea name="msg" rows="6" required minlength="10" maxlength="4000" placeholder="例：来年の春にベトナムへ1か月行きます。予算の目安を知りたいです。"></textarea></label>
+<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<button class="btn-salmon">送る</button>
+<small class="fine">送った内容は返事をするためだけに使います。送ったことの控えがメールで届きます。</small>
+</form>
+</article></main>"""
+    return shell("Travel chat", main, desc="旅・留学・ワーホリ・ノマド生活の相談を送るフォーム。", url="/blog/chat/")
+
+
+def chat_thanks():
+    main = """<main class="wrap"><article class="narrow"><header class="article-head"><h1 class="art-h1">届きました</h1>
+<p class="lead">ありがとうございます。読んだらメールで返事をします。数日かかることがあります。</p></header>
+<p><a href="/blog/">記事に戻る</a></p></article></main>"""
+    return shell("届きました", main, url="/blog/chat/thanks/").replace('<link rel="canonical"', '<meta name="robots" content="noindex"><link rel="canonical"', 1)
+
+
+def feed(all_posts):
+    items = []
+    for p in all_posts[:30]:
+        d = datetime.strptime(p["date"], "%Y-%m-%d").strftime("%a, %d %b %Y 09:00:00 +0900")
+        desc = p.get("lead") or plain(p["body"])[:200]
+        items.append(f"<item><title>{e(p['title'])}</title><link>{BASE}/blog/{p['slug']}/</link><guid>{BASE}/blog/{p['slug']}/</guid><pubDate>{d}</pubDate><description>{e(desc)}</description></item>")
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>{TITLE}</title><link>{BASE}/blog/</link><description>{SUB}</description><language>ja</language>'
+            + "".join(items) + "</channel></rss>\n")
+
+
+def _sitemap(urls):
+    path = os.path.join(PUBLIC, "sitemap.xml")
+    src = open(path, encoding="utf-8").read()
+    src = re.sub(r"[ \t]*<url><loc>https://tany\.im/blog/[^<]*</loc>.*?</url>\n?", "", src)
+    add = "".join(f"  <url><loc>{BASE}{u}</loc><lastmod>{d}</lastmod></url>\n" for u, d in urls)
+    src = src.replace("</urlset>", add + "</urlset>")
+    open(path, "w", encoding="utf-8").write(src)
+
+
+def _write(rel, text):
+    path = os.path.join(OUT, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def build():
+    if not os.path.isdir(PUBLIC):
+        raise SystemExit(f"No site folder at {PUBLIC}")
+    all_posts = posts()
+    for p in all_posts:
+        if not p.get("title") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.get("date", "")):
+            raise SystemExit(f"{p['slug']}: needs title and date")
+        img = p.get("image") or next(iter(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", p["body"])), "")
+        p["_img"] = img if img and os.path.exists(os.path.join(POSTS, p["slug"], img)) else ""
+    tags_of = {p["slug"]: auto_tags(p) for p in all_posts}
+    count = {}
+    for ts in tags_of.values():
+        for t in ts:
+            count[t] = count.get(t, 0) + 1
+    counts = sorted(count.items(), key=lambda x: (-x[1], x[0]))
+    # start clean so removed posts and tags go away; keep nothing else in /blog/
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(os.path.join(OUT, "assets"))
+    for name in os.listdir(ASSETS):
+        if name.startswith(".") or not os.path.isfile(os.path.join(ASSETS, name)):
+            continue
+        shutil.copy2(os.path.join(ASSETS, name), os.path.join(OUT, "assets", name))
+    _write("index.html", home(all_posts, counts))
+    for p in all_posts:
+        _write(f"{p['slug']}/index.html", post_page(p, all_posts, tags_of))
+        pics = os.path.join(POSTS, p["slug"], "img")
+        if os.path.isdir(pics):
+            shutil.copytree(pics, os.path.join(OUT, p["slug"], "img"))
+    for t, _ in counts:
+        _write(f"tags/{t}/index.html", tag_page(t, [p for p in all_posts if t in tags_of[p["slug"]]], counts))
+    _write("about/index.html", about_page())
+    _write("chat/index.html", chat_page())
+    _write("chat/thanks/index.html", chat_thanks())
+    _write("feed.xml", feed(all_posts))
+    today = f"{date.today():%Y-%m-%d}"
+    urls = [("/blog/", today), ("/blog/about/", today), ("/blog/chat/", today)]
+    urls += [(f"/blog/{p['slug']}/", p.get("updated") or p["date"]) for p in all_posts]
+    urls += [(f"/blog/tags/{tag_slug(t)}/", today) for t, _ in counts]
+    _sitemap(urls)
+    print(f"built {len(all_posts)} posts, {len(counts)} tags -> {OUT}")
+    for p in all_posts:
+        print(f"  {p['slug']}: {', '.join(tags_of[p['slug']])}")
+
+
+def status():
+    for p in posts():
+        print(p.get("date"), p["slug"], read_min(p["body"]), "min", "|", ", ".join(auto_tags(p)))
+
+
+def deploy():
+    subprocess.run(["npx", "wrangler", "deploy"], cwd=SITE, check=True)
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a or a[0] not in ("import-note", "build", "status", "deploy"):
+        print(__doc__)
+        sys.exit(1)
+    if a[0] == "import-note":
+        import_note(a[1], a[2], force="--force" in a)
+    else:
+        {"build": build, "status": status, "deploy": deploy}[a[0]]()
