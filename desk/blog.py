@@ -70,7 +70,7 @@ TAG_WORDS = {
 AD_LINKS = r"a\.r10\.to|hb\.afl\.rakuten|amzn\.to|amazon\.[a-z.]+/[^)]*tag=|px\.a8\.net|af\.moshimo|click\.linksynergy|valuecommerce"
 # The language marks in the header. A language without a version of the page shows "準備中".
 LANG_NAMES = [("ja", "JA", "日本語"), ("en", "EN", "English"), ("ru", "RU", "Русский"), ("eo", "EO", "Esperanto"), ("fr", "FR", "Français"),
-              ("ar", "AR", "العربية"), ("ta", "TA", "தமிழ்"), ("cy", "CY", "Cymraeg"), ("sw", "SW", "Kiswahili")]
+              ("ar", "AR", "العربية"), ("ta", "TA", "தமிழ்"), ("sw", "SW", "Kiswahili")]
 
 
 # ---------- note -> Markdown ----------
@@ -686,9 +686,10 @@ def works_page():
 
 
 def tag_page(t, ps, counts):
-    main = f"""<main class="wrap"><h1 class="tag-h">#{e(t)} <small>{len(ps)}本</small></h1>
-{filters(counts, t)}
+    main = f"""<main class="wrap"><p class="crumb"><a href="/blog/">トップ</a> › <a href="/blog/posts/">記事</a> › タグ</p><h1 class="tag-h">#{e(t)} の記事 <small>{len(ps)}本</small></h1>
 <ul class="list">{"".join(item(p) for p in ps)}</ul>
+<h2 class="sec-h">ほかのタグ</h2>
+{filters(counts, t)}
 {letter("blog-tag")}
 </main>"""
     return shell(f"#{t} の記事", main, desc=f"Tany Blog の #{t} の記事 {len(ps)} 本。", url=f"/blog/tags/{tag_slug(t)}/")
