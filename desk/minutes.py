@@ -602,6 +602,11 @@ def _anthropic_key():
 PROMPT = """You write meeting minutes for Tatsuki's Desk. The transcript below was made from a recording.
 Speakers' names appear as "Name: words" when known. Write in the language most of the meeting was spoken in: a Japanese
 meeting gets Japanese minutes, an English meeting English minutes; if that is unclear, use English. Keep names and terms as they were said.
+Names are the most useful part of the record: never drop or generalize them. Every proper noun that is said (titles of
+books, manga, films and other works; people; places; companies, products, services, tools) must appear in "items" by name, and
+in the bullets where it belongs. When the talk lists things one by one, list every one by name: write "読みたい漫画：『アルテ』…",
+never only a category such as "芸術を扱う作品". The transcript is machine-made and mishears names: write each name as heard, and
+when you are sure which real name was meant, add it in brackets, e.g. "青のみどろ（『青のミブロ』か）".
 Do not invent facts. If something is not in the transcript, leave it out. Give no advice.
 
 Return only one JSON object with these keys:
@@ -614,7 +619,9 @@ Return only one JSON object with these keys:
 - "options": a list of {"option": "...", "chosen": true or false, "why": "..."} for choices that were weighed (may be empty)
 - "todos": a list of {"text": "...", "owner": "...", "due": "YYYY-MM-DD or empty"} for things someone agreed to do (may be empty)
 - "open": bullets of what was not decided or still has to be checked (may be empty)
-- "topics": a list of {"heading": "...", "points": ["..."]} for the flow of the talk, at most 5
+- "topics": a list of {"heading": "...", "points": ["..."]} for the flow of the talk, at most 8
+- "items": every named thing in the talk, in the order it came up, as {"name": "...", "note": "what was said about it, one short line"}
+  (works, people, places, products, services; may be empty; never merged into a category)
 
 Transcript:
 """
@@ -622,7 +629,12 @@ Transcript:
 
 SOLO_PROMPT = """You write a short work memo for Tatsuki's Desk. The transcript below is one person (the owner) talking alone
 while working, made from a recording. It is not a meeting. Write in the language most of it was spoken in (Japanese talk gets a
-Japanese memo; if unclear, English). Keep names and terms as they were said. Do not invent facts. Give no advice.
+Japanese memo; if unclear, English). Keep names and terms as they were said.
+Names are the most useful part of the record: never drop or generalize them. Every proper noun that is said (titles of
+books, manga, films and other works; people; places; companies, products, services, tools) must appear in "items" by name, and
+in the bullets where it belongs. When the talk lists things one by one, list every one by name: write "読みたい漫画：『アルテ』…",
+never only a category such as "芸術を扱う作品". The transcript is machine-made and mishears names: write each name as heard, and
+when you are sure which real name was meant, add it in brackets, e.g. "青のみどろ（『青のミブロ』か）". Do not invent facts. Give no advice.
 
 Return only one JSON object with these keys:
 - "title": what the work was about (at most 8 words, or 25 characters in Japanese); not a date
@@ -635,6 +647,8 @@ Return only one JSON object with these keys:
 - "todos": a list of {"text": "...", "owner": "Me", "due": "YYYY-MM-DD or empty"} for what to do next (may be empty)
 - "open": bullets of questions left open (may be empty)
 - "topics": always empty
+- "items": every named thing in the talk, in the order it came up, as {"name": "...", "note": "what was said about it, one short line"}
+  (works, people, places, products, services; may be empty; never merged into a category)
 
 Transcript:
 """
@@ -702,9 +716,13 @@ def sanitize(j):
             todos.append({"text": _line(t.get("text"), 300), "owner": _line(t.get("owner"), 80),
                           "due": _line(t.get("due"), 10)})
     topics = []
-    for t in (j.get("topics") if isinstance(j.get("topics"), list) else [])[:5]:
+    for t in (j.get("topics") if isinstance(j.get("topics"), list) else [])[:8]:
         if isinstance(t, dict) and _line(t.get("heading"), 120):
-            topics.append({"heading": _line(t.get("heading"), 120), "points": lines(t.get("points"), 8)})
+            topics.append({"heading": _line(t.get("heading"), 120), "points": lines(t.get("points"), 15)})
+    items = []
+    for t in (j.get("items") if isinstance(j.get("items"), list) else [])[:80]:
+        if isinstance(t, dict) and _line(t.get("name"), 120):
+            items.append({"name": _line(t.get("name"), 120), "note": _line(t.get("note"), 300)})
     options = []
     for o in (j.get("options") if isinstance(j.get("options"), list) else [])[:8]:
         if isinstance(o, dict) and _line(o.get("option"), 200):
@@ -712,7 +730,8 @@ def sanitize(j):
     return {"title": _line(j.get("title"), 200), "participants": lines(j.get("participants"), 12), "summary": lines(j.get("summary")),
             "genre": _line(j.get("genre"), 60), "client": _line(j.get("client"), 60),
             "purpose": _line(j.get("purpose"), 300), "decider": _line(j.get("decider"), 80),
-            "decisions": lines(j.get("decisions")), "options": options, "todos": todos, "open": lines(j.get("open")), "topics": topics}
+            "decisions": lines(j.get("decisions")), "options": options, "todos": todos, "open": lines(j.get("open")), "topics": topics,
+            "items": items}
 
 
 def _link_md(title, url):
@@ -743,13 +762,13 @@ def build_body(s, text, info="", links=(), solo=False):
     out = record_body(h, info, purpose=s.get("purpose", ""), decider=s.get("decider", ""), summary=s["summary"],
                       decisions=s["decisions"], options=s.get("options", []),
                       actions=[(t["text"], t["owner"], t["due"]) for t in s["todos"]], open_=s.get("open", []),
-                      topics=s["topics"])
+                      topics=s["topics"], items=s.get("items", []))
     mats = materials_md(list(links), ja)
     return out + ("\n\n" + mats if mats else "")
 
 
-WORK_JA = {"purpose": "結論", "summary": "考えたこと", "decisions": "決めたこと", "todos": "次にやること", "open": "残った問い", "none": "なし"}
-WORK_EN = {"purpose": "Conclusion", "summary": "What I thought through", "decisions": "Decided", "todos": "Next", "open": "Still open", "none": "None"}
+WORK_JA = {"items": "出てきた名前", "purpose": "結論", "summary": "考えたこと", "decisions": "決めたこと", "todos": "次にやること", "open": "残った問い", "none": "なし"}
+WORK_EN = {"items": "Named in the talk", "purpose": "Conclusion", "summary": "What I thought through", "decisions": "Decided", "todos": "Next", "open": "Still open", "none": "None"}
 
 
 def work_body(s, info, links, ja):
@@ -760,6 +779,8 @@ def work_body(s, info, links, ja):
         parts.append(f"## {h['purpose']}\n{s['purpose']}")
     if s.get("summary"):
         parts.append(f"## {h['summary']}\n" + "\n".join("- " + x for x in s["summary"]))
+    if s.get("items"):
+        parts.append(items_md(h, s["items"]))
     parts.append(f"## {h['decisions']}\n" + ("\n".join("- " + x for x in s["decisions"]) if s.get("decisions") else "- " + h["none"]))
     todo = [t["text"] + (f"（{t['due']}）" if ja and t.get("due") else f" (by {t['due']})" if t.get("due") else "") for t in s.get("todos", [])]
     parts.append(f"## {h['todos']}\n" + ("\n".join("- [ ] " + x for x in todo) if todo else "- " + h["none"]))
@@ -772,25 +793,35 @@ def work_body(s, info, links, ja):
 
 
 # The meeting-record format (the same parts as the Should we meet? pre-read): every minute is written this way.
-RECORD_JA = {"purpose": "目的・決めること", "decider": "決める人", "summary": "要点", "decisions": "決まったこと", "options": "検討した案",
+RECORD_JA = {"items": "出てきた名前", "purpose": "目的・決めること", "decider": "決める人", "summary": "要点", "decisions": "決まったこと", "options": "検討した案",
              "chosen": "採用", "dropped": "見送り", "actions": "アクション", "what": "何を", "who": "誰が", "due": "いつまで",
              "open": "決まらなかったこと・確認すること", "topics": "話の流れ", "none": "なし", "empty": "要点を取り出せませんでした。"}
-RECORD_EN = {"purpose": "Purpose", "decider": "Decider", "summary": "Summary", "decisions": "Decided", "options": "Options considered",
+RECORD_EN = {"items": "Named in the talk", "purpose": "Purpose", "decider": "Decider", "summary": "Summary", "decisions": "Decided", "options": "Options considered",
              "chosen": "Chosen", "dropped": "Dropped", "actions": "Actions", "what": "What", "who": "Who", "due": "By when",
              "open": "Not decided / to check", "topics": "How the talk went", "none": "None", "empty": "No summary came out of this transcript."}
+
+
+def items_md(h, items):
+    """Every named thing (work, person, place, product) with what was said about it ('' when none)."""
+    if not items:
+        return ""
+    sep = "：" if h.get("purpose") in ("目的・決めること", "結論") else ": "
+    return f"## {h['items']}\n" + "\n".join("- " + t["name"] + (sep + t["note"] if t.get("note") else "") for t in items)
 
 
 def _cell(v):
     return str(v or "").replace("|", "／").replace("\n", " ").strip() or "—"
 
 
-def record_body(h, info="", purpose="", decider="", summary=(), decisions=(), options=(), actions=(), open_=(), topics=()):
+def record_body(h, info="", purpose="", decider="", summary=(), decisions=(), options=(), actions=(), open_=(), topics=(), items=()):
     """The minute in the page's markdown: ## headings, bullets and one table for the actions."""
     parts = [info] if info else []
     if purpose or decider:
         parts.append(f"## {h['purpose']}\n" + "\n".join(x for x in [purpose and "- " + purpose, decider and f"- {h['decider']}：{decider}" if h is RECORD_JA else decider and f"- {h['decider']}: {decider}"] if x))
     if summary:
         parts.append(f"## {h['summary']}\n" + "\n".join("- " + x for x in summary))
+    if items and h.get("items"):
+        parts.append(items_md(h, items))
     parts.append(f"## {h['decisions']}\n" + ("\n".join("- " + x for x in decisions) if decisions else "- " + h["none"]))
     if options:
         parts.append(f"## {h['options']}\n" + "\n".join(f"- **{h['chosen'] if o['chosen'] else h['dropped']}**：{o['option']}" + (f"（{o['why']}）" if o['why'] else "")

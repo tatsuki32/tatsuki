@@ -345,7 +345,11 @@ Write in the same language as the material (Japanese material gets Japanese minu
   owner (the speaker labeled Me, or the note-taker), or "" if unclear; due = the date or timing as written ("by Friday", "2026-12-01"), or "".
 - options: choices that were weighed: option, chosen (true for the one picked), why. Empty if none.
 - next: what was not decided, open questions and topics for the next meeting.
-Use only what is in the material. Do not invent names, numbers, dates or decisions. Keep each item to one sentence."""
+Use only what is in the material. Do not invent names, numbers, dates or decisions. Keep each item to one sentence.
+Never drop or generalize names: every proper noun said (titles of books, manga, films and other works; people; places; companies,
+products, services) stays by name. When the talk lists things one by one, give each its own summary point by name with what was
+said about it, beyond the usual 3 to 7 ("『アルテ』：ルネサンスのフィレンツェ…", never only "芸術を扱う作品"). The transcript mishears names:
+write each as heard, and add the real name in brackets only when you are sure ("青のみどろ（『青のミブロ』か）")."""
 
 
 def anthropic_key():

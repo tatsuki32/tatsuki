@@ -241,7 +241,18 @@ class Minutes(unittest.TestCase):
         self.assertLessEqual(len(out["title"]), 200)
         self.assertEqual(len(out["summary"]), 12)
         self.assertEqual([t["text"] for t in out["todos"]], ["Ship"])
-        self.assertEqual(len(out["topics"]), 5)
+        self.assertEqual(len(out["topics"]), 8)
+
+    def test_named_things_are_kept_by_name(self):
+        s = minutes.sanitize({"title": "Manga", "summary": ["読みたい漫画を挙げた"], "decisions": [], "todos": [], "topics": [],
+                              "items": [{"name": "『アルテ』", "note": "ルネサンスのフィレンツェの画家工房"}, {"name": ""}, "bad"]})
+        self.assertEqual(s["items"], [{"name": "『アルテ』", "note": "ルネサンスのフィレンツェの画家工房"}])
+        meeting = minutes.build_body(s, "transcript")
+        self.assertIn("## 出てきた名前\n- 『アルテ』：ルネサンスのフィレンツェの画家工房", meeting)
+        memo = minutes.build_body(s, "transcript", solo=True)
+        self.assertIn("『アルテ』", memo)
+        self.assertIn('"items"', minutes.PROMPT)
+        self.assertIn('"items"', minutes.SOLO_PROMPT)
 
 
 if __name__ == "__main__":
