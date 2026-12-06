@@ -13,7 +13,7 @@ A post taken back to drafts, or moved later, has its files removed again until i
 Requirements: https://claude.ai/artifact/CwcfWBobbiGCMNeHYLJhvN
 
   python3 desk/blog_admin.py status | once | library
-  python3 desk/blog_admin.py draft <post.md> [photo folder]   a new draft in the admin page (for the owner to finish and queue)
+  python3 desk/blog_admin.py draft <post.md> [photo folder] [--into <id>]   a new draft (or that draft rewritten) in the admin page (for the owner to finish and queue)
 Keys: keychain tatsuki-desk-blogadmin (= the Worker's BLOG_KEY); Claude's key is lifelog.api_key(). Tests use BLOGADMIN_URL and
 BLOGADMIN_KEY, DESK_BLOG_DIR / DESK_TANY_SITE for the folders, BLOGADMIN_DEPLOY=echo and BLOGADMIN_FAKE_AI=1.
 """
@@ -384,14 +384,18 @@ def _upload(draft_id, data):
         return json.loads(r.read())["name"]
 
 
-def draft(md_path, photo_dir=""):
-    """A post file (front matter + body) -> a new draft in tany.im/blog/admin. Pictures written as ![..](img/<file>) are
-    taken from photo_dir (or <md folder>/img), redrawn as JPEG, uploaded, and the text points at their new names."""
+def draft(md_path, photo_dir="", into=""):
+    """A post file (front matter + body) -> a new draft in tany.im/blog/admin (or, with into=<id>, that draft rewritten).
+    Pictures written as ![..](img/<file>) are taken from photo_dir (or <md folder>/img), redrawn as JPEG, uploaded,
+    and the text points at their new names."""
     p = blog.read_post(md_path)
     body = p.pop("body")
     meta = {k: p.get(k, "") for k in ("place", "when", "cost", "days", "lead")}
-    r = api("POST", "drafts", {"title": p.get("title", ""), "slug": p.get("slug", ""), "body": "", "memo": p.get("memo", ""), "meta": meta})
-    did = r["id"]
+    if into:
+        r, did = {"slug": p.get("slug")}, into
+    else:
+        r = api("POST", "drafts", {"title": p.get("title", ""), "slug": p.get("slug", ""), "body": "", "memo": p.get("memo", ""), "meta": meta})
+        did = r["id"]
     folder = photo_dir or os.path.join(os.path.dirname(os.path.abspath(md_path)), "img")
     names = {}
     for ref in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(img/([^)]+)\)", body + "\n![](img/" + (p.get("image") or "").replace("img/", "") + ")")):
@@ -415,7 +419,9 @@ def status():
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a and a[0] == "draft" and len(a) >= 2:
-        print(json.dumps(draft(a[1], a[2] if len(a) > 2 else ""), ensure_ascii=False, indent=1))
+        into = a[a.index("--into") + 1] if "--into" in a else ""
+        rest = [x for i, x in enumerate(a) if x != "--into" and (i == 0 or a[i - 1] != "--into")]
+        print(json.dumps(draft(rest[1], rest[2] if len(rest) > 2 else "", into), ensure_ascii=False, indent=1))
         sys.exit(0)
     if not a or a[0] not in ("status", "once", "library"):
         print(__doc__)
