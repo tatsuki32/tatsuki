@@ -817,7 +817,7 @@ def works_page():
         img = w.get("image") or ""
         cover = (f'<img src="/blog/works/{e(img)}" alt="{e(w.get("name"))}" loading="lazy" decoding="async">'
                  if img and os.path.exists(os.path.join(WORKS_IMG, img)) else work_cover(w.get("kind", ""), i))
-        link = f'<a class="work-link" href="{e(w["url"])}" target="_blank" rel="noopener">くわしく見る</a>' if w.get("url") else ""
+        link = f'<a class="work-link" href="{e(w["url"])}" target="_blank" rel="noopener">{e(w.get("link") or "くわしく見る")}</a>' if w.get("url") else ""
         cls = "work featured" if w.get("featured") else "work"
         cards.append(f'<li class="{cls}"><div class="work-cover">{cover}{badge}</div><div class="work-body">'
                      f'<p class="work-kind">{e(kind)}</p><h2>{e(w.get("name"))}</h2>'
