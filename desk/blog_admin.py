@@ -165,7 +165,7 @@ def _claude(system, text):
     if not key:
         raise RuntimeError("no Claude key")
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", method="POST",
-                                 data=json.dumps({"model": MODEL, "max_tokens": 16000, "system": system, "messages": [{"role": "user", "content": text}]}).encode(),
+                                 data=json.dumps({"model": MODEL, "max_tokens": 32000, "system": system, "messages": [{"role": "user", "content": text}]}).encode(),
                                  headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "user-agent": "tatsuki-desk"})
     with urllib.request.urlopen(req, timeout=300) as r:
         j = json.loads(r.read())
