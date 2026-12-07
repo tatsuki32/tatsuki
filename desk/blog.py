@@ -120,6 +120,17 @@ def T(key, **kw):
     return w.format(**kw) if kw else w
 
 
+# The other sites about the same person: the company, the work profile and the casual one. Every site links to the rest.
+WORK_PROFILE = "https://tatsuki.tany.im/"
+CASUAL_PROFILE = "https://tatsuki-about.tany.im/"
+
+
+def family_links():
+    """Links to the company, the work profile and the casual profile (for the footer and the menu)."""
+    return (f'<a href="{BASE}/">{e(T("menu_company"))}</a><a href="{WORK_PROFILE}">{e(T("menu_work_profile"))}</a>'
+            f'<a href="{CASUAL_PROFILE}">{e(T("menu_casual"))}</a>')
+
+
 def set_lang(lang):
     global _L
     _L = lang
@@ -562,7 +573,7 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
     nav = (f'<nav><a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("nav_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a class="hide-s" href="/blog/chat/">{e(T("nav_consult"))}</a>{lang_picker(langs)}</nav>')
     menu = (f'<details class="burger"><summary aria-label="Menu"><span></span><span></span><span></span></summary><nav aria-label="Menu">'
             f'<a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("menu_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a href="/blog/works/">{e(T("menu_works"))}</a>'
-            f'<a href="/blog/letter/">{e(T("menu_letter"))}</a><a href="/blog/chat/">{e(T("menu_consult"))}</a><a href="{BASE}/">{e(T("menu_company"))}</a><a href="#top" data-up>{e(T("menu_up"))}</a></nav></details>')
+            f'<a href="/blog/letter/">{e(T("menu_letter"))}</a><a href="/blog/chat/">{e(T("menu_consult"))}</a>{family_links()}<a href="#top" data-up>{e(T("menu_up"))}</a></nav></details>')
     alt_links = ""
     if alts and len(alts) > 1:
         alt_links = "".join(f'<link rel="alternate" hreflang="{k}" href="{BASE}{v}">' for k, v in alts.items())
@@ -585,7 +596,7 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
 <header class="wrap top"><a class="brand" href="{hu}"><img src="{a}avatar.svg" alt="" width="36" height="36"><span>{TITLE}<small>{e(T("site_sub"))}</small></span></a>{nav}</header>
 {main}
 <div class="ground" aria-hidden="true"></div>
-<footer class="wrap foot"><p>© {date.today().year} <a href="{BASE}/">Tany LLC</a> · <a href="{BASE}/privacy/">{e(T("privacy"))}</a> · <a href="/blog/feed.xml">RSS</a>{' · ' + foot_sns if foot_sns else ''}</p></footer>
+<footer class="wrap foot"><p class="fam">{family_links().replace('</a><a', '</a> · <a')}</p><p>© {date.today().year} <a href="{BASE}/">Tany LLC</a> · <a href="{BASE}/privacy/">{e(T("privacy"))}</a> · <a href="/blog/feed.xml">RSS</a>{' · ' + foot_sns if foot_sns else ''}</p></footer>
 {js}</body></html>
 """
 
@@ -662,13 +673,21 @@ def genreline(p):
     return ('<p class="genres">' + "".join(f'<a href="/blog/genre/{g}/">{e(GENRE_NAME[g])}</a>' for g in gs) + "</p>") if gs else ""
 
 
+def person_ld():
+    """The writer as schema.org Person. sameAs ties the blog, the profiles, the company and the SNS to one person for search engines."""
+    c = conf()
+    same = [WORK_PROFILE, CASUAL_PROFILE, BASE + "/founder/"] + list((c.get("sns") or {}).values())
+    return {"@type": "Person", "name": c.get("name_plain", "Tatsuki Mitsuhashi"), "alternateName": c.get("name", "三橋龍起"),
+            "url": BASE + "/blog/about/", "sameAs": same, "worksFor": {"@type": "Organization", "name": "Tany", "url": BASE + "/"}}
+
+
 def author_box():
     c = dict(conf())
     if _L != "ja":
         c.update(name=c.get("name_plain", "Tatsuki Mitsuhashi"), titles=T("author_titles"), bio=T("author_bio"))
     sns = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
     return (f'<section class="author"><img src="/blog/assets/avatar.svg" alt="" class="av" data-boing><div><p class="by">{e(T("written_by"))}</p><h2>{e(c.get("name", "三橋龍起"))}</h2>'
-            f'<p class="titles">{e(c.get("titles", ""))}</p><p>{e(c.get("bio", ""))}</p><div class="links"><a href="/blog/about/">{e(T("nav_about"))}</a>{sns}</div></div></section>'
+            f'<p class="titles">{e(c.get("titles", ""))}</p><p>{e(c.get("bio", ""))}</p><div class="links"><a href="/blog/about/">{e(T("nav_about"))}</a><a href="{WORK_PROFILE}">{e(T("menu_work_profile"))}</a><a href="{CASUAL_PROFILE}">{e(T("menu_casual"))}</a>{sns}</div></div></section>'
             f'<section class="consult"><a class="btn-salmon" href="/blog/chat/">{e(T("consult_btn"))}</a><small>{e(T("consult_note") if _L != "ja" else "旅・留学・ワーホリ・言葉のこと。フォームから送ると、メールで返事が届きます。")}</small></section>')
 
 
@@ -738,7 +757,7 @@ def post_page(p, all_posts, tags_of, have=None):
     if rel:
         related = f'<section class="related"><h2 class="sec-h">{e(T("related"))}</h2><ul class="list">{"".join(item(q) for q in rel[:4])}</ul></section>'
     ld = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": p["title"], "datePublished": p.get("date"), "dateModified": p.get("updated") or p.get("date"),
-          "author": {"@type": "Person", "name": conf().get("name_plain", "Tatsuki Mitsuhashi"), "url": BASE + "/blog/about/"}, "inLanguage": _L,
+          "author": person_ld(), "inLanguage": _L,
           "mainEntityOfPage": f"{BASE}{post_url(p['slug'])}", "keywords": ", ".join([k.strip() for k in (p.get("keywords") or "").split(",") if k.strip()] + tags),
           "description": p.get("lead", ""), "publisher": {"@type": "Organization", "name": "Tany", "url": BASE + "/"}}
     if not tr and conf().get("name") and conf().get("name") != ld["author"]["name"]:
@@ -998,7 +1017,9 @@ def about_page():
     c = conf()
     body = c.get("about_html") or "<p>準備中です。</p>"
     main = f'<main class="wrap"><article class="narrow">{body}{letter("blog-about")}</article></main>'
-    return shell("このブログと私について", main, desc=c.get("bio", ""), url="/blog/about/", body_class="is-about")
+    ld = {"@context": "https://schema.org", "@type": "ProfilePage", "mainEntity": person_ld()}
+    head = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+    return shell("このブログと私について", main, desc=c.get("bio", ""), url="/blog/about/", body_class="is-about", head_extra=head)
 
 
 def chat_page():
@@ -1090,6 +1111,28 @@ def index(all_posts, tags_of):
             "years": sorted(y.items(), reverse=True)}
 
 
+BLOG_LIST = re.compile(r"(<!-- blog:list -->).*?(\s*<!-- /blog:list -->)", re.S)
+
+
+def _company_list(all_posts):
+    """The newest posts between <!-- blog:list --> markers on tany.im's top page and the founder page.
+    A page without the markers is left as it is."""
+    for rel, keep in (("index.html", 3), ("founder/index.html", 5)):
+        path = os.path.join(PUBLIC, rel)
+        try:
+            src = open(path, encoding="utf-8").read()
+        except OSError:
+            continue
+        if not BLOG_LIST.search(src):
+            continue
+        rows = "\n".join(
+            f'        <li><a href="/blog/{p["slug"]}/"><time datetime="{p["date"]}">{p["date"].replace("-", ".")}</time>'
+            f'<span><span class="tag">ブログ</span><span class="nt">{e(p["title"])}</span></span></a></li>' for p in all_posts[:keep])
+        src = BLOG_LIST.sub(lambda m: m.group(1) + f'\n      <ul class="news">\n{rows}\n      </ul>' + m.group(2), src, count=1)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(src)
+
+
 def build():
     if not os.path.isdir(PUBLIC):
         raise SystemExit(f"No site folder at {PUBLIC}")
@@ -1177,6 +1220,7 @@ def build():
     urls += [(f"/blog/genre/{g}/", today) for g, _ in idx["genres"]]
     urls += [(f"/blog/year/{y}/", today) for y, _ in idx["years"]]
     _sitemap(urls + lang_urls)
+    _company_list(all_posts)
     print(f"built {len(all_posts)} posts, {len(idx['genres'])} genres ({', '.join(f'{GENRE_NAME[g]} {n}' for g, n in idx['genres'])}), {len(counts)} tags, languages: {', '.join(f'{l}({len(ps)})' for l, ps in trans.items()) or 'ja only'} -> {OUT}")
     for p in all_posts:
         print(f"  {p['slug']}: [{', '.join(GENRE_NAME[g] for g in p['_genres'])}] {', '.join(tags_of[p['slug']])}")

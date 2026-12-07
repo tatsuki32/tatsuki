@@ -350,8 +350,8 @@ def _shell(title, desc, main, depth, canonical, image=None):
         t = t.replace("</head>", f'<link rel="canonical" href="{e(canonical)}">\n</head>', 1)
     up = "../" * depth
     t = t.replace('href="../../', f'href="{up}').replace('src="../../', f'src="{up}')
-    if f'href="{up}campus/"' not in t:  # the menu links to the newsletter and the founder page
-        t = t.replace(f'<a href="{up}news/">お知らせ</a>', f'<a href="{up}news/">お知らせ</a><a href="{up}campus/">メルマガ</a><a href="{up}founder/">代表</a>', 1)
+    if f'href="{up}blog/"' not in t:  # the menu links to the blog and the founder page (the newsletter left the menu on 2026-12-07)
+        t = t.replace(f'<a href="{up}news/">お知らせ</a>', f'<a href="{up}news/">お知らせ</a><a href="{up}blog/">ブログ</a><a href="{up}founder/">代表</a>', 1)
     return re.sub(r"<main id=\"top\">.*?</main>", lambda m: f'<main id="top">\n{main}\n</main>', t, count=1, flags=re.S)
 
 
