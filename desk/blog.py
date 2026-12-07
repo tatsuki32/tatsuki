@@ -661,7 +661,10 @@ def post_page(p, all_posts, tags_of, have=None):
         related = f'<section class="related"><h2 class="sec-h">{e(T("related"))}</h2><ul class="list">{"".join(item(q) for q in rel[:4])}</ul></section>'
     ld = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": p["title"], "datePublished": p.get("date"), "dateModified": p.get("updated") or p.get("date"),
           "author": {"@type": "Person", "name": conf().get("name_plain", "Tatsuki Mitsuhashi"), "url": BASE + "/blog/about/"}, "inLanguage": _L,
-          "mainEntityOfPage": f"{BASE}{post_url(p['slug'])}", "keywords": ", ".join(tags)}
+          "mainEntityOfPage": f"{BASE}{post_url(p['slug'])}", "keywords": ", ".join([k.strip() for k in (p.get("keywords") or "").split(",") if k.strip()] + tags),
+          "description": p.get("lead", ""), "publisher": {"@type": "Organization", "name": "Tany", "url": BASE + "/"}}
+    if not tr and conf().get("name") and conf().get("name") != ld["author"]["name"]:
+        ld["author"]["alternateName"] = conf()["name"]
     if p.get("_img"):
         ld["image"] = f"{BASE}/blog/{p['slug']}/{p['_img']}"
     pop = sorted([q for q in all_posts if q is not p], key=lambda q: (-q.get("_views", 0), q["date"]), reverse=False)[:4]
@@ -697,7 +700,10 @@ def post_page(p, all_posts, tags_of, have=None):
 {side}</main>"""
     desc = lead or plain(p["body"])[:110]
     img = f"{BASE}/blog/{p['slug']}/{p['_img']}" if p.get("_img") else ""
-    head = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>"
+    crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Tany Blog", "item": f"{BASE}{home_url()}"},
+        {"@type": "ListItem", "position": 2, "name": p["title"], "item": f"{BASE}{post_url(p['slug'])}"}]}
+    head = "".join('<script type="application/ld+json">' + json.dumps(x, ensure_ascii=False).replace("</", "<\\/") + "</script>" for x in (ld, crumbs))
     have = have or {}
     return shell(p["title"], main, desc=desc, url=post_url(p["slug"]), image=img, kind="article", body_class="is-article", head_extra=head, langs=have, alts=have)
 

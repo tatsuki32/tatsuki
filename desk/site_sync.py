@@ -254,6 +254,39 @@ def period_range(period, start=None, end=None):
     return a, b, a - dt.timedelta(days=span), a - dt.timedelta(days=1)
 
 
+BLOG_PATH = re.compile(r"^/blog/(?:([a-z]{2})/)?([a-z0-9][a-z0-9-]*)/?$")
+BLOG_NOT_POSTS = {"posts", "about", "chat", "letter", "works", "tags", "tag", "admin"}
+
+
+def blog_titles():
+    """slug -> title of the published blog posts (empty if the blog code is not here)."""
+    try:
+        import blog
+        return {p["slug"]: p.get("title", "") for p in blog.posts()}
+    except Exception:
+        return {}
+
+
+def blog_posts(pv):
+    """Views and visitors for each blog post, every language counted together."""
+    views, people, langs = collections.Counter(), collections.defaultdict(set), collections.defaultdict(collections.Counter)
+    for r in pv:
+        m = BLOG_PATH.match(r.get("p") or "")
+        if not m or m.group(2) in BLOG_NOT_POSTS or (not m.group(1) and len(m.group(2)) == 2):  # /blog/ru/ is a language top
+            continue
+        slug = m.group(2)
+        views[slug] += 1
+        people[slug].add(r.get("s") or r.get("id"))
+        langs[slug][m.group(1) or "ja"] += 1
+    titles = blog_titles()
+    rows = [{"slug": k, "title": titles.get(k) or k, "n": v, "people": len(people[k]),
+             "langs": dict(langs[k].most_common())} for k, v in views.most_common()]
+    for k, t in titles.items():
+        if k not in views:
+            rows.append({"slug": k, "title": t, "n": 0, "people": 0, "langs": {}})
+    return rows
+
+
 def summarize(rows):
     """The headline numbers for one period (used for this period and the one before)."""
     pv = [r for r in rows if r["e"] == "pv"]
@@ -377,6 +410,7 @@ def view(period="7", start=None, end=None):
     out["widths"] = top(once_per_visit(width_bucket))
     out["dark"] = sum(1 for r in pv if r["d"].get("dark")), sum(1 for r in pv if "dark" in r["d"])
     out["pages"] = top(collections.Counter(r["p"] for r in pv), 15, "path")
+    out["blog"] = blog_posts(pv)
 
     # reading: scroll depth, sections, copies
     named_pv = [r for r in pv if r.get("s")]

@@ -14393,6 +14393,7 @@ function siteContent(d){
   h+=mpanel("How far people read","Home page, share of page views with cookies",`<div class="strows">${d.scroll.map(s=>`<div class="strow"><span class="uname">${s.pct}%<i class="stbar" style="width:${Math.max(2,(s.share||0)*100)}%"></i></span><span class="n">${sitePct(s.share)}</span></div>`).join("")}</div>`);
   h+=mpanel("Where people click","Home page. Dim dots: clicks on things that are not buttons or links",`<div class="sheats">${siteHeat(d.heat.desktop,"Wide screens")}${siteHeat(d.heat.mobile,"Phones")}</div>`);
   h+=mpanel("Most clicked","",siteRows(d.clickTop.map(x=>({...x,name:x.el+(x.sec?" · "+x.sec:"")})),"name"));
+  if(d.blog)h+=mpanel("Blog posts","Views in this period, every language together",siteRows(d.blog,"title",{empty:"No blog views yet.",meta:x=>`${siteNum(x.people)} ${x.people===1?"visitor":"visitors"}${Object.keys(x.langs||{}).length>1?" · "+Object.entries(x.langs).map(([l,n])=>`${l} ${n}`).join(", "):""} · <a href="https://tany.im/blog/${esc(x.slug)}/" target="_blank" rel="noopener">open</a>`}));
   h+=`<div class="stduo">`+mpanel("Pages","",siteRows(d.pages,"path"))+mpanel("Copied text",`Selections: ${siteNum(d.selects)} · Prints: ${siteNum(d.prints)}`,siteRows(d.copies,"text",{empty:"Nothing copied yet."}))+`</div>`;
   return h;
 }
