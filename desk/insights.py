@@ -163,16 +163,27 @@ def _posts(days):
             d = local_day(at) if isinstance(at, (int, float)) else ""
             if d in out:
                 out[d]["posts.n"] += 1
-    blog = os.path.join(desk_data(), "blog", "posts")
-    try:
-        names = [n for n in os.listdir(blog) if n.endswith(".md")]
-    except OSError:
-        names = []
-    for n in names:
-        head = _front(os.path.join(blog, n))
+    for head in _blog_live() or []:
         d = str(head.get("date") or "")[:10]
-        if d in out and not head.get("draft"):
+        if d in out:
             out[d]["posts.n"] += 1
+    return out
+
+
+def _blog_live():
+    """Blog posts that are on the site: the same rule as blog.posts() (no drafts, no slot still ahead), or None."""
+    import blog
+    folder = os.path.join(desk_data(), "blog", "posts")
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".md")]
+    except OSError:
+        return None
+    out = []
+    for n in names:
+        head = _front(os.path.join(folder, n))
+        if head.get("draft", "").lower() in ("yes", "true", "1") or not blog._due(head):
+            continue
+        out.append(head)
     return out
 
 
@@ -357,10 +368,10 @@ MANUAL = {"note.followers": "note followers", "linkedin.followers": "LinkedIn fo
 
 def _youtube():
     import youtube
-    ch = youtube.channel()
-    if not ch:
-        return None
+    if not youtube._kc_get(youtube.SERVICE, "refresh"):
+        return None  # not connected: nothing to read, not an error
     import urllib.request
+    # youtube.channel() hides a lapsed sign-in; asking for the token here lets that error reach the screen
     req = urllib.request.Request(f"{youtube.API}/channels?part=statistics&mine=true", headers={"Authorization": "Bearer " + youtube._token()})
     with urllib.request.urlopen(req, timeout=20) as r:
         items = json.load(r).get("items") or []
@@ -368,7 +379,7 @@ def _youtube():
         return None
     s = items[0].get("statistics") or {}
     return {"subs": int(s["subscriberCount"]) if s.get("subscriberCount") is not None and not s.get("hiddenSubscriberCount") else None,
-            "views": int(s.get("viewCount") or 0), "videos": int(s.get("videoCount") or 0), "title": ch.get("title", "")}
+            "views": int(s.get("viewCount") or 0), "videos": int(s.get("videoCount") or 0)}
 
 
 def _ig_from_followers_screen():
@@ -387,11 +398,8 @@ def _ig_from_followers_screen():
 
 
 def _blog_count():
-    blog = os.path.join(desk_data(), "blog", "posts")
-    try:
-        return sum(1 for n in os.listdir(blog) if n.endswith(".md") and not _front(os.path.join(blog, n)).get("draft"))
-    except OSError:
-        return None
+    live = _blog_live()
+    return None if live is None else len(live)
 
 
 def read_levels(load=None):
@@ -412,7 +420,8 @@ def read_levels(load=None):
                     name = f"{PROVIDER.get(a['provider'], a['provider'])} {'@' if a['provider'] in ('instagram', 'threads', 'x') else ''}{who}"
                     base = f"sns.{a['provider']}.{a.get('account')}"
                     if a.get("error"):
-                        errors[base] = f"{name}: {a['error']}"
+                        if a["provider"] != "linkedin":  # LinkedIn never shares a personal count: typed in by hand instead
+                            errors[base] = f"{name}: {a['error']}"
                         continue
                     put(base + ".followers", a.get("followers"), name + " followers", "followers" if a["provider"] == "instagram" else "post")
                     put(base + ".posts", a.get("posts"), name + " posts", "post")

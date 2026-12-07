@@ -126,6 +126,16 @@ class InsightsTest(unittest.TestCase):
         self.assertEqual(self.row(v, "time.min")["today"], 60)
         self.assertFalse(any(r["id"] == "posts.n" for r in v["rows"]))
 
+    def test_blog_counts_only_posts_on_the_site(self):
+        folder = os.path.join(self.tmp.name, "blog", "posts")
+        os.makedirs(folder)
+        d = self.today.isoformat()
+        for name, extra in (("a", ""), ("b", "draft: yes\n"), ("c", "publish_at: 2999-01-01T19:00+09:00\n")):
+            with open(os.path.join(folder, name + ".md"), "w", encoding="utf-8") as f:
+                f.write(f"---\ntitle: {name}\ndate: {d}\n{extra}---\nbody\n")
+        self.assertEqual(self.m._blog_count(), 1)
+        self.assertEqual(self.m._posts([d])[d]["posts.n"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
