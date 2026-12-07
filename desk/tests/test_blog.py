@@ -54,3 +54,16 @@ class StripMeta(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DraftPreview(unittest.TestCase):
+    def test_drafts_only_build_into_a_preview_site(self):
+        import os
+        import subprocess
+        import sys
+        env = dict(os.environ, BLOG_DRAFTS="1")
+        env.pop("DESK_TANY_SITE", None)
+        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "..", "blog.py"), "build"],
+                           env=env, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("preview", r.stderr + r.stdout)

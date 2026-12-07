@@ -4,236 +4,379 @@
     {
       "name": "desk-learnvid-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "T=/tmp/claude/desk-learnvid-test && rm -rf $T && mkdir -p $T && cd desk && export DESK_DATA_DIR=$T LEARNVID_FAKE=1 && DESK_PORT=${PORT:-4767} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "T=/tmp/claude/desk-learnvid-test && rm -rf $T && mkdir -p $T && cd desk && export DESK_DATA_DIR=$T LEARNVID_FAKE=1 && DESK_PORT=${PORT:-4767} exec python3 server.py"
+      ],
       "port": 4767
     },
     {
       "name": "desk-aitatsuki-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "T=/tmp/claude/desk-aitatsuki-test && mkdir -p $T/data && cd desk && export DESK_DATA_DIR=$T/data AITATSUKI_DIR=$T/ai OMNIVOICE_PORT=8778 && DESK_PORT=${PORT:-4768} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "T=/tmp/claude/desk-aitatsuki-test && mkdir -p $T/data && cd desk && export DESK_DATA_DIR=$T/data AITATSUKI_DIR=$T/ai OMNIVOICE_PORT=8778 && DESK_PORT=${PORT:-4768} exec python3 server.py"
+      ],
       "port": 4768
     },
     {
       "name": "rhizomebox-test",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd rhizomebox && D=/tmp/claude/rhizomebox-test && npx wrangler d1 execute rhizomebox --local --persist-to $D --file schema.sql -y >/dev/null && exec npx wrangler dev --local --persist-to $D --port ${PORT:-8794} --var REFLECT_KEY:test-reflect-key-0000000000 --var NOTES_KEY:test-notes-key-00000000000000 --var BASE_URL:http://localhost:${PORT:-8794}"],
+      "runtimeArgs": [
+        "-c",
+        "cd rhizomebox && D=/tmp/claude/rhizomebox-test && npx wrangler d1 execute rhizomebox --local --persist-to $D --file schema.sql -y >/dev/null && exec npx wrangler dev --local --persist-to $D --port ${PORT:-8794} --var REFLECT_KEY:test-reflect-key-0000000000 --var NOTES_KEY:test-notes-key-00000000000000 --var BASE_URL:http://localhost:${PORT:-8794}"
+      ],
       "port": 8794
     },
     {
       "name": "transcribe-test",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "PORT=${PORT:-8792} TRANSCRIBE_DIR=/tmp/claude/transcribe-test TRANSCRIBE_TAP_CMD=/usr/bin/true exec python3 desk/transcribe/server.py"],
+      "runtimeArgs": [
+        "-c",
+        "PORT=${PORT:-8792} TRANSCRIBE_DIR=/tmp/claude/transcribe-test TRANSCRIBE_TAP_CMD=/usr/bin/true exec python3 desk/transcribe/server.py"
+      ],
       "port": 8792
     },
     {
       "name": "profile-preview",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4801", "-d", "/Applications/programming/my_profile_linkedin"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4801",
+        "-d",
+        "/Applications/programming/my_profile_linkedin"
+      ],
       "port": 4801
     },
     {
       "name": "desk-study-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "mkdir -p /tmp/claude/desk-study-test/videos && cd desk && DESK_DATA_DIR=/tmp/claude/desk-study-test NATURE_DIR=/tmp/claude/desk-study-test/videos MUSIC_DIR=/tmp/claude/desk-study-test/videos DESK_PORT=${PORT:-4787} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "mkdir -p /tmp/claude/desk-study-test/videos && cd desk && DESK_DATA_DIR=/tmp/claude/desk-study-test NATURE_DIR=/tmp/claude/desk-study-test/videos MUSIC_DIR=/tmp/claude/desk-study-test/videos DESK_PORT=${PORT:-4787} exec python3 server.py"
+      ],
       "port": 4787
     },
     {
       "name": "desk-deadlines-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "mkdir -p /tmp/claude/desk-deadlines-test && cd desk && DESK_DATA_DIR=/tmp/claude/desk-deadlines-test DEADLINES_DIR=/tmp/claude/desk-deadlines-test/deadlines DEADLINES_FAKE=1 DESK_PORT=${PORT:-4773} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "mkdir -p /tmp/claude/desk-deadlines-test && cd desk && DESK_DATA_DIR=/tmp/claude/desk-deadlines-test DEADLINES_DIR=/tmp/claude/desk-deadlines-test/deadlines DEADLINES_FAKE=1 DESK_PORT=${PORT:-4773} exec python3 server.py"
+      ],
       "port": 4773
     },
     {
       "name": "desk-people-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "T=/tmp/claude/desk-people-test && rm -rf $T && mkdir -p $T && cd desk && export DESK_DATA_DIR=$T PEOPLE_DIR=$T/people PEOPLE_SOURCE=$T/source.xlsx PEOPLE_IG_DIR=$T/ig && python3 tests/people_fixture.py $T && DESK_PORT=${PORT:-4769} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "T=/tmp/claude/desk-people-test && rm -rf $T && mkdir -p $T && cd desk && export DESK_DATA_DIR=$T PEOPLE_DIR=$T/people PEOPLE_SOURCE=$T/source.xlsx PEOPLE_IG_DIR=$T/ig && python3 tests/people_fixture.py $T && DESK_PORT=${PORT:-4769} exec python3 server.py"
+      ],
       "port": 4769
     },
     {
       "name": "desk-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && DESK_PORT=${PORT:-4791} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && DESK_PORT=${PORT:-4791} exec python3 server.py"
+      ],
       "port": 4791
     },
     {
       "name": "desk-site-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && DESK_SITE_DIR=/tmp/claude/desk-site-test DESK_PORT=${PORT:-4798} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && DESK_SITE_DIR=/tmp/claude/desk-site-test DESK_PORT=${PORT:-4798} exec python3 server.py"
+      ],
       "port": 4798
     },
     {
       "name": "desk-usage-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && DESK_USAGE_DIR=/tmp/claude/desk-usage-test DESK_PORT=${PORT:-4792} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && DESK_USAGE_DIR=/tmp/claude/desk-usage-test DESK_PORT=${PORT:-4792} exec python3 server.py"
+      ],
       "port": 4792
     },
     {
       "name": "tany-site",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk/data/tany/site/public && exec python3 -m http.server ${PORT:-4795} --bind 127.0.0.1"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk/data/tany/site/public && exec python3 -m http.server ${PORT:-4795} --bind 127.0.0.1"
+      ],
       "port": 4795
     },
     {
       "name": "desk-posts-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && DESK_POSTS_DIR=/tmp/claude/desk-posts-test DESK_TANY_SITE=/tmp/claude/desk-posts-test/site DESK_TANY_DEPLOY=echo DESK_PORT=${PORT:-4796} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && DESK_POSTS_DIR=/tmp/claude/desk-posts-test DESK_TANY_SITE=/tmp/claude/desk-posts-test/site DESK_TANY_DEPLOY=echo DESK_PORT=${PORT:-4796} exec python3 server.py"
+      ],
       "port": 4796
     },
     {
       "name": "desk-igfans-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && IGFANS_FAKE=1 IGFANS_DIR=/tmp/claude/igfans-test DESK_DATA_DIR=/tmp/claude/igfans-desk DESK_PORT=${PORT:-4781} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && IGFANS_FAKE=1 IGFANS_DIR=/tmp/claude/igfans-test DESK_DATA_DIR=/tmp/claude/igfans-desk DESK_PORT=${PORT:-4781} exec python3 server.py"
+      ],
       "port": 4781
     },
     {
       "name": "followers-panel-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "D=/tmp/claude/followers-panel && rm -rf $D && mkdir -p $D && cp desk/chrome-followers/* desk/tests/followers_panel.html $D && cd $D && exec python3 -m http.server ${PORT:-4780} --bind 127.0.0.1"],
+      "runtimeArgs": [
+        "-c",
+        "D=/tmp/claude/followers-panel && rm -rf $D && mkdir -p $D && cp desk/chrome-followers/* desk/tests/followers_panel.html $D && cd $D && exec python3 -m http.server ${PORT:-4780} --bind 127.0.0.1"
+      ],
       "port": 4780
     },
     {
       "name": "desk-footprint-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && FOOTPRINT_DIR=/tmp/claude/footprint-test DESK_PORT=${PORT:-4794} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && FOOTPRINT_DIR=/tmp/claude/footprint-test DESK_PORT=${PORT:-4794} exec python3 server.py"
+      ],
       "port": 4794
     },
     {
       "name": "desk-startclean-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && STARTCLEAN_DIR=/tmp/claude/startclean-test DESK_PORT=${PORT:-4799} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && STARTCLEAN_DIR=/tmp/claude/startclean-test DESK_PORT=${PORT:-4799} exec python3 server.py"
+      ],
       "port": 4799
     },
     {
       "name": "desk-notify-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && NOTIFY_DIR=/tmp/claude/desk-notify-test DESK_PORT=${PORT:-4793} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && NOTIFY_DIR=/tmp/claude/desk-notify-test DESK_PORT=${PORT:-4793} exec python3 server.py"
+      ],
       "port": 4793
     },
     {
       "name": "sift-dev",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd sift && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --test-scheduled --port ${PORT:-8799} --ip 127.0.0.1"],
+      "runtimeArgs": [
+        "-c",
+        "cd sift && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --test-scheduled --port ${PORT:-8799} --ip 127.0.0.1"
+      ],
       "port": 8799
     },
     {
       "name": "desk-campus-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && DESK_CAMPUS_DIR=/tmp/claude/campus-test/data DESK_TANY_SITE=/tmp/claude/campus-test/site DESK_TANY_DEPLOY=echo DESK_CAMPUS_WORKER=http://127.0.0.1:8797 DESK_CAMPUS_KEY=testkey DESK_PORT=${PORT:-4797} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && DESK_CAMPUS_DIR=/tmp/claude/campus-test/data DESK_TANY_SITE=/tmp/claude/campus-test/site DESK_TANY_DEPLOY=echo DESK_CAMPUS_WORKER=http://127.0.0.1:8797 DESK_CAMPUS_KEY=testkey DESK_PORT=${PORT:-4797} exec python3 server.py"
+      ],
       "port": 4797
     },
     {
       "name": "desk-forms-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && DESK_FORMS_DIR=/tmp/claude/forms-test/data DESK_FORMS_WORKER=http://127.0.0.1:8795 DESK_FORMS_KEY=testkey LIFELOG_DATA=/tmp/claude/forms-test/lifelog DESK_PORT=${PORT:-4788} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && DESK_FORMS_DIR=/tmp/claude/forms-test/data DESK_FORMS_WORKER=http://127.0.0.1:8795 DESK_FORMS_KEY=testkey LIFELOG_DATA=/tmp/claude/forms-test/lifelog DESK_PORT=${PORT:-4788} exec python3 server.py"
+      ],
       "port": 4788
     },
     {
       "name": "tany-forms-worker",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk/data/tany/site && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8795} --ip 127.0.0.1 --var FORMS_KEY:testkey"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk/data/tany/site && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8795} --ip 127.0.0.1 --var FORMS_KEY:testkey"
+      ],
       "port": 8795
     },
     {
       "name": "desk-translate-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && TRANSLATE_DIR=/tmp/claude/desk-translate-test DESK_PORT=${PORT:-4789} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && TRANSLATE_DIR=/tmp/claude/desk-translate-test DESK_PORT=${PORT:-4789} exec python3 server.py"
+      ],
       "port": 4789
     },
     {
       "name": "desk-book-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && DESK_BOOK_DIR=/tmp/claude/book-test/data DESK_BOOK_WORKER=http://127.0.0.1:8790 DESK_BOOK_KEY=testkey DESK_PORT=${PORT:-4790} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && DESK_BOOK_DIR=/tmp/claude/book-test/data DESK_BOOK_WORKER=http://127.0.0.1:8790 DESK_BOOK_KEY=testkey DESK_PORT=${PORT:-4790} exec python3 server.py"
+      ],
       "port": 4790
     },
     {
       "name": "tany-book-worker",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd /tmp/claude/book-test/site && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8790} --ip 127.0.0.1 --var BOOK_FAKE:1 --var BOOK_KEY:testkey --var TOKEN_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= --var RESEND_KEY:fake --var ADMIN_EMAIL:owner@example.com"],
+      "runtimeArgs": [
+        "-c",
+        "cd /tmp/claude/book-test/site && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8790} --ip 127.0.0.1 --var BOOK_FAKE:1 --var BOOK_KEY:testkey --var TOKEN_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= --var RESEND_KEY:fake --var ADMIN_EMAIL:owner@example.com"
+      ],
       "port": 8790
     },
     {
       "name": "tany-blogadmin-worker",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "rm -rf /tmp/claude/blogadmin-test && mkdir -p /tmp/claude/blogadmin-test && cp -R desk/data/tany/site /tmp/claude/blogadmin-test/ && cd /tmp/claude/blogadmin-test/site && sed -i '' 's#// \"r2_buckets\"#\"r2_buckets\"#' wrangler.jsonc && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8764} --ip 127.0.0.1 --var BLOG_FAKE:1 --var BLOG_KEY:testkey --var RESEND_KEY:fake --var ADMIN_EMAIL:owner@example.com"],
+      "runtimeArgs": [
+        "-c",
+        "rm -rf /tmp/claude/blogadmin-test && mkdir -p /tmp/claude/blogadmin-test && cp -R desk/data/tany/site /tmp/claude/blogadmin-test/ && cd /tmp/claude/blogadmin-test/site && sed -i '' 's#// \"r2_buckets\"#\"r2_buckets\"#' wrangler.jsonc && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8764} --ip 127.0.0.1 --var BLOG_FAKE:1 --var BLOG_KEY:testkey --var RESEND_KEY:fake --var ADMIN_EMAIL:owner@example.com"
+      ],
       "port": 8764
     },
     {
       "name": "tany-campus-worker",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd /tmp/claude/campus-test/site && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8797} --ip 127.0.0.1 --var CAMPUS_FAKE_SEND:1 --var CAMPUS_KEY:testkey --var RESEND_KEY:fake"],
+      "runtimeArgs": [
+        "-c",
+        "cd /tmp/claude/campus-test/site && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --test-scheduled --port ${PORT:-8797} --ip 127.0.0.1 --var CAMPUS_FAKE_SEND:1 --var CAMPUS_KEY:testkey --var RESEND_KEY:fake"
+      ],
       "port": 8797
     },
     {
       "name": "desk-reader-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && DESK_READER_DIR=/tmp/claude/desk-reader-test DESK_PORT=${PORT:-4786} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && DESK_READER_DIR=/tmp/claude/desk-reader-test DESK_PORT=${PORT:-4786} exec python3 server.py"
+      ],
       "port": 4786
     },
     {
       "name": "desk-readerdrive-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "python3 desk/tests/fake_drive.py 8788 & mkdir -p /tmp/claude/desk-readerdrive-test/data && cd desk && READER_DRIVE_URL=http://127.0.0.1:8788 READER_NOTES_URL=http://localhost:8794 READER_NOTES_KEY=test-notes-key-00000000000000 DESK_DATA_DIR=/tmp/claude/desk-readerdrive-test/data DESK_READER_DIR=/tmp/claude/desk-readerdrive-test DESK_PORT=${PORT:-4770} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "python3 desk/tests/fake_drive.py 8788 & mkdir -p /tmp/claude/desk-readerdrive-test/data && cd desk && READER_DRIVE_URL=http://127.0.0.1:8788 READER_NOTES_URL=http://localhost:8794 READER_NOTES_KEY=test-notes-key-00000000000000 DESK_DATA_DIR=/tmp/claude/desk-readerdrive-test/data DESK_READER_DIR=/tmp/claude/desk-readerdrive-test DESK_PORT=${PORT:-4770} exec python3 server.py"
+      ],
       "port": 4770
     },
     {
       "name": "desk-pages-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "mkdir -p /tmp/claude/desk-pages-test/data && cd desk && DESK_DATA_DIR=/tmp/claude/desk-pages-test/data DESK_READER_DIR=/tmp/claude/desk-pages-test DESK_PORT=${PORT:-4771} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "mkdir -p /tmp/claude/desk-pages-test/data && cd desk && DESK_DATA_DIR=/tmp/claude/desk-pages-test/data DESK_READER_DIR=/tmp/claude/desk-pages-test DESK_PORT=${PORT:-4771} exec python3 server.py"
+      ],
       "port": 4771
     },
     {
       "name": "desk-anki-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "python3 desk/tests/fake_ankiconnect.py 8798 & mkdir -p /tmp/claude/desk-anki-test/data && cd desk && ANKI_URL=http://127.0.0.1:8798 ANKI_NO_AUDIO=1 DESK_DATA_DIR=/tmp/claude/desk-anki-test/data DESK_READER_DIR=/tmp/claude/desk-anki-test DESK_PORT=${PORT:-4785} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "python3 desk/tests/fake_ankiconnect.py 8798 & mkdir -p /tmp/claude/desk-anki-test/data && cd desk && ANKI_URL=http://127.0.0.1:8798 ANKI_NO_AUDIO=1 DESK_DATA_DIR=/tmp/claude/desk-anki-test/data DESK_READER_DIR=/tmp/claude/desk-anki-test DESK_PORT=${PORT:-4785} exec python3 server.py"
+      ],
       "port": 4785
     },
     {
       "name": "desk-minutes-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && MEETCHECK_FAKE=1 MINUTES_FAKE=1 DESK_DATA_DIR=/tmp/claude/mn-test MINUTES_DIR=/tmp/claude/mn-test/minutes TRANSCRIBE_DIR=/tmp/claude/mn-test/transcribe TRANSCRIBE_PORT=9 TRANSCRIBE_URL=http://127.0.0.1:9 DESK_PORT=${PORT:-4774} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && MEETCHECK_FAKE=1 MINUTES_FAKE=1 DESK_DATA_DIR=/tmp/claude/mn-test MINUTES_DIR=/tmp/claude/mn-test/minutes TRANSCRIBE_DIR=/tmp/claude/mn-test/transcribe TRANSCRIBE_PORT=9 TRANSCRIBE_URL=http://127.0.0.1:9 DESK_PORT=${PORT:-4774} exec python3 server.py"
+      ],
       "port": 4774
     },
     {
       "name": "desk-meetcheck-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && MEETCHECK_FAKE=1 DESK_DATA_DIR=/tmp/claude/mtg-test MINUTES_DIR=/tmp/claude/mtg-test/minutes TRANSCRIBE_URL=http://127.0.0.1:9 DESK_PORT=${PORT:-4783} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && MEETCHECK_FAKE=1 DESK_DATA_DIR=/tmp/claude/mtg-test MINUTES_DIR=/tmp/claude/mtg-test/minutes TRANSCRIBE_URL=http://127.0.0.1:9 DESK_PORT=${PORT:-4783} exec python3 server.py"
+      ],
       "port": 4783
     },
     {
       "name": "desk-voice-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "python3 desk/tests/fake_gtts.py 8796 & cd desk && GTTS_URL=http://127.0.0.1:8796 GTTS_KEY=test-key DESK_READER_DIR=/tmp/claude/desk-reader-test DESK_PORT=${PORT:-4784} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "python3 desk/tests/fake_gtts.py 8796 & cd desk && GTTS_URL=http://127.0.0.1:8796 GTTS_KEY=test-key DESK_READER_DIR=/tmp/claude/desk-reader-test DESK_PORT=${PORT:-4784} exec python3 server.py"
+      ],
       "port": 4784
     },
     {
       "name": "desk-glance-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "mkdir -p /tmp/claude/desk-glance-test && cd desk && DESK_DATA_DIR=/tmp/claude/desk-glance-test GLANCE_DIR=/tmp/claude/desk-glance-test/glance NOTIFY_DIR=/tmp/claude/desk-glance-test/notify GLANCE_APP=/tmp/claude/desk-glance-test/TatsukiGlance.app DESK_PORT=${PORT:-4782} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "mkdir -p /tmp/claude/desk-glance-test && cd desk && DESK_DATA_DIR=/tmp/claude/desk-glance-test GLANCE_DIR=/tmp/claude/desk-glance-test/glance NOTIFY_DIR=/tmp/claude/desk-glance-test/notify GLANCE_APP=/tmp/claude/desk-glance-test/TatsukiGlance.app DESK_PORT=${PORT:-4782} exec python3 server.py"
+      ],
       "port": 4782
     },
     {
       "name": "desk-autorec-test",
       "runtimeExecutable": "/bin/bash",
-      "runtimeArgs": ["desk/tests/autorec_servers.sh"],
+      "runtimeArgs": [
+        "desk/tests/autorec_servers.sh"
+      ],
       "port": 4779
     },
     {
       "name": "desk-reflect-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd desk && D=/tmp/claude/rfl-test && mkdir -p $D && for f in tasks habits routines routinelog wins; do [ -f $D/$f.json ] || cp data/$f.json $D/; done && REFLECT_FAKE=1 REFLECT_DIR=$D/reflect REFLECT_SITE=http://localhost:8794 REFLECT_KEY=test-reflect-key-0000000000 DESK_DATA_DIR=$D DESK_PORT=${PORT:-4772} exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "cd desk && D=/tmp/claude/rfl-test && mkdir -p $D && for f in tasks habits routines routinelog wins; do [ -f $D/$f.json ] || cp data/$f.json $D/; done && REFLECT_FAKE=1 REFLECT_DIR=$D/reflect REFLECT_SITE=http://localhost:8794 REFLECT_KEY=test-reflect-key-0000000000 DESK_DATA_DIR=$D DESK_PORT=${PORT:-4772} exec python3 server.py"
+      ],
       "port": 4772
     },
     {
       "name": "blog-mockup",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4766", "--bind", "127.0.0.1", "--directory", "desk/data/blog/mockup"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4766",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "desk/data/blog/mockup"
+      ],
       "port": 4766
     },
     {
       "name": "tany-site-static",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4765", "--bind", "127.0.0.1", "--directory", "desk/data/tany/site/public"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4765",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "desk/data/tany/site/public"
+      ],
       "port": 4765
+    },
+    {
+      "name": "blog-drafts-preview",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4763",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "desk/data/blog/preview-site/public"
+      ],
+      "port": 4763
     }
   ]
 }

@@ -369,8 +369,8 @@ def posts():
         for name in os.listdir(POSTS):
             if name.endswith(".md"):
                 p = read_post(os.path.join(POSTS, name))
-                if p.get("draft", "").lower() in ("yes", "true", "1") or not _due(p):
-                    continue
+                if (p.get("draft", "").lower() in ("yes", "true", "1") and not os.environ.get("BLOG_DRAFTS")) or not _due(p):
+                    continue  # BLOG_DRAFTS=1 shows drafts: only for a preview site (DESK_TANY_SITE), never the real one
                 out.append(p)
     out.sort(key=lambda p: p.get("date", ""), reverse=True)
     return out
@@ -960,6 +960,8 @@ def page_views(days=90):
 def build():
     if not os.path.isdir(PUBLIC):
         raise SystemExit(f"No site folder at {PUBLIC}")
+    if os.environ.get("BLOG_DRAFTS") and not os.environ.get("DESK_TANY_SITE"):
+        raise SystemExit("BLOG_DRAFTS=1 builds a preview: set DESK_TANY_SITE to a preview folder, not the real site")
     all_posts = posts()
     for p in all_posts:
         if not p.get("title") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.get("date", "")):
