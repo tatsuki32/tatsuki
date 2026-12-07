@@ -14,6 +14,8 @@ words, so rebuilding an old volume after the Desk list has changed gives the sam
   python3 desk/blog_gear.py snapshot <YYYY-MM>
   python3 desk/blog_gear.py build <vol> <slug> <YYYY-MM> [--since <YYYY-MM> --prev <slug>]
   python3 desk/blog_gear.py missing
+  python3 desk/blog_gear.py translate <slug>   the 7 translations (Claude Sonnet), once the volume is final
+                                              (draft: yes removed). Run it again after changing the Japanese post.
 
 Rakuten links use the person's affiliate id (links.json "hgc"): hb.afl.rakuten.co.jp/hgc/<id>/?pc=<url>.
 A photo that is not the person's own (links.json item "img" + "credit") goes in with its own credit line.
@@ -360,6 +362,9 @@ if __name__ == "__main__":
         build(a[1], a[2], a[3], since=opt("--since"), prev=opt("--prev"))
     elif a[:1] == ["snapshot"] and len(a) == 2:
         snapshot(a[1])
+    elif a[:1] == ["translate"] and len(a) == 2:
+        import blog_admin
+        print(json.dumps(blog_admin.translate_post(a[1], force=True), ensure_ascii=False))
     elif a[:1] == ["missing"]:
         missing()
     else:

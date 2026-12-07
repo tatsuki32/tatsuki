@@ -15,6 +15,7 @@ Requirements: https://claude.ai/artifact/CwcfWBobbiGCMNeHYLJhvN
   python3 desk/blog_admin.py status | once | library
   python3 desk/blog_admin.py draft <post.md> [photo folder] [--into <id>]   a new draft (or that draft rewritten)
   python3 desk/blog_admin.py queue <id>   put that draft in the next free slot (only when the owner asked) in the admin page (for the owner to finish and queue)
+  python3 desk/blog_admin.py translate <slug> [--force]   write the 7 translations of a post made on the Mac
 Keys: keychain tatsuki-desk-blogadmin (= the Worker's BLOG_KEY); Claude's key is lifelog.api_key(). Tests use BLOGADMIN_URL and
 BLOGADMIN_KEY, DESK_BLOG_DIR / DESK_TANY_SITE for the folders, BLOGADMIN_DEPLOY=echo and BLOGADMIN_FAKE_AI=1.
 """
@@ -165,9 +166,9 @@ def _claude(system, text):
     if not key:
         raise RuntimeError("no Claude key")
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", method="POST",
-                                 data=json.dumps({"model": MODEL, "max_tokens": 32000, "system": system, "messages": [{"role": "user", "content": text}]}).encode(),
+                                 data=json.dumps({"model": MODEL, "max_tokens": 64000, "system": system, "messages": [{"role": "user", "content": text}]}).encode(),
                                  headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "user-agent": "tatsuki-desk"})
-    with urllib.request.urlopen(req, timeout=300) as r:
+    with urllib.request.urlopen(req, timeout=900) as r:
         j = json.loads(r.read())
     return "".join(c.get("text", "") for c in j.get("content", []) if c.get("type") == "text").strip()
 
@@ -212,6 +213,29 @@ def _safe_tr(lang, name, src):
     except Exception as e:  # one language failing does not stop the post
         print(f"blog_admin: {lang} translation failed: {e}", flush=True)
         return ""
+
+
+def translate_post(slug, force=False):
+    """Writes i18n/<lang>/<slug>.md for every language that has none yet (or all, with force).
+    For posts written on the Mac, such as the monthly packing list. Returns {lang: "ok"|"failed"|"kept"}."""
+    md, _ = _paths(slug)
+    src = open(md, encoding="utf-8").read()
+    langs = [(l, n) for l, _, n in blog.LANG_NAMES if l != "ja"]
+    res, todo = {}, []
+    for lang, name in langs:
+        p = os.path.join(blog.I18N, lang, slug + ".md")
+        if os.path.exists(p) and not force:
+            res[lang] = "kept"
+        else:
+            todo.append((lang, name, p))
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for (lang, name, p), text in zip(todo, ex.map(lambda t: _safe_tr(t[0], t[1], src), todo)):
+            if text:
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(text)
+            res[lang] = "ok" if text else "failed"
+    return res
 
 
 def prepare(d):
@@ -450,6 +474,9 @@ if __name__ == "__main__":
         into = a[a.index("--into") + 1] if "--into" in a else ""
         rest = [x for i, x in enumerate(a) if x != "--into" and (i == 0 or a[i - 1] != "--into")]
         print(json.dumps(draft(rest[1], rest[2] if len(rest) > 2 else "", into), ensure_ascii=False, indent=1))
+        sys.exit(0)
+    if a and a[0] == "translate" and len(a) >= 2:  # python3 desk/blog_admin.py translate <slug> [--force]
+        print(json.dumps(translate_post(a[1], "--force" in a), ensure_ascii=False))
         sys.exit(0)
     if a and a[0] == "queue" and len(a) == 2:  # only when the owner asked to post it
         print(json.dumps(api("POST", f"drafts/{a[1]}/queue", {}), ensure_ascii=False))
