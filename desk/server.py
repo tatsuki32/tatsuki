@@ -49,6 +49,7 @@ import nature  # real nature videos for Study Focus, fetched only when asked (de
 import wifi_login
 import menubar  # Menu Bar Next: today's events and tasks for the menu bar app (desk/menubar.py)
 import footprint
+import insights
 import finder
 import transcribe_desk
 import voice  # Speak into a text box: the mic app records, whisper.cpp writes the text (desk/voice.py)
@@ -1315,6 +1316,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, footprint.view(parse_qs(urlsplit(self.path).query).get("period", ["7"])[0]))
         if path == "/api/footprint/home":
             return self.send(200, footprint.home())
+        if path == "/api/insights":  # every number on one screen (desk/insights.py); reads the other screens' records
+            return self.send(200, insights.view(load_locked))
         if path == "/api/transcribe":
             return self.send(200, transcribe_desk.view())
         if re.match(r"^/api/transcribe/[0-9a-f]{32}/text$", path):  # Copy text on the list (the transcriber's own text)
@@ -1957,6 +1960,13 @@ class Handler(BaseHTTPRequestHandler):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
             return self.send(*memolink_run())
+        if method in ("POST", "PUT") and urlsplit(self.path).path in ("/api/insights/refresh", "/api/insights/goals", "/api/insights/manual"):
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            what = urlsplit(self.path).path.rsplit("/", 1)[1]
+            if what == "refresh":
+                return self.send(200, insights.refresh(load_locked))
+            return self.send(*(insights.put_goals(rec) if what == "goals" else insights.put_manual(rec)))
         if method == "PUT" and urlsplit(self.path).path.startswith("/api/footprint/trips/"):
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2324,6 +2334,7 @@ if __name__ == "__main__":
         threading.Thread(target=aitatsuki_daily.watch, daemon=True).start()  # AI Tatsuki's evening talk: made at 19:00, mailed at 20:30
         threading.Thread(target=aitatsuki_mind.watch, daemon=True).start()  # AI Tatsuki's mind notes: new words he typed, a little at a time
         threading.Thread(target=ainote.watch, daemon=True).start()  # AI notebook: last day's Claude conversations -> Rhizome Box's AI project, once a night after 3:30
+        threading.Thread(target=insights.watch, args=(load_locked,), daemon=True).start()  # Insights: follower counts and the day's numbers once a day after 5:00
         threading.Thread(target=daily_mail.watch, daemon=True).start()  # yesterday's record mail: once the morning answers and Wise are in, at noon at the latest
         threading.Thread(target=mail_replied.watch, daemon=True).start()  # Replies: a mail you answered in Gmail closes by itself, every 10 minutes
         threading.Thread(target=news_sync.watch, daemon=True).start()  # Sift Daily's "Make it a task" -> Desk tasks, every 5 minutes

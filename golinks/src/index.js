@@ -2,6 +2,7 @@
 // A click is counted (time, country, referring site, kind of device, robot or not) and sent on with a 302.
 // No IP address and no cookie is kept. The /api/ part answers only to Desk's key (DESK_KEY secret).
 
+import { counts } from "./counts.js";
 import * as accounts from "./accounts.js";
 import * as dm from "./dm.js";
 import * as insights from "./insights.js";
@@ -91,6 +92,7 @@ async function api(request, env, url) {
     return json(r, r.error ? 400 : 200);
   }
   if (request.method === "GET" && path === "accounts") return json(await accounts.list(env));
+  if (request.method === "GET" && path === "counts") return json(await counts(env)); // Desk Insights: follower counts only
   const dmm = path.match(/^dm\/(\d{5,30})(?:\/(send))?$/);
   if (dmm) {
     try {

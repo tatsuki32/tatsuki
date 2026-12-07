@@ -1952,6 +1952,38 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
 .igfview .stgrid{align-items:start}
 .igfscroll{overflow-x:auto;min-width:0}
 @media(max-width:700px){.igfview .stgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.igfview .stduo{grid-template-columns:minmax(0,1fr)}}
+/* Insights (#insights): every number on one screen. Plan bars use blue; met goals green; never red. Rows are a grid, not a table, so 375px never scrolls sideways. */
+.insp{max-width:880px}
+.insp .insbar-h{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;justify-content:space-between;margin-bottom:var(--s3)}
+.insplan{display:grid;gap:var(--s3)}
+.insgoal{display:grid;gap:var(--s1);color:inherit;text-decoration:none}
+.insgoal .insgh{display:flex;justify-content:space-between;gap:var(--s2);align-items:baseline;flex-wrap:wrap}
+.insgoal .insv{font-size:var(--t5);font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.insgoal .insv small{font-size:var(--t2);font-weight:400;color:var(--muted)}
+.instrack{position:relative;height:12px;border-radius:6px;background:var(--surface-2);overflow:hidden}
+.instrack i{position:absolute;inset:0 auto 0 0;background:var(--blue);border-radius:6px}
+.instrack i.met{background:var(--green)}
+.instrack u{position:absolute;top:0;bottom:0;width:2px;background:var(--ink-2);opacity:.55}
+.insgoal .sub{font-size:var(--t1)}
+.instabs{margin:var(--s4) 0 var(--s3)}
+.insrows{display:grid}
+.insrow{display:grid;grid-template-columns:minmax(0,1fr) auto 96px;gap:var(--s2) var(--s3);align-items:center;padding:var(--s2) 0;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+.insrow:first-child{border-top:0}
+.insrow:hover .insn,.insrow:focus-visible .insn{text-decoration:underline}
+.insrow .insn{min-width:0;overflow-wrap:anywhere}
+.insrow .insval{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700}
+.insrow .insval small{display:block;font-weight:400;font-size:var(--t1);color:var(--muted)}
+.insrow .insval small.up{color:var(--green)}
+.insspark{width:96px;height:28px;display:block}
+.insspark polyline{fill:none;stroke:var(--blue);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.insspark circle{fill:var(--blue)}
+.insempty{color:var(--muted);font-size:var(--t1)}
+.insman{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:end;margin-top:var(--s3)}
+.insman label,.insgoals label{display:grid;gap:var(--s1);font-size:var(--t1);color:var(--muted)}
+.insman input,.insgoals input{font-size:16px;width:9em;min-height:36px}
+.insgoals{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:end;margin-top:var(--s3)}
+.inserr{font-size:var(--t1);color:var(--muted);margin:var(--s1) 0 0;padding-left:var(--s3)}
+@media(max-width:600px){.insrow{grid-template-columns:minmax(0,1fr) auto 64px;gap:var(--s1) var(--s2)}.insspark{width:64px}.insgoal .insv{font-size:var(--t4)}}
 /* Footprint (#footprint): a rough CO2e estimate. Part colours come from TL_COLORS; no gold except the main button, no red. */
 .fpp{max-width:720px}
 .fpp .sub a,.fpsrc a{color:var(--accent)}
@@ -2756,6 +2788,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"webhi
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"netspeed",e:"📶",label:"Internet Speed",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="netspeed")+1,0,{id:"aitatsuki",e:"🗣️",label:"AI Tatsuki",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"pc",e:"🖥️",label:"PC",g:"write"});
+if(LOCALAPI) VIEWS.push({id:"insights",e:"📊",label:"Insights",g:"in"}); // every number on one screen, against the 2027 plan (desk/insights.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="bodyhabits")+1,0,{id:"footprint",e:"🌍",label:"Footprint",g:"body"}); // rough daily CO2e from screens, AI, meals, spending and trips (desk/footprint.py)
 if(LOCALAPI) VIEWS.push({id:"usage",e:"📊",label:"Usage",g:"write"}); // which parts of Desk get used, and the weekly re-arrangement (desk/usage.py)
 if(LOCALAPI) VIEWS.push({id:"claudeusage",e:"🧮",label:"Claude Usage",g:"write"}); // Claude cost and tokens by day, by model and by Desk routine (desk/claude_usage.py reads ~/ClaudeUsage/ledger.json)
@@ -6297,7 +6330,7 @@ const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
   notes:"make",aitatsuki:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
-  wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
+  insights:"look",wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
 const CORE_NAV=["home","tasks","replies","calendar"];
 VIEWS.push({id:"settings",e:"⚙️",label:"Settings",g:"write"});
@@ -7654,6 +7687,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="reader"){rdLoad();$("#view").innerHTML=searchResults()+readerView();wire();wireRd();return}
   if(viewId()==="cards"){$("#view").innerHTML=searchResults()+cardsView();wire();wireCd();if(location.hash==="#cards/review"&&!S.cd.rev)openReview({deck:S.cd.deck});return}
   if(viewId()==="mailclean"){mcLoad();$("#view").innerHTML=searchResults()+mcView();wire();wireMc();return}
+  if(viewId()==="insights"){if(!S.insP){try{S.insP=localStorage.getItem("desk-insp")||"d7"}catch(e){S.insP="d7"}}insLoad();$("#view").innerHTML=searchResults()+insView();wire();wireIns();return}
   if(viewId()==="footprint"){fpLoad();$("#view").innerHTML=searchResults()+fpView();wire();wireFp();return}
   if(viewId()==="aitatsuki"){aitLoad();$("#view").innerHTML=searchResults()+aitView();wire();wireAit();return}
   if(viewId()==="learnvids"){lvLoad();lvDraw();return}
@@ -8599,6 +8633,104 @@ function wireWf(){
   on("#wfCheck",()=>wfLoad(true).then(()=>{if(S.wf&&!S.wf.info?.connected)toast("Still not connected")}));
   on("#wfType",()=>p.value?go():p.focus());
   if(p){p.onkeydown=e=>{if(e.key==="Enter"&&p.value)go()};p.focus()}
+}
+/* Insights (#insights): every number on one screen, measured against the 2027 plan. desk/insights.py counts everything;
+   this view only draws it. Requirements: https://claude.ai/artifact/9dYGdzRN1eY5BNZRufaHr7 */
+const INSPER=[["today","Today"],["d7","7 days"],["d30","30 days"]];
+async function insLoad(force){
+  if(!LOCALAPI||S.insBusy)return;
+  if(!force&&S.ins&&Date.now()-(S.insAt||0)<60000)return;
+  S.insBusy=true;S.insAt=Date.now();
+  try{const v=await api("GET","/api/insights"),same=JSON.stringify(v.rows)===JSON.stringify(S.ins?.rows)&&JSON.stringify(v.plan)===JSON.stringify(S.ins?.plan);S.ins=v;S.insErr=false;S.insBusy=false;if(!same&&viewId()==="insights")render()}
+  catch(e){const was=S.insErr;S.insErr=true;S.insBusy=false;if(!was&&viewId()==="insights")render()}
+}
+const insNum=v=>Math.round(v).toLocaleString("en-US");
+function insFmt(v,unit){
+  if(v==null)return "–";
+  if(unit==="usd")return (v<0?"−":"")+"$"+Math.abs(v).toLocaleString("en-US",{maximumFractionDigits:Math.abs(v)<100?2:0});
+  if(unit==="jpy")return "¥"+insNum(v);
+  if(unit==="min"){const m=Math.round(Math.abs(v));return m<60?`${m}m`:`${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`}
+  if(unit==="h")return `${v.toFixed(1)} h`;
+  if(unit==="kg")return v<10?`${v.toFixed(1)} kg`:`${insNum(v)} kg`;
+  return Math.abs(v)<10&&v%1?v.toFixed(1):insNum(v);
+}
+function insSpark(series){
+  const pts=series.map((v,i)=>[i,v]).filter(p=>typeof p[1]==="number");
+  if(pts.length<2)return `<svg class="insspark" aria-hidden="true"></svg>`;
+  const vals=pts.map(p=>p[1]),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||1,n=Math.max(series.length-1,1);
+  const xy=([i,v])=>`${(i/n*100).toFixed(1)},${(22-(v-lo)/span*18).toFixed(1)}`;
+  const last=pts[pts.length-1];
+  return `<svg class="insspark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.map(xy).join(" ")}"/><circle cx="${xy(last).split(",")[0]}" cy="${xy(last).split(",")[1]}" r="1.6"/></svg>`;
+}
+function insGoal(g){
+  const has=typeof g.value==="number",v=has?g.value:0,steps=(g.steps&&g.steps.length?g.steps:[g.goal]).slice().sort((a,b)=>a-b);
+  const next=g.cap||g.floor?g.goal:(steps.find(s=>s>v)||steps[steps.length-1]);
+  const top=g.cap?Math.max(g.goal,v)*1.1:g.floor?Math.max(g.goal,v)*1.25:Math.max(next,v);
+  const met=g.cap?false:g.floor?v>=g.goal:v>=g.goal;
+  const ticks=(g.cap||g.floor?[g.goal]:steps.filter(s=>s<=top&&s>0)).map(s=>`<u style="left:calc(${Math.min(99.5,s/top*100)}% - 1px)"></u>`).join("");
+  const u=g.unit==="n"?"":g.unit;
+  let say;
+  if(!has)say=g.id==="ig"?"No count yet. It is read once a day after 5:00, or press Refresh.":g.id==="hourly"?"Needs income and at least an hour tracked this month.":"No numbers yet.";
+  else if(g.cap)say=v<=g.goal?`${insFmt(g.goal-v,"h")} left of ${insFmt(g.goal,"h")} · resets Monday`:`${insFmt(v-g.goal,"h")} past the ${g.goal} h line`;
+  else if(g.floor)say=v>=g.goal?`Above the ${insFmt(g.goal,g.unit)} line`:`${insFmt(g.goal-v,g.unit)} under the ${insFmt(g.goal,g.unit)} line`;
+  else say=v>=g.goal?`Goal reached (${insFmt(g.goal,u||"n")})`:`${insFmt(next-v,u||"n")} to go to ${next!==g.goal?"the next step, ":""}${insFmt(next,u||"n")}${next!==g.goal?` · goal ${insFmt(g.goal,u||"n")}`:""}`;
+  return `<a class="insgoal" href="#${esc(g.link||"")}"><div class="insgh"><span>${esc(g.label)}</span><span class="insv">${has?insFmt(v,g.unit):"–"}${g.cap?` <small>/ ${g.goal} h</small>`:""}</span></div>
+    <div class="instrack" role="img" aria-label="${esc(g.label)}: ${has?esc(insFmt(v,g.unit)):"no number"}"><i class="${met?"met":""}" style="width:${has?Math.min(100,v/top*100):0}%"></i>${ticks}</div>
+    <span class="sub">${esc(say)}${g.note?` · ${esc(g.note)}`:""}</span></a>`;
+}
+function insRow(r,per){
+  const v=r[per];
+  let main,small="";
+  if(r.kind==="level"){
+    main=insFmt(r.today,r.unit);
+    const ch=per==="today"?null:v;
+    const from=per==="d7"?r.d7From:r.d30From,back=new Date(Date.now()-(per==="d7"?7:30)*864e5).toLocaleDateString("en-CA");
+    small=per==="today"?(r.asOf?`as of ${r.asOf.slice(5)}`:""):ch==null?"no earlier count":`${ch>0?"+":ch<0?"−":"±"}${insFmt(Math.abs(ch),r.unit)} ${from&&from>back?`since ${from.slice(5)}`:`in ${per==="d7"?"7":"30"} days`}`;
+    return `<a class="insrow" href="#${esc(r.link)}"><span class="insn">${esc(r.label)}${r.note?` <span class="sub">(${esc(r.note)})</span>`:""}</span><span class="insval">${main}<small class="${ch>0?"up":""}">${esc(small)}</small></span>${insSpark(r.series)}</a>`;
+  }
+  main=insFmt(v,r.unit);
+  const prev=per==="d7"?r.p7:per==="d30"?r.p30:null;
+  if(per!=="today"){
+    const avg=r.kind==="avg"?"a day, ":"";
+    small=prev==null||v==null?(r.kind==="avg"?"a day":""):`${avg}${v>prev?"up":v<prev?"down":"same"} from ${insFmt(prev,r.unit)}`;
+  }
+  return `<a class="insrow" href="#${esc(r.link)}"><span class="insn">${esc(r.label)}</span><span class="insval">${main}<small>${esc(small)}</small></span>${insSpark(r.series)}</a>`;
+}
+function insView(){
+  const head=`<h1>Insights</h1>`;
+  if(!LOCALAPI)return `<div class="money insp">${head}<p class="due">Insights runs on the Mac's Desk.</p></div>`;
+  if(S.insErr&&!S.ins)return `<div class="money insp">${head}<p class="due">Could not load. Restarting the server may help.</p></div>`;
+  const d=S.ins;if(!d)return `<div class="money insp">${head}<p class="due">Counting…</p></div>`;
+  const per=S.insP||"d7";
+  const at=d.levelAt?new Date(d.levelAt).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"not yet";
+  const bar=`<div class="insbar-h"><span class="sub">${d.levelAt?`Followers and readers read ${esc(at)}`:"Followers and readers not read yet"} · the rest counted from the Desk's own records</span><button class="btn" id="insRefresh"${S.insBusy?" disabled":""}>${S.insBusy?"Reading…":"Refresh"}</button></div>`;
+  const plan=mpanel("Plan 2027","Where things stand against the plan's numbers",`<div class="insplan">${d.plan.map(insGoal).join("")}</div>
+    <details class="insgoalsbox"><summary class="sub">Edit goals</summary><form class="insgoals" id="insGoals">
+      <label>Instagram followers<input name="igFollowers" type="number" min="1" value="${esc(d.goals.igFollowers)}"></label>
+      <label>Income a month (¥)<input name="incomeJpy" type="number" min="1" value="${esc(d.goals.incomeJpy)}"></label>
+      <label>Hours a week, at most<input name="weekHours" type="number" min="1" value="${esc(d.goals.weekHours)}"></label>
+      <label>Posts a month<input name="monthPosts" type="number" min="1" value="${esc(d.goals.monthPosts)}"></label>
+      <label>Lowest ¥ an hour<input name="hourlyJpy" type="number" min="1" value="${esc(d.goals.hourlyJpy)}"></label>
+      <label>¥ per $ if Wise has none<input name="usdJpy" type="number" min="1" step="0.1" value="${esc(d.goals.usdJpy)}"></label>
+      <button class="btn" type="submit">Save goals</button></form></details>`);
+  const tabs=`<div class="mtabs instabs" role="tablist" aria-label="Period">${INSPER.map(([k,l])=>`<button role="tab" class="mtab" data-insp="${k}" aria-selected="${per===k}">${l}</button>`).join("")}</div>`;
+  const manual=`<form class="insman" id="insManual">${d.manual.map(m=>`<label>${esc(m.label)}<input name="${esc(m.key)}" type="number" min="0" inputmode="numeric" placeholder="today" value="${m.value??""}"></label>`).join("")}<button class="btn" type="submit">Save</button></form><p class="sub" style="margin:var(--s1) 0 0">note and LinkedIn do not share counts, so these are typed in. Threads needs one more permission on go.tany.im.</p>`;
+  const panels=d.groups.map(g=>{
+    const rows=d.rows.filter(r=>r.group===g.id);
+    const body=rows.length?`<div class="insrows">${rows.map(r=>insRow(r,per)).join("")}</div>`:`<p class="insempty">No numbers yet.</p>`;
+    return mpanel(g.label,"",body+(g.id==="audience"?manual:""));
+  }).join("");
+  const errs=d.errors&&d.errors.length?`<details><summary class="sub">${d.errors.length} not read</summary><ul class="inserr">${d.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul></details>`:"";
+  return `<div class="money insp" data-noauto>${head}${bar}${plan}${tabs}${panels}${errs}<p class="sub">Each row opens the screen it comes from. Lines show the last 30 days.</p></div>`;
+}
+function wireIns(){
+  document.querySelectorAll("[data-insp]").forEach(b=>b.onclick=()=>{S.insP=b.dataset.insp;try{localStorage.setItem("desk-insp",S.insP)}catch(e){}render()});
+  const rf=$("#insRefresh");if(rf)rf.onclick=async()=>{S.insBusy=true;render();try{const r=await api("POST","/api/insights/refresh",{});S.ins=r.view;S.insAt=Date.now();toast(r.skipped?"Read less than an hour ago":"Read again")}catch(e){toast("Could not read")}S.insBusy=false;render()};
+  const gf=$("#insGoals");if(gf)gf.onsubmit=async e=>{e.preventDefault();const body={};new FormData(gf).forEach((v,k)=>{if(v!=="")body[k]=Number(v)});
+    try{await api("PUT","/api/insights/goals",body);toast("Goals saved");insLoad(true)}catch(err){toast("Could not save")}};
+  const mf=$("#insManual");if(mf)mf.onsubmit=async e=>{e.preventDefault();let n=0;
+    for(const [k,v] of new FormData(mf).entries()){if(v==="")continue;try{await api("PUT","/api/insights/manual",{key:k,value:Number(v)});n++}catch(err){toast("Could not save");return}}
+    toast(n?"Saved":"Type a number first");if(n)insLoad(true)};
 }
 /* Footprint (#footprint): a rough CO2e estimate from records Desk already keeps. desk/footprint.py does every number;
    this view only draws them. The one-liner is a fixed sentence from the server, aimed at what convenience costs, never at the reader. */
@@ -12378,7 +12510,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   utilities:"QR code, character count, URL shortener, PDF compression 小さな道具 QR 文字数 短縮 PDF圧縮",
   post:"drafts for social posts from photos and a memo 投稿 SNS",forms:"forms on tany.im instead of Google Forms: questions, publish, answers, summary, CSV フォーム アンケート 申し込み survey questionnaire",book:"booking page tany.im/book: open hours, purposes, private links, upcoming bookings, copy open times, Google Calendar and Meet 予約 空き時間 日程調整 Today Slots",campus:"write and send the free newsletter 地球キャンパス通信 メルマガ newsletter readers signup page",transcribe:"record and transcribe long audio 録音 文字起こし",
   bank:"bank accounts to share and copy 口座",accounts:"list of sites where you have accounts, how you sign in アカウント ログイン",
-  showcase:"portfolio site and PR photos ポートフォリオ",claudeusage:"Claude token usage and scheduled jobs 使用量",footprint:"CO2 footprint from screen time, AI, meals, spending and trips, compared with cows and sheep 環境負荷 二酸化炭素 CO2",
+  showcase:"portfolio site and PR photos ポートフォリオ",claudeusage:"Claude token usage and scheduled jobs 使用量",insights:"every number on one screen: followers, site and blog views, posts, income, hours, sleep, words, Claude, against the 2027 plan インサイト 数字 一覧 フォロワー 分析",footprint:"CO2 footprint from screen time, AI, meals, spending and trips, compared with cows and sheep 環境負荷 二酸化炭素 CO2",
 };
 function finderCatalog(){
   const out=[],seen=new Set(),add=(id,kind,name,desc,e,run)=>{if(seen.has(id))return;seen.add(id);out.push({id,kind,name:plain(name).slice(0,120),desc:plain(desc).slice(0,200),e:e||"",run})};
