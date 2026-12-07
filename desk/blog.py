@@ -499,12 +499,16 @@ def render(md, prefix="", credit="写真：筆者"):
             out.append("<ol>" + "".join("<li>" + _inline(re.sub(r"^\d+\. ", "", l), notes) + "</li>" for l in lines) + "</ol>")
         elif all(l.startswith(">") for l in lines):
             out.append("<blockquote><p>" + "<br>".join(_inline(l.lstrip(">").strip(), notes) for l in lines) + "</p></blockquote>")
-        elif re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", b.strip()):
-            m = re.fullmatch(r"!\[([^\]]*)\]\(([^)]+)\)", b.strip())
-            cap, src = m.group(1).strip(), m.group(2)
-            pics.append(src)
-            cap_html = (_inline(cap, notes) + " · " if cap else "") + credit
-            out.append(f'<figure><img src="{html.escape(prefix + src)}" alt="{html.escape(cap)}" loading="lazy" decoding="async"><figcaption>{cap_html}</figcaption></figure>')
+        elif re.fullmatch(r'!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)', b.strip()):
+            # ![caption](src "credit"): a picture that is not the author's own names where it came from
+            m = re.fullmatch(r'!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)', b.strip())
+            cap, src, own = m.group(1).strip(), m.group(2), m.group(3)
+            remote = src.startswith("https://")
+            if not remote:
+                pics.append(src)
+            cap_html = (_inline(cap, notes) + " · " if cap else "") + html.escape(own or credit)
+            ref = ' referrerpolicy="no-referrer"' if remote else ""
+            out.append(f'<figure><img src="{html.escape(src if remote else prefix + src)}" alt="{html.escape(cap)}" loading="lazy" decoding="async"{ref}><figcaption>{cap_html}</figcaption></figure>')
         else:
             out.append("<p>" + "<br>".join(_inline(l.strip(), notes) for l in lines) + "</p>")
     return "\n".join(out), toc, notes, pics
