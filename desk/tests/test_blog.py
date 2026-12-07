@@ -52,6 +52,35 @@ class StripMeta(unittest.TestCase):
         self.assertTrue(out.endswith(b"picture"))
 
 
+class Genres(unittest.TestCase):
+    def test_genres_from_words_and_override(self):
+        p = {"title": "キルギスの生活費と家賃", "lead": "物価の話", "keywords": "生活費", "body": "お金。"}
+        self.assertEqual(blog.auto_genres(p)[0], "money")
+        self.assertEqual(blog.auto_genres(dict(p, genre="言葉, health")), ["language", "health"])
+        self.assertEqual(blog.auto_genres({"title": "雑記", "body": "なにも"}), ["mind"])
+
+    def test_cloud_colors_only_the_top_five(self):
+        counts = [(f"t{i}", 10 - i) for i in range(8)]
+        html = blog.cloud(counts, "tag", label="タグ")
+        self.assertEqual(html.count(" plain"), 3)
+        for i in range(5):
+            self.assertIn(f" c{i}", html)
+        self.assertIn('class="t4 c0"', html)
+
+    def test_year_lines_and_writer_on_cards(self):
+        blog.set_lang("ja")
+        ps = [{"slug": "a", "title": "A", "date": "2026-01-02", "body": "x"}, {"slug": "b", "title": "B", "date": "2025-05-01", "body": "x"}]
+        out = blog.year_list(ps)
+        self.assertLess(out.index('data-year="2026" id="y2026"'), out.index('href="/blog/a/"'))
+        self.assertIn('id="y2025"', out)
+        self.assertIn('class="by"', out)
+
+    def test_photo_credit_is_a_safe_link(self):
+        html = blog._inline("写真：作者（[リンク](https://commons.wikimedia.org/wiki/File:X.jpg)）/ [CC BY-SA 4.0](javascript:x)", {})
+        self.assertIn('href="https://commons.wikimedia.org/wiki/File:X.jpg"', html)
+        self.assertNotIn("javascript", html)
+
+
 if __name__ == "__main__":
     unittest.main()
 

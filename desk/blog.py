@@ -68,6 +68,25 @@ TAG_WORDS = {
     "ベトナム": ["ベトナム", "ホーチミン", "ハノイ"],
     "キルギス": ["キルギス", "ビシュケク"],
 }
+# Genres: a fixed, small set of shelves (2026-12-07). Each post gets 1-2 of them from the words in its title,
+# lead, keywords and place (strong) and its body (weak). `genre:` in the front matter (ids or names, comma-separated)
+# overrides. Tags (above) stay as finer words under the genres.
+GENRES = [
+    ("travel", "旅・国", "Travel", ["旅", "一人旅", "旅行", "世界一周", "宿", "ホステル", "カウチサーフィン", "バス", "入国", "ぼったくり", "観光", "島",
+                                    "持ち物", "荷物", "パッキング", "ニカラグア", "ペナン", "チェンマイ", "スリランカ", "セブ", "シンガポール", "キルギス",
+                                    "ベトナム", "コスタリカ", "セルビア", "ドバイ"]),
+    ("study", "留学・大学", "Study abroad", ["留学", "トビタテ", "ZEN大学", "大学", "奨学金", "授業", "通信制"]),
+    ("language", "言葉", "Languages", ["言語", "語学", "英語", "ロシア語", "スペイン語", "エスペラント", "単語", "多言語", "日本語", "思考言語", "多読"]),
+    ("work", "ワーホリ・働き方", "Work", ["ワーホリ", "ワーキングホリデー", "農園", "時給", "ノマド", "働き方", "就活", "バイト", "仕事", "イベント", "運営"]),
+    ("money", "お金・暮らし費", "Money", ["お金", "費用", "生活費", "物価", "家賃", "円", "ドル", "予算", "節約", "貯金", "値段"]),
+    ("business", "起業・経営", "Business", ["起業", "経営", "経営者", "株式会社", "会社", "バー", "出店", "事業", "海外進出", "ビジネス", "起業家"]),
+    ("health", "体・健康", "Health", ["アトピー", "禁酒", "お酒", "グルテン", "うつ", "肌", "病院", "シーシャ", "健康", "痩せ"]),
+    ("habits", "習慣・振り返り", "Habits", ["習慣", "ルーティン", "振り返り", "早起き", "朝4時", "朝5時", "目標", "規律", "記録", "後回し", "新年", "誕生日",
+                                         "SNS", "ミュート"]),
+    ("mind", "考え方", "Thinking", ["考え", "人生", "自分らしく", "陰口", "感情", "価値", "寛容", "ありがとう", "情熱", "AI時代", "書く", "文章"]),
+]
+GENRE_NAME = {g: n for g, n, _, _ in GENRES}
+
 AD_LINKS = r"a\.r10\.to|hb\.afl\.rakuten|amzn\.to|amazon\.[a-z.]+/[^)]*tag=|px\.a8\.net|af\.moshimo|click\.linksynergy|valuecommerce"
 # The language marks in the header. A language without a version of the page shows "準備中".
 LANG_NAMES = [("ja", "JA", "日本語"), ("en", "EN", "English"), ("ru", "RU", "Русский"), ("eo", "EO", "Esperanto"), ("fr", "FR", "Français"),
@@ -132,8 +151,10 @@ def translations(all_posts):
             src = ja.get(t["slug"])
             if not src or not t.get("title"):
                 continue
-            for k in ("date", "updated", "_img", "_views", "note"):
+            for k in ("date", "updated", "_img", "_views", "note", "_genres"):
                 t[k] = src.get(k)
+            if not t.get("image_credit"):
+                t["image_credit"] = src.get("image_credit", "")
             t["_min"] = read_min(src["body"])
             got[t["slug"]] = t
         if got:
@@ -398,6 +419,30 @@ def auto_tags(p, limit=6):
     return tags[:limit]
 
 
+def auto_genres(p):
+    """1-2 genre ids for a post. The front matter's `genre:` wins; otherwise the best match, and a second one
+    when it is at least half as strong. A post that matches nothing goes to 考え方."""
+    if p.get("genre"):
+        by_name = {n: g for g, n, _, _ in GENRES}
+        got = [by_name.get(x.strip(), x.strip()) for x in re.split(r"[,、]", p["genre"]) if x.strip()]
+        got = [g for g in got if g in GENRE_NAME]
+        if got:
+            return list(dict.fromkeys(got))[:2]
+    title = p.get("title", "")
+    meta = " ".join(p.get(k, "") for k in ("lead", "keywords", "place"))
+    body = plain(p.get("body", ""))
+    score = {}
+    for g, _, _, words in GENRES:
+        score[g] = sum(4 * title.count(w) + 2 * meta.count(w) for w in words) + min(6, sum(body.count(w) for w in words) / 4)
+    best = sorted(score, key=lambda g: -score[g])
+    if score[best[0]] <= 0:
+        return ["mind"]
+    out = [best[0]]
+    if score[best[1]] >= max(8, score[best[0]] / 2):
+        out.append(best[1])
+    return out
+
+
 def read_min(md):
     return max(1, round(len(plain(md)) / 500))
 
@@ -575,8 +620,29 @@ def thumb(p):
     return f'<div class="thumb"><img src="/blog/{p["slug"]}/{e(img)}" alt="" loading="lazy" decoding="async"></div>' if img else '<div class="thumb"></div>'
 
 
+def author_name():
+    c = conf()
+    return c.get("name", "三橋龍起") if _L == "ja" else c.get("name_plain", "Tatsuki Mitsuhashi")
+
+
 def item(p):
-    return f'<li class="item" data-date="{e(p["date"])}" data-views="{p.get("_views", 0)}"><a href="{post_url(p["slug"])}">{thumb(p)}<div><h3>{e(p["title"])}</h3>{memo(p, True)}</div></a></li>'
+    """One post card: picture, title, the writer, its genres (Japanese pages), date and reading time."""
+    gs = "".join(f'<span class="gn">{e(GENRE_NAME[g])}</span>' for g in (p.get("_genres") or []) if g in GENRE_NAME) if _L == "ja" else ""
+    who = f'<p class="who"><span class="by"><img src="/blog/assets/avatar.svg" alt="" width="16" height="16">{e(author_name())}</span>{gs}</p>'
+    return (f'<li class="item" data-date="{e(p["date"])}" data-year="{e(p["date"][:4])}" data-views="{p.get("_views", 0)}"><a href="{post_url(p["slug"])}">{thumb(p)}'
+            f'<div><h3>{e(p["title"])}</h3>{who}{memo(p, True)}</div></a></li>')
+
+
+def year_list(ps):
+    """The list with a year line before each year (newest year first). ui.js keeps the lines when re-sorting."""
+    out, last = [], None
+    for p in ps:
+        y = p["date"][:4]
+        if y != last:
+            out.append(f'<li class="yr" data-year="{y}" id="y{y}"><a href="/blog/year/{y}/">{y}</a></li>')
+            last = y
+        out.append(item(p))
+    return "".join(out)
 
 
 def tag_slug(t):
@@ -585,6 +651,11 @@ def tag_slug(t):
 
 def tagline(tags):
     return '<p class="tags">' + "".join(f'<a href="/blog/tags/{tag_slug(t)}/">#{e(t)}</a>' for t in tags) + "</p>"
+
+
+def genreline(p):
+    gs = [g for g in (p.get("_genres") or []) if g in GENRE_NAME]
+    return ('<p class="genres">' + "".join(f'<a href="/blog/genre/{g}/">{e(GENRE_NAME[g])}</a>' for g in gs) + "</p>") if gs else ""
 
 
 def author_box():
@@ -622,7 +693,10 @@ def post_page(p, all_posts, tags_of, have=None):
     lead = p.get("lead") or ""
     hero = ""
     if p.get("_img"):
-        hero = f'<figure class="hero"><img src="{e(("/blog/" + p["slug"] + "/") if tr else "")}{e(p["_img"])}" alt="" decoding="async"><figcaption>{e(p.get("place") or "")}{" · " if p.get("place") else ""}{e(T("photo_by"))}</figcaption></figure>'
+        who = _inline(p["image_credit"], {}) if p.get("image_credit") else e(T("photo_by"))
+        hero = f'<figure class="hero"><img src="{e(("/blog/" + p["slug"] + "/") if tr else "")}{e(p["_img"])}" alt="" decoding="async"><figcaption>{e(p.get("place") or "")}{" · " if p.get("place") else ""}<span class="credit">{who}</span></figcaption></figure>'
+    elif p.get("image_credit"):
+        hero = f'<p class="credit">{_inline(p["image_credit"], {})}</p>'
     pr = ""
     if re.search(AD_LINKS, p["body"]):
         pr = f'<p class="pr">{e(T("pr"))}</p>\n'
@@ -679,11 +753,11 @@ def post_page(p, all_posts, tags_of, have=None):
     ai_note = ""
     if tr:
         ai_note = f'<p class="ai-note">{e(T("ai_note"))} <a href="/blog/{p["slug"]}/" hreflang="ja" lang="ja">{e(T("original"))}</a></p>'
-    crumb = (f'<p class="crumb"><a href="/blog/">トップ</a> › <a href="/blog/posts/">記事</a>' + (' › <a href="/blog/tags/' + tag_slug(tags[0]) + '/">' + e(tags[0]) + '</a>' if tags else '') + '</p>') if not tr else \
+    crumb = (f'<p class="crumb"><a href="/blog/">トップ</a> › <a href="/blog/posts/">記事</a>' + (' › <a href="/blog/genre/' + p["_genres"][0] + '/">' + e(GENRE_NAME[p["_genres"][0]]) + '</a>' if p.get("_genres") else '') + '</p>') if not tr else \
         f'<p class="crumb"><a href="{home_url()}">{e(T("nav_top"))}</a></p>'
     main = f"""<main class="wrap with-side"><article class="narrow">
 <header class="article-head">{crumb}<h1 class="art-h1">{e(p["title"])}</h1>
-{memo(p)}{tagline(tags) if tags else ''}{share(p, "top")}</header>
+{memo(p)}{genreline(p) if not tr else ''}{tagline(tags) if tags else ''}{share(p, "top")}</header>
 {ai_note}
 {hero}
 <div class="body art-body">
@@ -727,29 +801,55 @@ def isles():
 </nav>"""
 
 
-def filters(counts, here=None):
-    """A tag cloud: every tag, bigger when more posts have it, in the island colors."""
-    cur0 = ' aria-current="true"' if here is None else ""
-    a = '<nav class="filters cloud" aria-label="タグ">' + f'<a href="/blog/"{cur0}>すべて</a>'
-    top = max([n for _, n in counts] or [1])
-    for i, (t, n) in enumerate(counts):
-        cur = ' aria-current="true"' if t == here else ""
-        size = 3 if n == top and n > 1 else (2 if n > 1 else 1)
-        a += f'<a class="t{size} c{i % 6}" href="/blog/tags/{tag_slug(t)}/"{cur}>#{e(t)} <small>{n}</small></a>'
+def cloud(counts, kind, here=None, label=""):
+    """A cloud of genres or tags: bigger when more posts have it. Only the 5 biggest get a color; the rest
+    are white, so the eye finds the main shelves first."""
+    if not counts:
+        return ""
+    top = max(n for _, n in counts)
+    a = f'<nav class="filters cloud" aria-label="{e(label)}">'
+    if kind == "genre":
+        cur0 = ' aria-current="true"' if here == "" else ""
+        a += f'<a class="t2" href="/blog/posts/"{cur0}>すべて</a>'
+    for i, (k, n) in enumerate(counts):
+        cur = ' aria-current="true"' if k == here else ""
+        r = n / top if top else 0
+        size = 4 if r >= .75 else 3 if r >= .45 else 2 if r >= .2 else 1
+        color = f" c{i}" if i < 5 else " plain"
+        if kind == "genre":
+            href, text = f"/blog/genre/{k}/", GENRE_NAME.get(k, k)
+        else:
+            href, text = f"/blog/tags/{tag_slug(k)}/", "#" + k
+        a += f'<a class="t{size}{color}" href="{href}"{cur}>{e(text)} <small>{n}</small></a>'
     return a + "</nav>"
 
 
-def home(all_posts, counts):
+def years_nav(year_counts, here=None):
+    a = '<nav class="filters years" aria-label="年">'
+    for y, n in year_counts:
+        cur = ' aria-current="true"' if y == here else ""
+        a += f'<a href="/blog/year/{y}/"{cur}>{y} <small>{n}</small></a>'
+    return a + "</nav>"
+
+
+def browse(idx, genre=None, tag=None, year=None):
+    """The way in, near the top of every list page: genres first, then years, then the finer tags."""
+    return (f'<section class="browse" aria-label="記事を探す">'
+            f'<h2 class="sec-h">ジャンル</h2>{cloud(idx["genres"], "genre", genre, "ジャンル")}'
+            f'<h2 class="sec-h small">年</h2>{years_nav(idx["years"], year)}'
+            f'<h2 class="sec-h small">タグ</h2>{cloud(idx["tags"], "tag", tag, "タグ")}</section>')
+
+
+def home(all_posts, idx):
     main = f"""<section class="worldwrap" aria-label="タッツァニア共和国">
 <div class="worldbox"><svg id="world" role="img" aria-label="赤い髪の龍起といろいろな人が、顔のある建物の並ぶ小さな星を歩いている絵"></svg></div>
 <div class="wrap hello"><h1>世界を回りながら、<br>学んだことを手紙のように。</h1><p>ようこそ、タッツァニア共和国へ。持ち物、お金、言葉、人。旅と留学とノマド生活の、本当の数字と失敗をそのまま書いています。</p></div>
 </section>
 <main class="wrap">
+{browse(idx)}
 {order_row("新着")}
 <ul class="list cap" id="list" data-cap="3">{"".join(item(p) for p in all_posts)}</ul>
 <p class="more"><a class="btn-ink" href="/blog/posts/">記事の一覧を開く（{len(all_posts)}本）</a></p>
-<h2 class="sec-h">タグ</h2>
-{filters(counts)}
 {isles()}
 {letter("blog-home", text="新しい記事と、ブログに書かない話を手紙で届けます。")}
 </main>"""
@@ -762,15 +862,24 @@ def order_row(title):
             '<button type="button" aria-pressed="false" data-order="pop">人気順</button></div></div>')
 
 
-def posts_page(all_posts, counts):
+def posts_page(all_posts, idx):
     main = f"""<main class="wrap"><h1 class="tag-h">記事の一覧 <small>{len(all_posts)}本</small></h1>
+{browse(idx, genre="")}
 {order_row("すべての記事")}
-<ul class="list" id="list">{"".join(item(p) for p in all_posts)}</ul>
-<h2 class="sec-h">タグ</h2>
-{filters(counts)}
+<ul class="list" id="list">{year_list(all_posts)}</ul>
 {letter("blog-posts")}
 </main>"""
-    return shell("記事の一覧", main, desc=f"Tany Blog の記事 {len(all_posts)} 本。新しい順・古い順・人気順。", url="/blog/posts/")
+    return shell("記事の一覧", main, desc=f"Tany Blog の記事 {len(all_posts)} 本。ジャンル・年・タグで探せます。", url="/blog/posts/")
+
+
+def list_page(h1, ps, idx, *, url, desc, src, crumb, **here):
+    main = f"""<main class="wrap"><p class="crumb"><a href="/blog/">トップ</a> › <a href="/blog/posts/">記事</a> › {e(crumb)}</p><h1 class="tag-h">{e(h1)} <small>{len(ps)}本</small></h1>
+{browse(idx, **here)}
+{order_row(h1)}
+<ul class="list" id="list">{year_list(ps)}</ul>
+{letter(src)}
+</main>"""
+    return shell(h1, main, desc=desc, url=url)
 
 
 def letter_page():
@@ -868,14 +977,17 @@ def lang_home(lang_posts, have):
     return shell(TITLE, main, desc=T("home_desc"), url=home_url(), scripts=("world.js", "deco.js", "ui.js"), langs=have, alts=have)
 
 
-def tag_page(t, ps, counts):
-    main = f"""<main class="wrap"><p class="crumb"><a href="/blog/">トップ</a> › <a href="/blog/posts/">記事</a> › タグ</p><h1 class="tag-h">#{e(t)} の記事 <small>{len(ps)}本</small></h1>
-<ul class="list">{"".join(item(p) for p in ps)}</ul>
-<h2 class="sec-h">ほかのタグ</h2>
-{filters(counts, t)}
-{letter("blog-tag")}
-</main>"""
-    return shell(f"#{t} の記事", main, desc=f"Tany Blog の #{t} の記事 {len(ps)} 本。", url=f"/blog/tags/{tag_slug(t)}/")
+def tag_page(t, ps, idx):
+    return list_page(f"#{t} の記事", ps, idx, url=f"/blog/tags/{tag_slug(t)}/", desc=f"Tany Blog の #{t} の記事 {len(ps)} 本。", src="blog-tag", crumb="タグ", tag=t)
+
+
+def genre_page(g, ps, idx):
+    n = GENRE_NAME[g]
+    return list_page(f"{n} の記事", ps, idx, url=f"/blog/genre/{g}/", desc=f"Tany Blog の「{n}」の記事 {len(ps)} 本。", src="blog-genre", crumb="ジャンル", genre=g)
+
+
+def year_page(y, ps, idx):
+    return list_page(f"{y}年の記事", ps, idx, url=f"/blog/year/{y}/", desc=f"Tany Blog の {y}年に書いた記事 {len(ps)} 本。", src="blog-year", crumb="年", year=y)
 
 
 def about_page():
@@ -957,6 +1069,23 @@ def page_views(days=90):
     return out
 
 
+def index(all_posts, tags_of):
+    """Counts for the ways in: genres and tags (most posts first) and years (newest first)."""
+    def tally(lists):
+        c = {}
+        for xs in lists:
+            for x in xs:
+                c[x] = c.get(x, 0) + 1
+        return c
+    g = tally(p["_genres"] for p in all_posts)
+    t = tally(tags_of.values())
+    y = tally([p["date"][:4]] for p in all_posts)
+    order = {gid: i for i, (gid, *_rest) in enumerate(GENRES)}
+    return {"genres": sorted(g.items(), key=lambda x: (-x[1], order[x[0]])),
+            "tags": sorted(t.items(), key=lambda x: (-x[1], x[0])),
+            "years": sorted(y.items(), reverse=True)}
+
+
 def build():
     if not os.path.isdir(PUBLIC):
         raise SystemExit(f"No site folder at {PUBLIC}")
@@ -972,11 +1101,10 @@ def build():
     for p in all_posts:
         p["_views"] = views.get(p["slug"], 0)
     tags_of = {p["slug"]: auto_tags(p) for p in all_posts}
-    count = {}
-    for ts in tags_of.values():
-        for t in ts:
-            count[t] = count.get(t, 0) + 1
-    counts = sorted(count.items(), key=lambda x: (-x[1], x[0]))
+    for p in all_posts:
+        p["_genres"] = auto_genres(p)
+    idx = index(all_posts, tags_of)
+    counts = idx["tags"]
     # start clean so removed posts and tags go away; keep nothing else in /blog/
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
@@ -990,7 +1118,7 @@ def build():
     _HOMES.update({l: f"/blog/{l}/" for l in trans})
     _HOMES["ja"] = "/blog/"
     set_lang("ja")
-    _write("index.html", home(all_posts, counts))
+    _write("index.html", home(all_posts, idx))
 
     def have_for(slug):
         h = {"ja": f"/blog/{slug}/"}
@@ -1003,9 +1131,13 @@ def build():
             shutil.copytree(pics, os.path.join(OUT, p["slug"], "img"))
     today_s = f"{date.today():%Y-%m-%d}"
     for t, _ in counts:
-        _write(f"tags/{t}/index.html", tag_page(t, [p for p in all_posts if t in tags_of[p["slug"]]], counts))
+        _write(f"tags/{t}/index.html", tag_page(t, [p for p in all_posts if t in tags_of[p["slug"]]], idx))
+    for g, _ in idx["genres"]:
+        _write(f"genre/{g}/index.html", genre_page(g, [p for p in all_posts if g in p["_genres"]], idx))
+    for y, _ in idx["years"]:
+        _write(f"year/{y}/index.html", year_page(y, [p for p in all_posts if p["date"][:4] == y], idx))
     _write("about/index.html", about_page())
-    _write("posts/index.html", posts_page(all_posts, counts))
+    _write("posts/index.html", posts_page(all_posts, idx))
     _write("letter/index.html", letter_page())
     if os.path.isdir(WORKS_IMG):
         for name in os.listdir(WORKS_IMG):
@@ -1038,10 +1170,12 @@ def build():
     urls = [("/blog/", today), ("/blog/posts/", today), ("/blog/about/", today), ("/blog/chat/", today), ("/blog/letter/", today), ("/blog/works/", today)]
     urls += [(f"/blog/{p['slug']}/", p.get("updated") or p["date"]) for p in all_posts]
     urls += [(f"/blog/tags/{tag_slug(t)}/", today) for t, _ in counts]
+    urls += [(f"/blog/genre/{g}/", today) for g, _ in idx["genres"]]
+    urls += [(f"/blog/year/{y}/", today) for y, _ in idx["years"]]
     _sitemap(urls + lang_urls)
-    print(f"built {len(all_posts)} posts, {len(counts)} tags, languages: {', '.join(f'{l}({len(ps)})' for l, ps in trans.items()) or 'ja only'} -> {OUT}")
+    print(f"built {len(all_posts)} posts, {len(idx['genres'])} genres ({', '.join(f'{GENRE_NAME[g]} {n}' for g, n in idx['genres'])}), {len(counts)} tags, languages: {', '.join(f'{l}({len(ps)})' for l, ps in trans.items()) or 'ja only'} -> {OUT}")
     for p in all_posts:
-        print(f"  {p['slug']}: {', '.join(tags_of[p['slug']])}")
+        print(f"  {p['slug']}: [{', '.join(GENRE_NAME[g] for g in p['_genres'])}] {', '.join(tags_of[p['slug']])}")
 
 
 TEMPLATE = """---
