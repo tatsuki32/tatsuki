@@ -301,7 +301,9 @@ def change_svg(rows, title):
 def item_block(i, links, pics):
     L = links["items"].get(i["id"], {})
     q = i.get("qty") or 1
-    out = [f"### {i['name']}" + (f" ×{q}" if q > 1 else ""), ""]
+    label, url = buy_link(i, links)
+    name = f"[{i['name']}]({url})" if url else i["name"]   # the name itself is the link: no extra "see more" line
+    out = [f"### {name}" + (f" ×{q}" if q > 1 else ""), ""]
     if i["id"] in pics:
         src, credit = pics[i["id"]]
         out += [f'![{i["name"]}]({src}' + (f' "{credit}"' if credit else "") + ")", ""]
@@ -317,9 +319,6 @@ def item_block(i, links, pics):
     why = L.get("why") or i.get("note")
     if why:
         rows.append(f"- 使う理由：{why}")
-    label, url = buy_link(i, links)
-    if url:
-        rows.append(f"- [{label}]({url})")
     return out + rows + [""]
 
 
