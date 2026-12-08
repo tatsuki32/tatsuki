@@ -61,6 +61,27 @@ class QueueTest(unittest.TestCase):
         self.assertIn("hello", out)
         self.assertIn("Change only what the person asked", out)
 
+    def test_first_one_then_the_rest(self):
+        with mock.patch.object(posts, "_start") as st:
+            code, v = posts.create({"memo": "a day at the cafe", "targets": ["x", "ig-en-post", "threads-en"]})
+        self.assertEqual(code, 200)
+        self.assertEqual(v["first"], "ig-en-post")
+        st.assert_called_once_with(v["id"], "ig-en-post")
+        p = posts.get(v["id"])
+        p["drafts"]["ig-en-post"] = {"text": "approved words", "hashtags": []}
+        posts._save(p)
+        with mock.patch.object(posts, "_start") as st:
+            code, _ = posts.rest_from_first(v["id"], {"hint": "X shorter"})
+        self.assertEqual(code, 200)
+        st.assert_called_once_with(v["id"], ["x", "threads-en"], "X shorter")
+        ts = [posts.target("x")]
+        self.assertIn("approved words", posts._from_first(posts.get(v["id"]), ts))
+
+    def test_rest_needs_the_first_draft(self):
+        with mock.patch.object(posts, "_start"):
+            _, v = posts.create({"memo": "m", "targets": ["x", "ig-en-post"]})
+        self.assertEqual(posts.rest_from_first(v["id"], {})[0], 400)
+
 
 if __name__ == "__main__":
     unittest.main()

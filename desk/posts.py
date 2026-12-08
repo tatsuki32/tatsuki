@@ -878,6 +878,37 @@ def clean_draft(t, d, links=()):
     return out
 
 
+def _from_first(post, ts):
+    """The person read and kept the first place's draft: the others are made from it, not from the memo alone."""
+    fid = post.get("first")
+    d = (post.get("drafts") or {}).get(fid) if fid else None
+    t = target(fid) if fid else None
+    if not d or not t or any(x["id"] == fid for x in ts):
+        return ""
+    return (f"The person already approved this draft for \"{t['name']}\". Make the other drafts from it: keep what it says, "
+            "the order of its points and its voice; change only what each place needs (length, language, hashtags, links, line breaks).\n"
+            f"<approved>\n{full_text(t, d)}\n</approved>\n")
+
+
+def rest_from_first(post_id, rec):
+    """'Make the others from this': every place except the first one, from its approved draft."""
+    post = get(post_id)
+    if not post:
+        return 404, {"error": "not found"}
+    fid = post.get("first")
+    if not fid or not (post.get("drafts") or {}).get(fid):
+        return 400, {"error": "Write the first one before the others"}
+    if post_id in _running:
+        return 409, {"error": "Still writing. Wait a moment"}
+    rest = [x for x in post["targets"] if x != fid]
+    if not rest:
+        return 400, {"error": "There is no other place in this post"}
+    post["stage"], post["regen"] = "rest", "*"
+    _save(post)
+    _start(post_id, rest, str(rec.get("hint") or "")[:1000])
+    return 200, public(post)
+
+
 def _current_for_hint(post, ts):
     """With a change request, the drafts as they are now: only what was asked changes, the rest stays word for word."""
     rows = []
@@ -896,7 +927,8 @@ def write_drafts(post_id, only=None, hint=""):
     """Runs in the background. Every chosen target in one request; then only the long ones again, twice at most."""
     try:
         post = get(post_id)
-        ts = [t for t in (target(x) for x in post["targets"]) if t and (not only or t["id"] == only)]
+        only_ids = {only} if isinstance(only, str) else set(only or [])
+        ts = [t for t in (target(x) for x in post["targets"]) if t and (not only_ids or t["id"] in only_ids)]
         when = datetime.fromtimestamp(post["createdAt"] / 1000).strftime("%Y-%m-%d")
         n = len(post["photos"])
         seen = "There is 1 photo above." if n == 1 else f"There are {n} photos above." if n else "There is no photo."
@@ -915,6 +947,7 @@ def write_drafts(post_id, only=None, hint=""):
                + (f"Link(s) to share (you cannot open them; the memo says what they are): {' '.join(links)}. Each target has its own short version of it, listed on its line; use that one.\n" if links else "")
                + (f"What the person wants changed this time: {hint}\n" if hint else "")
                + (_current_for_hint(post, ts) if hint else "")
+               + _from_first(post, ts)
                + "Write one draft for each of these targets:\n" + target_lines(ts, per))
         out, use = call(photo_blocks(post) + [{"type": "text", "text": ask}])
         got = {d.get("target"): d for d in out.get("drafts", []) if isinstance(d, dict)}
@@ -1339,8 +1372,13 @@ def create(rec):
     metas = [{"id": p, **{k: v for k, v in _read(dp("photos", f"{p}.json"), {}).items() if k in ("w", "h", "x", "y")}} for p in photos]
     post = {"id": pid, "createdAt": int(time.time() * 1000), "memo": memo, "photos": metas, "targets": chosen,
             "docs": docs, "video": video, "links": links, "status": "making", "error": "", "drafts": {}, "posted": {}, "namesLeftOut": []}
+    # one place first (an Instagram post when there is one): the person reads it, and the others are made from it afterwards
+    first = None
+    if len(chosen) > 1 and rec.get("firstOnly", True):
+        first = next((x for x in chosen if x.startswith("ig-") and (target(x) or {}).get("kind") == "post"), chosen[0])
+        post["first"], post["stage"] = first, "first"
     _save(post)
-    _start(pid)
+    _start(pid, first)
     return 200, public(post)
 
 

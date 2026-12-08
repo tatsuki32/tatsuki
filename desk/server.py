@@ -1032,6 +1032,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*posts.change(pid, rec))
         if method == "POST" and step[1:] == ["regen"]:
             return self.send(*posts.regen(pid, rec))
+        if method == "POST" and step[1:] == ["rest"]:  # the first draft is good: the other places from it
+            return self.send(*posts.rest_from_first(pid, rec))
         if method == "POST" and step[1:] == ["approve"]:  # the person pressed Post now, Schedule or Next slot
             return self.send(*posts.approve(pid, rec))
         if method == "POST" and step[1:] == ["unqueue"]:

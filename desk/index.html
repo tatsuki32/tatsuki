@@ -1093,6 +1093,7 @@ button.hname:hover{color:var(--ink)}
 .pv.text .cap{padding:0 12px 10px 52px}.pv.text .pic{width:calc(100% - 64px);margin:0 12px 12px 52px;border-radius:10px;border:1px solid #ddd}
 .pv .story{position:relative;aspect-ratio:9/16;background:#222}.pv .story img{width:100%;height:100%;object-fit:cover}.pv .story span{position:absolute;left:12px;right:12px;top:40%;text-align:center;color:#fff;font-weight:700;font-size:18px;text-shadow:0 1px 4px #000}
 @media (max-width:820px){.pebody{grid-template-columns:minmax(0,1fr)}.peright{border-top:1px solid var(--line)}.peleft{border-right:0}.peov{padding:0}.pebox{max-height:100vh;border-radius:0}}
+.pshead [data-peopen]{min-height:28px;padding:0 var(--s2);font-size:12px;width:auto;align-self:flex-start}
 .pssday{font-size:14px;font-weight:700;margin:var(--s4) 0 var(--s1)}
 .idadd{width:100%;margin:var(--s2) 0}.idfilt{flex-wrap:wrap;margin-bottom:var(--s2)}
 .idrow{display:grid;grid-template-columns:32px minmax(0,1fr) 120px 56px auto;gap:var(--s2) var(--s3);align-items:center;padding:var(--s2) 0;border-top:1px solid var(--line)}
@@ -10694,7 +10695,12 @@ function psPost(){
   const p=ps(),post=p.cur;if(!post)return "";
   const ts=(p.data?.targets||[]).filter(t=>post.targets.includes(t.id)),done=Object.keys(post.posted||{}).length;
   const when=new Date(post.createdAt).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-  const groups=PSLANG.map(([l,name])=>{const xs=ts.filter(t=>t.lang===l);return xs.length?`<section class="psset"><h2>${name}</h2><div class="psgrid">${xs.map(t=>psCard(post,t)).join("")}</div></section>`:""}).join("");
+  const firstOnly=post.stage==="first"&&post.first,fT=ts.find(t=>t.id===post.first),others=ts.filter(t=>t.id!==post.first);
+  const firstBar=firstOnly&&fT?`<section class="card mfocus psfirst"><p class="mtalk">${post.drafts?.[post.first]?`Only <b>${esc(fT.name)}</b> is written so far. Read it, change it (Edit, or tell Claude), and when it's right, make the other ${others.length} from it.`:`Writing <b>${esc(fT.name)}</b> first. The other ${others.length} come after you've read it.`}</p>
+    ${post.drafts?.[post.first]?`<input class="wd-field psedit" id="psRestHint" placeholder="Anything for the others? e.g. X: shorter and punchier. Threads: more casual." aria-label="Notes for the other places">
+    <div class="nsgo"><button class="btn primary" id="psRest" ${post.running?"disabled":""}>Make the other ${others.length} from this</button><button class="btn" data-peopen="${esc(post.first)}">Edit this one</button></div>`:""}
+    <p class="due">Still to write: ${others.map(t=>esc(t.name)).join(" · ")}</p></section>`:post.stage==="rest"&&post.running?`<p class="due" role="status">Making the other places from the one you approved…</p>`:"";
+  const groups=PSLANG.map(([l,name])=>{const xs=ts.filter(t=>t.lang===l&&(!firstOnly||t.id===post.first));return xs.length?`<section class="psset"><h2>${name}</h2><div class="psgrid">${xs.map(t=>psCard(post,t)).join("")}</div></section>`:""}).join("");
   return `<section class="pspost" id="psPost"><div class="mpanelh"><h2>Drafts</h2><span class="sub">${esc(when)} · ${done} / ${post.targets.length} posted</span></div>
     <p class="mtalk" data-noauto>${esc(post.memo)}</p>
     ${psStrip(post)}
@@ -10703,7 +10709,7 @@ function psPost(){
     ${post.status==="making"?`<p class="due" role="status">Writing the drafts. This takes about a minute.</p>`:""}
     ${post.error?`<p class="due" role="alert">${esc(post.error)}</p>`:""}
     ${post.namesLeftOut?.length?`<p class="due">Names left out of the drafts: ${post.namesLeftOut.map(esc).join(", ")}. Add them yourself if they agreed.</p>`:""}
-    ${groups}</section>`;
+    ${firstBar}${groups}</section>`;
 }
 function psEarlier(){
   const xs=ps().data?.posts||[];
@@ -10984,6 +10990,7 @@ function peDraw(){const e=pe(),post=e.post;if(!post)return;const ts=peTargets(),
         <div class="chips">${PE_ASKS.map(a=>`<button data-pechip="${esc(a)}">${esc(a)}</button>`).join("")}</div>
         <textarea class="wd-field" id="peAsk" placeholder="e.g. Cut the second paragraph. Say 180 yen, not 200.">${esc(e.ask||"")}</textarea>
         <div class="nsgo"><button class="btn primary" data-peai="one" ${busy?"disabled":""}>Change this one</button>${ts.length>1?`<button class="btn" data-peai="all" ${busy?"disabled":""}>Change all ${ts.length}</button>`:""}</div>
+        ${post.stage==="first"&&post.first===t.id&&d&&!busy?`<button class="btn" data-perest>This one is right: make the other ${ts.length-1} from it</button>`:""}
         ${busy?`<p class="due" role="status">Claude is rewriting${post.regen==="*"?" every place":""}…</p>`:e.msg?`<p class="due" role="status">${esc(e.msg)}</p>`:""}</div>
     </div><div class="peright"><h4>Preview</h4>${pePreview(post,t,d)}</div></div>
     <div class="pef"><span class="sp">${e.saving?"Saving…":"Changes save by themselves"}</span><a class="btn" href="#post" data-pestudio>Open in Post Studio</a><button class="btn primary" data-peclose>Done</button></div></div></div>`;
@@ -11010,6 +11017,7 @@ function wirePe(){const e=pe(),box=$("#peBox");if(!box)return;const q=sel=>[...b
   const ti=$("#peTitle");if(ti)ti.oninput=()=>peQueue(e.tid,{title:ti.value});
   const ov=$("#peOver");if(ov)ov.oninput=()=>peQueue(e.tid,{overlay:ov.value});
   const ask=$("#peAsk");if(ask){ask.oninput=()=>{e.ask=ask.value};ask.onkeydown=x=>{if(x.key==="Enter"&&(x.metaKey||x.ctrlKey)){x.preventDefault();box.querySelector('[data-peai="one"]')?.click()}}}
+  q("[data-perest]").forEach(b=>b.onclick=async()=>{await peFlush();try{e.post=await psSend("POST",`/api/posts/${encodeURIComponent(e.id)}/rest`,{hint:(e.ask||"").trim()})}catch(x){toast(x.message);return}e.ask="";e.post.running=true;peDraw();pePoll()});
   q("[data-perequeue]").forEach(b=>b.onclick=async()=>{await peFlush();const at=e.post.queue[e.tid].at;b.disabled=true;
     try{await psSend("POST",`/api/posts/${encodeURIComponent(e.id)}/unqueue`,{target:e.tid});await psSend("POST",`/api/posts/${encodeURIComponent(e.id)}/approve`,{target:e.tid,when:"at",at:Math.max(at,Date.now()+90e3)});e.post=await psSend("GET","/api/posts/"+encodeURIComponent(e.id));toast("Scheduled again with the new words")}catch(x){toast(x.message)}peDraw()});
   q("[data-pechip]").forEach(b=>b.onclick=()=>{e.ask=(e.ask?e.ask.trim()+" ":"")+b.dataset.pechip+".";peDraw();$("#peAsk")?.focus()});
@@ -11120,6 +11128,7 @@ function wirePs(){
   all("[data-pssavedoc]").forEach(b=>b.onclick=async()=>{try{const v=await psSend("POST",`/api/posts/${encodeURIComponent(p.cur.id)}/savedoc`,{doc:b.dataset.pssavedoc});
     const a=document.createElement("a");a.href="/api/utilities/file/"+v.file;a.download="";document.body.append(a);a.click();a.remove();toast("Saving to Downloads")}catch(e){toast(e.message)}});
   all("[data-peopen]").forEach(b=>b.onclick=()=>peOpen(p.cur.id,b.dataset.peopen));
+  const rest=$("#psRest");if(rest)rest.onclick=async()=>{rest.disabled=true;try{p.cur=await psSend("POST",`/api/posts/${encodeURIComponent(p.cur.id)}/rest`,{hint:$("#psRestHint")?.value||""})}catch(e){toast(e.message);rest.disabled=false;return}psDraw();psOpen(p.cur.id,true)};
   all("[data-psask]").forEach(b=>b.onclick=()=>{p.open[b.dataset.psask]=true;psDraw();$(`[data-pshint="${b.dataset.psask}"]`)?.focus()});
   const regen=async id=>{const hint=$(`[data-pshint="${id}"]`)?.value||"";p.open[id]=false;try{p.cur=await psSend("POST",`/api/posts/${encodeURIComponent(p.cur.id)}/regen`,{target:id,hint})}catch(e){toast(e.message)}psDraw();psOpen(p.cur.id)};
   all("[data-psregen]").forEach(b=>b.onclick=()=>regen(b.dataset.psregen));
