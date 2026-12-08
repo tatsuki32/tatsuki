@@ -155,7 +155,22 @@ Rules:
   pictures ![caption](img/...) (translate the caption, keep the path), footnote marks [^n] exactly where they are.
 - Footnote lines "[^n]: title | url | YYYY.MM.DD に確認": translate the title and "に確認" (checked on), keep the url and the date.
 - Delete lines that are only hashtags.
+- Money: readers abroad do not know yen, so write amounts in US dollars. Turn every yen amount (円, 万円, ¥, also in cost and the front matter)
+  into dollars at 1 USD = {usd_jpy} JPY, rounded the way a person would say it ("about $35", "about $1,300", "about $20,000"),
+  and keep the yen after it in brackets: "about $35 (¥5,000)". Amounts in other currencies stay as they are.
 - Natural, plain {name}, in the writer's first person."""
+
+# Yen per dollar for the translations (2026-12-08: Tatsuki asked for dollars, yen is hard to read abroad).
+# site.json "usd_jpy" wins when set.
+USD_JPY = 150
+
+
+def usd_jpy():
+    try:
+        v = float(blog.conf().get("usd_jpy") or 0)
+    except Exception:
+        v = 0
+    return v if 50 < v < 500 else USD_JPY
 
 
 def _claude(system, text):
@@ -175,7 +190,7 @@ def _claude(system, text):
 
 def _translate_one(lang, name, src):
     for _ in range(2):
-        out = _claude(TR_RULES.format(name=name), src)
+        out = _claude(TR_RULES.format(name=name, usd_jpy=f"{usd_jpy():g}"), src)
         if out.startswith("FAKE\n"):
             out = out[5:].replace("title: ", f"title: [{lang}] ", 1)
         out = re.sub(r"^```[a-z]*\n|\n```\s*$", "", out.strip()) + "\n"
