@@ -687,7 +687,8 @@ def author_box():
     if _L != "ja":
         c.update(name=c.get("name_plain", "Tatsuki Mitsuhashi"), titles=T("author_titles"), bio=T("author_bio"))
     sns = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
-    return (f'<section class="author"><img src="/blog/assets/avatar.svg" alt="" class="av" data-boing><div><p class="by">{e(T("written_by"))}</p><h2>{e(c.get("name", "三橋龍起"))}</h2>'
+    en = f' <small class="en">{e(c["name_plain"])}</small>' if _L == "ja" and c.get("name_plain") else ""
+    return (f'<section class="author"><img src="/blog/assets/avatar.svg" alt="" class="av" data-boing><div><p class="by">{e(T("written_by"))}</p><h2>{e(c.get("name", "三橋龍起"))}{en}</h2>'
             f'<p class="titles">{e(c.get("titles", ""))}</p><p>{e(c.get("bio", ""))}</p><div class="links"><a href="/blog/about/">{e(T("nav_about"))}</a><a href="{WORK_PROFILE}">{e(T("menu_work_profile"))}</a><a href="{CASUAL_PROFILE}">{e(T("menu_casual"))}</a>{sns}</div></div></section>'
             f'<section class="consult"><a class="btn-salmon" href="/blog/chat/">{e(T("consult_btn"))}</a><small>{e(T("consult_note") if _L != "ja" else "旅・留学・ワーホリ・言葉のこと。フォームから送ると、メールで返事が届きます。")}</small></section>')
 
@@ -743,8 +744,8 @@ def recommend(slug, side=False):
         return f'<section class="side-reco"><h2>ちょこっとおすすめ</h2><ul>{lis}</ul><p class="reco-more">{more}</p></section>'
     lis = "".join(f'<li class="{"own" if i.get("kind") == "tany" else ""}">{pic(i)}<div><b>{e(i["name"])}</b><p>{e(i["say"])}</p>'
                   f'<a class="reco-go" {link(i)}>{e(i.get("label") or "見る")} →</a></div></li>' for i in pick)
-    pr = '<p class="reco-pr">楽天アフィリエイトのリンクを含みます。</p>' if any(i.get("pr") for i in pick) else ""
-    return f'<section class="reco"><h2 class="sec-h">ちょこっとおすすめ</h2><p class="reco-sub">僕が実際に使っていて、これはいいよと思う物です。</p><ul>{lis}</ul><p class="reco-more">{more}</p>{pr}</section>'
+    pr = '<p class="reco-pr">楽天アフィリエイトのリンクも入ってる。</p>' if any(i.get("pr") for i in pick) else ""
+    return f'<section class="reco"><h2 class="sec-h">ちょこっとおすすめ</h2><p class="reco-sub">僕が実際に使ってて、これはいいよってやつ。</p><ul>{lis}</ul><p class="reco-more">{more}</p>{pr}</section>'
 
 
 def post_page(p, all_posts, tags_of, have=None):
