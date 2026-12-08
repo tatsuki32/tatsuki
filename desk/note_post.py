@@ -227,8 +227,8 @@ def set_eyecatch(note_id, path):
     with open(path, "rb") as f:
         data = f.read()
     body, ctype = _multipart([("note_id", str(note_id))], ("blob", data, "image/jpeg"))
-    code, _ = _req("POST", f"{API}/v1/image_upload/note_eyecatch", body, ctype, editor=True)
-    return code in (200, 201)
+    code, v = _req("POST", f"{API}/v1/image_upload/note_eyecatch", body, ctype, editor=True)
+    return code in (200, 201) and not v.get("error")  # note answers 201 with an error when the picture is not 1280:670
 
 
 # ---------- the draft ----------
