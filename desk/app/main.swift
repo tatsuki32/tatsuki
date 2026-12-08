@@ -4,7 +4,16 @@ import Cocoa
 import WebKit
 
 let deskPort = ProcessInfo.processInfo.environment["DESK_PORT"] ?? "4747"
+#if TAFER
+// tafer.app (desk/tafer-setup.sh): the same window around the Desk, opened on the post queue only
+let deskURL = URL(string: "http://localhost:\(deskPort)/?app=tafer#queue")!
+let appTitle = "tafer"
+let frameName = "TaferMain"
+#else
 let deskURL = URL(string: "http://localhost:\(deskPort)/")!
+let appTitle = "Tatsuki's Desk"
+let frameName = "TatsukiDeskMain"
+#endif
 let healthURL = URL(string: "http://127.0.0.1:\(deskPort)/health")!
 let retryURL = URL(string: "desk-retry://again")!
 
@@ -59,13 +68,13 @@ final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegat
             contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
-        window.title = "Tatsuki's Desk"
+        window.title = appTitle
         window.backgroundColor = NSColor(red: 0.05, green: 0.05, blue: 0.05, alpha: 1)
         window.minSize = NSSize(width: 375, height: 500)
         window.contentView = web
         window.isReleasedWhenClosed = false
         window.center()
-        window.setFrameAutosaveName("TatsukiDeskMain")
+        window.setFrameAutosaveName(frameName)
         window.makeKeyAndOrderFront(nil)
 
         buildMenu()
@@ -97,7 +106,7 @@ final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegat
     /// the Desk's address, with the screen the menu bar asked for (once)
     func startURL() -> URL {
         defer { pendingHash = "" }
-        return pendingHash.isEmpty ? deskURL : URL(string: deskURL.absoluteString + "#" + pendingHash) ?? deskURL
+        return pendingHash.isEmpty ? deskURL : URL(string: deskURL.absoluteString.components(separatedBy: "#")[0] + "#" + pendingHash) ?? deskURL
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -204,9 +213,9 @@ final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegat
 
         let appItem = NSMenuItem()
         let app = NSMenu()
-        app.addItem(withTitle: "Hide Tatsuki's Desk", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Hide " + appTitle, action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(.separator())
-        app.addItem(withTitle: "Quit Tatsuki's Desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "Quit " + appTitle, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
         main.addItem(appItem)
 

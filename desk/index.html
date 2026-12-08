@@ -1,5 +1,5 @@
 <title>Tatsuki's Desk</title>
-<script>if(/[?&]ai=1\b/.test(location.search))document.documentElement.classList.add("aimini")</script>
+<script>if(/[?&]ai=1\b/.test(location.search))document.documentElement.classList.add("aimini");if(/[?&]app=tafer\b/.test(location.search))document.documentElement.classList.add("taferapp")</script>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
 <script>try{var dt=localStorage.getItem("desk-theme");if(dt==="paper"||dt==="warm")document.documentElement.dataset.dtheme=dt}catch(e){}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -95,6 +95,12 @@ kbd{font-family:var(--font);font-size:var(--t1);border:1px solid var(--line-2);b
 /* ---------- frame: rail (menu) + one content column ---------- */
 .app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh}
 html.aimini .app{display:block}
+/* tafer.app (desk/tafer-setup.sh): the queue, Post Studio and its Ideas only, without the Desk around them */
+html.taferapp .app{display:block}
+html.taferapp .rail,html.taferapp #tabs,html.taferapp .tabbar,html.taferapp .pcalert,html.taferapp #timerBar,html.taferapp #trRecBar,html.taferapp .backbar{display:none!important}
+html.taferapp main{padding:16px 24px 40px;max-width:1280px;margin:0 auto}
+.tfbar{display:flex;gap:var(--s2);align-items:center;margin-bottom:var(--s3);flex-wrap:wrap}.tfbar b{margin-right:var(--s3);color:var(--accent)}
+.tfbar a[aria-current="page"]{border-color:var(--accent);color:var(--accent)}
 html.aimini .rail,html.aimini #tabs,html.aimini .tabbar,html.aimini .pcalert,html.aimini #timerBar,html.aimini #trRecBar,html.aimini .backbar{display:none!important}
 html.aimini main{padding:28px 12px 12px}
 html.aimini .aitmini .mpanel{border:0;background:none;padding:0;box-shadow:none}
@@ -9043,7 +9049,7 @@ function rflPopup(tries=0){
   $("#rflPopGo").onclick=async()=>{const v=$("#rflPopIn").value.trim();if(v){r.spoken=v;r.status="draft"}r.step=2;
     try{await rflSave(r)}catch(e){toast("Could not save")}close();location.hash="reflect/"+encodeURIComponent(r.id)};
   voiceButton($("#rflPopMic"),$("#rflPopIn"));$("#rflPopIn").focus()}
-if(typeof LOCALAPI!=="undefined"&&LOCALAPI)setTimeout(()=>{rflLoad();setTimeout(()=>rflPopup(),1500)},2500); // the Desk just opened
+if(typeof LOCALAPI!=="undefined"&&LOCALAPI&&!/[?&]app=tafer\b/.test(location.search))setTimeout(()=>{rflLoad();setTimeout(()=>rflPopup(),1500)},2500); // the Desk just opened (not in tafer.app)
 function wireRfl(){
   const st=rfl(),id=rflId(),r=id?(st.list||[]).find(x=>x.id===id):null,on=(q,f)=>document.querySelectorAll(q).forEach(f);
   let t;const later=()=>{clearTimeout(t);t=setTimeout(()=>rflSave(r).catch(()=>toast("Could not save")),600)};
@@ -10722,6 +10728,11 @@ function wirePsIdeas(){
 }
 /* ---------- Post Queue (#queue): the Buffer-like screen for scheduled posts. Data from desk/posts.py schedule(); moves use go.tany.im's move ---------- */
 const quAll=sel=>[...document.querySelectorAll(sel)];
+const TAFERAPP=document.documentElement.classList.contains("taferapp");
+if(TAFERAPP)addEventListener("hashchange",()=>{if(!["queue","post"].includes(viewId()))location.hash="#queue"});
+function taferBar(){if(!TAFERAPP)return "";const v=viewId(),t=v==="post"?ps().tab:"";
+  return `<nav class="tfbar" aria-label="tafer"><b>tafer</b><a class="btn" href="#queue" ${v==="queue"?'aria-current="page"':""}>Queue</a><a class="btn" href="#post" data-tftab="new" ${v==="post"&&t!=="ideas"?'aria-current="page"':""}>New post</a><a class="btn" href="#post" data-tftab="ideas" ${t==="ideas"?'aria-current="page"':""}>Ideas</a></nav>`}
+document.addEventListener("click",e=>{const a=e.target.closest?.("[data-tftab]");if(!a)return;ps().tab=a.dataset.tftab;if(viewId()==="post"){e.preventDefault();psDraw()}},true);
 const QUABBR={instagram:"IG",threads:"TH",x:"X",linkedin:"in",facebook:"FB",youtube:"YT",note:"n"};
 const qu=()=>S.qu||(S.qu={mode:localStorage.getItem("desk-qu-mode")||"queue",only:localStorage.getItem("desk-qu-only")||"",week:0,data:null,err:"",open:"",fill:"",move:"",busy:"",at:0});
 async function quLoad(force){const q=qu();if(q.loading||(!force&&q.data&&Date.now()-q.at<60000))return;q.loading=true;
@@ -10766,7 +10777,7 @@ function quView(){const q=qu(),d=q.data;
   const mon=new Date();mon.setHours(0,0,0,0);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));const sun=+mon+7*864e5;
   const wkPosts=new Set(d.items.filter(x=>x.kind==="post"&&["posted","waiting","sending","processing"].includes(x.status)&&x.at>=+mon&&x.at<sun).map(x=>x.post)).size;
   const sum=`<p class="qusum">This week: ${wkPosts} of 4 posts (plan: 4 a week) · Next 7 days: ${soon.filter(x=>x.kind==="post"&&x.status==="waiting").length} scheduled · ${soon.filter(x=>x.kind==="empty").length} empty times${q.err?` · last refresh failed: ${esc(q.err)}`:""}</p>`;
-  return `<div class="qup" id="quView" data-noauto>${top}${places}${sum}${q.mode==="week"?quWeek():quQueue()}</div>`}
+  return `${taferBar()}<div class="qup" id="quView" data-noauto>${top}${places}${sum}${q.mode==="week"?quWeek():quQueue()}</div>`}
 function quDraw(){if(document.activeElement?.id==="quMvAt")return;$("#view").innerHTML=searchResults()+quView();wire();wireQu()}
 async function quAct(fn,ok){const q=qu();try{await fn();if(ok)toast(ok)}catch(e){toast(e.message)}q.move="";q.fill="";await quLoad(true)}
 function quFind(id){return qu().data?.items.find(x=>x.id===id||("e-"+x.target+"-"+x.at)===id)}
@@ -10800,7 +10811,7 @@ function wireQu(){const q=qu();
 function psView(){
   const p=ps(),tabs=[["new","New"],["ideas","Ideas"],["schedule","Schedule"],["earlier","Earlier"],["links","Links"],["settings","Settings"]];
   const pane=p.tab==="ideas"?psIdeas():p.tab==="schedule"?psSched():p.tab==="earlier"?psEarlier():p.tab==="links"?psLinks():p.tab==="settings"?psSettings():psNew()+psPost();
-  return `<div class="money psp" id="psView" data-noauto><h1>Post Studio</h1><div class="mtabs" role="tablist" aria-label="Post Studio">${tabs.map(([k,l])=>`<button role="tab" class="mtab" data-pstab="${k}" aria-selected="${k===p.tab}">${l}</button>`).join("")}</div>${p.data||p.err?pane:`<p class="due">Loading…</p>`}</div>`;
+  return `${taferBar()}<div class="money psp" id="psView" data-noauto><h1>Post Studio</h1><div class="mtabs" role="tablist" aria-label="Post Studio">${tabs.map(([k,l])=>`<button role="tab" class="mtab" data-pstab="${k}" aria-selected="${k===p.tab}">${l}</button>`).join("")}</div>${p.data||p.err?pane:`<p class="due">Loading…</p>`}</div>`;
 }
 const PSWHOLEPDF=["article","news"]; // places that take a PDF as it is (note, the company site, a Facebook profile post by hand)
 const psDur=sec=>{sec=Math.round(sec||0);return `${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`};
