@@ -996,11 +996,14 @@ def next_slot(t, taken, after=None):
 
 
 def schedule(days=7):
-    """The Buffer-like list: what goes out, when and where, and the routine times still empty (next `days` days)."""
-    from datetime import timedelta
+    """The Buffer-like queue (#queue): what goes out, when and where, the routine times still empty (next `days` days),
+    each place's account, and the drafts ready to drop into an empty time."""
+    days = max(1, min(int(days or 7), 28))
     now = int(time.time() * 1000)
     items = golinks.queue_list()
     ts = {t["id"]: t for t in targets()}
+    posts_all = {k: v for k, v in _all().items() if not v.get("deleted")}
+    thumb = lambda pid: ((posts_all.get(pid) or {}).get("photos") or [{}])[0].get("id", "")
     out = []
     for q in items:
         st = q.get("status")
@@ -1010,8 +1013,9 @@ def schedule(days=7):
             continue
         t = ts.get(q.get("target")) or {}
         out.append({"kind": "post", "id": q.get("id"), "at": q.get("at"), "status": st, "target": q.get("target"),
-                    "name": t.get("name") or q.get("target"), "post": q.get("post"), "text": (q.get("text") or "")[:280],
-                    "media": len(q.get("media") or []), "link": q.get("link") or "", "error": q.get("error") or ""})
+                    "name": t.get("name") or q.get("target"), "post": q.get("post"), "text": (q.get("text") or "")[:600],
+                    "media": len(q.get("media") or []), "thumb": thumb(q.get("post")), "link": q.get("link") or "",
+                    "error": q.get("error") or ""})
     end = time.time() + days * 86400
     for tid, t in ts.items():
         if not t.get("slots") or not can_post(t):
@@ -1026,7 +1030,58 @@ def schedule(days=7):
             taken.append(ms)
             after = ms / 1000 + 60
     out.sort(key=lambda x: x["at"] or 0)
-    return {"items": out, "days": days, "tz": "Asia/Tokyo"}
+    places = [{"id": tid, "name": t.get("name") or tid, "provider": provider_of(t), "account": t.get("account") or "",
+               "lang": t.get("lang") or "", "kind": t.get("kind") or "", "on": can_post(t), "slots": t.get("slots") or []}
+              for tid, t in ts.items() if t.get("on", True)]
+    ready = {}
+    for p in sorted(posts_all.values(), key=lambda p: -p.get("createdAt", 0))[:60]:
+        for tid, d in (p.get("drafts") or {}).items():
+            q = (p.get("queue") or {}).get(tid) or {}
+            if tid not in p.get("targets", []) or q.get("status") in ("waiting", "sending", "processing", "posted", "preparing"):
+                continue
+            if tid in (p.get("posted") or {}):
+                continue
+            txt = d.get("text") if isinstance(d, dict) else ""
+            ready.setdefault(tid, []).append({"post": p["id"], "memo": (p.get("memo") or "")[:120],
+                                             "text": (txt or "")[:200], "thumb": thumb(p["id"]), "createdAt": p.get("createdAt", 0)})
+    return {"items": out, "days": days, "places": places, "ready": ready}
+
+
+def move_queued(post_id, tid, at):
+    """Moves a waiting post to another time (Week view drag, or Move). The words and pictures stay as they are."""
+    post = get(post_id)
+    q = (post or {}).get("queue", {}).get(tid)
+    if not q or not q.get("id"):
+        return 404, {"error": "not found"}
+    try:
+        at = int(at)
+    except (TypeError, ValueError):
+        return 400, {"error": "No time"}
+    if at < int(time.time() * 1000) + 60000:
+        return 400, {"error": "Choose a time in the future"}
+    try:
+        golinks.queue_do(q["id"], "move", {"at": at})
+    except RuntimeError as e:
+        return 400, {"error": str(e)}
+    with _lock:
+        post = get(post_id)
+        post["queue"][tid]["at"] = at
+        _save(post)
+    return 200, {"ok": True, "at": at}
+
+
+def retry(post_id, tid):
+    """A failed post goes into the queue again: at its old time when that is still ahead, else in a minute."""
+    post = get(post_id)
+    q = (post or {}).get("queue", {}).get(tid)
+    if not q or q.get("status") != "failed":
+        return 400, {"error": "Only a failed post can be tried again"}
+    at = max(int(q.get("at") or 0), int(time.time() * 1000) + 90000)
+    with _lock:
+        post = get(post_id)
+        post["queue"].pop(tid, None)
+        _save(post)
+    return approve(post_id, {"target": tid, "when": "at", "at": at})
 
 
 def provider_of(t):

@@ -992,6 +992,34 @@ button.hname:hover{color:var(--ink)}
 .psq{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:0}
 .psq .btn{min-height:28px;padding:0 var(--s2);font-size:var(--t1)}
 .psat{max-width:220px;min-height:36px;font-size:var(--t2)}
+.qup .qutop{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;justify-content:space-between}
+.quplaces{display:flex;flex-wrap:wrap;gap:var(--s2);margin:var(--s3) 0}
+.quchip{display:inline-flex;align-items:center;gap:var(--s2);min-height:40px;padding:0 var(--s3);border:1px solid var(--line-2);border-radius:999px;background:var(--surface);color:var(--ink);cursor:pointer;font-size:var(--t2)}
+.quchip[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}.quchip.off{border-style:dashed;color:var(--muted)}
+.qubadge{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink-2);font-size:12px;font-weight:700;flex:none}
+.qusum{color:var(--muted);font-size:var(--t2);margin:0 0 var(--s3)}
+.quday{font-size:14px;font-weight:700;margin:var(--s4) 0 var(--s2)}.quday.today{color:var(--accent)}
+.qucard{display:grid;grid-template-columns:56px 28px minmax(0,1fr) auto;gap:var(--s2) var(--s3);align-items:start;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r);background:var(--surface);margin-bottom:var(--s2)}
+.qucard.empty{border-style:dashed;background:none}.qucard.done{opacity:.7}.qucard[draggable="true"]{cursor:grab}
+.qutime{font-variant-numeric:tabular-nums;font-weight:700;padding-top:4px}
+.qumain{min-width:0;display:flex;flex-direction:column;gap:var(--s1)}
+.quhead{font-size:var(--t2);color:var(--muted)}.quhead b{color:var(--ink)}
+.qutext{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--t2)}.qutext.short{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.quthumb{width:56px;height:56px;object-fit:cover;border-radius:var(--r-s);flex:none}
+.qubtns{display:flex;flex-wrap:wrap;gap:var(--s2);justify-content:flex-end}
+.qufill{grid-column:2/-1;display:flex;flex-direction:column;gap:var(--s2)}
+.qupick{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:var(--s2);align-items:center;padding:var(--s2);border:1px solid var(--line);border-radius:var(--r-s)}
+.qupick img{width:40px;height:40px;object-fit:cover;border-radius:var(--r-s)}.qupick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t2)}
+.quweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--s2)}
+.qucol{min-height:240px;border:1px solid var(--line);border-radius:var(--r);padding:var(--s2);background:var(--surface);display:flex;flex-direction:column;gap:var(--s2)}
+.qucol.over{border-color:var(--accent)}.qucol h3{font-size:12px;font-weight:700;margin:0;color:var(--muted)}.qucol h3.today{color:var(--accent)}
+.quwk{border:1px solid var(--line-2);border-radius:var(--r-s);padding:var(--s1) var(--s2);background:var(--surface-2);font-size:12px;display:flex;flex-direction:column;gap:2px;cursor:pointer}
+.quwk.empty{border-style:dashed;background:none;color:var(--muted)}.quwk.over{border-color:var(--accent)}.quwk[draggable="true"]{cursor:grab}
+.quwk .t{font-weight:700;font-variant-numeric:tabular-nums;display:flex;gap:4px;align-items:center}.quwk .t .qubadge{min-width:22px;height:22px;font-size:11px}
+.quwk .x{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.quweeknav{display:flex;gap:var(--s2);align-items:center;margin-bottom:var(--s2)}
+@media (max-width:899px){.quweek{display:none}.quweekmsg{display:block!important}}
+@media (max-width:560px){.qucard{grid-template-columns:48px minmax(0,1fr)}.qucard>.qubadge{display:none}.qubtns{grid-column:1/-1;justify-content:flex-start}.qucard .quthumb{display:none}}
 .pssday{font-size:14px;font-weight:700;margin:var(--s4) 0 var(--s1)}
 .pssrow{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:var(--s2) var(--s3);align-items:start;padding:var(--s2) 0;border-top:1px solid var(--line)}
 .pssrow.empty{opacity:.6}.psstime{font-variant-numeric:tabular-nums;font-weight:700}
@@ -2800,6 +2828,7 @@ if(LOCALAPI) VIEWS.push({id:"usage",e:"📊",label:"Usage",g:"write"}); // which
 if(LOCALAPI) VIEWS.push({id:"claudeusage",e:"🧮",label:"Claude Usage",g:"write"}); // Claude cost and tokens by day, by model and by Desk routine (desk/claude_usage.py reads ~/ClaudeUsage/ledger.json)
 if(LOCALAPI) VIEWS.push({id:"utilities",e:"🧰",label:"Small Utilities",g:"write"}); // QR, character count, is.gd and PDF compression (desk/utilities.py)
 if(LOCALAPI) VIEWS.push({id:"post",e:"📣",label:"Post Studio",g:"write"});
+if(LOCALAPI) VIEWS.push({id:"queue",e:"🗓️",label:"Post Queue",g:"write"}); // Buffer-like queue: what goes out where and when, empty routine times, drag to move (desk/posts.py schedule)
 if(LOCALAPI) VIEWS.push({id:"campus",e:"✉️",label:"Campus Letter",g:"write"}); // the free newsletter 地球キャンパス通信: written here, readers only on tany.im (desk/campus.py) // photos and a memo become drafts for each social account; nothing is posted from Desk (desk/posts.py)
 if(LOCALAPI) VIEWS.push({id:"forms",e:"📋",label:"Forms",g:"write"}); // forms on tany.im instead of Google Forms: made here, answered on tany.im, answers back every 5 minutes (desk/forms.py)
 if(LOCALAPI) VIEWS.push({id:"transcribe",e:"🎙️",label:"Transcribe",g:"write"}); // long recordings to text on this Mac (desk/transcribe/, its own server on 8791)
@@ -6334,7 +6363,7 @@ const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make
 const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
-  notes:"make",aitatsuki:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
+  notes:"make",aitatsuki:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   insights:"look",wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
@@ -7704,6 +7733,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="meetcheck"){mtgLoad();if(!document.activeElement?.closest?.("#mtgView")||!$("#mtgView"))mtgDraw();return} // a redraw from elsewhere never takes the answer being typed
   if(viewId()==="minutes"){mnLoad();if(document.activeElement?.closest?.(".mnshare,.mntags"))return;
     {const st=mn();if(!st.force&&st.docView&&st.docView===mnId()&&$(".mnframe"))return;st.force=false} /* the embedded Google Doc loads once: a redraw would reload it (a new visit in the browser each time) */$("#view").innerHTML=searchResults()+mnView();wire();wireMn();return}
+  if(viewId()==="queue"){quLoad();quDraw();return}
   if(viewId()==="post"){if(!ps().data&&!ps().loading)psLoad();if(!document.activeElement?.closest?.(".psedit")||!$("#psView"))psDraw();return} // a redraw from elsewhere never takes the text being typed
   if(viewId()==="forms"){fmSync();if(!document.activeElement?.closest?.(".fmed,.fmbox,.fmtitle")||!$("#fmView"))fmDraw();return} // a redraw from elsewhere never takes the text being typed
   if(viewId()==="people"){pplLoad();if(!document.activeElement?.closest?.("#pplView input,#pplView textarea,#pplView select")||!$("#pplView"))pplDraw();return} // a redraw never takes the words being typed
@@ -10615,7 +10645,7 @@ function psSched(){
   const p=ps(),sc=p.sc||{},d=sc.data;
   if(sc.err)return `<p class="due" role="alert">${esc(sc.err)}</p>`;
   if(!d)return `<p class="due">Loading…</p>`;
-  const head=`<div class="mpanelh"><h2>Schedule</h2><span class="sub">Japan time. Your routine times for the next ${d.days} days, filled or empty.</span></div>`;
+  const head=`<div class="mpanelh"><h2>Schedule</h2><span class="sub">Japan time. Your routine times for the next ${d.days} days, filled or empty.</span><a class="btn primary" href="#queue">Open the Post Queue</a></div>`;
   if(!d.items.length)return mpanel("Schedule","",`<p class="due">Nothing scheduled, and no routine times yet. Add them in Settings.</p>`);
   const today=psJstDay(Date.now()),tom=psJstDay(Date.now()+864e5);let last="",html="";
   for(const x of d.items){const day=psJstDay(x.at);
@@ -10638,6 +10668,81 @@ function wirePsSched(){
     const at=new Date(v).getTime();if(!(at>Date.now())){alert("Choose a time in the future");return}
     b.disabled=true;try{await psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/unqueue`,{target:x.target});
       await psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/approve`,{target:x.target,when:"at",at})}catch(e){alert(e.message)}sc.move="";psSchedLoad()});
+}
+/* ---------- Post Queue (#queue): the Buffer-like screen for scheduled posts. Data from desk/posts.py schedule(); moves use go.tany.im's move ---------- */
+const quAll=sel=>[...document.querySelectorAll(sel)];
+const QUABBR={instagram:"IG",threads:"TH",x:"X",linkedin:"in",facebook:"FB",youtube:"YT",note:"n"};
+const qu=()=>S.qu||(S.qu={mode:localStorage.getItem("desk-qu-mode")||"queue",only:localStorage.getItem("desk-qu-only")||"",week:0,data:null,err:"",open:"",fill:"",move:"",busy:"",at:0});
+async function quLoad(force){const q=qu();if(q.loading||(!force&&q.data&&Date.now()-q.at<60000))return;q.loading=true;
+  try{q.data=await psSend("GET","/api/posts/schedule?days=28");q.err="";q.at=Date.now()}catch(e){q.err=e.message}q.loading=false;if(viewId()==="queue")quDraw()}
+const quPlace=id=>(qu().data?.places||[]).find(p=>p.id===id)||{id,name:id,provider:""};
+const quBadge=id=>{const p=quPlace(id);return `<span class="qubadge" title="${esc(p.name)}">${esc(QUABBR[p.provider]||"·")}</span>`};
+const quTime=ms=>new Date(ms).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+const quDayKey=ms=>{const d=new Date(ms);return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()};
+const quDayName=ms=>{const t=quDayKey(Date.now()),m=quDayKey(Date.now()+864e5),k=quDayKey(ms),n=new Date(ms).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});return k===t?"Today · "+n:k===m?"Tomorrow · "+n:n};
+const QUSTAT={waiting:"Scheduled",sending:"Sending",processing:"Preparing",posted:"Posted",failed:"Didn't go out"};
+function quItems(){const q=qu(),d=q.data;if(!d)return [];return d.items.filter(x=>!q.only||x.target===q.only)}
+function quCard(x){const q=qu(),key=x.id||("e-"+x.target+"-"+x.at);
+  if(x.kind==="empty"){const ready=(q.data.ready||{})[x.target]||[],open=q.fill===key;
+    return `<div class="qucard empty" data-qudrop="${esc(key)}"><span class="qutime">${quTime(x.at)}</span>${quBadge(x.target)}<div class="qumain"><span class="quhead"><b>${esc(x.name)}</b> · Empty time</span></div><div class="qubtns"><button class="btn" data-qufill="${esc(key)}" aria-expanded="${open}">${open?"Close":"Fill this time"}</button></div>
+      ${open?`<div class="qufill">${ready.length?ready.slice(0,6).map(r=>`<div class="qupick">${r.thumb?`<img src="/api/posts/photo/${esc(r.thumb)}.jpg" alt="">`:"<span></span>"}<span>${esc(r.text||r.memo||"(no text)")}</span><button class="btn primary" data-quput="${esc(r.post)}" data-qut="${esc(x.target)}" data-quat="${x.at}">Put here</button></div>`).join(""):`<p class="due">No draft for ${esc(x.name)} yet.</p>`}<a class="btn" href="#post">Write a new post in Post Studio</a></div>`:""}</div>`}
+  const live=x.status==="waiting",open=q.open===key,mv=q.move===key;
+  return `<div class="qucard${x.status==="posted"?" done":""}" ${live?`draggable="true" data-qudrag="${esc(x.id)}"`:""}><span class="qutime">${quTime(x.at)}</span>${quBadge(x.target)}
+    <div class="qumain"><span class="quhead"><b>${esc(x.name)}</b> · ${esc(QUSTAT[x.status]||x.status)}${x.media?` · ${x.media} ${x.media===1?"picture":"pictures"}`:""}</span>
+      <span class="qutext${open?"":" short"}" data-quopen="${esc(key)}" title="${open?"":"Show all"}">${esc(x.text||"(no text: a story or a video)")}</span>
+      ${x.error?`<span class="due">${esc(x.error)}</span>`:""}
+      ${mv?`<span class="nsgo"><input class="wd-field" type="datetime-local" id="quMvAt" aria-label="New time"><button class="btn primary" data-qumvgo="${esc(x.id)}">Move</button><button class="btn" data-qumv="">Close</button></span>`:""}</div>
+    <div class="qubtns">${x.thumb?`<img class="quthumb" src="/api/posts/photo/${esc(x.thumb)}.jpg" alt="">`:""}${x.link?`<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener">Open</a>`:""}${x.post?`<button class="btn" data-quedit="${esc(x.post)}">Edit</button>`:""}${live&&!mv?`<button class="btn" data-qumv="${esc(key)}">Move</button><button class="btn" data-qucancel="${esc(x.id)}">Cancel</button>`:""}${x.status==="failed"?`<button class="btn primary" data-quretry="${esc(x.id)}">Try again</button>`:""}</div></div>`}
+function quQueue(){const xs=quItems().filter(x=>x.at>=Date.now()-3*864e5);if(!xs.length)return `<p class="due">Nothing scheduled${qu().only?" for this account":""}, and no routine times yet. Add posting times in Post Studio → Settings.</p>`;
+  let last="",h="";for(const x of xs){const k=quDayKey(x.at);if(k!==last){last=k;h+=`<h3 class="quday${k===quDayKey(Date.now())?" today":""}">${esc(quDayName(x.at))}</h3>`}h+=quCard(x)}return h}
+function quWeek(){const q=qu(),start=new Date();start.setHours(0,0,0,0);start.setDate(start.getDate()+q.week*7);
+  const days=[...Array(7)].map((_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return d});
+  const xs=quItems();
+  const cols=days.map(d=>{const k=quDayKey(+d),items=xs.filter(x=>quDayKey(x.at)===k);
+    return `<div class="qucol" data-qucol="${+d}"><h3 class="${k===quDayKey(Date.now())?"today":""}">${esc(d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}))}</h3>${items.map(x=>{const key=x.id||("e-"+x.target+"-"+x.at);
+      return x.kind==="empty"?`<div class="quwk empty" data-qudrop="${esc(key)}" data-quwkfill="${esc(key)}"><span class="t">${quTime(x.at)} ${quBadge(x.target)}</span><span>Empty</span></div>`
+        :`<div class="quwk" ${x.status==="waiting"?`draggable="true" data-qudrag="${esc(x.id)}"`:""} data-quwkopen="${esc(key)}"><span class="t">${quTime(x.at)} ${quBadge(x.target)}</span><span class="x">${esc(x.text||QUSTAT[x.status]||"")}</span>${x.status!=="waiting"?`<span class="sub">${esc(QUSTAT[x.status]||x.status)}</span>`:""}</div>`}).join("")}</div>`}).join("");
+  return `<div class="quweeknav"><button class="btn" data-quwkgo="-1" aria-label="Previous week">←</button><button class="btn" data-quwkgo="0">This week</button><button class="btn" data-quwkgo="1" aria-label="Next week">→</button><span class="sub">Drag a scheduled post to another day (same time) or onto an empty time.</span></div>
+    <div class="quweek">${cols}</div><p class="due quweekmsg" style="display:none">The week view needs a wider window. The list shows the same posts.</p>${qu().mode==="week"?`<div class="quweekmsg" style="display:none">${quQueue()}</div>`:""}`}
+function quView(){const q=qu(),d=q.data;
+  const top=`<div class="qutop"><h1>Post Queue</h1><div class="nsgo"><a class="btn" href="#post">Post Studio</a><button class="btn" data-qurefresh${q.loading?" disabled":""}>${q.loading?"Loading…":"Refresh"}</button></div></div>
+    <div class="mtabs" role="tablist" aria-label="Queue view">${[["queue","Queue"],["week","Week"]].map(([k,l])=>`<button role="tab" class="mtab" data-qumode="${k}" aria-selected="${q.mode===k}">${l}</button>`).join("")}</div>`;
+  if(q.err&&!d)return `<div class="qup" id="quView">${top}<p class="due" role="alert">Couldn't reach the queue: ${esc(q.err)}</p></div>`;
+  if(!d)return `<div class="qup" id="quView">${top}<p class="due">Loading…</p></div>`;
+  const wk=Date.now()+7*864e5,soon=d.items.filter(x=>x.at>=Date.now()&&x.at<wk&&(!q.only||x.target===q.only));
+  const cnt=id=>d.items.filter(x=>x.kind==="post"&&x.status==="waiting"&&x.target===id).length;
+  const places=`<div class="quplaces" role="group" aria-label="Accounts"><button class="quchip" data-quonly="" aria-pressed="${!q.only}">All</button>${d.places.filter(p=>p.on).map(p=>`<button class="quchip" data-quonly="${esc(p.id)}" aria-pressed="${q.only===p.id}">${quBadge(p.id)}${esc(p.name)}${cnt(p.id)?` · ${cnt(p.id)}`:""}</button>`).join("")}${d.places.filter(p=>!p.on&&p.kind!=="article"&&p.kind!=="news").map(p=>`<a class="quchip off" href="#post" title="Not connected. Connect it in Post Studio → Settings">${esc(p.name)}</a>`).join("")}</div>`;
+  const sum=`<p class="qusum">Next 7 days: ${soon.filter(x=>x.kind==="post"&&x.status==="waiting").length} scheduled · ${soon.filter(x=>x.kind==="empty").length} empty times${q.err?` · last refresh failed: ${esc(q.err)}`:""}</p>`;
+  return `<div class="qup" id="quView" data-noauto>${top}${places}${sum}${q.mode==="week"?quWeek():quQueue()}</div>`}
+function quDraw(){if(document.activeElement?.id==="quMvAt")return;$("#view").innerHTML=searchResults()+quView();wire();wireQu()}
+async function quAct(fn,ok){const q=qu();try{await fn();if(ok)toast(ok)}catch(e){toast(e.message)}q.move="";q.fill="";await quLoad(true)}
+function quFind(id){return qu().data?.items.find(x=>x.id===id||("e-"+x.target+"-"+x.at)===id)}
+async function quMoveTo(x,at){if(!x||!(at>Date.now()+60000)){toast("Choose a time in the future");return}
+  await quAct(()=>psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/move`,{target:x.target,at}),"Moved to "+new Date(at).toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit"}))}
+function wireQu(){const q=qu();
+  quAll("[data-qumode]").forEach(b=>b.onclick=()=>{q.mode=b.dataset.qumode;localStorage.setItem("desk-qu-mode",q.mode);quDraw()});
+  quAll("[data-quonly]").forEach(b=>b.onclick=()=>{q.only=b.dataset.quonly;localStorage.setItem("desk-qu-only",q.only);quDraw()});
+  const r=$("[data-qurefresh]");if(r)r.onclick=()=>quLoad(true);
+  quAll("[data-quopen]").forEach(b=>b.onclick=()=>{q.open=q.open===b.dataset.quopen?"":b.dataset.quopen;quDraw()});
+  quAll("[data-qufill]").forEach(b=>b.onclick=()=>{q.fill=q.fill===b.dataset.qufill?"":b.dataset.qufill;quDraw()});
+  quAll("[data-qumv]").forEach(b=>b.onclick=()=>{q.move=b.dataset.qumv;quDraw();$("#quMvAt")?.focus()});
+  quAll("[data-qumvgo]").forEach(b=>b.onclick=()=>{const v=$("#quMvAt")?.value;if(!v)return;b.disabled=true;quMoveTo(quFind(b.dataset.qumvgo),new Date(v).getTime())});
+  quAll("[data-qucancel]").forEach(b=>b.onclick=async()=>{const x=quFind(b.dataset.qucancel);if(!x||!await askYes(`Cancel this post to ${x.name}? It goes back to the drafts.`))return;
+    quAct(()=>psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/unqueue`,{target:x.target}),"Cancelled")});
+  quAll("[data-quretry]").forEach(b=>b.onclick=()=>{const x=quFind(b.dataset.quretry);if(!x)return;b.disabled=true;quAct(()=>psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/retry`,{target:x.target}),"In the queue again")});
+  quAll("[data-quput]").forEach(b=>b.onclick=()=>{b.disabled=true;quAct(()=>psSend("POST",`/api/posts/${encodeURIComponent(b.dataset.quput)}/approve`,{target:b.dataset.qut,when:"at",at:+b.dataset.quat}),"Scheduled")});
+  quAll("[data-quedit]").forEach(b=>b.onclick=()=>{const p=ps();p.tab="new";location.hash="#post";setTimeout(()=>psOpen(b.dataset.quedit),50)});
+  quAll("[data-quwkgo]").forEach(b=>b.onclick=()=>{const v=+b.dataset.quwkgo;q.week=v===0?0:q.week+v;quDraw()});
+  quAll("[data-quwkopen]").forEach(b=>b.onclick=()=>{q.mode="queue";q.open=b.dataset.quwkopen;quDraw();[...quAll("[data-quopen]")].find(e=>e.dataset.quopen===q.open)?.scrollIntoView({block:"center"})});
+  quAll("[data-quwkfill]").forEach(b=>b.onclick=()=>{q.mode="queue";q.fill=b.dataset.quwkfill;quDraw();[...quAll("[data-qufill]")].find(e=>e.dataset.qufill===q.fill)?.scrollIntoView({block:"center"})});
+  // drag a waiting post: onto a day keeps its time of day, onto an empty time takes that time
+  quAll("[data-qudrag]").forEach(el=>el.ondragstart=e=>{e.dataTransfer.setData("text/plain",el.dataset.qudrag);e.dataTransfer.effectAllowed="move"});
+  const over=(el,on)=>el.classList.toggle("over",on);
+  quAll("[data-qudrop]").forEach(el=>{el.ondragover=e=>{e.preventDefault();e.stopPropagation();over(el,true)};el.ondragleave=()=>over(el,false);
+    el.ondrop=e=>{e.preventDefault();e.stopPropagation();over(el,false);const x=quFind(e.dataTransfer.getData("text/plain")),slot=quFind(el.dataset.qudrop);if(x&&slot)quMoveTo(x,slot.at)}});
+  quAll("[data-qucol]").forEach(el=>{el.ondragover=e=>{e.preventDefault();over(el,true)};el.ondragleave=()=>over(el,false);
+    el.ondrop=e=>{e.preventDefault();over(el,false);const x=quFind(e.dataTransfer.getData("text/plain"));if(!x)return;const old=new Date(x.at),d=new Date(+el.dataset.qucol);
+      d.setHours(old.getHours(),old.getMinutes(),0,0);if(quDayKey(+d)===quDayKey(x.at))return;quMoveTo(x,+d)}});
 }
 function psView(){
   const p=ps(),tabs=[["new","New"],["schedule","Schedule"],["earlier","Earlier"],["links","Links"],["settings","Settings"]];
@@ -12510,6 +12615,7 @@ function openAsk(){ // 🤖 button / C key: the same list as the Home card
 const isAsk=q=>/^[?？]/.test(q.trim());
 const askQ=q=>q.trim().replace(/^[?？]+/,"").trim();
 const FDESC={ // what each screen is for, in plain words (English and Japanese keywords help the word matches too)
+  queue:"Post Queue: scheduled posts for every account in one list and a week calendar, empty routine times to fill, drag to move, try again 予約投稿 キュー カレンダー Buffer",
   settings:"look (Paper, Warm, Night), menu pins, Home rows, sound, keys せってい 設定 テーマ 白 黒",
   home:"overview of today: today's 3, progress, next event ホーム 今日",
   tasks:"all tasks by timing, add, sort, triage, filter by genre and type タスク やること",

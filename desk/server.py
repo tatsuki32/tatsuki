@@ -934,8 +934,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(502, {"error": str(e)})
         if step == ["schedule"]:  # the Buffer-like list of queued posts and empty routine times
             try:
-                return self.send(200, posts.schedule())
-            except RuntimeError as e:
+                days = int(parse_qs(urlsplit(self.path).query).get("days", ["7"])[0] or 7)
+                return self.send(200, posts.schedule(days))
+            except (RuntimeError, ValueError) as e:
                 return self.send(502, {"error": str(e)})
         if len(step) == 2 and step[0] == "photo":
             p = posts.photo_path(step[1].removesuffix(".jpg"), "api") or posts.photo_path(step[1].removesuffix(".jpg"))
@@ -1033,6 +1034,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*posts.approve(pid, rec))
         if method == "POST" and step[1:] == ["unqueue"]:
             return self.send(*posts.cancel_queued(pid, str(rec.get("target") or "")))
+        if method == "POST" and step[1:] == ["move"]:  # the queue (#queue): a waiting post goes to another time
+            return self.send(*posts.move_queued(pid, str(rec.get("target") or ""), rec.get("at")))
+        if method == "POST" and step[1:] == ["retry"]:  # the queue: a failed post goes in again
+            return self.send(*posts.retry(pid, str(rec.get("target") or "")))
         if method == "POST" and step[1:] == ["save"]:
             return self.send(*posts.save_image(pid, str(rec.get("target") or ""), int(rec.get("n") or 0)))
         if method == "POST" and step[1:] == ["savevideo"]:
