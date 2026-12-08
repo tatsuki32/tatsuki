@@ -2780,6 +2780,49 @@ body.sffull{overflow:hidden}
 .mtgtitle{overflow-wrap:anywhere}
 .mtgevb{white-space:nowrap;flex:none}
 .dmprev{white-space:pre-wrap;word-break:break-word;background:var(--surface-2);padding:8px 16px;border-radius:8px;max-width:100%;font-size:12px;margin:8px 0}
+/* Reel Kit (#reel, tafer → Edit) */
+.rkgridmain{display:grid;grid-template-columns:256px minmax(0,1fr);gap:var(--s4);align-items:start}
+.rkside{display:flex;flex-direction:column;gap:var(--s2);position:sticky;top:var(--s3)}
+.rknew{display:flex;gap:var(--s2)}.rknew input{flex:1;min-width:0}
+.rkh{font-size:12px;color:var(--muted);font-weight:700;margin:var(--s3) 0 var(--s1);text-transform:uppercase;letter-spacing:.04em}
+.rkreel{display:flex;gap:var(--s2);align-items:center;text-align:left;width:100%;padding:var(--s2);border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
+.rkreel.on{border-color:var(--accent)}
+.rkreel img,.rkph{width:40px;height:71px;object-fit:cover;border-radius:4px;background:var(--surface-2);flex:none}
+.rkrt{display:flex;flex-direction:column;gap:4px;min-width:0}.rkrt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rkdots{display:flex;gap:4px}.rkdots i{width:8px;height:8px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line)}.rkdots i.on{background:var(--accent);border-color:var(--accent)}
+.rkroot{word-break:break-all}
+.rkmain{display:flex;flex-direction:column;gap:var(--s3);min-width:0}
+.rktitle{font-size:20px;margin:0}
+.rkbox{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:var(--s3)}
+.rkbox h2{font-size:16px;margin:0 0 var(--s2)}
+.rkjob{padding:var(--s2) var(--s3);border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+.rkjob.err{border-color:var(--warn,#c96)}
+.rkspin{display:inline-block;width:12px;height:12px;border:2px solid var(--muted);border-top-color:var(--accent);border-radius:50%;margin-right:var(--s2);vertical-align:-1px;animation:rkspin 1s linear infinite}
+@keyframes rkspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.rkspin{animation:none}}
+.rksteps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.rksteps li{display:flex;gap:var(--s2);align-items:center;padding:var(--s2) 0;border-top:1px solid var(--line)}
+.rksteps li:first-child{border-top:0}
+.rkn{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.rksteps li.done .rkn{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.rkst{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.rkplay{display:flex;gap:var(--s3);flex-wrap:wrap;align-items:flex-start}
+.rkplay figure{margin:0;display:flex;flex-direction:column;gap:var(--s1)}
+.rkplay video,.rkplay img{width:220px;max-width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:8px;background:#000}
+.rkplay figcaption{font-size:12px;color:var(--muted)}
+.rkcheck{margin:var(--s2) 0 0;padding-left:var(--s3);font-size:14px}
+.rkall{margin-top:var(--s2);font-size:14px}.rkall ul{padding-left:var(--s3);word-break:break-all}
+.rkdrop{border:1px dashed var(--muted);border-radius:8px;padding:var(--s4) var(--s3);text-align:center;color:var(--muted);cursor:pointer}
+.rkdrop.over,.rkdrop:focus-visible{border-color:var(--accent);color:var(--ink)}
+.rkrow{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center;margin-top:var(--s2)}
+.rkrow select{max-width:100%;min-width:0;flex:1}
+.rkline{display:flex;gap:var(--s1);margin-bottom:var(--s1);align-items:center}
+.rkline .rkt{width:84px;flex:none}.rkline .rkx{flex:1;min-width:0}
+.rkgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s2)}
+.rkgrid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+@media (max-width:899px){.rkgridmain{grid-template-columns:minmax(0,1fr)}.rkside{position:static}.rkgrid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){.rkline{flex-wrap:wrap}.rkline .rkx{flex-basis:100%;order:3}.rkplay video,.rkplay img{width:100%}}
+.rktop{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);margin-bottom:var(--s3)}.rktop h1{margin:0}
 </style>
 
 <div class="app">
@@ -2884,6 +2927,7 @@ if(LOCALAPI) VIEWS.push({id:"minutes",e:"📝",label:"Minutes",g:"write"}); // m
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="heritage")+1,0,{id:"reader",e:"📖",label:"Reader",g:"read"},{id:"cards",e:"🃏",label:"Cards",g:"read"}); // books read aloud and flashcards (desk/reader.py, desk/cards.py)
 if(LOCALAPI) VIEWS.push({id:"wifi",e:"📲",label:"Wi-Fi QR",g:"write"}); // a code that joins the Wi-Fi this Mac is on; the password comes from the keychain and is never kept (desk/wifi_qr.py)
 if(LOCALAPI) VIEWS.push({id:"bank",e:"🏦",label:"Bank Accounts",g:"tool"}); // same: from Tools and the / list. Details stay on this Mac (desk/bank.py)
+if(LOCALAPI) VIEWS.push({id:"reel",e:"🎬",label:"Reel Kit",g:"write"}); // short videos step by step in ~/Reels; tafer → Edit (desk/reel.py, desk/reel_desk.py)
 if(LOCALAPI) VIEWS.push({id:"accounts",e:"🔑",label:"Accounts",g:"tool"}); // where you have accounts and how you sign in; no passwords yet (desk/accounts.py)
 if(LOCALAPI) VIEWS.push({id:"showcase",e:"🖼️",label:"Showcase",g:"tool"}); // same: opened from Tools and the / list
 async function api(method,path,body){const r=await fetch(path,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error(r.status);return r.json()}
@@ -7784,6 +7828,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="queue"){quLoad();quDraw();return}
   if(viewId()==="post"){if(!ps().data&&!ps().loading)psLoad();if(!document.activeElement?.closest?.(".psedit")||!$("#psView"))psDraw();return} // a redraw from elsewhere never takes the text being typed
   if(viewId()==="forms"){fmSync();if(!document.activeElement?.closest?.(".fmed,.fmbox,.fmtitle")||!$("#fmView"))fmDraw();return} // a redraw from elsewhere never takes the text being typed
+  if(viewId()==="reel"){rkLoad();rkDraw();return}
   if(viewId()==="people"){pplLoad();if(!document.activeElement?.closest?.("#pplView input,#pplView textarea,#pplView select")||!$("#pplView"))pplDraw();return} // a redraw never takes the words being typed
   if(viewId()==="deadlines"){mdlLoad();if(!document.activeElement?.closest?.(".mdledit")||!$("#mdlView")){$("#view").innerHTML=searchResults()+mdlView();wire();wireMdl()}return} // a redraw never takes a date being typed
   if(viewId()==="book"){if(!bkg().data&&!bkg().loading)bkgLoad();if(!document.activeElement?.closest?.(".bkgedit")||!$("#bkgView"))bkgDraw();return} // a redraw from elsewhere never takes the rules being typed
@@ -10764,9 +10809,9 @@ function wirePsIdeas(){
 /* ---------- Post Queue (#queue): the Buffer-like screen for scheduled posts. Data from desk/posts.py schedule(); moves use go.tany.im's move ---------- */
 const quAll=sel=>[...document.querySelectorAll(sel)];
 const TAFERAPP=document.documentElement.classList.contains("taferapp");
-if(TAFERAPP)addEventListener("hashchange",()=>{if(!["queue","post"].includes(viewId()))location.hash="#queue"});
+if(TAFERAPP)addEventListener("hashchange",()=>{if(!["queue","post","reel"].includes(viewId()))location.hash="#queue"});
 function taferBar(){if(!TAFERAPP)return "";const v=viewId(),t=v==="post"?ps().tab:"";
-  return `<nav class="tfbar" aria-label="tafer"><b>tafer</b><a class="btn" href="#queue" ${v==="queue"?'aria-current="page"':""}>Queue</a><a class="btn" href="#post" data-tftab="new" ${v==="post"&&t!=="ideas"?'aria-current="page"':""}>New post</a><a class="btn" href="#post" data-tftab="ideas" ${t==="ideas"?'aria-current="page"':""}>Ideas</a></nav>`}
+  return `<nav class="tfbar" aria-label="tafer"><b>tafer</b><a class="btn" href="#queue" ${v==="queue"?'aria-current="page"':""}>Queue</a><a class="btn" href="#post" data-tftab="new" ${v==="post"&&t!=="ideas"?'aria-current="page"':""}>New post</a><a class="btn" href="#post" data-tftab="ideas" ${t==="ideas"?'aria-current="page"':""}>Ideas</a><a class="btn" href="#reel" ${v==="reel"?'aria-current="page"':""}>Edit</a></nav>`}
 document.addEventListener("click",e=>{const a=e.target.closest?.("[data-tftab]");if(!a)return;ps().tab=a.dataset.tftab;if(viewId()==="post"){e.preventDefault();psDraw()}},true);
 const QUABBR={instagram:"IG",threads:"@",x:"X",linkedin:"in",facebook:"f",youtube:"▶",note:"n"};
 const qu=()=>{if(S.qu)return S.qu;let m=localStorage.getItem("desk-qu-mode")||"queue";if(m==="week")m="cal";
@@ -12483,6 +12528,89 @@ function wireLifemap(){
     try{await putLifemap({...d,skipped:true});S.lmDraft="";S.lmFocus=false;render()}catch(e){toast("Could not save")}};
 }
 if(LOCALAPI)loadLifemap();
+/* ---------- Reel Kit (#reel, tafer → Edit): short videos made step by step in ~/Reels (desk/reel.py, desk/reel_desk.py) ---------- */
+const rk=()=>S.rk||(S.rk={list:null,sel:localStorage.getItem("desk-rk-sel")||"_quick",det:null,err:"",loading:false,at:0,tool:"",name:"",poll:0,dirty:false});
+const RKSTEPS=[["transcribe","Transcribe","Every clip in 01_素材 to text, so you can pick what to keep."],["arrange","Arrange","Claude picks the takes and their order (hook, problem, story, ending) and writes the plan."],["cut","Cut","Silences out, every other cut zoomed in, B-roll over the voice."],["captions","Captions","The cut turned into caption lines. Fix them below."],["render","Render","Captions, sound effects about every 2 seconds, music, −14 LUFS. A new version each time."],["thumb","Thumbnail","A frame with the big words inside the middle 3:4."],["check","Check","Loudness, black frames, long caption lines."]];
+const rkUrl=(id,p)=>`/api/reel/${encodeURIComponent(id)}/file?p=${encodeURIComponent(p)}`;
+const rkSize=n=>n>1e9?(n/1e9).toFixed(1)+" GB":n>1e6?Math.round(n/1e6)+" MB":Math.max(1,Math.round(n/1e3))+" KB";
+async function rkLoad(force){const r=rk();if(r.loading||(!force&&r.list&&Date.now()-r.at<5000))return;r.loading=true;
+  try{r.list=await psSend("GET","/api/reel");r.det=await psSend("GET","/api/reel/"+encodeURIComponent(r.sel)).catch(()=>{r.sel="_quick";return psSend("GET","/api/reel/_quick")});r.err="";r.at=Date.now()}catch(e){r.err=e.message}
+  r.loading=false;if(viewId()==="reel")rkDraw();
+  const running=r.list?.job?.state==="running";clearTimeout(r.poll);if(running&&viewId()==="reel")r.poll=setTimeout(()=>rkLoad(true),2500)}
+function rkJob(){const j=rk().list?.job||{};if(!j.state)return "";const t=j.step?.startsWith("tool:")?(rk().list.tools[j.step.slice(5)]||j.step):(RKSTEPS.find(s=>s[0]===j.step)||[0,j.step])[1];
+  if(j.state==="running")return `<div class="rkjob run" role="status"><span class="rkspin"></span><b>${esc(t)}</b> is running${j.reel&&j.reel!==rk().sel?` in ${esc(j.reel==="_quick"?"Quick edits":j.reel)}`:""}. You can leave this screen.</div>`;
+  if(j.state==="error")return `<div class="rkjob err" role="status"><b>${esc(t)}</b> stopped: ${esc(j.msg||"unknown error")}</div>`;
+  return `<div class="rkjob ok" role="status"><b>${esc(t)}</b> finished${j.out?` · ${esc(j.out)}`:""}</div>`}
+function rkSide(){const r=rk(),l=r.list;if(!l)return "";
+  const card=(x,label)=>`<button class="rkreel${x.id===r.sel?" on":""}" data-rksel="${esc(x.id)}">${x.thumb?`<img src="${rkUrl(x.id,x.thumb)}" alt="">`:`<span class="rkph"></span>`}<span class="rkrt"><b>${esc(label||x.title||x.id)}</b><span class="sub">${label?"One video at a time":esc(x.id)} · ${x.clips} ${x.clips===1?"clip":"clips"}</span><span class="rkdots">${label?"":RKSTEPS.filter(s=>s[0]!=="arrange").map(s=>`<i class="${x.steps.includes(s[0])?"on":""}" title="${s[1]}"></i>`).join("")}</span></span></button>`;
+  return `<aside class="rkside"><div class="rknew"><input class="wd-field" id="rkName" placeholder="reel02" aria-label="New reel name" value="${esc(r.name)}"><button class="btn primary" data-rknew>New reel</button></div>
+    ${card(l.quick,"Quick edits")}<h3 class="rkh">Reels</h3>${l.reels.length?l.reels.map(x=>card(x)).join(""):`<p class="due">No reel yet. Name one above (like reel02).</p>`}
+    <p class="sub rkroot">Folder: ${esc(l.root)}</p></aside>`}
+function rkFiles(){const r=rk(),d=r.det,f=d.files,vid=f.material.concat(f.exports.filter(x=>/\.(mp4|mov)$/i.test(x.name)));
+  const tools=Object.entries(r.list.tools);if(!r.tool||!vid.some(v=>v.path===r.tool))r.tool=vid[0]?.path||"";
+  return `<section class="rkbox"><h2>Clips</h2>
+    <div class="rkdrop" data-rkdrop tabindex="0" role="button" aria-label="Add videos">Drop videos or sound here, or <u>choose files</u><input type="file" id="rkPick" multiple accept="video/*,audio/*" hidden></div>
+    <div class="rkrow"><button class="btn" data-rkopen>Open folder in Finder</button><span class="sub">${f.material.length} ${f.material.length===1?"clip":"clips"} in 01_素材</span></div>
+    ${vid.length?`<h3 class="rkh">Tools for one video</h3><div class="rkrow"><select class="wd-field" id="rkTool" aria-label="Video">${vid.map(v=>`<option value="${esc(v.path)}" ${v.path===r.tool?"selected":""}>${esc(v.path)}</option>`).join("")}</select></div>
+    <div class="rkrow">${tools.map(([k,l])=>`<button class="btn" data-rktool="${k}">${esc(l)}</button>`).join("")}</div>
+    <p class="sub">A new file goes next to it; the original stays. Captions → 06_資料, sound → 03_音, cleaned or cut video → 01_素材/_edited, loudness → 05_書き出し.</p>`:""}</section>`}
+function rkSteps(){const r=rk(),d=r.det,st=d.steps||{};
+  return `<section class="rkbox"><h2>Make the reel</h2><ol class="rksteps">${RKSTEPS.map(([k,l,h],i)=>{const done=k==="arrange"?(d.clips||[]).length>0:!!st[k];
+    const btn=k==="arrange"?`<button class="btn" data-rkclaude>Ask Claude</button>`:`<button class="btn${done?"":" primary"}" data-rkrun="${k}">${done?"Run again":"Run"}</button>`;
+    return `<li class="${done?"done":""}"><span class="rkn">${done?"✓":i+1}</span><span class="rkst"><b>${l}</b><span class="sub">${esc(h)}${k==="arrange"&&d.clips?.length?` · ${d.clips.length} parts planned`:""}${st[k]?.at?` · ${esc(new Date(st[k].at).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}`:""}</span></span>${btn}</li>`}).join("")}</ol>
+    <p class="sub">Voice isolation: CapCut → right-click the clip → Isolate voice → Keep vocal, then drop the file back here. Posting stays in Queue and New post.</p></section>`}
+function rkPlayer(){const r=rk(),d=r.det,ex=d.files.exports,v=ex.find(x=>/\.mp4$/i.test(x.name)),img=ex.find(x=>/\.(jpg|png)$/i.test(x.name));
+  if(!v&&!img&&!d.files.sound.length&&!d.files.docs.length)return "";
+  return `<section class="rkbox"><h2>Latest</h2><div class="rkplay">${v?`<figure><video controls preload="metadata" src="${rkUrl(r.sel,v.path)}"></video><figcaption>${esc(v.name)} · ${rkSize(v.size)} <a href="${rkUrl(r.sel,v.path)}" download>Download</a></figcaption></figure>`:""}${img?`<figure><img src="${rkUrl(r.sel,img.path)}" alt="Thumbnail"><figcaption>${esc(img.name)} <a href="${rkUrl(r.sel,img.path)}" download>Download</a></figcaption></figure>`:""}</div>
+    ${d.check?`<ul class="rkcheck">${d.check.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+    <details class="rkall"><summary>All files (${ex.length+d.files.sound.length+d.files.docs.length})</summary><ul>${ex.concat(d.files.sound,d.files.docs).map(x=>`<li><a href="${rkUrl(r.sel,x.path)}" target="_blank" rel="noopener">${esc(x.path)}</a> <span class="sub">${rkSize(x.size)}</span></li>`).join("")}</ul></details></section>`}
+const rkFmt=x=>x==null?"":(+x).toFixed(2);
+function rkRows(key,rows){return `<div class="rkrows" data-rkrows="${key}">${(rows||[]).map((c,i)=>`<div class="rkline"><input class="wd-field rkt" inputmode="decimal" aria-label="Start (seconds)" value="${rkFmt(c[0])}"><input class="wd-field rkt" inputmode="decimal" aria-label="End (seconds)" value="${rkFmt(c[1])}"><input class="wd-field rkx" aria-label="Text" value="${esc(String(c[2]).replace(/\\N/g," / "))}"><button class="btn" data-rkdel="${key}:${i}" aria-label="Remove line">×</button></div>`).join("")}</div><button class="btn" data-rkadd="${key}">Add line</button>`}
+function rkTelop(){const r=rk(),d=r.det;if(r.sel==="_quick")return "";const h=d.hook||{},s=d.stamp||{};
+  return `<section class="rkbox rkedit"><h2>Captions and big words</h2><p class="sub">Seconds on the cut. " / " starts a second line. *word* makes one word yellow. Save, then Render.</p>
+    <h3 class="rkh">Captions (≤15 characters a line)</h3>${rkRows("captions",d.captions)}
+    <h3 class="rkh">Big numbers (top third)</h3>${rkRows("big",d.big)}
+    <h3 class="rkh">Hook and ending</h3><div class="rkgrid">
+      <label>Hook words<input class="wd-field" id="rkHookT" value="${esc(h.text||"")}"></label><label>Hook big word (yellow)<input class="wd-field" id="rkHookB" value="${esc(h.big||"")}"></label><label>Hook ends at (s)<input class="wd-field" id="rkHookTo" inputmode="decimal" value="${rkFmt(h.to)}"></label>
+      <label>"Conclusion" at (s), music stops just before<input class="wd-field" id="rkConc" inputmode="decimal" value="${rkFmt(d.conclusion)}"></label><label>"Save this" at (s), music comes back<input class="wd-field" id="rkSave" inputmode="decimal" value="${rkFmt(d.save)}"></label><label>Captions lower from (s)<input class="wd-field" id="rkLow" inputmode="decimal" value="${rkFmt(d.low)}"></label>
+      <label>Stamp text<input class="wd-field" id="rkStT" value="${esc(String(s.text||"").replace(/\\N/g," / "))}"></label><label>Stamp from (s)<input class="wd-field" id="rkStA" inputmode="decimal" value="${rkFmt(s.at)}"></label><label>Stamp to (s)<input class="wd-field" id="rkStB" inputmode="decimal" value="${rkFmt(s.to)}"></label></div>
+    <div class="rkrow"><button class="btn primary" data-rksave>Save captions</button><button class="btn" data-rksaverender>Save and render</button>${r.dirty?`<span class="sub">Not saved yet</span>`:""}</div></section>`}
+function rkView(){const r=rk();
+  const top=`<div class="rktop"><h1>Edit</h1><div class="nsgo"><button class="btn" data-rkrefresh>Refresh</button></div></div>`;
+  if(!r.list)return `${taferBar()}<div id="rkView">${top}<p class="due">${r.err?esc(r.err):"Loading…"}</p></div>`;
+  const d=r.det;
+  const main=!d?`<p class="due">Loading…</p>`:`<div class="rkmain"><h2 class="rktitle">${esc(r.sel==="_quick"?"Quick edits":(d.title||d.id))}</h2>${rkJob()}${r.sel==="_quick"?rkFiles()+rkPlayer():rkSteps()+rkPlayer()+rkTelop()+rkFiles()}</div>`;
+  return `${taferBar()}<div class="rkp" id="rkView" data-noauto>${top}<div class="rkgridmain">${rkSide()}${main}</div></div>`}
+function rkDraw(){if(document.activeElement?.closest?.(".rkedit,#rkName"))return; /* a redraw never takes words being typed */$("#view").innerHTML=searchResults()+rkView();wire();wireRk()}
+function rkCollect(){const rows=k=>[...document.querySelectorAll(`[data-rkrows="${k}"] .rkline`)].map(l=>{const v=[...l.querySelectorAll("input")].map(i=>i.value.trim());return [parseFloat(v[0]),parseFloat(v[1]),v[2].replace(/\s*\/\s*/g,"\\N")]}).filter(x=>x[2]&&x[1]>x[0]);
+  const n=id=>{const v=$("#"+id)?.value.trim();return v===""||v==null?null:parseFloat(v)};const t=id=>$("#"+id)?.value.trim()||"";
+  return {captions:rows("captions"),big:rows("big"),hook:t("rkHookT")||t("rkHookB")?{text:t("rkHookT"),big:t("rkHookB"),to:n("rkHookTo")||2}:null,
+    conclusion:n("rkConc"),save:n("rkSave"),low:n("rkLow"),stamp:t("rkStT")?{text:t("rkStT").replace(/\s*\/\s*/g,"\\N"),at:n("rkStA"),to:n("rkStB")}:null}}
+async function rkRun(step,file){const r=rk();try{await psSend("POST",`/api/reel/${encodeURIComponent(r.sel)}/run`,{step,file});toast("Started")}catch(e){toast(e.message)}rkLoad(true)}
+async function rkUpload(files){const r=rk();for(const f of files){toast("Adding "+f.name+"…");
+  try{const x=await fetch(`/api/reel/${encodeURIComponent(r.sel)}/upload`,{method:"POST",headers:{"X-Desk-Upload":"1","X-File-Name":encodeURIComponent(f.name)},body:f});const o=await x.json().catch(()=>({}));if(!x.ok)throw new Error(o.error||"Could not add the file");}catch(e){toast(e.message);break}}
+  toast("Added");rkLoad(true)}
+function wireRk(){const r=rk(),A=s=>[...document.querySelectorAll(s)];
+  A("[data-rksel]").forEach(b=>b.onclick=()=>{r.sel=b.dataset.rksel;localStorage.setItem("desk-rk-sel",r.sel);r.det=null;r.dirty=false;r.at=0;rkDraw();rkLoad(true)});
+  const rf=$("[data-rkrefresh]");if(rf)rf.onclick=()=>rkLoad(true);
+  const nm=$("#rkName");if(nm)nm.oninput=()=>{r.name=nm.value};
+  const nw=$("[data-rknew]");if(nw)nw.onclick=async()=>{const name=($("#rkName").value||"").trim();if(!name){toast("Name it first, like reel02");return}
+    try{await psSend("POST","/api/reel",{name});r.sel=name;r.name="";localStorage.setItem("desk-rk-sel",name);toast("Made "+name);rkLoad(true)}catch(e){toast(e.message)}};
+  const op=$("[data-rkopen]");if(op)op.onclick=()=>psSend("POST",`/api/reel/${encodeURIComponent(r.sel)}/open`,{}).catch(e=>toast(e.message));
+  const sel=$("#rkTool");if(sel)sel.onchange=()=>{r.tool=sel.value};
+  A("[data-rktool]").forEach(b=>b.onclick=()=>rkRun("tool:"+b.dataset.rktool,r.tool));
+  A("[data-rkrun]").forEach(b=>b.onclick=()=>rkRun(b.dataset.rkrun));
+  const cl=$("[data-rkclaude]");if(cl)cl.onclick=()=>psSend("POST","/api/claude",{cmd:"/reel",arg:r.det.folder}).then(()=>toast("Claude is starting in Terminal")).catch(e=>toast(e.message));
+  const dz=$("[data-rkdrop]"),pk=$("#rkPick");
+  if(dz){dz.onclick=()=>pk.click();dz.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pk.click()}};
+    dz.ondragover=e=>{e.preventDefault();dz.classList.add("over")};dz.ondragleave=()=>dz.classList.remove("over");
+    dz.ondrop=e=>{e.preventDefault();dz.classList.remove("over");rkUpload([...e.dataTransfer.files])};pk.onchange=()=>rkUpload([...pk.files])}
+  const ed=$(".rkedit");if(ed)ed.addEventListener("input",()=>{if(!r.dirty){r.dirty=true}});
+  A("[data-rkadd]").forEach(b=>b.onclick=()=>{const k=b.dataset.rkadd;r.det[k]=rkCollect()[k];const last=r.det[k].at?.(-1);r.det[k].push([last?last[1]:0,(last?last[1]:0)+2,"…"]);r.dirty=true;$("#view").innerHTML=searchResults()+rkView();wire();wireRk()});
+  A("[data-rkdel]").forEach(b=>b.onclick=()=>{const [k,i]=b.dataset.rkdel.split(":");const c=rkCollect();Object.assign(r.det,c);r.det[k].splice(+i,1);r.dirty=true;$("#view").innerHTML=searchResults()+rkView();wire();wireRk()});
+  const save=async render=>{try{r.det=await psSend("PUT","/api/reel/"+encodeURIComponent(r.sel),rkCollect());r.dirty=false;toast("Saved");if(render)await rkRun("render");else{document.activeElement?.blur();rkDraw()}}catch(e){toast(e.message)}};
+  const sv=$("[data-rksave]");if(sv)sv.onclick=()=>save(false);
+  const sr=$("[data-rksaverender]");if(sr)sr.onclick=()=>save(true)}
 function wire(){
   wireFocus();
   document.querySelectorAll("[data-tdcards]").forEach(b=>b.onclick=()=>openReview());document.querySelectorAll("[data-tdanki]").forEach(b=>b.onclick=ankiOpen);wireXl();
@@ -12753,6 +12881,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   notdoing:"tasks you decided not to do, bring them back やらないリスト",
   genres:"task genres: rename, merge, undo merges ジャンル",
   calendar:"Google Calendar events and task due dates カレンダー 予定",
+  reel:"Reel Kit: edit short vertical videos step by step: transcribe, cut silences, captions, sound effects, music, -14 LUFS, thumbnail; one-video tools: captions SRT, take the sound out, reduce noise 動画編集 リール テロップ 効果音 文字起こし 無音カット ノイズ除去 サムネ",
   people:"people I know: business cards, Facebook friends, Instagram mutuals; who to ask when stuck, who fits an introduction request 人脈 名刺 紹介 友達 相談 誰に聞く",
   deadlines:"deadlines found in mail: reports, exams, paperwork, put on the Deadlines calendar 締め切り 期限 レポート 課題 試験",
   reflect:"Reflections: write about what ran late or did not happen (past due, done late, due date moved, slow reply, promise, money); causes, if-then plan, publish to Rhizome Box 反省文 振り返り 遅れ",
