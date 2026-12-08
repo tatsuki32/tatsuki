@@ -992,6 +992,12 @@ button.hname:hover{color:var(--ink)}
 .psq{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:0}
 .psq .btn{min-height:28px;padding:0 var(--s2);font-size:var(--t1)}
 .psat{max-width:220px;min-height:36px;font-size:var(--t2)}
+.pssday{font-size:14px;font-weight:700;margin:var(--s4) 0 var(--s1)}
+.pssrow{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:var(--s2) var(--s3);align-items:start;padding:var(--s2) 0;border-top:1px solid var(--line)}
+.pssrow.empty{opacity:.6}.psstime{font-variant-numeric:tabular-nums;font-weight:700}
+.pssmain{display:flex;flex-direction:column;gap:var(--s1);min-width:0}.psstext{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pssbtns{display:flex;gap:var(--s1);flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:560px){.pssrow{grid-template-columns:44px minmax(0,1fr)}.pssbtns{grid-column:2;justify-content:flex-start}}
 .pslkrow{display:grid;grid-template-columns:minmax(0,1fr) 120px 40px auto;gap:var(--s2) var(--s3);align-items:center;padding:var(--s2) 0;border-top:1px solid var(--line)}
 .pslkmain{display:grid;gap:0;min-width:0}
 .pslkdest{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -10599,9 +10605,42 @@ function psSettings(){
     ${(d.accounts||[]).some(a=>a.provider==="x")?`<p class="due">X charges for each post: about $0.015, and about $0.20 when the post has a link.</p>`:""}</section>`;
   return `<section class="card mfocus"><p class="mtalk">How each account sounds, and where to post. Saved when you leave a box.</p>${voice}</section>${conn}<section class="card mfocus">${rows}</section>`;
 }
+async function psSchedLoad(){const p=ps();p.sc=p.sc||{};p.sc.err="";
+  try{p.sc.data=await psSend("GET","/api/posts/schedule")}catch(e){p.sc.err=e.message}psRedraw()}
+const psJst=(ms,o)=>new Date(ms).toLocaleString("en-US",{timeZone:"Asia/Tokyo",...o});
+const psJstDay=ms=>psJst(ms,{year:"numeric",month:"2-digit",day:"2-digit"});
+const PSSTAT={waiting:"Scheduled",sending:"Sending",processing:"Preparing",posted:"Posted",failed:"Failed"};
+function psSched(){
+  const p=ps(),sc=p.sc||{},d=sc.data;
+  if(sc.err)return `<p class="due" role="alert">${esc(sc.err)}</p>`;
+  if(!d)return `<p class="due">Loading…</p>`;
+  const head=`<div class="mpanelh"><h2>Schedule</h2><span class="sub">Japan time. Your routine times for the next ${d.days} days, filled or empty.</span></div>`;
+  if(!d.items.length)return mpanel("Schedule","",`<p class="due">Nothing scheduled, and no routine times yet. Add them in Settings.</p>`);
+  const today=psJstDay(Date.now()),tom=psJstDay(Date.now()+864e5);let last="",html="";
+  for(const x of d.items){const day=psJstDay(x.at);
+    if(day!==last){last=day;html+=`<h3 class="pssday">${day===today?"Today · ":day===tom?"Tomorrow · ":""}${esc(psJst(x.at,{weekday:"short",month:"short",day:"numeric"}))}</h3>`}
+    const tm=esc(psJst(x.at,{hour:"2-digit",minute:"2-digit",hour12:false}));
+    if(x.kind==="empty"){html+=`<div class="pssrow empty"><span class="psstime">${tm}</span><div class="pssmain"><span class="due">${esc(x.name)}</span><span class="due">Empty slot</span></div></div>`;continue}
+    const live=["waiting"].includes(x.status),mv=sc.move===x.id;
+    html+=`<div class="pssrow"><span class="psstime">${tm}</span><div class="pssmain"><span class="due"><b>${esc(x.name)}</b> · ${esc(PSSTAT[x.status]||x.status)}${x.media?` · ${x.media} ${x.media===1?"picture":"pictures"}`:""}</span>
+      <span class="psstext">${esc(x.text||"(no text)")}</span>${x.error?`<span class="due" role="alert">${esc(x.error)}</span>`:""}
+      ${mv?`<span class="nsgo"><input class="wd-field" type="datetime-local" id="psMvAt" aria-label="New time (your Mac's clock)"><button class="btn primary" data-psmvgo="${esc(x.id)}">Move</button><button class="btn" data-psmv="">Close</button></span>`:""}</div>
+      <span class="pssbtns">${x.link?`<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener">Open</a>`:""}${x.post?`<button class="btn" data-psload="${esc(x.post)}">Edit</button>`:""}${live&&!mv?`<button class="btn" data-psmv="${esc(x.id)}">Move</button><button class="btn" data-psunq="${esc(x.id)}">Cancel</button>`:""}</span></div>`}
+  return `<section class="card">${head}${html}</section>`;
+}
+function wirePsSched(){
+  const p=ps(),sc=p.sc||{},find=id=>sc.data?.items.find(x=>x.id===id);
+  document.querySelectorAll("[data-psmv]").forEach(b=>b.onclick=()=>{sc.move=b.dataset.psmv;psDraw()});
+  document.querySelectorAll("[data-psunq]").forEach(b=>b.onclick=async()=>{const x=find(b.dataset.psunq);if(!x||!confirm(`Cancel this post to ${x.name}?`))return;
+    b.disabled=true;try{await psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/unqueue`,{target:x.target})}catch(e){alert(e.message)}psSchedLoad()});
+  document.querySelectorAll("[data-psmvgo]").forEach(b=>b.onclick=async()=>{const x=find(b.dataset.psmvgo),v=$("#psMvAt")?.value;if(!x||!v)return;
+    const at=new Date(v).getTime();if(!(at>Date.now())){alert("Choose a time in the future");return}
+    b.disabled=true;try{await psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/unqueue`,{target:x.target});
+      await psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/approve`,{target:x.target,when:"at",at})}catch(e){alert(e.message)}sc.move="";psSchedLoad()});
+}
 function psView(){
-  const p=ps(),tabs=[["new","New"],["earlier","Earlier"],["links","Links"],["settings","Settings"]];
-  const pane=p.tab==="earlier"?psEarlier():p.tab==="links"?psLinks():p.tab==="settings"?psSettings():psNew()+psPost();
+  const p=ps(),tabs=[["new","New"],["schedule","Schedule"],["earlier","Earlier"],["links","Links"],["settings","Settings"]];
+  const pane=p.tab==="schedule"?psSched():p.tab==="earlier"?psEarlier():p.tab==="links"?psLinks():p.tab==="settings"?psSettings():psNew()+psPost();
   return `<div class="money psp" id="psView" data-noauto><h1>Post Studio</h1><div class="mtabs" role="tablist" aria-label="Post Studio">${tabs.map(([k,l])=>`<button role="tab" class="mtab" data-pstab="${k}" aria-selected="${k===p.tab}">${l}</button>`).join("")}</div>${p.data||p.err?pane:`<p class="due">Loading…</p>`}</div>`;
 }
 const PSWHOLEPDF=["article","news"]; // places that take a PDF as it is (note, the company site, a Facebook profile post by hand)
@@ -10631,8 +10670,8 @@ async function psCheckDone(){
 }
 function wirePs(){
   const p=ps(),all=s=>document.querySelectorAll(s),tOf=id=>p.data?.targets.find(t=>t.id===id),dOf=id=>p.cur?.drafts?.[id];
-  all("[data-pstab]").forEach(b=>b.onclick=()=>{p.tab=b.dataset.pstab;if(p.tab==="links")psLinksLoad();psDraw()});
-  wirePsLinks();
+  all("[data-pstab]").forEach(b=>b.onclick=()=>{p.tab=b.dataset.pstab;if(p.tab==="links")psLinksLoad();if(p.tab==="schedule")psSchedLoad();psDraw()});
+  wirePsLinks();wirePsSched();
   const file=$("#psFile");if(file)file.onchange=e=>psAddFiles(e.target.files);
   const drop=$("#psDrop"),zone=drop?.closest(".psnew");
   if(zone){zone.ondragover=e=>{e.preventDefault();drop.classList.add("on")};zone.ondragleave=e=>{if(!zone.contains(e.relatedTarget))drop.classList.remove("on")};zone.ondrop=e=>{e.preventDefault();drop.classList.remove("on");psAddFiles(e.dataTransfer.files)}}

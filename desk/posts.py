@@ -995,6 +995,40 @@ def next_slot(t, taken, after=None):
     return best
 
 
+def schedule(days=7):
+    """The Buffer-like list: what goes out, when and where, and the routine times still empty (next `days` days)."""
+    from datetime import timedelta
+    now = int(time.time() * 1000)
+    items = golinks.queue_list()
+    ts = {t["id"]: t for t in targets()}
+    out = []
+    for q in items:
+        st = q.get("status")
+        if st == "cancelled":
+            continue
+        if st not in ("waiting", "sending", "processing") and now - int(q.get("done") or q.get("at") or 0) > 3 * 864e5:
+            continue
+        t = ts.get(q.get("target")) or {}
+        out.append({"kind": "post", "id": q.get("id"), "at": q.get("at"), "status": st, "target": q.get("target"),
+                    "name": t.get("name") or q.get("target"), "post": q.get("post"), "text": (q.get("text") or "")[:280],
+                    "media": len(q.get("media") or []), "link": q.get("link") or "", "error": q.get("error") or ""})
+    end = time.time() + days * 86400
+    for tid, t in ts.items():
+        if not t.get("slots") or not can_post(t):
+            continue
+        taken = [q["at"] for q in items if q.get("target") == tid and q.get("status") in ("waiting", "sending", "processing", "posted")]
+        after = time.time() + 120
+        while True:
+            ms = next_slot(t, taken, after)
+            if not ms or ms / 1000 > end:
+                break
+            out.append({"kind": "empty", "at": ms, "target": tid, "name": t.get("name") or tid})
+            taken.append(ms)
+            after = ms / 1000 + 60
+    out.sort(key=lambda x: x["at"] or 0)
+    return {"items": out, "days": days, "tz": "Asia/Tokyo"}
+
+
 def provider_of(t):
     return (t.get("account") or "").split(":")[0]
 

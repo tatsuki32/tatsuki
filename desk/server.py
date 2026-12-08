@@ -931,6 +931,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, golinks.stats(days))
             except (RuntimeError, ValueError) as e:
                 return self.send(502, {"error": str(e)})
+        if step == ["schedule"]:  # the Buffer-like list of queued posts and empty routine times
+            try:
+                return self.send(200, posts.schedule())
+            except RuntimeError as e:
+                return self.send(502, {"error": str(e)})
         if len(step) == 2 and step[0] == "photo":
             p = posts.photo_path(step[1].removesuffix(".jpg"), "api") or posts.photo_path(step[1].removesuffix(".jpg"))
             return self.image_file(p)
