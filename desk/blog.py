@@ -572,7 +572,7 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
         langs = dict(_HOMES)
     nav = (f'<nav><a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("nav_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a class="hide-s" href="/blog/chat/">{e(T("nav_consult"))}</a>{lang_picker(langs)}</nav>')
     menu = (f'<details class="burger"><summary aria-label="Menu"><span></span><span></span><span></span></summary><nav aria-label="Menu">'
-            f'<a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("menu_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a href="/blog/works/">{e(T("menu_works"))}</a>'
+            f'<a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("menu_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a href="/blog/works/">{e(T("menu_works"))}</a><a href="/blog/free/">{e(T("menu_free"))}</a>'
             f'<a href="/blog/letter/">{e(T("menu_letter"))}</a><a href="/blog/chat/">{e(T("menu_consult"))}</a>{family_links()}<a href="#top" data-up>{e(T("menu_up"))}</a></nav></details>')
     alt_links = ""
     if alts and len(alts) > 1:
@@ -820,6 +820,7 @@ def isles():
 <a data-isle="chat" href="/blog/chat/"><b>相談の島</b><small>旅の無料相談</small></a>
 <a data-isle="letter" href="/blog/letter/"><b>メルマガ</b><small>週に1回の手紙</small></a>
 <a data-isle="works" href="/blog/works/"><b>アジト</b><small>作ったもの</small></a>
+<a data-isle="free" href="/blog/free/"><b>道具箱</b><small>無料の資料・道具</small></a>
 <a data-isle="made" href="https://tany.im/"><b>会社</b><small>Tany</small></a>
 </nav>"""
 
@@ -981,6 +982,34 @@ def works_page():
 <p>お仕事の相談は <a href="{BASE}/">tany.im</a> から。</p>
 </main>"""
     return shell("作ったもの・アジト", main, desc="三橋龍起がこれまでに開いた店や会社、イベント。", url="/blog/works/")
+
+
+FREE_KINDS = {"slides": "スライド", "worksheet": "ワークシート", "template": "テンプレート", "tool": "道具", "pdf": "PDF"}
+
+
+def free_page(published=()):
+    """Materials and tools he made, free to use. From free.json (not in the public repo): one item per material,
+    each linked to the post that explains why and how to use it."""
+    path = os.path.join(DATA, "free.json")
+    items = [w for w in (json.load(open(path, encoding="utf-8")) if os.path.exists(path) else []) if not w.get("hide") and (not w.get("post") or w["post"] in published)]  # an item waits for its post
+    items.sort(key=lambda w: w.get("date", ""), reverse=True)
+    cards = []
+    for i, w in enumerate(items):
+        cover = (f'<img src="{e(w["cover"])}" alt="{e(w.get("name"))}" loading="lazy" decoding="async">'
+                 if w.get("cover") else work_cover("tool", i))
+        links = "".join(f'<a class="work-link" href="{e(u)}" target="_blank" rel="noopener">{e(t)}</a> '
+                        for t, u in (w.get("links") or []))
+        post = f'<a class="work-link" href="/blog/{e(w["post"])}/">使い方と作った理由を読む</a>' if w.get("post") else ""
+        cards.append(f'<li class="work"><div class="work-cover">{cover}</div><div class="work-body">'
+                     f'<p class="work-kind">{e(" · ".join(FREE_KINDS.get(k, k) for k in w.get("kinds", [])))}</p><h2>{e(w.get("name"))}</h2>'
+                     f'<p class="work-meta">{e(w.get("date", "").replace("-", "."))}</p>'
+                     f'<p>{e(w.get("what", ""))}</p><p>{post}</p><p>{links}</p></div></li>')
+    main = f"""<main class="wrap"><header class="article-head"><h1 class="art-h1">無料の資料・道具</h1>
+<p class="lead">僕が作った資料や道具を、ここに置いていきます。どれも無料で、自由に使ってください。使ったら「使ったよ」の一言や、もっとこうした方がいいというアドバイスをもらえるとうれしいです。</p></header>
+<ul class="works gallery">{"".join(cards) or "<li>準備中です。</li>"}</ul>
+<p>感想やアドバイスは <a href="/blog/chat/">無料相談のフォーム</a> から送れます。</p>
+</main>"""
+    return shell("無料の資料・道具", main, desc="三橋龍起が作った資料や道具。無料で自由に使えます。", url="/blog/free/")
 
 
 def lang_home(lang_posts, have):
@@ -1200,6 +1229,7 @@ def build():
                 with open(os.path.join(OUT, "works", name), "wb") as f:
                     f.write(data)
     _write("works/index.html", works_page())
+    _write("free/index.html", free_page({p["slug"] for p in all_posts}))
     _write("chat/index.html", chat_page())
     _write("chat/thanks/index.html", chat_thanks())
     lang_urls = []
@@ -1214,7 +1244,7 @@ def build():
     set_lang("ja")
     _write("feed.xml", feed(all_posts))
     today = f"{date.today():%Y-%m-%d}"
-    urls = [("/blog/", today), ("/blog/posts/", today), ("/blog/about/", today), ("/blog/chat/", today), ("/blog/letter/", today), ("/blog/works/", today)]
+    urls = [("/blog/", today), ("/blog/posts/", today), ("/blog/about/", today), ("/blog/chat/", today), ("/blog/letter/", today), ("/blog/works/", today), ("/blog/free/", today)]
     urls += [(f"/blog/{p['slug']}/", p.get("updated") or p["date"]) for p in all_posts]
     urls += [(f"/blog/tags/{tag_slug(t)}/", today) for t, _ in counts]
     urls += [(f"/blog/genre/{g}/", today) for g, _ in idx["genres"]]
