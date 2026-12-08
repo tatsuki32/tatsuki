@@ -85,11 +85,28 @@ def saved(ssid, run=run):
     return out.rstrip("\n") if code == 0 else ""
 
 
-def keep(ssid, password, run=run):
-    """Store (or replace) Desk's copy in the login keychain. True when it worked."""
-    code, _ = run(["security", "add-generic-password", "-U", "-s", SERVICE, "-a", ssid, "-l", f"Desk Wi-Fi QR: {ssid}",
-                   "-T", "/usr/bin/security", "-w", password])
-    return code == 0
+def quoted(text):
+    """One argument for `security -i`, which reads double quotes with backslash escapes."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def feed(line):
+    """Run one `security -i` command from stdin, so the password never shows in the process list (ps). Exit code."""
+    try:
+        r = subprocess.run(["security", "-i"], input=line + "\n", capture_output=True, text=True, timeout=10)
+        return r.returncode if "returned" not in r.stderr else 1
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def keep(ssid, password, feed=feed):
+    """Store (or replace) Desk's copy in the login keychain. True when it worked. The item trusts /usr/bin/security,
+    which is what lets it be read with no prompt (the point: Tatsuki asked for no prompt every time)."""
+    if any(c in ssid + password for c in "\r\n\0"):
+        return False
+    line = " ".join(["add-generic-password", "-U", "-s", SERVICE, "-a", quoted(ssid), "-l", quoted(f"Desk Wi-Fi QR: {ssid}"),
+                     "-T", "/usr/bin/security", "-w", quoted(password)])
+    return feed(line) == 0
 
 
 def keychain(ssid, run=run):
@@ -100,7 +117,7 @@ def keychain(ssid, run=run):
         return "ok", own
     code, out = run(["security", "find-generic-password", "-D", "AirPort network password", "-a", ssid, "-w"], KEYCHAIN_WAIT)
     if code == 0 and out.rstrip("\n"):
-        keep(ssid, out.rstrip("\n"), run)
+        keep(ssid, out.rstrip("\n"))
         return "ok", out.rstrip("\n")
     if code == 44:  # errSecItemNotFound
         return "missing", ""

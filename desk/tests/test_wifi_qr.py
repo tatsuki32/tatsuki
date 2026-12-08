@@ -37,12 +37,23 @@ class ParseTest(unittest.TestCase):
             asked.append(cmd)
             if "-s" in cmd and cmd[1] == "find-generic-password":
                 return 44, ""  # no copy yet
-            return 0, "s3cret\n" if cmd[1] == "find-generic-password" else ""
-        self.assertEqual(wifi_qr.keychain("Net", run), ("ok", "s3cret"))
-        add = asked[-1]
-        self.assertEqual(add[:3], ["security", "add-generic-password", "-U"])
-        self.assertIn("/usr/bin/security", add)
-        self.assertEqual(add[-2:], ["-w", "s3cret"])
+            return 0, "s3cret\n"
+        kept = []
+        orig = wifi_qr.keep
+        wifi_qr.keep = lambda n, p: kept.append((n, p))
+        try:
+            self.assertEqual(wifi_qr.keychain("Net", run), ("ok", "s3cret"))
+        finally:
+            wifi_qr.keep = orig
+        self.assertEqual(kept, [("Net", "s3cret")])
+        self.assertTrue(all("s3cret" not in " ".join(c) for c in asked))  # never on a command line
+
+    def test_keep_goes_through_stdin(self):
+        lines = []
+        self.assertTrue(wifi_qr.keep('Home; "Net"', 'pa ss\\w"d', feed=lambda l: lines.append(l) or 0))
+        self.assertIn('-a "Home; \\"Net\\""', lines[0])
+        self.assertTrue(lines[0].endswith('-w "pa ss\\\\w\\"d"'))
+        self.assertFalse(wifi_qr.keep("Net", "a\nb", feed=lambda l: 0))
 
 
     def test_name_and_security(self):
