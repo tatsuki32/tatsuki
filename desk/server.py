@@ -73,7 +73,7 @@ import gcal_ics
 import event_alarm
 import pc_monitor
 import startup_clean  # Startup Clean: the apps closed at the first login after the Mac starts, and reopening them
-import wifi_qr  # a QR code that joins the Wi-Fi this Mac is on; the password is never kept
+import wifi_qr  # a QR code that joins the Wi-Fi this Mac is on; the password is copied once into the login keychain
 import routine_alarm
 import routine_sync
 import news_sync

@@ -30,6 +30,21 @@ def never(ssid):
 
 
 class ParseTest(unittest.TestCase):
+    def test_first_answer_is_copied_for_next_time(self):
+        asked = []
+
+        def run(cmd, timeout=5):
+            asked.append(cmd)
+            if "-s" in cmd and cmd[1] == "find-generic-password":
+                return 44, ""  # no copy yet
+            return 0, "s3cret\n" if cmd[1] == "find-generic-password" else ""
+        self.assertEqual(wifi_qr.keychain("Net", run), ("ok", "s3cret"))
+        add = asked[-1]
+        self.assertEqual(add[:3], ["security", "add-generic-password", "-U"])
+        self.assertIn("/usr/bin/security", add)
+        self.assertEqual(add[-2:], ["-w", "s3cret"])
+
+
     def test_name_and_security(self):
         self.assertEqual(wifi_qr.parse_ssid("Current Wi-Fi Network: Home; Net\n"), "Home; Net")
         self.assertEqual(wifi_qr.parse_ssid("You are not associated with an AirPort network.\n"), "")
@@ -64,11 +79,13 @@ class ParseTest(unittest.TestCase):
                 asked.append((cmd, timeout))
                 return code, out
             return f
-        self.assertEqual(wifi_qr.keychain("Net", run(0, "pass word\n")), ("ok", "pass word"))
+        self.assertEqual(wifi_qr.keychain("Net", run(0, "pass word\n")), ("ok", "pass word"))  # Desk's own copy answers
+        self.assertEqual(asked[0][0][:4], ["security", "find-generic-password", "-s", wifi_qr.SERVICE])
+        self.assertEqual(len(asked), 1)  # the System keychain (the prompt) is never touched
         self.assertEqual(wifi_qr.keychain("Net", run(44)), ("missing", ""))
         self.assertEqual(wifi_qr.keychain("Net", run(128)), ("denied", ""))
         self.assertEqual(wifi_qr.keychain("Net", run(None)), ("timeout", ""))
-        cmd, timeout = asked[0]
+        cmd, timeout = asked[2]
         self.assertEqual(cmd[-3:], ["-a", "Net", "-w"])  # the name is one argument, never a shell string
         self.assertEqual(timeout, wifi_qr.KEYCHAIN_WAIT)
 
@@ -102,9 +119,14 @@ class MakeTest(unittest.TestCase):
             self.assertNotIn("rows", body)
 
     def test_typed_password_skips_the_keychain(self):
-        _, body = wifi_qr.make(password="typed-pass", ssid="Home; Net", now=on(), read=never)
+        _, body = wifi_qr.make(password="typed-pass", ssid="Home; Net", now=on(), read=never, store=lambda n, p: None)
         self.assertEqual(body["rows"], rows("WIFI:T:WPA;S:Home\\; Net;P:typed-pass;;"))
         self.assertNotIn("typed-pass", json.dumps(body))
+
+    def test_typed_password_is_kept(self):
+        kept = []
+        wifi_qr.make(password="typed-pass", now=on(), read=never, store=lambda n, p: kept.append((n, p)))
+        self.assertEqual(kept, [("Home; Net", "typed-pass")])
 
     def test_short_typed_password(self):
         _, body = wifi_qr.make(password="short", now=on(), read=never)

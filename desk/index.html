@@ -2958,7 +2958,7 @@ if(LOCALAPI) VIEWS.push({id:"forms",e:"📋",label:"Forms",g:"write"}); // forms
 if(LOCALAPI) VIEWS.push({id:"transcribe",e:"🎙️",label:"Transcribe",g:"write"}); // long recordings to text on this Mac (desk/transcribe/, its own server on 8791)
 if(LOCALAPI) VIEWS.push({id:"minutes",e:"📝",label:"Minutes",g:"write"}); // made from Transcribe recordings; linked to Calendar events (desk/minutes.py) // long recordings to text on this Mac (desk/transcribe/, its own server on 8791)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="heritage")+1,0,{id:"reader",e:"📖",label:"Reader",g:"read"},{id:"cards",e:"🃏",label:"Cards",g:"read"}); // books read aloud and flashcards (desk/reader.py, desk/cards.py)
-if(LOCALAPI) VIEWS.push({id:"wifi",e:"📲",label:"Wi-Fi QR",g:"write"}); // a code that joins the Wi-Fi this Mac is on; the password comes from the keychain and is never kept (desk/wifi_qr.py)
+if(LOCALAPI) VIEWS.push({id:"wifi",e:"📲",label:"Wi-Fi QR",g:"write"}); // a code that joins the Wi-Fi this Mac is on; made on its own, the password is asked from macOS once per network (desk/wifi_qr.py)
 if(LOCALAPI) VIEWS.push({id:"bank",e:"🏦",label:"Bank Accounts",g:"tool"}); // same: from Tools and the / list. Details stay on this Mac (desk/bank.py)
 if(LOCALAPI) VIEWS.push({id:"reel",e:"🎬",label:"Reel Kit",g:"write"}); // short videos step by step in ~/Reels; tafer → Edit (desk/reel.py, desk/reel_desk.py)
 if(LOCALAPI) VIEWS.push({id:"accounts",e:"🔑",label:"Accounts",g:"tool"}); // where you have accounts and how you sign in; no passwords yet (desk/accounts.py)
@@ -8750,7 +8750,8 @@ function wireAit(){
 }
 function wireNs(){const b=$("#nsRun");if(b)b.onclick=nsStart}
 /* Wi-Fi QR (#wifi): a code that joins the Wi-Fi this Mac is on. desk/wifi_qr.py reads the name and asks the keychain for the
-   password; the page gets only the rows to draw, never the password, and drops them on Hide or when the screen changes. */
+   password (macOS asks once per network; Desk keeps a copy in the login keychain). The code is made on its own and stays up;
+   the page gets only the rows to draw, never the password. */
 const wf=()=>S.wf||(S.wf={});
 const WFASK={denied:"macOS did not share the saved password.",missing:"No saved password was found for this network.",timeout:"The macOS window was left open too long.",
   short:"Wi-Fi passwords have at least 8 characters.",long:"That is too long to fit in a QR code.",error:"Could not make the code. Restarting the server may help."};
@@ -8761,6 +8762,7 @@ async function wfLoad(force){
   catch(e){changed=!w.err;w.err=true}
   w.loading=false;w.at=Date.now();
   if(changed&&S.wf===w&&viewId()==="wifi")wfDraw();
+  if(S.wf===w&&viewId()==="wifi"&&w.info?.connected&&w.info.kind!=="enterprise"&&!w.qr&&!w.ask&&!w.busy)wfMake(); // made by itself (2026-12-09): no button to press
 }
 async function wfMake(password){
   const w=wf();if(w.busy||!w.info?.connected)return;
@@ -8782,17 +8784,16 @@ function wfView(){
   if(!d.connected)return card(`<p class="mtalk">Not connected to Wi-Fi.</p><div class="nsgo"><button class="btn primary" disabled>Show QR</button><button class="btn" id="wfCheck">Check again</button></div>`);
   const open=d.kind==="open",name=`<p class="mtalk">This Mac is on <b>${esc(d.ssid)}</b>${open?", a network with no password":""}.</p>`;
   if(d.kind==="enterprise")return card(`${name}<p class="due">This network signs in with a user name, so a QR code can't join it.</p>`);
-  if(w.qr)return card(`<div class="wfcode">${utQrSvg(w.qr.rows)}</div><p class="mtalk"><b>${esc(w.qr.ssid)}</b></p><p class="due">Point a phone camera at this code to join.${w.qr.kind==="open"?"":" Hide it when you are done: the code holds the password."}</p><button class="btn" id="wfHide">Hide</button>`);
-  if(w.busy)return card(`${name}<div class="nsgo"><button class="btn primary" disabled>${open?"Making the code":"Waiting for macOS"}</button></div>${open?"":`<p class="due" role="status">macOS asks before it shares the saved password. Answer in its window.</p>`}`);
+  if(w.qr)return card(`<div class="wfcode">${utQrSvg(w.qr.rows)}</div><p class="mtalk"><b>${esc(w.qr.ssid)}</b></p><p class="due">Point a phone camera at this code to join.</p>`);
+  if(w.busy)return card(`${name}<div class="nsgo"><button class="btn primary" disabled>${open?"Making the code":"Waiting for macOS"}</button></div>${open?"":`<p class="due" role="status">The first time on a network, macOS asks once. After that it won't.</p>`}`);
   if(w.ask){const typed=["denied","missing","timeout"].includes(w.ask);
-    return card(`${name}<p class="due" role="alert">${esc(WFASK[w.ask]||WFASK.error)}${typed?" Type the Wi-Fi password to make the code. It is not saved.":""}</p><input class="wd-field wffield" id="wfPass" type="password" autocomplete="off" spellcheck="false" aria-label="Wi-Fi password" placeholder="Wi-Fi password"><div class="nsgo"><button class="btn primary" id="wfType">Make QR</button><button class="btn" id="wfShow">Try again</button></div>`)}
-  return card(`${name}<div class="nsgo"><button class="btn primary" id="wfShow">Show QR</button></div>${open?"":`<p class="due">macOS asks for your Mac password before it shares the saved Wi-Fi password. Desk saves nothing.</p>`}`);
+    return card(`${name}<p class="due" role="alert">${esc(WFASK[w.ask]||WFASK.error)}${typed?" Type the Wi-Fi password to make the code. Desk keeps it in your login keychain so you type it once.":""}</p><input class="wd-field wffield" id="wfPass" type="password" autocomplete="off" spellcheck="false" aria-label="Wi-Fi password" placeholder="Wi-Fi password"><div class="nsgo"><button class="btn primary" id="wfType">Make QR</button><button class="btn" id="wfShow">Try again</button></div>`)}
+  return card(`${name}<div class="nsgo"><button class="btn primary" id="wfShow">Show QR</button></div>${open?"":`<p class="due">The first time on a network, macOS may ask once. After that Desk keeps a copy in your login keychain.</p>`}`);
 }
 function wfDraw(){$("#view").innerHTML=searchResults()+wfView();wire();wireWf()}
 function wireWf(){
   const on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn},p=$("#wfPass"),go=()=>{const v=p.value;p.value="";wfMake(v)};
   on("#wfShow",()=>wfMake());
-  on("#wfHide",()=>{wf().qr=null;wfDraw()});
   on("#wfCheck",()=>wfLoad(true).then(()=>{if(S.wf&&!S.wf.info?.connected)toast("Still not connected")}));
   on("#wfType",()=>p.value?go():p.focus());
   if(p){p.onkeydown=e=>{if(e.key==="Enter"&&p.value)go()};p.focus()}

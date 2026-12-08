@@ -2,9 +2,12 @@
 """Tatsuki's Desk — a QR code that joins the Wi-Fi this Mac is on.
 
 The network name comes from networksetup, its kind of security from ipconfig, and the password from the macOS
-keychain (`security find-generic-password`; macOS shows its own prompt and Desk never sees what is typed there).
-Nothing is kept: no file, no log, and no variable that outlives the request. The page gets only the rows of the
-code to draw, never the password as text. The QR drawing itself is utilities.qr_matrix.
+keychain. macOS keeps Wi-Fi passwords in the System keychain and asks for an administrator password every time it is
+read, so (2026-12-09, Tatsuki: "no more typing it every time") the first answer is copied into Desk's own item in the
+login keychain (service `tatsuki-desk-wifi`, account = network name). That item is made by /usr/bin/security, so
+security reads it back without a prompt. A password typed on the page is kept there too. Nothing else keeps it: no
+file, no log. The page gets only the rows of the code to draw, never the password as text. The QR drawing itself is
+utilities.qr_matrix.
 """
 import os
 import re
@@ -13,6 +16,7 @@ import subprocess
 import utilities
 
 KEYCHAIN_WAIT = 120  # seconds the macOS prompt may stay open
+SERVICE = "tatsuki-desk-wifi"  # Desk's own copy in the login keychain: read back with no prompt
 ESCAPED = re.compile(r'([\\;,:"])')
 _device = None
 
@@ -75,10 +79,28 @@ def current(run=run):
     return {"connected": True, "ssid": ssid, "kind": kind_of(security)}
 
 
+def saved(ssid, run=run):
+    """Desk's own copy, or '' when there is none. No prompt: the item trusts /usr/bin/security."""
+    code, out = run(["security", "find-generic-password", "-s", SERVICE, "-a", ssid, "-w"])
+    return out.rstrip("\n") if code == 0 else ""
+
+
+def keep(ssid, password, run=run):
+    """Store (or replace) Desk's copy in the login keychain. True when it worked."""
+    code, _ = run(["security", "add-generic-password", "-U", "-s", SERVICE, "-a", ssid, "-l", f"Desk Wi-Fi QR: {ssid}",
+                   "-T", "/usr/bin/security", "-w", password])
+    return code == 0
+
+
 def keychain(ssid, run=run):
-    """('ok', password) or ('missing' | 'denied' | 'timeout', ''). macOS asks the person before it answers."""
+    """('ok', password) or ('missing' | 'denied' | 'timeout', ''). Desk's copy first; only without it does macOS ask,
+    and that one answer is copied so it never asks again for this network."""
+    own = saved(ssid, run)
+    if own:
+        return "ok", own
     code, out = run(["security", "find-generic-password", "-D", "AirPort network password", "-a", ssid, "-w"], KEYCHAIN_WAIT)
     if code == 0 and out.rstrip("\n"):
+        keep(ssid, out.rstrip("\n"), run)
         return "ok", out.rstrip("\n")
     if code == 44:  # errSecItemNotFound
         return "missing", ""
@@ -98,7 +120,7 @@ def payload(ssid, kind, password=""):
     return f"WIFI:T:{'WEP' if kind == 'wep' else 'WPA'};S:{escape(ssid)};P:{escape(password)};;"
 
 
-def make(password=None, ssid=None, now=current, read=keychain):
+def make(password=None, ssid=None, now=current, read=keychain, store=keep):
     """(status, body) for the page. body['state'] is ok (with rows), offline, changed, enterprise or ask (with a reason).
 
     `password` is what the person typed after the keychain could not answer; `ssid` is the name the page was showing,
@@ -126,4 +148,6 @@ def make(password=None, ssid=None, now=current, read=keychain):
         rows = utilities.qr_matrix(payload(name, kind, secret))
     except ValueError:
         return 200, {"state": "ask", "ssid": name, "reason": "long"}
+    if isinstance(password, str) and password and kind != "open":
+        store(name, secret)  # typed once: the next time needs nothing
     return 200, {"state": "ok", "ssid": name, "kind": kind, "rows": ["".join(map(str, r)) for r in rows]}
