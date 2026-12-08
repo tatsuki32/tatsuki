@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tatsuki Focus
-// @description  iPhone Safari: articles only. Night = Wikipedia only. SNS and adult sites blocked. News only in chosen genres.
-// @version      1.0.0
+// @description  iPhone Safari: no video, no shopping. Night = Wikipedia only. SNS and adult sites blocked. News only in chosen genres.
+// @version      1.1.0
 // @match        *://*/*
 // @run-at       document-start
 // @noframes
@@ -11,7 +11,7 @@
   iPhone の Safari 用（Userscripts アプリ、無料）。入れ方と鍵のかけ方は README.md。
   - 夜（NIGHT_FROM〜NIGHT_TO、iPhone の時計＝いる場所の時刻）は Wikipedia 以外を開くと Wikipedia へ戻す
   - SNS とアダルトのサイトは一日中ブロック
-  - 画像と動画を隠して文字だけにする（地図・Google のアプリ・銀行などは除く）
+  - 動画は全部のサイトで消す（画像は残す）。Google の検索は動画・ショート・ショッピング・広告を消す
   - いいね・シェア・ランキング・おすすめの欄を消す
   - ニュースのサイトの記事は ALLOW_GENRES の言葉がある記事だけ通す
   - 右下の ✂ で、押した所をその場で消す（サイトごとに覚える）
@@ -178,12 +178,20 @@ if (typeof module !== "undefined") {
     st.textContent = css;
     (document.head || document.documentElement).appendChild(st);
   }
-  if (CONFIG.HIDE_MEDIA && !keepMedia) {
-    addCss(
-      "video,audio,picture,figure img,iframe,embed,object,canvas{display:none!important}" +
-      "img{visibility:hidden!important}" +
-      "*{background-image:none!important}"
-    );
+  // 画像は残す。動画と音は全部のサイトで消す。埋め込み（iframe）は崩れるサイト以外で消す
+  if (CONFIG.HIDE_MEDIA) {
+    addCss("video,audio{display:none!important}" + (keepMedia ? "" : "iframe,embed,object{display:none!important}"));
+  }
+
+  // Google の検索：動画・ショート・ショッピングのタブと結果を消す
+  const isGoogleSearch = /(^|\.)google\.[a-z.]+$/.test(host) && location.pathname === "/search";
+  if (isGoogleSearch) {
+    const p = new URLSearchParams(location.search);
+    if (["vid", "shop"].includes(p.get("tbm")) || ["7", "28", "39"].includes(p.get("udm"))) {
+      p.delete("tbm"); p.delete("udm");
+      location.replace("/search?" + p.toString());
+      return;
+    }
   }
 
   function onReady(fn) {
@@ -192,17 +200,32 @@ if (typeof module !== "undefined") {
   }
 
   onReady(() => {
-    // 小さなアイコンだけは戻す（ボタンの意味が分からなくなるので）
-    if (CONFIG.HIDE_MEDIA && !keepMedia) {
-      const showIcons = () => {
-        document.querySelectorAll("img").forEach((im) => {
-          const w = im.width || im.naturalWidth, h = im.height || im.naturalHeight;
-          if (w && h && w <= 40 && h <= 40) im.style.setProperty("visibility", "visible", "important");
-          else im.style.setProperty("display", "none", "important");
+    if (isGoogleSearch) {
+      const main = document.querySelector("#rso, #search, #center_col");
+      const hide = (el) => { if (!el || el === document.body || (main && el.contains(main))) return; el.style.setProperty("display", "none", "important"); };
+      const BAD_TAB = /^(videos?|short videos|shorts|shopping|products|動画|ショート動画|ショート|ショッピング|商品)$/i;
+      const BAD_HEAD = /^(videos?|short videos|shorts|shopping|products|popular products|sponsored|ads?|動画|ショート動画|ショッピング|商品|人気の商品|スポンサー|広告)/i;
+      const VIDEO_LINK = /youtube\.com\/(watch|shorts)|youtu\.be\/|tiktok\.com|instagram\.com\/(reel|p)\/|facebook\.com\/(watch|reel)|\/shopping|tbm=(vid|shop)|udm=(7|28|39)|googleadservices|\/aclk\?/i;
+      const block = (el) => el.closest("[data-hveid]") || el.closest("[data-ved]") || el.parentElement;
+      const cleanGoogle = () => {
+        // タブ
+        document.querySelectorAll("a, [role=listitem], [role=tab]").forEach((el) => {
+          const t = (el.innerText || "").trim();
+          if (BAD_TAB.test(t)) hide(el.closest("[role=listitem]") || el);
         });
+        // 動画・ショッピングの箱（見出しで見つける）
+        document.querySelectorAll("h2,h3,[role=heading],span[role=heading]").forEach((h) => {
+          if (BAD_HEAD.test((h.innerText || "").trim())) hide(h.closest("[data-hveid]") || h.closest("div[jscontroller]") || h.parentElement);
+        });
+        // 動画・ショッピング・広告への結果
+        document.querySelectorAll("a[href]").forEach((a) => {
+          if (VIDEO_LINK.test(a.href)) hide(block(a));
+        });
+        document.querySelectorAll("#tads,#tadsb,#bottomads,[data-text-ad],.commercial-unit-desktop-top,.cu-container,[aria-label='Ads'],[aria-label='広告']").forEach(hide);
       };
-      showIcons();
-      new MutationObserver(showIcons).observe(document.body, { childList: true, subtree: true });
+      cleanGoogle();
+      new MutationObserver(() => { clearTimeout(cleanGoogle.t); cleanGoogle.t = setTimeout(cleanGoogle, 200); })
+        .observe(document.body, { childList: true, subtree: true });
     }
 
     // 3. いいね・シェア・ランキング・おすすめを消す
