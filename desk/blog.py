@@ -41,6 +41,7 @@ DATA = os.environ.get("DESK_BLOG_DIR") or os.path.join(ROOT, "data", "blog")
 POSTS = os.path.join(DATA, "posts")
 ASSETS = os.path.join(DATA, "assets")      # blog.css, world.js, ui.js, avatar.svg, author.jpg
 CONF = os.path.join(DATA, "site.json")     # bio, SNS links, profile page body (not in the public repo)
+RECO = os.path.join(DATA, "recommend.json")  # the small "things I use" box under every post (not in the public repo)
 SITE = os.environ.get("DESK_TANY_SITE") or os.path.join(ROOT, "data", "tany", "site")
 PUBLIC = os.path.join(SITE, "public")
 OUT = os.path.join(PUBLIC, "blog")
@@ -709,6 +710,43 @@ def share(p, where):
     return f'<div class="share share-{where}"><p>{head}</p><div class="sh-row">{a}</div></div>'
 
 
+def recommend(slug, side=False):
+    """The small box of things the writer uses (and Tany's own things first), Japanese pages only."""
+    if _L != "ja":
+        return ""
+    try:
+        r = json.load(open(RECO, encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    items = [i for i in r.get("items", []) if i.get("url") and slug not in i["url"]]
+    own = [i for i in items if i.get("kind") == "tany"]
+    gear = [i for i in items if i.get("kind") != "tany"]
+    if gear:  # a different few on each post, the same on every build
+        k = sum(ord(ch) for ch in slug) % len(gear)
+        gear = gear[k:] + gear[:k]
+    pick = (own + gear)[: int(r.get("show", 3))]
+    if not pick:
+        return ""
+
+    def link(i):
+        ext = i["url"].startswith("http")
+        return f'href="{e(i["url"])}"' + (' target="_blank" rel="noopener sponsored"' if i.get("pr") else (' target="_blank" rel="noopener"' if ext else ""))
+
+    def pic(i):
+        if i.get("img"):
+            return f'<img src="{e(i["img"])}" alt="" width="64" height="64" loading="lazy" decoding="async">'
+        return f'<span class="reco-ini" aria-hidden="true">{e(i["name"][:1])}</span>'
+
+    more = "".join(f'<a {link(m)}>{e(m["label"])}</a>' for m in r.get("more", []))
+    if side:
+        lis = "".join(f'<li><a {link(i)}>{pic(i)}<span><b>{e(i["name"])}</b><small>{e(i["say"])}</small></span></a></li>' for i in pick)
+        return f'<section class="side-reco"><h2>ちょこっとおすすめ</h2><ul>{lis}</ul><p class="reco-more">{more}</p></section>'
+    lis = "".join(f'<li class="{"own" if i.get("kind") == "tany" else ""}">{pic(i)}<div><b>{e(i["name"])}</b><p>{e(i["say"])}</p>'
+                  f'<a class="reco-go" {link(i)}>{e(i.get("label") or "見る")} →</a></div></li>' for i in pick)
+    pr = '<p class="reco-pr">楽天アフィリエイトのリンクを含みます。</p>' if any(i.get("pr") for i in pick) else ""
+    return f'<section class="reco"><h2 class="sec-h">ちょこっとおすすめ</h2><p class="reco-sub">僕が実際に使っていて、これはいいよと思う物です。</p><ul>{lis}</ul><p class="reco-more">{more}</p>{pr}</section>'
+
+
 def post_page(p, all_posts, tags_of, have=None):
     tr = _L != "ja"
     body, toc, notes, pics = render(p["body"], prefix=f"/blog/{p['slug']}/" if tr else "", credit=T("photo_by"))
@@ -772,6 +810,7 @@ def post_page(p, all_posts, tags_of, have=None):
     side = (f'<aside class="side" aria-label="Side"><button type="button" class="widen" data-widen aria-pressed="false">{e(T("side_widen"))}</button>{side_toc}'
             f'<section class="side-me"><img src="/blog/assets/avatar.svg" alt="" width="56" height="56" data-boing><b>{e(c.get("name", "三橋龍起"))}</b><small>{e(c.get("titles", ""))}</small><a href="/blog/about/">{e(T("nav_about"))}</a></section>'
             f'<section class="side-pop"><h2>{e(T("side_popular"))}</h2><ol>' + "".join(f'<li><a href="{post_url(q["slug"])}">{e(q["title"])}</a></li>' for q in pop) + '</ol></section>'
+            + recommend(p["slug"], side=True) +
             f'<a class="side-letter" href="/blog/letter/">{e(T("side_letter"))}</a></aside>')
     ai_note = ""
     if tr:
@@ -791,6 +830,7 @@ def post_page(p, all_posts, tags_of, have=None):
 </div>
 {share(p, "end")}
 {author_box()}
+{recommend(p["slug"])}
 {pager}
 {related}
 </article>
