@@ -1021,6 +1021,13 @@ button.hname:hover{color:var(--ink)}
 @media (max-width:899px){.quweek{display:none}.quweekmsg{display:block!important}}
 @media (max-width:560px){.qucard{grid-template-columns:48px minmax(0,1fr)}.qucard>.qubadge{display:none}.qubtns{grid-column:1/-1;justify-content:flex-start}.qucard .quthumb{display:none}}
 .pssday{font-size:14px;font-weight:700;margin:var(--s4) 0 var(--s1)}
+.idadd{width:100%;margin:var(--s2) 0}.idfilt{flex-wrap:wrap;margin-bottom:var(--s2)}
+.idrow{display:grid;grid-template-columns:32px minmax(0,1fr) 120px 56px auto;gap:var(--s2) var(--s3);align-items:center;padding:var(--s2) 0;border-top:1px solid var(--line)}
+.idno{font-variant-numeric:tabular-nums;color:var(--muted)}.idmain{all:unset;cursor:pointer;display:grid;gap:var(--s1);min-width:0}.idmain:focus-visible{outline:2px solid var(--accent)}
+.idmain b,.idmain .due{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.idst{min-width:0}
+.iddet{grid-column:2/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--s2) var(--s3);padding:var(--s2) 0}
+.idfl{display:grid;gap:var(--s1);min-width:0}.idfl .wd-field{width:100%}.iddet>.due,.iddet>.nsgo{grid-column:1/-1}
+@media (max-width:560px){.idrow{grid-template-columns:24px minmax(0,1fr) auto}.idby{display:none}.idst{grid-column:2}.idbtn{grid-column:3;grid-row:2}.iddet{grid-column:1/-1}}
 .pssrow{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:var(--s2) var(--s3);align-items:start;padding:var(--s2) 0;border-top:1px solid var(--line)}
 .pssrow.empty{opacity:.6}.psstime{font-variant-numeric:tabular-nums;font-weight:700}
 .pssmain{display:flex;flex-direction:column;gap:var(--s1);min-width:0}.psstext{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -6582,7 +6589,7 @@ const notesHere=()=>""; // notes pinned to a page ended with the memos; the view
 function home(){
   const d=new Date();const h=d.getHours();const greet=h<11?"Good morning":h<18?"Good afternoon":"Good evening";
   const tools=S.tools.filter(t=>!t.deleted), daily=tools.filter(t=>t.group==="Daily").sort((a,b)=>(a.order??99)-(b.order??99));
-  const cards={focus:focusHomeCard(),pc:LOCALAPI?`<a class="sub pcline" id="pcLine" href="#pc">${pcLineText()}</a>`:"",site:LOCALAPI?siteHomeLine():"",poststats:LOCALAPI?psHomeLine():"",book:bkgHomeLine(),footprint:LOCALAPI?fpHomeLine():"",glance:glHomeLine(),body:homeBodyStrip(),
+  const cards={focus:focusHomeCard(),pc:LOCALAPI?`<a class="sub pcline" id="pcLine" href="#pc">${pcLineText()}</a>`:"",site:LOCALAPI?siteHomeLine():"",poststats:LOCALAPI?pstHomeLine():"",book:bkgHomeLine(),footprint:LOCALAPI?fpHomeLine():"",glance:glHomeLine(),body:homeBodyStrip(),
     today:`<div class="duo">${todayEvents()}${habitStrip()||`<section class="card"><div class="dhead"><h2><span class="e">🌱</span>Today's habits</h2><a class="more" href="#habits">Add →</a></div><div class="empty">Add things you want to keep up in Habits.</div></section>`}</div>`,
     heritage:heritageCard(),ideas:ideasCard(),claude:ccCard(),inflow:inflow(),notes:notesHere("home"),
     tools:daily.length?`<section><div class="section-title"><span class="e">☀️</span>Daily tools<a href="#tools">All tools →</a></div><div class="tiles mini">${daily.map(tile).join("")}</div></section>`:`<p class="sub" style="margin:0"><a href="#tools" class="more">Open tools →</a></p>`};
@@ -7751,7 +7758,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="ideas"){ideasLoad();$("#view").innerHTML=searchResults()+ideasView();wire();wireIdeas();return}
   if(viewId()==="usage"){uLoad();$("#view").innerHTML=searchResults()+usageView();wire();return}
   if(viewId()==="followers"){if(!igf().data&&!igf().loading)igfLoad();if(!document.activeElement?.closest?.("#igfView input,#igfView select")||!$("#igfView"))igfDraw();return} // a redraw from elsewhere never takes the text being typed
-  if(viewId()==="poststats"){psLoad();$("#view").innerHTML=searchResults()+psView();wire();wirePs();return}
+  if(viewId()==="poststats"){pstLoad();$("#view").innerHTML=searchResults()+pstView();wire();wirePst();return}
   if(viewId()==="site"){siteLoad();$("#view").innerHTML=searchResults()+siteView();wire();return}
   if(viewId()==="claudeusage"){cuLoad();$("#view").innerHTML=searchResults()+cuView();wire();return}
   const v=viewId();
@@ -9838,14 +9845,14 @@ async function psLoad(){
   try{p.data=await psSend("GET","/api/posts");if(!p.pick)p.pick=p.data.targets.filter(t=>t.on).map(t=>t.id);p.err=""}catch(e){p.err=e.message}
   p.loading=false;psRedraw();
 }
-async function psOpen(id){
+async function psOpen(id,poll){
   if(ps().cur?.id!==id)ps().crop=null;
   const p=ps();clearTimeout(p.timer);
   try{p.cur=await psSend("GET","/api/posts/"+encodeURIComponent(id))}catch(e){p.err=e.message}
-  p.tab="new";psRedraw();
+  if(!poll)p.tab="new";psRedraw();
   const busyQ=Object.values(p.cur?.queue||{}).some(q=>["sending","preparing","processing"].includes(q.status)||(q.status==="waiting"&&q.at<Date.now()+90e3));
-  if(p.cur&&(p.cur.status==="making"||p.cur.running))p.timer=setTimeout(()=>psOpen(id),2000);
-  else if(busyQ||p.cur?.site?.status==="publishing")p.timer=setTimeout(()=>psOpen(id),5000);
+  if(p.cur&&(p.cur.status==="making"||p.cur.running))p.timer=setTimeout(()=>psOpen(id,true),2000);
+  else if(busyQ||p.cur?.site?.status==="publishing")p.timer=setTimeout(()=>psOpen(id,true),5000);
 }
 function psRedraw(){if(viewId()!=="post")return;const keep=document.activeElement?.closest?.(".psedit");if(keep&&$("#psView"))return;psDraw()}
 function psDraw(){$("#view").innerHTML=searchResults()+psView();wire();wirePs()}
@@ -10669,6 +10676,50 @@ function wirePsSched(){
     b.disabled=true;try{await psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/unqueue`,{target:x.target});
       await psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/approve`,{target:x.target,when:"at",at})}catch(e){alert(e.message)}sc.move="";psSchedLoad()});
 }
+/* ---------- Tafer ideas (#post → Ideas): one line per post idea, "Make a post" drafts it in Post Studio. Data: desk/post_ideas.py ---------- */
+const IDST={idea:"Idea",shot:"Shot",editing:"Editing",queued:"Scheduled",posted:"Posted"};
+const IDFIELDS=[["type","Type"],["series","Series"],["hook","First 2 seconds"],["flow","Flow"],["takeaway","What viewers take away"],["shots","Shots"],["check","Check before shooting"],["hypothesis","Hypothesis"],["priority","Priority"],["scriptUrl","Script link"],["refUrl","Reference link"],["memo","Memo"]];
+async function psIdeasLoad(){const p=ps();p.id=p.id||{f:localStorage.getItem("desk-idea-f")||"",open:""};
+  try{p.id.data=await psSend("GET","/api/ideas");p.id.err=""}catch(e){p.id.err=e.message}psRedraw()}
+function psIdeas(){
+  const p=ps(),s=p.id||{},d=s.data;
+  if(s.err)return `<p class="due" role="alert">${esc(s.err)}</p>`;
+  if(!d)return `<p class="due">Loading…</p>`;
+  const n=k=>d.items.filter(x=>!k||x.status===k).length;
+  const filt=`<div class="mtabs idfilt" role="group" aria-label="Show">${[["","All"],...Object.entries(IDST)].map(([k,l])=>`<button class="mtab" data-idf="${k}" aria-pressed="${k===(s.f||"")}">${l} (${n(k)})</button>`).join("")}</div>`;
+  const add=`<input class="wd-field psedit idadd" id="idAdd" placeholder="New idea: write a title and press Enter" aria-label="New idea title" maxlength="200">`;
+  const rows=d.items.filter(x=>!s.f||x.status===s.f).map(x=>{const open=s.open===x.id;
+    const btn=x.postId?`<button class="btn" data-idpost="${esc(x.postId)}">Open post</button>`:`<button class="btn primary" data-idmake="${esc(x.id)}">Make a post</button>`;
+    const det=open?`<div class="iddet">${`<label class="idfl"><span class="due">Title</span><input class="wd-field psedit" data-idset="title" data-id="${esc(x.id)}" value="${esc(x.title)}"></label>`}${IDFIELDS.map(([k,l])=>{const v=x[k]||"",long=["flow","takeaway","shots","check","memo","hook"].includes(k);
+        return `<label class="idfl"><span class="due">${l}${k.endsWith("Url")&&v?` · <a href="${esc(v)}" target="_blank" rel="noopener">Open ↗</a>`:""}</span>${long?`<textarea class="wd-field psedit" rows="2" data-idset="${k}" data-id="${esc(x.id)}">${esc(v)}</textarea>`:`<input class="wd-field psedit" data-idset="${k}" data-id="${esc(x.id)}" value="${esc(v)}">`}</label>`}).join("")}
+      <p class="due">${x.post?`Linked post: ${esc(x.post.memo||x.post.id)}`:"No post yet."} Added by ${x.author==="claude"?"Claude":"you"}.</p>
+      <div class="nsgo"><button class="btn" data-iddel="${esc(x.id)}">Delete</button></div></div>`:"";
+    return `<div class="idrow${open?" open":""}"><span class="idno">${x.no||""}</span><button class="idmain" data-idopen="${esc(x.id)}" aria-expanded="${open}"><b>${esc(x.title)}</b><span class="due">${esc([x.type,x.hook].filter(Boolean).join(" · "))}</span></button>
+      <select class="wd-field idst" data-idst="${esc(x.id)}" aria-label="Status">${Object.entries(IDST).map(([k,l])=>`<option value="${k}" ${k===x.status?"selected":""}>${l}</option>`).join("")}</select>
+      <span class="due idby">${x.author==="claude"?"Claude":"You"}</span><span class="idbtn">${btn}</span>${det}</div>`}).join("");
+  const head=`<div class="mpanelh"><h2>Ideas</h2><span class="sub">Pick the next one to shoot. "Make a post" turns it into a draft here; Scheduled and Posted follow the post by themselves.</span></div>`;
+  return `<section class="card">${head}${add}${filt}${rows||`<p class="due">No ideas here yet.</p>`}</section>`;
+}
+async function idPatch(id,body){const p=ps();try{const v=await psSend("PATCH","/api/ideas/"+encodeURIComponent(id),body);const i=p.id.data.items.findIndex(x=>x.id===id);if(i>=0)p.id.data.items[i]={...p.id.data.items[i],...v};return v}catch(e){toast(e.message)}}
+function wirePsIdeas(){
+  const p=ps(),s=p.id;if(!s)return;const all=sel=>document.querySelectorAll(sel);
+  const add=$("#idAdd");if(add)add.onkeydown=async e=>{if(e.key!=="Enter"||e.isComposing||!add.value.trim())return;const title=add.value.trim();add.value="";
+    try{await psSend("POST","/api/ideas",{title});toast("Idea added")}catch(err){toast(err.message)}await psIdeasLoad();$("#idAdd")?.focus()};
+  all("[data-idf]").forEach(b=>b.onclick=()=>{s.f=b.dataset.idf;localStorage.setItem("desk-idea-f",s.f);psDraw()});
+  all("[data-idopen]").forEach(b=>b.onclick=()=>{s.open=s.open===b.dataset.idopen?"":b.dataset.idopen;psDraw()});
+  all("[data-idst]").forEach(el=>el.onchange=async()=>{await idPatch(el.dataset.idst,{status:el.value});psDraw()});
+  all("[data-idset]").forEach(el=>el.onblur=()=>{const x=s.data.items.find(y=>y.id===el.dataset.id);const k=el.dataset.idset;if(!x||(x[k]||"")===el.value)return;
+    if(k==="title"&&!el.value.trim()){el.value=x.title;return}idPatch(x.id,{[k]:el.value})});
+  all("[data-iddel]").forEach(b=>b.onclick=async()=>{const x=s.data.items.find(y=>y.id===b.dataset.iddel);if(!x||!await askYes(`Delete the idea "${x.title}"?`,"Delete"))return;
+    await idPatch(x.id,{deleted:true});s.open="";await psIdeasLoad()});
+  all("[data-idpost]").forEach(b=>b.onclick=()=>psOpen(b.dataset.idpost));
+  all("[data-idmake]").forEach(b=>b.onclick=async()=>{const x=s.data.items.find(y=>y.id===b.dataset.idmake);if(!x)return;
+    const targets=p.pick?.length?p.pick:(p.data?.targets||[]).filter(t=>t.on).map(t=>t.id);
+    const memo=[x.title,x.hook&&`First 2 seconds: ${x.hook}`,x.flow&&`Flow: ${x.flow}`,x.takeaway&&`Viewers take away: ${x.takeaway}`,x.memo].filter(Boolean).join("\n").slice(0,4000);
+    b.disabled=true;b.textContent="Making…";
+    try{const post=await psSend("POST","/api/posts",{memo,links:[],photos:[],targets});
+      await idPatch(x.id,{postId:post.id});toast("Draft made. Add the video or photos to it.");psOpen(post.id);psLoad()}catch(e){toast(e.message);b.disabled=false;b.textContent="Make a post"}});
+}
 /* ---------- Post Queue (#queue): the Buffer-like screen for scheduled posts. Data from desk/posts.py schedule(); moves use go.tany.im's move ---------- */
 const quAll=sel=>[...document.querySelectorAll(sel)];
 const QUABBR={instagram:"IG",threads:"TH",x:"X",linkedin:"in",facebook:"FB",youtube:"YT",note:"n"};
@@ -10747,8 +10798,8 @@ function wireQu(){const q=qu();
       d.setHours(old.getHours(),old.getMinutes(),0,0);if(quDayKey(+d)===quDayKey(x.at))return;quMoveTo(x,+d)}});
 }
 function psView(){
-  const p=ps(),tabs=[["new","New"],["schedule","Schedule"],["earlier","Earlier"],["links","Links"],["settings","Settings"]];
-  const pane=p.tab==="schedule"?psSched():p.tab==="earlier"?psEarlier():p.tab==="links"?psLinks():p.tab==="settings"?psSettings():psNew()+psPost();
+  const p=ps(),tabs=[["new","New"],["ideas","Ideas"],["schedule","Schedule"],["earlier","Earlier"],["links","Links"],["settings","Settings"]];
+  const pane=p.tab==="ideas"?psIdeas():p.tab==="schedule"?psSched():p.tab==="earlier"?psEarlier():p.tab==="links"?psLinks():p.tab==="settings"?psSettings():psNew()+psPost();
   return `<div class="money psp" id="psView" data-noauto><h1>Post Studio</h1><div class="mtabs" role="tablist" aria-label="Post Studio">${tabs.map(([k,l])=>`<button role="tab" class="mtab" data-pstab="${k}" aria-selected="${k===p.tab}">${l}</button>`).join("")}</div>${p.data||p.err?pane:`<p class="due">Loading…</p>`}</div>`;
 }
 const PSWHOLEPDF=["article","news"]; // places that take a PDF as it is (note, the company site, a Facebook profile post by hand)
@@ -10778,8 +10829,8 @@ async function psCheckDone(){
 }
 function wirePs(){
   const p=ps(),all=s=>document.querySelectorAll(s),tOf=id=>p.data?.targets.find(t=>t.id===id),dOf=id=>p.cur?.drafts?.[id];
-  all("[data-pstab]").forEach(b=>b.onclick=()=>{p.tab=b.dataset.pstab;if(p.tab==="links")psLinksLoad();if(p.tab==="schedule")psSchedLoad();psDraw()});
-  wirePsLinks();wirePsSched();
+  all("[data-pstab]").forEach(b=>b.onclick=()=>{p.tab=b.dataset.pstab;if(p.tab==="links")psLinksLoad();if(p.tab==="schedule")psSchedLoad();if(p.tab==="ideas")psIdeasLoad();psDraw()});
+  wirePsLinks();wirePsSched();wirePsIdeas();
   const file=$("#psFile");if(file)file.onchange=e=>psAddFiles(e.target.files);
   const drop=$("#psDrop"),zone=drop?.closest(".psnew");
   if(zone){zone.ondragover=e=>{e.preventDefault();drop.classList.add("on")};zone.ondragleave=e=>{if(!zone.contains(e.relatedTarget))drop.classList.remove("on")};zone.ondrop=e=>{e.preventDefault();drop.classList.remove("on");psAddFiles(e.dataTransfer.files)}}
@@ -14741,37 +14792,37 @@ setInterval(()=>{if(viewId()==="site"&&!document.hidden)siteLoad()},120000);
 if(LOCALAPI){scLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)scLoad()},5*60000)}
 if(LOCALAPI){fpHomeLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)fpHomeLoad()},30*60000)}
 /* Post Stats (#poststats): the numbers of the person's own posts, read once a night by desk/poststats.py. X is not read. */
-S.ps=null;S.psP="1";S.psSort="grew";S.psHome=null;S.psBusy=false;
-const PSPLACE={instagram:"Instagram",threads:"Threads",note:"note",blog:"Blog"};
-const psN=n=>n==null?"—":Number(n).toLocaleString("en-US");
-async function psLoad(){if(!LOCALAPI)return;try{const v=await api("GET","/api/poststats?period="+S.psP),same=JSON.stringify(v)===JSON.stringify(S.ps);S.ps=v;S.psErr=false;if(!same&&viewId()==="poststats")render()}catch(e){const was=S.psErr;S.psErr=true;if(!was&&viewId()==="poststats")render()}}
-async function psHomeLoad(){if(!LOCALAPI)return;try{S.psHome=await api("GET","/api/poststats/home");const el=$("#psLine");if(el){const t=document.createElement("div");t.innerHTML=psHomeLine();el.textContent=t.firstChild.textContent}}catch(e){}}
-const psHomeLine=()=>{const h=S.psHome;if(!LOCALAPI||!h||!h.day)return `<a class="sub pcline" id="psLine" href="#poststats">Post Stats: numbers arrive after tonight</a>`;
-  return `<a class="sub pcline" id="psLine" href="#poststats">Posts yesterday: ${psN(h.views)} views · ${psN(h.likes)} likes · ${h.comments} new ${h.comments===1?"comment":"comments"}${h.clicks?` · ${psN(h.clicks)} link clicks`:""}</a>`};
-function psGrew(g){return Object.entries(g||{}).filter(([k])=>k!=="total_interactions").map(([k,v])=>`+${psN(v)} ${v===1&&k.endsWith("s")?k.slice(0,-1):k}`).join(" · ")}
-function psView(){
-  const v=S.ps;let h=`<div class="dhead"><h2><span class="e">📣</span>Post Stats</h2><span class="sub">Read once a night. X is not read.</span></div>`;
-  h+=`<div class="segs" role="tablist">${[["1","Yesterday"],["7","7 days"],["30","30 days"]].map(([k,l])=>`<button class="chip ${S.psP===k?"on":""}" data-psp="${k}" role="tab" aria-selected="${S.psP===k}">${l}</button>`).join("")}<button class="btn sm" data-psrun ${S.psBusy?"disabled":""}>${S.psBusy?"Reading…":"Read now"}</button></div>`;
-  if(S.psErr)return h+`<p class="sub">Could not reach the Desk server.</p>`;
+S.pst=null;S.pstP="1";S.pstSort="grew";S.pstHome=null;S.pstBusy=false;
+const PSTPLACE={instagram:"Instagram",threads:"Threads",note:"note",blog:"Blog"};
+const pstN=n=>n==null?"—":Number(n).toLocaleString("en-US");
+async function pstLoad(){if(!LOCALAPI)return;try{const v=await api("GET","/api/poststats?period="+S.pstP),same=JSON.stringify(v)===JSON.stringify(S.pst);S.pst=v;S.pstErr=false;if(!same&&viewId()==="poststats")render()}catch(e){const was=S.pstErr;S.pstErr=true;if(!was&&viewId()==="poststats")render()}}
+async function pstHomeLoad(){if(!LOCALAPI)return;try{S.pstHome=await api("GET","/api/poststats/home");const el=$("#pstLine");if(el){const t=document.createElement("div");t.innerHTML=pstHomeLine();el.textContent=t.firstChild.textContent}}catch(e){}}
+const pstHomeLine=()=>{const h=S.pstHome;if(!LOCALAPI||!h||!h.day)return `<a class="sub pcline" id="pstLine" href="#poststats">Post Stats: numbers arrive after tonight</a>`;
+  return `<a class="sub pcline" id="pstLine" href="#poststats">Posts yesterday: ${pstN(h.views)} views · ${pstN(h.likes)} likes · ${h.comments} new ${h.comments===1?"comment":"comments"}${h.clicks?` · ${pstN(h.clicks)} link clicks`:""}</a>`};
+function pstGrew(g){return Object.entries(g||{}).filter(([k])=>k!=="total_interactions").map(([k,v])=>`+${pstN(v)} ${v===1&&k.endsWith("s")?k.slice(0,-1):k}`).join(" · ")}
+function pstView(){
+  const v=S.pst;let h=`<div class="dhead"><h2><span class="e">📣</span>Post Stats</h2><span class="sub">Read once a night. X is not read.</span></div>`;
+  h+=`<div class="segs" role="tablist">${[["1","Yesterday"],["7","7 days"],["30","30 days"]].map(([k,l])=>`<button class="chip ${S.pstP===k?"on":""}" data-psp="${k}" role="tab" aria-selected="${S.pstP===k}">${l}</button>`).join("")}<button class="btn sm" data-psrun ${S.pstBusy?"disabled":""}>${S.pstBusy?"Reading…":"Read now"}</button></div>`;
+  if(S.pstErr)return h+`<p class="sub">Could not reach the Desk server.</p>`;
   if(!v)return h+`<p class="sub">Loading…</p>`;
   if(v.empty)return h+`<p class="sub">Nothing yet. The first numbers are read tonight after 3:30, or press Read now.</p>`;
   const t=v.total||{};
   h+=`<p class="sub">${v.from===v.to?v.to:`${v.from} to ${v.to}`}${v.first?" · first night: growth shows from tomorrow":""}</p>`;
-  h+=`<section class="card mpanel"><div class="stgrid">${[["Views",t.views],["Likes",t.likes],["New comments",t.newComments],["Link clicks",t.clicks],["Reach",t.reach],["Saves",t.saved],["Shares",t.shares],["Reposts",t.reposts]].map(([k,n])=>`<div class="custat"><span class="sub">${k}</span><b>${psN(n||0)}</b></div>`).join("")}</div>
-    ${Object.keys(v.places||{}).length?`<div class="strows">${Object.entries(v.places).map(([p,g])=>`<div class="strow"><span>${esc(PSPLACE[p]||p)}</span><span class="sub">${esc(psGrew(g))}</span></div>`).join("")}</div>`:""}</section>`;
+  h+=`<section class="card mpanel"><div class="stgrid">${[["Views",t.views],["Likes",t.likes],["New comments",t.newComments],["Link clicks",t.clicks],["Reach",t.reach],["Saves",t.saved],["Shares",t.shares],["Reposts",t.reposts]].map(([k,n])=>`<div class="custat"><span class="sub">${k}</span><b>${pstN(n||0)}</b></div>`).join("")}</div>
+    ${Object.keys(v.places||{}).length?`<div class="strows">${Object.entries(v.places).map(([p,g])=>`<div class="strow"><span>${esc(PSTPLACE[p]||p)}</span><span class="sub">${esc(pstGrew(g))}</span></div>`).join("")}</div>`:""}</section>`;
   if(Object.keys(v.errors||{}).length)h+=`<p class="sub">Could not read: ${Object.entries(v.errors).map(([k,e])=>esc(k+" ("+e+")")).join(", ")}</p>`;
   const talk=v.talk||[];
-  h+=`<section class="card mpanel"><div class="mpanelh"><h2>New comments</h2><span class="sub">${talk.length}</span></div>${talk.length?`<div class="strows">${talk.map(c=>`<div class="strow"><span class="uname">${esc(c.text||"")}<small class="sub cumeta">${esc(c.u||"")}${c.reply?" · reply":""} · ${esc(PSPLACE[c.place]||c.place)} · on <a href="${esc(c.link)}" target="_blank" rel="noopener">${esc((c.title||"a post").slice(0,40))}</a></small></span><span class="sub">${c.at?new Date(c.at).toLocaleDateString("en-US",{month:"short",day:"numeric"}):""}</span></div>`).join("")}</div>`:`<p class="sub">No new comments.</p>`}</section>`;
+  h+=`<section class="card mpanel"><div class="mpanelh"><h2>New comments</h2><span class="sub">${talk.length}</span></div>${talk.length?`<div class="strows">${talk.map(c=>`<div class="strow"><span class="uname">${esc(c.text||"")}<small class="sub cumeta">${esc(c.u||"")}${c.reply?" · reply":""} · ${esc(PSTPLACE[c.place]||c.place)} · on <a href="${esc(c.link)}" target="_blank" rel="noopener">${esc((c.title||"a post").slice(0,40))}</a></small></span><span class="sub">${c.at?new Date(c.at).toLocaleDateString("en-US",{month:"short",day:"numeric"}):""}</span></div>`).join("")}</div>`:`<p class="sub">No new comments.</p>`}</section>`;
   let rows=(v.posts||[]).slice();
-  rows=S.psSort==="grew"?rows.filter(r=>Object.keys(r.grew).length).sort((a,b)=>((b.grew.views||0)+10*(b.grew.likes||0)+30*(b.grew.comments||0))-((a.grew.views||0)+10*(a.grew.likes||0)+30*(a.grew.comments||0))):rows.filter(r=>r.place!=="blog"||r.n.views).sort((a,b)=>(b.at||0)-(a.at||0));
-  h+=`<section class="card mpanel"><div class="mpanelh"><h2>Posts</h2><div class="segs">${[["grew","Grew most"],["new","Newest"]].map(([k,l])=>`<button class="chip ${S.psSort===k?"on":""}" data-pssort="${k}">${l}</button>`).join("")}</div></div>
-    ${rows.length?`<div class="strows">${rows.slice(0,100).map(r=>`<div class="strow"><span class="uname"><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title||"(no text)")}</a><small class="sub cumeta">${esc(PSPLACE[r.place]||r.place)}${r.account?" · "+esc(r.account):""}${r.at?" · "+new Date(r.at).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):""} · total ${esc(["views","likes","comments"].filter(k=>r.n[k]!=null).map(k=>psN(r.n[k])+" "+k).join(" · "))}</small></span><span class="sub">${esc(psGrew(r.grew))}</span></div>`).join("")}</div>`:`<p class="sub">${S.psSort==="grew"?"Nothing grew in this period.":"No posts yet."}</p>`}</section>`;
+  rows=S.pstSort==="grew"?rows.filter(r=>Object.keys(r.grew).length).sort((a,b)=>((b.grew.views||0)+10*(b.grew.likes||0)+30*(b.grew.comments||0))-((a.grew.views||0)+10*(a.grew.likes||0)+30*(a.grew.comments||0))):rows.filter(r=>r.place!=="blog"||r.n.views).sort((a,b)=>(b.at||0)-(a.at||0));
+  h+=`<section class="card mpanel"><div class="mpanelh"><h2>Posts</h2><div class="segs">${[["grew","Grew most"],["new","Newest"]].map(([k,l])=>`<button class="chip ${S.pstSort===k?"on":""}" data-pssort="${k}">${l}</button>`).join("")}</div></div>
+    ${rows.length?`<div class="strows">${rows.slice(0,100).map(r=>`<div class="strow"><span class="uname"><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title||"(no text)")}</a><small class="sub cumeta">${esc(PSTPLACE[r.place]||r.place)}${r.account?" · "+esc(r.account):""}${r.at?" · "+new Date(r.at).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):""} · total ${esc(["views","likes","comments"].filter(k=>r.n[k]!=null).map(k=>pstN(r.n[k])+" "+k).join(" · "))}</small></span><span class="sub">${esc(pstGrew(r.grew))}</span></div>`).join("")}</div>`:`<p class="sub">${S.pstSort==="grew"?"Nothing grew in this period.":"No posts yet."}</p>`}</section>`;
   return h}
-function wirePs(){
-  document.querySelectorAll("[data-psp]").forEach(b=>b.onclick=()=>{S.psP=b.dataset.psp;S.ps=null;render();psLoad()});
-  document.querySelectorAll("[data-pssort]").forEach(b=>b.onclick=()=>{S.psSort=b.dataset.pssort;render()});
-  const r=$("[data-psrun]");if(r)r.onclick=async()=>{S.psBusy=true;render();try{await api("POST","/api/poststats/refresh",{});toast("Reading. This takes a minute or two.");setTimeout(async()=>{S.psBusy=false;await psLoad();psHomeLoad();render()},120000)}catch(e){S.psBusy=false;toast("Could not start. Please check the Desk server");render()}}}
-if(LOCALAPI){psHomeLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)psHomeLoad()},30*60000)}
+function wirePst(){
+  document.querySelectorAll("[data-psp]").forEach(b=>b.onclick=()=>{S.pstP=b.dataset.psp;S.pst=null;render();pstLoad()});
+  document.querySelectorAll("[data-pssort]").forEach(b=>b.onclick=()=>{S.pstSort=b.dataset.pssort;render()});
+  const r=$("[data-psrun]");if(r)r.onclick=async()=>{S.pstBusy=true;render();try{await api("POST","/api/poststats/refresh",{});toast("Reading. This takes a minute or two.");setTimeout(async()=>{S.pstBusy=false;await pstLoad();pstHomeLoad();render()},120000)}catch(e){S.pstBusy=false;toast("Could not start. Please check the Desk server");render()}}}
+if(LOCALAPI){pstHomeLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)pstHomeLoad()},30*60000)}
 if(LOCALAPI){siteHomeLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)siteHomeLoad()},15*60000)}
 async function cuRefresh(){
   if(!LOCALAPI||S.cuBusy)return;

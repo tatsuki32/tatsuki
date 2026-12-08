@@ -101,6 +101,7 @@ import deadlines  # deadlines found in mail -> the "Deadlines" Google calendar, 
 import lifelog
 import utilities
 import posts
+import post_ideas  # Tafer ideas: the list of post ideas in Post Studio (desk/post_ideas.py)
 import golinks
 import youtube
 import instagram_dm  # Instagram DMs in Replies (read and sent through go.tany.im)
@@ -1337,6 +1338,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*transcribe_desk.auto(check="check=1" in urlsplit(self.path).query))
         if path.startswith("/api/utilities/file/"):
             return self.utility_file(path.rsplit("/", 1)[1])
+        if path == "/api/ideas":  # Tafer ideas (desk/post_ideas.py)
+            return self.send(200, post_ideas.view())
         if path == "/api/posts" or path.startswith("/api/posts/"):
             return self.posts_get(path.split("/")[3:])
         if path == "/api/showcase":
@@ -1641,6 +1644,21 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, json.JSONDecodeError):
                 return self.send(400, {"error": "bad json"})
             return self.send(*wifi_qr.make(rec.get("password"), rec.get("ssid")))
+        if urlsplit(self.path).path == "/api/ideas" or urlsplit(self.path).path.startswith("/api/ideas/"):  # Tafer ideas
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            try:
+                rec = self.body()
+            except (ValueError, json.JSONDecodeError):
+                return self.send(400, {"error": "bad json"})
+            if not isinstance(rec, dict):
+                return self.send(400, {"error": "bad json"})
+            parts_ = urlsplit(self.path).path.split("/")[3:]
+            if method == "POST" and not parts_:
+                return self.send(*post_ideas.add(rec))
+            if method in ("PATCH", "PUT") and len(parts_) == 1:
+                return self.send(*post_ideas.patch(parts_[0], rec))
+            return self.send(405, {"error": "not allowed"})
         if urlsplit(self.path).path == "/api/posts" or urlsplit(self.path).path.startswith("/api/posts/"):
             return self.posts_write(method, urlsplit(self.path).path.split("/")[3:])
         if urlsplit(self.path).path.startswith("/api/learnvids/"):  # Learn videos: add a link, mark, remove, summarize again
