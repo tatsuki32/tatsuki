@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tatsuki Focus
 // @description  iPhone Safari: no video, no shopping. Night = Wikipedia only. SNS and adult sites blocked. News only in chosen genres.
-// @version      1.1.0
+// @version      1.2.0
 // @match        *://*/*
 // @run-at       document-start
 // @noframes
@@ -127,8 +127,30 @@ function decide(url, date) {
   return { act: "ok" };
 }
 
+// 検索欄の近道：「t en ここ」「m serendipity」「w 明治維新」「s ADHD focus」「pdf 〜」
+const LANGS = { ja: "日本語", en: "English", ru: "Русский", es: "Español", eo: "Esperanto", vi: "Tiếng Việt", zh: "中文", ko: "한국어", fr: "Français", ar: "العربية" };
+const isJa = (t) => /[\u3040-\u30ff\u4e00-\u9fff]/.test(t);
+function translateUrl(text, to) {
+  to = to || (isJa(text) ? "en" : "ja");
+  return "https://translate.google.com/?sl=auto&tl=" + to + "&text=" + encodeURIComponent(text) + "&op=translate";
+}
+function meaningUrl(word) {
+  return "https://" + (isJa(word) ? "ja" : "en") + ".wiktionary.org/w/index.php?search=" + encodeURIComponent(word);
+}
+function searchShortcut(q) {
+  q = (q || "").trim().replace(/\u3000/g, " ");
+  let m;
+  if ((m = q.match(/^(?:t|訳)\s+([a-z]{2})\s+(.+)$/i)) && LANGS[m[1].toLowerCase()]) return translateUrl(m[2], m[1].toLowerCase());
+  if ((m = q.match(/^(?:t|訳)\s+(.+)$/i))) return translateUrl(m[1]);
+  if ((m = q.match(/^(?:m|意味|語源)\s+(.+)$/i))) return meaningUrl(m[1]);
+  if ((m = q.match(/^(?:w|wiki)\s+(.+)$/i))) return "https://" + (isJa(m[1]) ? "ja" : "en") + ".wikipedia.org/w/index.php?search=" + encodeURIComponent(m[1]);
+  if ((m = q.match(/^(?:s|論文)\s+(.+)$/i))) return "https://scholar.google.com/scholar?q=" + encodeURIComponent(m[1]);
+  if ((m = q.match(/^pdf\s+(.+)$/i))) return "https://www.google.com/search?q=" + encodeURIComponent(m[1] + " filetype:pdf");
+  return null;
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { CONFIG, hostIs, isNight, isWikipedia, isAdult, nightTarget, genreOf, decide };
+  module.exports = { CONFIG, hostIs, isNight, isWikipedia, isAdult, nightTarget, genreOf, decide, searchShortcut };
 }
 
 // ---------- ここから画面 ----------
@@ -187,6 +209,8 @@ if (typeof module !== "undefined") {
   const isGoogleSearch = /(^|\.)google\.[a-z.]+$/.test(host) && location.pathname === "/search";
   if (isGoogleSearch) {
     const p = new URLSearchParams(location.search);
+    const jump = searchShortcut(p.get("q"));
+    if (jump) { location.replace(jump); return; }
     if (["vid", "shop"].includes(p.get("tbm")) || ["7", "28", "39"].includes(p.get("udm"))) {
       p.delete("tbm"); p.delete("udm");
       location.replace("/search?" + p.toString());
@@ -204,7 +228,7 @@ if (typeof module !== "undefined") {
       const main = document.querySelector("#rso, #search, #center_col");
       const hide = (el) => { if (!el || el === document.body || (main && el.contains(main))) return; el.style.setProperty("display", "none", "important"); };
       const BAD_TAB = /^(videos?|short videos|shorts|shopping|products|動画|ショート動画|ショート|ショッピング|商品)$/i;
-      const BAD_HEAD = /^(videos?|short videos|shorts|shopping|products|popular products|sponsored|ads?|動画|ショート動画|ショッピング|商品|人気の商品|スポンサー|広告)/i;
+      const BAD_HEAD = /^(videos?|short videos|shorts|shopping|products|popular products|sponsored|ads?|people also (search for|ask)|related searches|things to know|you might also like|動画|ショート動画|ショッピング|商品|人気の商品|スポンサー|広告|他の人はこちらも|関連する検索|関連キーワード|こちらもおすすめ)/i;
       const VIDEO_LINK = /youtube\.com\/(watch|shorts)|youtu\.be\/|tiktok\.com|instagram\.com\/(reel|p)\/|facebook\.com\/(watch|reel)|\/shopping|tbm=(vid|shop)|udm=(7|28|39)|googleadservices|\/aclk\?/i;
       const block = (el) => el.closest("[data-hveid]") || el.closest("[data-ved]") || el.parentElement;
       const cleanGoogle = () => {
@@ -224,6 +248,25 @@ if (typeof module !== "undefined") {
         document.querySelectorAll("#tads,#tadsb,#bottomads,[data-text-ad],.commercial-unit-desktop-top,.cu-container,[aria-label='Ads'],[aria-label='広告']").forEach(hide);
       };
       cleanGoogle();
+
+      // 道具の帯：訳す（言語を選ぶ）・意味と語源・Wikipedia・論文・PDF・1年以内・そのまま一致
+      const q = new URLSearchParams(location.search).get("q") || "";
+      const chip = (label, href) => '<a href="' + href + '" style="flex:none;padding:6px 12px;border-radius:16px;border:1px solid #555;color:#f2f2f4;text-decoration:none;font:14px -apple-system,sans-serif">' + label + "</a>";
+      const g = (extra) => "/search?" + new URLSearchParams(Object.assign({ q }, extra)).toString();
+      const strip = document.createElement("div");
+      strip.style.cssText = "display:flex;gap:8px;overflow-x:auto;padding:8px 12px;background:#1c1d21;-webkit-overflow-scrolling:touch";
+      strip.innerHTML =
+        Object.keys(LANGS).slice(0, 6).map((l) => chip("→ " + LANGS[l], translateUrl(q, l))).join("") +
+        chip("Meaning", meaningUrl(q)) +
+        chip("Wikipedia", "https://" + (isJa(q) ? "ja" : "en") + ".wikipedia.org/w/index.php?search=" + encodeURIComponent(q)) +
+        chip("Papers", "https://scholar.google.com/scholar?q=" + encodeURIComponent(q)) +
+        chip("PDF", g({ q: q + " filetype:pdf" })) +
+        chip("Past year", g({ tbs: "qdr:y" })) +
+        chip("Exact", g({ q: '"' + q.replace(/"/g, "") + '"' })) +
+        chip("English only", g({ lr: "lang_en" }));
+      const anchor = document.querySelector("#rso, #search, #center_col, #main");
+      if (anchor && q) anchor.parentElement.insertBefore(strip, anchor);
+
       new MutationObserver(() => { clearTimeout(cleanGoogle.t); cleanGoogle.t = setTimeout(cleanGoogle, 200); })
         .observe(document.body, { childList: true, subtree: true });
     }

@@ -11,6 +11,8 @@
 | いいね・シェア・ランキング・おすすめを消す | Userscripts |
 | ニュースは戦争・政治・災害・文化・研究・哲学・言語学と語学だけ | Userscripts |
 | 押した所を消す（✂）・決めた文を入れる（✎） | Userscripts |
+| Google の「他の人はこちらも検索」などのおすすめを消す | Userscripts |
+| 検索の近道と、訳す・意味・論文などの道具の帯 | Userscripts |
 
 時刻は iPhone の時計で数える。国を移っても、そこの夜 8 時から効く。
 
@@ -40,6 +42,21 @@
 4. 設定 → アプリ → Safari → 機能拡張 → Userscripts をオン →「すべての Web サイト」を「許可」
 
 外すときは、ここのスイッチを切るだけ。
+
+## 検索の近道
+
+Safari の検索欄（Google）にこう打つと、その場所へ直接飛ぶ。
+
+| 打つ | 飛ぶ先 |
+|---|---|
+| `t ここ` / `訳 serendipity` | Google 翻訳（日本語なら英語へ、ほかは日本語へ） |
+| `t ru 本` | Google 翻訳（言語を選ぶ：ja en ru es eo vi zh ko fr ar） |
+| `m serendipity` / `意味 逆鱗` | ウィクショナリー（意味と語源） |
+| `w 明治維新` | Wikipedia |
+| `s ADHD focus` / `論文 〜` | Google Scholar（論文） |
+| `pdf Esperanto grammar` | PDF だけの検索 |
+
+ふつうに検索したときは、結果の上に帯が出る：言語ごとの「→ 訳す」・Meaning・Wikipedia・Papers・PDF・Past year（1年以内）・Exact（そのまま一致）・English only。
 
 ## 変えたいとき
 
