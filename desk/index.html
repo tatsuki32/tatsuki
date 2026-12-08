@@ -2775,7 +2775,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="words")+1,0,{id:"learnvids"
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"langmap",e:"🗺️",label:"Language Map",g:"read"}); // every country and its languages, regions and peoples, with my learned words (desk/langmap.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="presents")+1,0,{id:"ideas",e:"💡",label:"Ideas",g:"in"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="presents")+1,0,{id:"site",e:"📈",label:"Site",g:"in"}); // tany.im analytics (desk/site_sync.py)
-if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="site")+1,0,{id:"followers",e:"👥",label:"Followers",g:"in"}); // Instagram followers, fans and one-ID lookup (desk/igfans.py, analysis in /igfans/core.js)
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="site")+1,0,{id:"followers",e:"👥",label:"Followers",g:"in"},{id:"poststats",e:"📣",label:"Post Stats",g:"in"}); // Instagram followers, fans and one-ID lookup (desk/igfans.py, analysis in /igfans/core.js)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="ideas")+1,0,{id:"aidone",e:"🤝",label:"Done by Claude",g:"in"}); // work Claude does on its own (tasks with by:"claude", JOINS application drafts); never on your task list // once a week, from what was already written (desk/ideas.py)
 VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"notdoing",e:"🍃",label:"Not doing",g:"today"},{id:"genres",e:"🏷️",label:"Genres",g:"today"});
 VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"timelog",e:"⏱️",label:"Time",g:"today"}); // 4th in Today (Home, Tasks, Replies, Time)
@@ -6334,7 +6334,7 @@ const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make
 const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
-  notes:"make",aitatsuki:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",
+  notes:"make",aitatsuki:"make",post:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   insights:"look",wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
@@ -6553,7 +6553,7 @@ const notesHere=()=>""; // notes pinned to a page ended with the memos; the view
 function home(){
   const d=new Date();const h=d.getHours();const greet=h<11?"Good morning":h<18?"Good afternoon":"Good evening";
   const tools=S.tools.filter(t=>!t.deleted), daily=tools.filter(t=>t.group==="Daily").sort((a,b)=>(a.order??99)-(b.order??99));
-  const cards={focus:focusHomeCard(),pc:LOCALAPI?`<a class="sub pcline" id="pcLine" href="#pc">${pcLineText()}</a>`:"",site:LOCALAPI?siteHomeLine():"",book:bkgHomeLine(),footprint:LOCALAPI?fpHomeLine():"",glance:glHomeLine(),body:homeBodyStrip(),
+  const cards={focus:focusHomeCard(),pc:LOCALAPI?`<a class="sub pcline" id="pcLine" href="#pc">${pcLineText()}</a>`:"",site:LOCALAPI?siteHomeLine():"",poststats:LOCALAPI?psHomeLine():"",book:bkgHomeLine(),footprint:LOCALAPI?fpHomeLine():"",glance:glHomeLine(),body:homeBodyStrip(),
     today:`<div class="duo">${todayEvents()}${habitStrip()||`<section class="card"><div class="dhead"><h2><span class="e">🌱</span>Today's habits</h2><a class="more" href="#habits">Add →</a></div><div class="empty">Add things you want to keep up in Habits.</div></section>`}</div>`,
     heritage:heritageCard(),ideas:ideasCard(),claude:ccCard(),inflow:inflow(),notes:notesHere("home"),
     tools:daily.length?`<section><div class="section-title"><span class="e">☀️</span>Daily tools<a href="#tools">All tools →</a></div><div class="tiles mini">${daily.map(tile).join("")}</div></section>`:`<p class="sub" style="margin:0"><a href="#tools" class="more">Open tools →</a></p>`};
@@ -7721,6 +7721,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="ideas"){ideasLoad();$("#view").innerHTML=searchResults()+ideasView();wire();wireIdeas();return}
   if(viewId()==="usage"){uLoad();$("#view").innerHTML=searchResults()+usageView();wire();return}
   if(viewId()==="followers"){if(!igf().data&&!igf().loading)igfLoad();if(!document.activeElement?.closest?.("#igfView input,#igfView select")||!$("#igfView"))igfDraw();return} // a redraw from elsewhere never takes the text being typed
+  if(viewId()==="poststats"){psLoad();$("#view").innerHTML=searchResults()+psView();wire();wirePs();return}
   if(viewId()==="site"){siteLoad();$("#view").innerHTML=searchResults()+siteView();wire();return}
   if(viewId()==="claudeusage"){cuLoad();$("#view").innerHTML=searchResults()+cuView();wire();return}
   const v=viewId();
@@ -12540,7 +12541,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   news:"World Desk news edition, predictions ニュース",watch:"Minor Countries watch マイナー国",heritage:"Daily World Heritage, 3 countries a day 世界遺産",
   notes:"Scrapbox-style notes, daily notes ノート メモ",memolink:"import memos from other apps メモ連携",
   money:"Wise payments: overview, charts, budget, trips, savings, advice, receipts, subscriptions お金 家計 予算",
-  followers:"Instagram followers, fans, who does not follow back, unfollowers, CSV, look up an ID インスタ フォロワー 管理 ファン 片思い",site:"tany.im company site visitors, inquiries, search, SEO, heat map アクセス解析 サイト 計測",
+  poststats:"Post Stats: views, likes, comments and replies of my own posts on Instagram, Threads, note, the blog and short links, yesterday and the last 7 or 30 days 投稿 閲覧数 いいね コメント 反応 インサイト",followers:"Instagram followers, fans, who does not follow back, unfollowers, CSV, look up an ID インスタ フォロワー 管理 ファン 片思い",site:"tany.im company site visitors, inquiries, search, SEO, heat map アクセス解析 サイト 計測",
   screentime:"time spent in apps and sites スクリーンタイム",pc:"running apps, memory and CPU, close apps PC メモリ",
   reader:"read a book or pasted text with read-aloud, tap a word for its meaning and add it to Anki 読む 本 リーダー 読み上げ 洋書 epub",cards:"words on their way to Anki, Anki status, send to Anki, flashcards 暗記カード 単語 Anki アンキ 単語帳 復習",
   learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
@@ -14208,7 +14209,7 @@ async function rdSay(text,lang){
    Seconds are added only while the window is showing and something was touched in the last two minutes.
    The arrangement is two lists of screen ids and an order of card ids; every screen and card is drawn whatever they say. ---------- */
 S.layout=window.LAYOUT||null;
-const HOMECARDS=[["focus","Focus"],["pc","PC status line"],["site","Site line"],["book","Bookings line"],["footprint","Footprint line"],["glance","Glance line"],["body","Body summary"],["heritage","Daily World Heritage"],["ideas","This week's ideas"],["claude","Ask Claude"],["wins","Today's wins"],["inflow","Incoming"],["notes","Home notes"],["tools","Daily tools"]];
+const HOMECARDS=[["focus","Focus"],["pc","PC status line"],["site","Site line"],["poststats","Post Stats line"],["book","Bookings line"],["footprint","Footprint line"],["glance","Glance line"],["body","Body summary"],["heritage","Daily World Heritage"],["ideas","This week's ideas"],["claude","Ask Claude"],["wins","Today's wins"],["inflow","Incoming"],["notes","Home notes"],["tools","Daily tools"]];
 function homeOrder(){
   const all=HOMECARDS.map(c=>c[0]), out=(S.layout?.home||[]).filter((id,i,xs)=>all.includes(id)&&xs.indexOf(id)===i);
   all.forEach((id,k)=>{if(out.includes(id))return;const prev=all.slice(0,k).filter(x=>out.includes(x)).pop();out.splice(prev?out.indexOf(prev)+1:0,0,id)});
@@ -14631,6 +14632,38 @@ document.addEventListener("click",async e=>{
 setInterval(()=>{if(viewId()==="site"&&!document.hidden)siteLoad()},120000);
 if(LOCALAPI){scLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)scLoad()},5*60000)}
 if(LOCALAPI){fpHomeLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)fpHomeLoad()},30*60000)}
+/* Post Stats (#poststats): the numbers of the person's own posts, read once a night by desk/poststats.py. X is not read. */
+S.ps=null;S.psP="1";S.psSort="grew";S.psHome=null;S.psBusy=false;
+const PSPLACE={instagram:"Instagram",threads:"Threads",note:"note",blog:"Blog"};
+const psN=n=>n==null?"—":Number(n).toLocaleString("en-US");
+async function psLoad(){if(!LOCALAPI)return;try{const v=await api("GET","/api/poststats?period="+S.psP),same=JSON.stringify(v)===JSON.stringify(S.ps);S.ps=v;S.psErr=false;if(!same&&viewId()==="poststats")render()}catch(e){const was=S.psErr;S.psErr=true;if(!was&&viewId()==="poststats")render()}}
+async function psHomeLoad(){if(!LOCALAPI)return;try{S.psHome=await api("GET","/api/poststats/home");const el=$("#psLine");if(el){const t=document.createElement("div");t.innerHTML=psHomeLine();el.textContent=t.firstChild.textContent}}catch(e){}}
+const psHomeLine=()=>{const h=S.psHome;if(!LOCALAPI||!h||!h.day)return `<a class="sub pcline" id="psLine" href="#poststats">Post Stats: numbers arrive after tonight</a>`;
+  return `<a class="sub pcline" id="psLine" href="#poststats">Posts yesterday: ${psN(h.views)} views · ${psN(h.likes)} likes · ${h.comments} new ${h.comments===1?"comment":"comments"}${h.clicks?` · ${psN(h.clicks)} link clicks`:""}</a>`};
+function psGrew(g){return Object.entries(g||{}).filter(([k])=>k!=="total_interactions").map(([k,v])=>`+${psN(v)} ${v===1&&k.endsWith("s")?k.slice(0,-1):k}`).join(" · ")}
+function psView(){
+  const v=S.ps;let h=`<div class="dhead"><h2><span class="e">📣</span>Post Stats</h2><span class="sub">Read once a night. X is not read.</span></div>`;
+  h+=`<div class="segs" role="tablist">${[["1","Yesterday"],["7","7 days"],["30","30 days"]].map(([k,l])=>`<button class="chip ${S.psP===k?"on":""}" data-psp="${k}" role="tab" aria-selected="${S.psP===k}">${l}</button>`).join("")}<button class="btn sm" data-psrun ${S.psBusy?"disabled":""}>${S.psBusy?"Reading…":"Read now"}</button></div>`;
+  if(S.psErr)return h+`<p class="sub">Could not reach the Desk server.</p>`;
+  if(!v)return h+`<p class="sub">Loading…</p>`;
+  if(v.empty)return h+`<p class="sub">Nothing yet. The first numbers are read tonight after 3:30, or press Read now.</p>`;
+  const t=v.total||{};
+  h+=`<p class="sub">${v.from===v.to?v.to:`${v.from} to ${v.to}`}${v.first?" · first night: growth shows from tomorrow":""}</p>`;
+  h+=`<section class="card mpanel"><div class="stgrid">${[["Views",t.views],["Likes",t.likes],["New comments",t.newComments],["Link clicks",t.clicks],["Reach",t.reach],["Saves",t.saved],["Shares",t.shares],["Reposts",t.reposts]].map(([k,n])=>`<div class="custat"><span class="sub">${k}</span><b>${psN(n||0)}</b></div>`).join("")}</div>
+    ${Object.keys(v.places||{}).length?`<div class="strows">${Object.entries(v.places).map(([p,g])=>`<div class="strow"><span>${esc(PSPLACE[p]||p)}</span><span class="sub">${esc(psGrew(g))}</span></div>`).join("")}</div>`:""}</section>`;
+  if(Object.keys(v.errors||{}).length)h+=`<p class="sub">Could not read: ${Object.entries(v.errors).map(([k,e])=>esc(k+" ("+e+")")).join(", ")}</p>`;
+  const talk=v.talk||[];
+  h+=`<section class="card mpanel"><div class="mpanelh"><h2>New comments</h2><span class="sub">${talk.length}</span></div>${talk.length?`<div class="strows">${talk.map(c=>`<div class="strow"><span class="uname">${esc(c.text||"")}<small class="sub cumeta">${esc(c.u||"")}${c.reply?" · reply":""} · ${esc(PSPLACE[c.place]||c.place)} · on <a href="${esc(c.link)}" target="_blank" rel="noopener">${esc((c.title||"a post").slice(0,40))}</a></small></span><span class="sub">${c.at?new Date(c.at).toLocaleDateString("en-US",{month:"short",day:"numeric"}):""}</span></div>`).join("")}</div>`:`<p class="sub">No new comments.</p>`}</section>`;
+  let rows=(v.posts||[]).slice();
+  rows=S.psSort==="grew"?rows.filter(r=>Object.keys(r.grew).length).sort((a,b)=>((b.grew.views||0)+10*(b.grew.likes||0)+30*(b.grew.comments||0))-((a.grew.views||0)+10*(a.grew.likes||0)+30*(a.grew.comments||0))):rows.filter(r=>r.place!=="blog"||r.n.views).sort((a,b)=>(b.at||0)-(a.at||0));
+  h+=`<section class="card mpanel"><div class="mpanelh"><h2>Posts</h2><div class="segs">${[["grew","Grew most"],["new","Newest"]].map(([k,l])=>`<button class="chip ${S.psSort===k?"on":""}" data-pssort="${k}">${l}</button>`).join("")}</div></div>
+    ${rows.length?`<div class="strows">${rows.slice(0,100).map(r=>`<div class="strow"><span class="uname"><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title||"(no text)")}</a><small class="sub cumeta">${esc(PSPLACE[r.place]||r.place)}${r.account?" · "+esc(r.account):""}${r.at?" · "+new Date(r.at).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):""} · total ${esc(["views","likes","comments"].filter(k=>r.n[k]!=null).map(k=>psN(r.n[k])+" "+k).join(" · "))}</small></span><span class="sub">${esc(psGrew(r.grew))}</span></div>`).join("")}</div>`:`<p class="sub">${S.psSort==="grew"?"Nothing grew in this period.":"No posts yet."}</p>`}</section>`;
+  return h}
+function wirePs(){
+  document.querySelectorAll("[data-psp]").forEach(b=>b.onclick=()=>{S.psP=b.dataset.psp;S.ps=null;render();psLoad()});
+  document.querySelectorAll("[data-pssort]").forEach(b=>b.onclick=()=>{S.psSort=b.dataset.pssort;render()});
+  const r=$("[data-psrun]");if(r)r.onclick=async()=>{S.psBusy=true;render();try{await api("POST","/api/poststats/refresh",{});toast("Reading. This takes a minute or two.");setTimeout(async()=>{S.psBusy=false;await psLoad();psHomeLoad();render()},120000)}catch(e){S.psBusy=false;toast("Could not start. Please check the Desk server");render()}}}
+if(LOCALAPI){psHomeLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)psHomeLoad()},30*60000)}
 if(LOCALAPI){siteHomeLoad();setInterval(()=>{if(viewId()==="home"&&!document.hidden)siteHomeLoad()},15*60000)}
 async function cuRefresh(){
   if(!LOCALAPI||S.cuBusy)return;

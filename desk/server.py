@@ -34,6 +34,7 @@ import bank
 import accounts
 import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import netspeed
+import poststats  # Post Stats: the numbers and new comments of the person's own posts, once a night (desk/poststats.py)
 import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
@@ -1395,6 +1396,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, site_sync.view(q.get("period", ["7"])[0], q.get("from", [None])[0], q.get("to", [None])[0]))
         if path == "/api/site/home":
             return self.send(200, site_sync.home_line() or {})
+        if path == "/api/poststats":
+            return self.send(200, poststats.view(parse_qs(urlsplit(self.path).query).get("period", ["1"])[0]))
+        if path == "/api/poststats/home":
+            return self.send(200, poststats.home())
         if path == "/api/claude-usage":
             return self.send(200, claude_usage.view())
         if path == "/api/screentime":
@@ -1813,6 +1818,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*aitatsuki.remove_file(rec.get("id")))
             code, out = aitatsuki.say(rec.get("text"), rec.get("lang"))
             return self.send(code, out, "audio/mp4") if code == 200 else self.send(code, out)
+        if method == "POST" and urlsplit(self.path).path == "/api/poststats/refresh":
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            threading.Thread(target=poststats.run, daemon=True).start()  # a minute or two; the page asks again
+            return self.send(200, {"started": True})
         if method == "POST" and urlsplit(self.path).path == "/api/netspeed/run":
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2347,6 +2357,7 @@ if __name__ == "__main__":
         threading.Thread(target=transcribe_desk.watch, daemon=True).start()  # the transcriber on 8791, kept running
         threading.Thread(target=claude_usage.watch, daemon=True).start()  # Claude usage counted again every 5 minutes
         threading.Thread(target=site_sync.watch, daemon=True).start()  # tany.im analytics pulled every 15 minutes
+        threading.Thread(target=poststats.watch, daemon=True).start()  # Post Stats: once a night after 3:30
         threading.Thread(target=people.watch, daemon=True).start()  # People: the sheet's edits every 5 minutes, the sources once a month, a few titles checked online a day
         threading.Thread(target=deadlines.watch, daemon=True).start()  # Deadlines: retry what waits, notice events deleted in Google Calendar, every 30 minutes
         threading.Thread(target=book.watch, daemon=True).start()  # bookings from tany.im/book every 5 minutes (notify.py tells about new ones)

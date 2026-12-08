@@ -284,6 +284,13 @@ def sections(g):
     sc = g["screen"]
     out.append(("画面時間（Mac）", [_hm(sc["sec"] / 60) + "　" + " / ".join(f"{n} {_hm(v / 60)}" for n, v in sc["top"])] if sc else ["記録なし"]))
     f = g["focus"]
+    try:  # Post Stats (desk/poststats.py): the night's numbers of the person's own posts
+        import poststats
+        pl = poststats.mail_lines(g["day"])
+    except Exception:
+        pl = []
+    if pl:
+        out.append(("投稿", pl))
     out.append(("勉強・集中", [f"Study Focus {_hm(f['study'])} · タスクの計測 {_hm(f['tracked'])}" if f["study"] or f["tracked"] else "記録なし"]))
     return out
 

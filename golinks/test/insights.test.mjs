@@ -56,3 +56,10 @@ test("an account that is not connected", async () => {
   const r = await handle(env, "222", "profile", new URLSearchParams());
   assert.match(r.error, /not connected/);
 });
+test("Post Stats: talk keeps the words of comments on an own post; stats falls back to fewer metrics", async () => {
+  const { r } = await ask("talk", { media: "5" }, { data: [{ id: "1", username: "a", text: "nice", timestamp: "2026-11-01T00:00:00+0000", replies: { data: [{ id: "2", from: { username: "b" }, text: "thanks", timestamp: "2026-11-02T00:00:00+0000" }] } }] });
+  assert.deepEqual(r.items.map((x) => [x.u, x.text, x.reply || ""]), [["a", "nice", ""], ["b", "thanks", "1"]]);
+  const s = (await ask("stats", { media: "5" }, (u) => (u.searchParams.get("metric") === "reach" ? { data: [{ name: "reach", values: [{ value: 9 }] }] } : { error: { message: "unsupported", code: 100 } }))).r;
+  assert.deepEqual(s.stats, { reach: 9 });
+  for (const w of ["talk", "stats"]) assert.equal((await ask(w, {}, {})).r.ok, false);
+});

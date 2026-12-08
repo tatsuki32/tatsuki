@@ -1,6 +1,8 @@
 // Reading the person's own Instagram account for the Desk's Followers screen (desk/igfans.py): who commented, who wrote,
 // who tagged, the audience counts, and the public numbers of one professional account looked up by ID.
 // Read only. The text of comments and messages is dropped here and never leaves this Worker; tokens neither.
+// The one exception is "talk": the comments on one of the person's own posts, with their words, for the Desk's
+// Post Stats screen (desk/poststats.py, 2026-12-08, the person's choice). They stay on the Mac.
 // Every answer carries what Meta says about the rate limit, so the Desk can measure what one account costs.
 
 import { open } from "./accounts.js";
@@ -74,6 +76,34 @@ const READS = {
     }
     return { items, after: after(v) };
   },
+  // the person's own posts with a short caption, for Post Stats
+  async posts(id, q, token, m) {
+    const v = await get(`${id}/media`, { fields: "id,timestamp,permalink,media_type,caption,like_count,comments_count", limit: "50", after: q.after }, token, m);
+    return { items: (v.data || []).map((x) => ({ id: x.id, at: when(x.timestamp), link: x.permalink || "", type: x.media_type || "", text: String(x.caption || "").slice(0, 200), likes: x.like_count ?? null, comments: x.comments_count ?? null })), after: after(v) };
+  },
+  // one post's numbers; Meta refuses metrics a post type does not have, so smaller sets are tried
+  async stats(id, q, token, m) {
+    let last;
+    for (const metric of ["views,reach,saved,shares,total_interactions", "views,reach,saved", "reach"]) {
+      try {
+        const v = await get(`${q.media}/insights`, { metric }, token, m);
+        const out = {};
+        for (const d of v.data || []) out[d.name] = Number(((d.values || [])[0] || {}).value ?? (d.total_value || {}).value) || 0;
+        return { stats: out };
+      } catch (e) { last = e; }
+    }
+    throw last;
+  },
+  // the comments on one own post, with their words (see the top of this file)
+  async talk(id, q, token, m) {
+    const v = await get(`${q.media}/comments`, { fields: "id,username,from,timestamp,text,replies.limit(50){id,username,from,timestamp,text}", limit: "50", after: q.after }, token, m);
+    const items = [];
+    for (const c of v.data || []) {
+      items.push({ id: c.id, u: who(c), at: when(c.timestamp), text: String(c.text || "").slice(0, 2000) });
+      for (const r of (c.replies && c.replies.data) || []) items.push({ id: r.id, u: who(r), at: when(r.timestamp), text: String(r.text || "").slice(0, 2000), reply: c.id });
+    }
+    return { items, after: after(v) };
+  },
   async tags(id, q, token, m) {
     const v = await get(`${id}/tags`, { fields: "id,username,timestamp,permalink", limit: "50", after: q.after }, token, m);
     return { items: (v.data || []).map((x) => ({ id: x.id, u: x.username || "", at: when(x.timestamp), link: x.permalink || "" })), after: after(v) };
@@ -142,7 +172,7 @@ const OK = {
 export async function handle(env, igId, what, params) {
   const run = Object.hasOwn(READS, what) ? READS[what] : null;
   const q = { after: params.get("after") || "", media: params.get("media") || "", u: params.get("u") || "", by: params.get("by") || "", since: params.get("since") || "" };
-  if (!run || !OK.after.test(q.after) || !OK.media.test(q.media) || !OK.since.test(q.since) || (what === "comments" && !q.media) || (what === "discover" && !OK.u.test(q.u)) || (what === "audience" && !OK.by.test(q.by))) {
+  if (!run || !OK.after.test(q.after) || !OK.media.test(q.media) || !OK.since.test(q.since) || (["comments", "stats", "talk"].includes(what) && !q.media) || (what === "discover" && !OK.u.test(q.u)) || (what === "audience" && !OK.by.test(q.by))) {
     return { ok: false, error: "Not a question this Worker can ask", code: 1000, meter: { calls: 0 } };
   }
   const meter = { calls: 0, app: null, buc: null, wait: 0 };
@@ -150,5 +180,44 @@ export async function handle(env, igId, what, params) {
     return { ok: true, ...(await run(igId, q, await tokenOf(env, igId), meter)), meter };
   } catch (e) {
     return { ok: false, error: e instanceof MetaError ? e.message : "go.tany.im had a problem", code: e.code || 0, sub: e.sub || 0, meter };
+  }
+}
+
+// Threads: the person's own posts for Post Stats. With threads_basic only the list comes; numbers need
+// threads_manage_insights, so a refusal there is answered as stats: null, not as an error.
+const THREADS = "https://graph.threads.net/v1.0";
+export async function threadsPosts(env, thId, params) {
+  const meter = { calls: 0, app: null, buc: null, wait: 0 };
+  const after_ = params.get("after") || "";
+  if (!OK.after.test(after_)) return { ok: false, error: "Not a question this Worker can ask", code: 1000, meter };
+  try {
+    const row = await env.DB.prepare("SELECT token FROM accounts WHERE id = ?").bind(`threads:${thId}`).first();
+    if (!row) throw new MetaError("That Threads account is not connected", 1001, 0, meter);
+    const token = await open(env, row.token);
+    const call = async (path, p) => {
+      const u = new URL(`${THREADS}/${path}`);
+      for (const [k, v] of Object.entries(p)) if (v) u.searchParams.set(k, v);
+      u.searchParams.set("access_token", token);
+      meter.calls++;
+      const r = await fetch(u);
+      const v = await r.json().catch(() => ({}));
+      if (!r.ok || v.error) throw new MetaError(String((v.error && v.error.message) || `Threads answered ${r.status}`).slice(0, 300), Number(v.error && v.error.code) || r.status, 0, meter);
+      return v;
+    };
+    const v = await call(`${thId}/threads`, { fields: "id,text,timestamp,permalink,media_type", limit: "50", after: after_ });
+    const items = [];
+    for (const x of v.data || []) {
+      let stats = null;
+      try {
+        const s = await call(`${x.id}/insights`, { metric: "views,likes,replies,reposts,quotes" });
+        stats = {};
+        for (const d of s.data || []) stats[d.name] = Number(((d.values || [])[0] || {}).value ?? (d.total_value || {}).value) || 0;
+      } catch { stats = null; }
+      items.push({ id: x.id, at: when(x.timestamp), link: x.permalink || "", type: x.media_type || "", text: String(x.text || "").slice(0, 200), stats });
+      if (stats === null) { for (const y of (v.data || []).slice(items.length)) items.push({ id: y.id, at: when(y.timestamp), link: y.permalink || "", type: y.media_type || "", text: String(y.text || "").slice(0, 200), stats: null }); break; }
+    }
+    return { ok: true, items, after: after(v), meter };
+  } catch (e) {
+    return { ok: false, error: e instanceof MetaError ? e.message : "go.tany.im had a problem", code: e.code || 0, meter };
   }
 }

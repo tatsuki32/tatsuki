@@ -377,6 +377,15 @@
         "desk/data/blog/preview-site/public"
       ],
       "port": 4763
+    },
+    {
+      "name": "desk-poststats-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "cd desk && POSTSTATS_DIR=/tmp/claude/desk-poststats-test DESK_PORT=${PORT:-4762} exec python3 server.py"
+      ],
+      "port": 4762
     }
   ]
 }

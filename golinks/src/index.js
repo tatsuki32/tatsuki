@@ -102,6 +102,8 @@ async function api(request, env, url) {
   }
   const igm = path.match(/^ig\/(\d{5,30})\/([a-z]{2,20})$/);
   if (igm && request.method === "GET") return json(await insights.handle(env, igm[1], igm[2], url.searchParams));
+  const thm = path.match(/^th\/(\d{5,30})\/posts$/);
+  if (thm && request.method === "GET") return json(await insights.threadsPosts(env, thm[1], url.searchParams));
   if (request.method === "POST" && path === "x/connect") { const r = await accounts.connectX(env); return json(r, r.error ? 400 : 200); }
   if (request.method === "POST" && path === "media/video") { const r = await publish.videoStart(env); return json(r, r.error ? 400 : 200); }
   const vp = path.match(/^media\/video\/([0-9a-f]{48}\.mp4)\/([^/]{1,1000})\/(\d{1,3}|done)$/);
