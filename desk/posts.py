@@ -878,6 +878,20 @@ def clean_draft(t, d, links=()):
     return out
 
 
+def _current_for_hint(post, ts):
+    """With a change request, the drafts as they are now: only what was asked changes, the rest stays word for word."""
+    rows = []
+    for t in ts:
+        d = (post.get("drafts") or {}).get(t["id"])
+        if d:
+            now = d.get("overlay") if t["kind"] == "story" else full_text(t, d)
+            rows.append(f"- target \"{t['id']}\":\n{now}")
+    if not rows:
+        return ""
+    return ("The drafts as they are now. Change only what the person asked for and keep everything else exactly as it is "
+            "(same words, same order, same hashtags):\n" + "\n".join(rows) + "\n")
+
+
 def write_drafts(post_id, only=None, hint=""):
     """Runs in the background. Every chosen target in one request; then only the long ones again, twice at most."""
     try:
@@ -900,6 +914,7 @@ def write_drafts(post_id, only=None, hint=""):
         ask = (f"Date: {when}.\nThe person's memo:\n{post['memo']}\n\n{seen}\n"
                + (f"Link(s) to share (you cannot open them; the memo says what they are): {' '.join(links)}. Each target has its own short version of it, listed on its line; use that one.\n" if links else "")
                + (f"What the person wants changed this time: {hint}\n" if hint else "")
+               + (_current_for_hint(post, ts) if hint else "")
                + "Write one draft for each of these targets:\n" + target_lines(ts, per))
         out, use = call(photo_blocks(post) + [{"type": "text", "text": ask}])
         got = {d.get("target"): d for d in out.get("drafts", []) if isinstance(d, dict)}
@@ -1332,13 +1347,14 @@ def create(rec):
 def regen(post_id, rec):
     post = get(post_id)
     tid = rec.get("target")
-    if not post or tid not in post["targets"]:
+    # "*" rewrites every place of the post at once (the editor's "Change all")
+    if not post or (tid != "*" and tid not in post["targets"]):
         return 404, {"error": "not found"}
     if post_id in _running:
         return 409, {"error": "Still writing. Wait a moment"}
     post["regen"] = tid
     _save(post)
-    _start(post_id, tid, str(rec.get("hint") or "")[:300])
+    _start(post_id, None if tid == "*" else tid, str(rec.get("hint") or "")[:1000])
     return 200, public(post)
 
 

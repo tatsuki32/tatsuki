@@ -48,6 +48,19 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(rec["when"], "at")
         self.assertGreater(rec["at"], time.time() * 1000)
 
+    def test_regen_all_places(self):
+        with mock.patch.object(posts, "_start") as st:
+            code, _ = posts.regen(self.pid, {"target": "*", "hint": "shorter"})
+        self.assertEqual(code, 200)
+        st.assert_called_once_with(self.pid, None, "shorter")
+
+    def test_hint_keeps_the_rest(self):
+        t = {"id": "x", "kind": "post", "fixedTags": ""}
+        with mock.patch.object(posts, "full_text", return_value="hello"):
+            out = posts._current_for_hint(posts.get(self.pid), [t])
+        self.assertIn("hello", out)
+        self.assertIn("Change only what the person asked", out)
+
 
 if __name__ == "__main__":
     unittest.main()

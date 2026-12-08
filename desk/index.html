@@ -1061,6 +1061,38 @@ button.hname:hover{color:var(--ink)}
   .qchans{flex-direction:row;overflow-x:auto;gap:var(--s1)}.qchan{width:auto;white-space:nowrap;flex:none}.qsec{display:none}.qnav{flex-direction:row;flex-wrap:wrap}.qnav a{width:auto}.qnew{width:auto;align-self:flex-start}
   .qgrid,.qcalnav{display:none}.quweekmsg{display:block}}
 @media (max-width:560px){.qrow{grid-template-columns:minmax(0,1fr);gap:4px}.qutime{padding-top:0}.qbody{grid-template-columns:minmax(0,1fr)}.quthumb{width:100%;height:160px}.qtabs{gap:var(--s3)}.qtabs .meta{display:none}}
+/* the post editor (peOpen): Buffer's composer and Instagram's edit page in one window. Left: words, pictures and "tell Claude what to change". Right: how it will look */
+.peov{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:var(--s4)}
+.pebox{width:min(1080px,100%);max-height:calc(100vh - 48px);display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line-2);border-radius:12px;overflow:hidden}
+.peh{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s4);border-bottom:1px solid var(--line)}.peh b{font-size:16px}
+.pechans{display:flex;gap:var(--s1);flex-wrap:wrap;margin-right:auto}
+.pechan{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 var(--s2);border:1px solid var(--line-2);border-radius:999px;background:none;color:var(--ink-2);cursor:pointer;font-size:12px}
+.pechan[aria-pressed="true"]{border-color:var(--accent);color:var(--ink);font-weight:700}.pechan .qubadge{width:20px;height:20px;font-size:10px;border-radius:5px}
+.pex{background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;min-width:40px;min-height:40px}
+.pebody{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0;flex:1}
+.peleft{overflow:auto;padding:var(--s4);display:flex;flex-direction:column;gap:var(--s3);border-right:1px solid var(--line)}
+.peright{overflow:auto;padding:var(--s4);background:var(--surface)}
+.peright h4{font-size:12px;color:var(--muted);margin:0 0 var(--s2);font-weight:400}
+.pemeta{font-size:12px;color:var(--muted);display:flex;gap:var(--s2);align-items:center}.pemeta .over{color:var(--red)}
+.petext{min-height:260px;height:260px;font-size:var(--t2);line-height:1.7;resize:vertical}
+.pephotos{display:flex;gap:var(--s2);flex-wrap:wrap}
+.pephoto{position:relative;width:88px;height:88px;border-radius:var(--r-s);overflow:hidden;border:1px solid var(--line-2);cursor:grab;background:var(--surface)}
+.pephoto img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}.pephoto.over{outline:2px solid var(--accent)}
+.pephoto .n{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;border-radius:4px;padding:0 4px}
+.pephoto .rm{position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:999px;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font-size:14px;line-height:24px;padding:0}
+.pephoto .mv{position:absolute;bottom:4px;display:flex;gap:2px;left:4px;right:4px;justify-content:space-between}
+.pephoto .mv button{width:24px;height:22px;border:0;border-radius:4px;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font-size:12px;padding:0}
+.peai{border:1px solid var(--line-2);border-radius:var(--r);padding:var(--s3);display:flex;flex-direction:column;gap:var(--s2);background:var(--surface)}
+.peai label{font-weight:700;font-size:var(--t2)}.peai textarea{min-height:64px;font-size:var(--t2)}
+.peai .chips{display:flex;flex-wrap:wrap;gap:var(--s1)}.peai .chips button{min-height:28px;padding:0 var(--s2);border:1px solid var(--line-2);border-radius:999px;background:none;color:var(--ink-2);font-size:12px;cursor:pointer}
+.pef{display:flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s4);border-top:1px solid var(--line)}.pef .sp{margin-right:auto;color:var(--muted);font-size:12px}
+.pv{background:#fff;color:#111;border-radius:10px;overflow:hidden;border:1px solid #ddd;font-size:13px;line-height:1.5}
+.pv .who{display:flex;align-items:center;gap:8px;padding:10px 12px;font-weight:700}.pv .av{width:32px;height:32px;border-radius:999px;background:linear-gradient(135deg,#f58529,#dd2a7b,#8134af);flex:none}
+.pv .pic{width:100%;display:block;background:#eee;object-fit:cover}.pv .acts{padding:8px 12px 0;font-size:18px;letter-spacing:8px}
+.pv .cap{padding:6px 12px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.pv .cap b{margin-right:6px}
+.pv.text .cap{padding:0 12px 10px 52px}.pv.text .pic{width:calc(100% - 64px);margin:0 12px 12px 52px;border-radius:10px;border:1px solid #ddd}
+.pv .story{position:relative;aspect-ratio:9/16;background:#222}.pv .story img{width:100%;height:100%;object-fit:cover}.pv .story span{position:absolute;left:12px;right:12px;top:40%;text-align:center;color:#fff;font-weight:700;font-size:18px;text-shadow:0 1px 4px #000}
+@media (max-width:820px){.pebody{grid-template-columns:minmax(0,1fr)}.peright{border-top:1px solid var(--line)}.peleft{border-right:0}.peov{padding:0}.pebox{max-height:100vh;border-radius:0}}
 .pssday{font-size:14px;font-weight:700;margin:var(--s4) 0 var(--s1)}
 .idadd{width:100%;margin:var(--s2) 0}.idfilt{flex-wrap:wrap;margin-bottom:var(--s2)}
 .idrow{display:grid;grid-template-columns:32px minmax(0,1fr) 120px 56px auto;gap:var(--s2) var(--s3);align-items:center;padding:var(--s2) 0;border-top:1px solid var(--line)}
@@ -10651,7 +10683,7 @@ function psCard(post,t){
   const acts=!d?"":t.id==="note"?`<button class="btn" data-pscopy="${tid}">Copy Markdown</button><button class="btn" data-pshtml="${tid}">Copy formatted</button>${url?`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-pscopygo="${tid}">Open note ↗</a>`:""}`
     :`${url?`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-pscopygo="${tid}">Copy and open ↗</a>`:""}<button class="btn" data-pscopy="${tid}">Copy</button>`;
   return `<article class="card pscard${posted?" done":""}" aria-label="${esc(t.name)}">
-    <header class="pshead"><h3>${esc(t.name)}</h3><span class="due">${PSKIND[t.kind]}${d?` · ${len.toLocaleString("en-US")} / ${t.limit.toLocaleString("en-US")}${t.count==="x"?" (weighted)":""}${over>0?` · ${over} over`:""}`:""}</span></header>
+    <header class="pshead"><h3>${esc(t.name)}</h3>${d?`<button class="btn" data-peopen="${tid}">Edit</button>`:""}<span class="due">${PSKIND[t.kind]}${d?` · ${len.toLocaleString("en-US")} / ${t.limit.toLocaleString("en-US")}${t.count==="x"?" (weighted)":""}${over>0?` · ${over} over`:""}`:""}</span></header>
     ${img}${body}${linkNote}
     ${d&&psCan(t)?psSend2(post,t):""}${d&&t.kind==="news"?psSite(post):""}${noteRow}
     <div class="nsgo">${acts}${vid?`<button class="btn" data-pssavevid="${tid}">Save video</button>`:(post.used?.[t.id]||[]).length?`<button class="btn" data-pssave="${tid}">${post.used[t.id].length>1?`Save ${post.used[t.id].length} pictures`:"Save picture"}</button>`:""}${PSWHOLEPDF.includes(t.kind)||t.id.startsWith("fb-")&&!psCan(t)?(post.docs||[]).map(x=>`<button class="btn" data-pssavedoc="${esc(x.id)}">Save PDF</button>`).join(""):""}</div>
@@ -10818,7 +10850,8 @@ const qu=()=>{if(S.qu)return S.qu;let m=localStorage.getItem("desk-qu-mode")||"q
   return S.qu={mode:m,cal:localStorage.getItem("desk-qu-cal")||"week",tab:"queue",only:localStorage.getItem("desk-qu-only")||"",week:0,month:0,data:null,err:"",open:"",fill:"",move:"",busy:"",at:0}};
 async function quLoad(force){const q=qu();if(q.loading||(!force&&q.data&&Date.now()-q.at<60000))return;q.loading=true;
   try{q.data=await psSend("GET","/api/posts/schedule?days=28");q.err="";q.at=Date.now()}catch(e){q.err=e.message}q.loading=false;if(viewId()==="queue")quDraw()}
-const quPlace=id=>(qu().data?.places||[]).find(p=>p.id===id)||{id,name:id,provider:""};
+const QUPREF={ig:"instagram",th:"threads",fb:"facebook",yt:"youtube",x:"x",li:"linkedin",linkedin:"linkedin",note:"note"};
+const quPlace=id=>(qu().data?.places||[]).find(p=>p.id===id)||(t=>t?{id,name:t.name,provider:(t.account||"").split(":")[0]||QUPREF[id.split("-")[0]]||""}:null)((ps().data?.targets||[]).find(t=>t.id===id))||{id,name:id,provider:QUPREF[String(id).split("-")[0]]||""};
 const quBadge=id=>{const p=quPlace(id);return `<span class="qubadge" data-p="${esc(p.provider||"")}" title="${esc(p.name)}" aria-hidden="true">${esc(QUABBR[p.provider]||"·")}</span>`};
 const quTime=ms=>new Date(ms).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
 const quDayKey=ms=>{const d=new Date(ms);return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()};
@@ -10838,7 +10871,7 @@ function quCard(x){const q=qu(),key=quKey(x);
       ${x.error?`<span class="due">${esc(x.error)}</span>`:""}
       ${mv?`<span class="nsgo"><input class="wd-field" type="datetime-local" id="quMvAt" aria-label="New time"><button class="btn primary" data-qumvgo="${esc(x.id)}">Move</button><button class="btn" data-qumv="">Close</button></span>`:""}</div>
       ${x.thumb?`<img class="quthumb" src="/api/posts/photo/${esc(x.thumb)}.jpg" alt="">`:""}</div>
-    <div class="qfoot">${x.post?`<button class="btn" data-quedit="${esc(x.post)}">Edit</button>`:""}${x.link?`<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener">Open</a>`:""}<span class="sp"></span>${live&&!mv?`<button class="btn" data-qumv="${esc(key)}">Move</button><button class="btn" data-qucancel="${esc(x.id)}">Cancel</button>`:""}${x.status==="failed"?`<button class="btn primary" data-quretry="${esc(x.id)}">Try again</button>`:""}</div></article></div>`}
+    <div class="qfoot">${x.post?`<button class="btn" data-quedit="${esc(x.post)}" data-qut="${esc(x.target)}">Edit</button>`:""}${x.link?`<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener">Open</a>`:""}<span class="sp"></span>${live&&!mv?`<button class="btn" data-qumv="${esc(key)}">Move</button><button class="btn" data-qucancel="${esc(x.id)}">Cancel</button>`:""}${x.status==="failed"?`<button class="btn primary" data-quretry="${esc(x.id)}">Try again</button>`:""}</div></article></div>`}
 function quDays(xs,empty){if(!xs.length)return `<p class="due">${empty}</p>`;let last="",h="";
   for(const x of xs){const k=quDayKey(x.at);if(k!==last){last=k;h+=`<h3 class="quday${k===quDayKey(Date.now())?" today":""}">${esc(quDayName(x.at))}</h3>`}h+=quCard(x)}return h}
 const quQueueItems=()=>quItems().filter(x=>x.kind==="empty"?x.at>Date.now():["waiting","sending","processing","failed"].includes(x.status));
@@ -10849,7 +10882,7 @@ function quDraftList(){const q=qu(),d=q.data,by={};
 function quDrafts(){const xs=quDraftList().slice(0,30);if(!xs.length)return `<p class="due">No drafts waiting${qu().only?" for this channel":""}. Write one with New post.</p>`;
   return xs.map(r=>`<div class="qrow"><span class="qutime">${esc(new Date(r.createdAt).toLocaleDateString("en-US",{month:"short",day:"numeric"}))}</span><article class="qpost"><div class="qbody"><div class="qumain"><div class="quhead">${r.tids.filter(t=>(qu().data.places||[]).some(p=>p.id===t)).map(quBadge).join("")}<span class="qpill">Draft</span></div>
     <span class="qutext short">${esc(r.text||r.memo||"(no text yet)")}</span></div>${r.thumb?`<img class="quthumb" src="/api/posts/photo/${esc(r.thumb)}.jpg" alt="">`:""}</div>
-    <div class="qfoot"><button class="btn" data-quedit="${esc(r.post)}">Edit</button><span class="sp"></span>${(()=>{const ts=r.tids.filter(t=>{const p=quPlace(t);return p.on&&(p.slots||[]).length});return ts.length?`<button class="btn primary" data-quslot="${esc(r.post)}" data-qut="${esc(ts.join(","))}" title="${esc(ts.map(t=>quPlace(t).name).join(", "))}">Add to queue${ts.length>1?` (${ts.length})`:""}</button>`:""})()}</div></article></div>`).join("")}
+    <div class="qfoot"><button class="btn" data-quedit="${esc(r.post)}" data-qut="${esc(r.tids[0]||"")}">Edit</button><span class="sp"></span>${(()=>{const ts=r.tids.filter(t=>{const p=quPlace(t);return p.on&&(p.slots||[]).length});return ts.length?`<button class="btn primary" data-quslot="${esc(r.post)}" data-qut="${esc(ts.join(","))}" title="${esc(ts.map(t=>quPlace(t).name).join(", "))}">Add to queue${ts.length>1?` (${ts.length})`:""}</button>`:""})()}</div></article></div>`).join("")}
 function quChipCal(x){const key=quKey(x);
   return x.kind==="empty"?`<button class="quwk empty" data-qudrop="${esc(key)}" data-quwkfill="${esc(key)}" title="Empty time: ${esc(x.name)}"><span class="t">${quBadge(x.target)}${quTime(x.at)}</span></button>`
     :`<button class="quwk${x.status==="posted"?" done":""}" ${x.status==="waiting"?`draggable="true" data-qudrag="${esc(x.id)}"`:""} data-quwkopen="${esc(key)}" title="${esc(x.name)} · ${esc(QUSTAT[x.status]||x.status)}"><span class="t">${quBadge(x.target)}${quTime(x.at)}</span><span class="x">${esc(x.text||QUSTAT[x.status]||"")}</span></button>`}
@@ -10907,7 +10940,7 @@ function wireQu(){const q=qu();
     quAct(()=>psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/unqueue`,{target:x.target}),"Cancelled")});
   quAll("[data-quretry]").forEach(b=>b.onclick=()=>{const x=quFind(b.dataset.quretry);if(!x)return;b.disabled=true;quAct(()=>psSend("POST",`/api/posts/${encodeURIComponent(x.post)}/retry`,{target:x.target}),"In the queue again")});
   quAll("[data-quput]").forEach(b=>b.onclick=()=>{b.disabled=true;quAct(()=>psSend("POST",`/api/posts/${encodeURIComponent(b.dataset.quput)}/approve`,{target:b.dataset.qut,when:"at",at:+b.dataset.quat}),"Scheduled")});
-  quAll("[data-quedit]").forEach(b=>b.onclick=()=>{const p=ps();p.tab="new";location.hash="#post";setTimeout(()=>psOpen(b.dataset.quedit),50)});
+  quAll("[data-quedit]").forEach(b=>b.onclick=()=>peOpen(b.dataset.quedit,b.dataset.qut||""));
   quAll("[data-quwkopen]").forEach(b=>b.onclick=()=>{q.mode="queue";q.tab=quFind(b.dataset.quwkopen)?.status==="posted"?"sent":"queue";q.open=b.dataset.quwkopen;quDraw();[...quAll("[data-quopen]")].find(e=>e.dataset.quopen===q.open)?.scrollIntoView({block:"center"})});
   quAll("[data-quwkfill]").forEach(b=>b.onclick=()=>{q.mode="queue";q.tab="queue";q.fill=b.dataset.quwkfill;quDraw();[...quAll("[data-qufill]")].find(e=>e.dataset.qufill===q.fill)?.scrollIntoView({block:"center"})});
   // drag a waiting post: onto a day keeps its time of day, onto an empty time takes that time
@@ -10918,6 +10951,79 @@ function wireQu(){const q=qu();
   quAll("[data-qucol]").forEach(el=>{el.ondragover=e=>{e.preventDefault();over(el,true)};el.ondragleave=()=>over(el,false);
     el.ondrop=e=>{e.preventDefault();over(el,false);const x=quFind(e.dataTransfer.getData("text/plain"));if(!x)return;const old=new Date(x.at),d=new Date(+el.dataset.qucol);
       d.setHours(old.getHours(),old.getMinutes(),0,0);if(quDayKey(+d)===quDayKey(x.at))return;quMoveTo(x,+d)}});
+}
+/* ---------- the post editor (peOpen): opens over any screen (tafer, Post Studio). Saves as it goes; Claude changes one place or all on request ---------- */
+const pe=()=>S.pe||(S.pe={});
+const PE_ASKS=["Shorter","Stronger first line","More of my own voice","Fewer hashtags","Add a question at the end","Fix typos only"];
+async function peOpen(postId,tid){const e=pe();e.id=postId;e.err="";e.msg="";
+  try{if(!ps().data)ps().data=await psSend("GET","/api/posts");e.post=await psSend("GET","/api/posts/"+encodeURIComponent(postId))}catch(x){toast(x.message);return}
+  const ts=peTargets();e.tid=ts.some(t=>t.id===tid)?tid:(ts[0]?.id||"");peDraw();if(e.post.running)pePoll()}
+const peTargets=()=>{const e=pe();return (ps().data?.targets||[]).filter(t=>e.post?.targets.includes(t.id))};
+function peClose(){const e=pe();clearTimeout(e.timer);clearTimeout(e.saveT);peFlush();$("#peBox")?.remove();e.post=null;
+  if(viewId()==="queue")quLoad(true);else if(viewId()==="post"&&ps().cur?.id===e.id)psOpen(e.id)}
+function pePreview(post,t,d){const full=psFull(t,d),k=post.updatedAt||"",ph=post.photos.length;
+  const pic=post.video?`<img class="pic" src="/api/posts/${esc(post.id)}/vimg/${esc(t.id)}.jpg?k=${k}" alt="">`:ph?`<img class="pic" src="/api/posts/${esc(post.id)}/img/${esc(t.id)}/0.jpg?k=${k}" onerror="this.src='/api/posts/photo/${esc(post.photos[0].id)}.jpg'" alt="">`:"";
+  const prov=quPlace(t.id).provider||(t.id.split("-")[0]);
+  if(t.kind==="story")return `<div class="pv"><div class="story">${pic}${post.textOn?.[t.id]===false?"":`<span>${esc(d?.overlay||"")}</span>`}</div></div>`;
+  if(["instagram","youtube"].includes(prov)||t.id.startsWith("ig-")||t.id.startsWith("yt-"))
+    return `<div class="pv"><div class="who"><span class="av"></span>${esc(t.name)}</div>${pic}<div class="acts">♡ ○ ➤</div><div class="cap"><b>${esc(t.name)}</b>${esc(full)}</div></div>`;
+  return `<div class="pv text"><div class="who"><span class="av"></span>${esc(t.name)}</div>${d?.title?`<div class="cap"><b>${esc(d.title)}</b></div>`:""}<div class="cap">${esc(full)}</div>${pic}</div>`}
+function peDraw(){const e=pe(),post=e.post;if(!post)return;const ts=peTargets(),t=ts.find(x=>x.id===e.tid)||ts[0];if(!t)return;
+  const d=post.drafts?.[t.id],full=psFull(t,d),len=d?psLen(t,full):0,over=len-t.limit,busy=post.running;
+  const field=!d?`<p class="due">${busy?"Claude is writing…":"No draft yet."}</p>`
+    :t.kind==="story"?`<input class="wd-field" id="peOver" value="${esc(d.overlay||"")}" aria-label="Words on the picture">`
+    :`${["article","news","video"].includes(t.kind)?`<input class="wd-field" id="peTitle" value="${esc(d.title||"")}" aria-label="Title" placeholder="Title">`:""}<textarea class="wd-field petext" id="peText" aria-label="${esc(t.name)} text">${esc(full)}</textarea>`;
+  const photos=post.photos.length?`<div><div class="pemeta">Pictures · drag to reorder, × to take one out</div><div class="pephotos">${post.photos.map((ph,i)=>`<div class="pephoto" draggable="true" data-pepic="${i}"><img src="/api/posts/photo/${esc(ph.id)}.jpg" alt="Picture ${i+1}"><span class="n">${i+1}</span><button class="rm" data-perm="${i}" aria-label="Take picture ${i+1} out">×</button><span class="mv"><button data-pemv="${i}:-1" aria-label="Move left" ${i?"":"hidden"}>‹</button><button data-pemv="${i}:1" aria-label="Move right" ${i<post.photos.length-1?"":"hidden"}>›</button></span></div>`).join("")}</div></div>`:"";
+  const h=`<div class="peov" id="peBox" data-noauto role="dialog" aria-modal="true" aria-label="Edit post"><div class="pebox">
+    <div class="peh"><b>Edit post</b><div class="pechans" role="group" aria-label="Places">${ts.map(x=>`<button class="pechan" data-petid="${esc(x.id)}" aria-pressed="${x.id===t.id}">${quBadge(x.id)}${esc(x.name)}</button>`).join("")}</div><button class="pex" data-peclose aria-label="Close">×</button></div>
+    <div class="pebody"><div class="peleft">
+      <div class="pemeta">${quBadge(t.id)}<b>${esc(t.name)}</b><span>${PSKIND[t.kind]||""}</span>${d?`<span data-pelen class="${over>0?"over":""}">${len.toLocaleString("en-US")} / ${t.limit.toLocaleString("en-US")}${over>0?` · ${over} over`:""}</span>`:""}</div>
+      ${d&&post.queue?.[t.id]?.status==="waiting"?`<p class="due">This one is scheduled for ${esc(new Date(post.queue[t.id].at).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}. The schedule keeps the words it had. <button class="btn" data-perequeue>Put these words in the schedule</button></p>`:""}
+      ${field}${photos}
+      <div class="peai"><label for="peAsk">Tell Claude what to change</label>
+        <div class="chips">${PE_ASKS.map(a=>`<button data-pechip="${esc(a)}">${esc(a)}</button>`).join("")}</div>
+        <textarea class="wd-field" id="peAsk" placeholder="e.g. Cut the second paragraph. Say 180 yen, not 200.">${esc(e.ask||"")}</textarea>
+        <div class="nsgo"><button class="btn primary" data-peai="one" ${busy?"disabled":""}>Change this one</button>${ts.length>1?`<button class="btn" data-peai="all" ${busy?"disabled":""}>Change all ${ts.length}</button>`:""}</div>
+        ${busy?`<p class="due" role="status">Claude is rewriting${post.regen==="*"?" every place":""}…</p>`:e.msg?`<p class="due" role="status">${esc(e.msg)}</p>`:""}</div>
+    </div><div class="peright"><h4>Preview</h4>${pePreview(post,t,d)}</div></div>
+    <div class="pef"><span class="sp">${e.saving?"Saving…":"Changes save by themselves"}</span><a class="btn" href="#post" data-pestudio>Open in Post Studio</a><button class="btn primary" data-peclose>Done</button></div></div></div>`;
+  const keep=document.activeElement?.id,pos=document.activeElement?.selectionStart;
+  $("#peBox")?.remove();document.body.insertAdjacentHTML("beforeend",h);wirePe();
+  if(keep&&$("#"+keep)){$("#"+keep).focus();try{$("#"+keep).setSelectionRange(pos,pos)}catch(x){}}}
+async function pePut(body){const e=pe();e.saving=true;try{e.post=await psSend("PUT","/api/posts/"+encodeURIComponent(e.id),body)}catch(x){toast(x.message)}e.saving=false}
+function peFlush(){const e=pe();if(!e.post||!e.dirty)return;const b=e.dirty;e.dirty=null;clearTimeout(e.saveT);return pePut(b)}
+function peQueue(tid,part){const e=pe();e.dirty=e.dirty||{drafts:{}};e.dirty.drafts[tid]={...(e.dirty.drafts[tid]||{}),...part};
+  clearTimeout(e.saveT);e.saveT=setTimeout(async()=>{await peFlush();pePart()},900)}
+// after a save only the count and the preview change: the box being typed in stays as it is
+function pePart(){const e=pe(),post=e.post,box=$("#peBox");if(!post||!box)return;const t=peTargets().find(x=>x.id===e.tid);if(!t)return;const d=post.drafts?.[t.id];
+  const r=box.querySelector(".peright");if(r)r.innerHTML=`<h4>Preview</h4>${pePreview(post,t,d)}`;const n=box.querySelector("[data-pelen]");if(n&&d){const len=psLen(t,psFull(t,d)),over=len-t.limit;n.className=over>0?"over":"";n.textContent=`${len.toLocaleString("en-US")} / ${t.limit.toLocaleString("en-US")}${over>0?` · ${over} over`:""}`}
+  const sp=box.querySelector(".pef .sp");if(sp)sp.textContent="Saved"}
+function pePoll(){const e=pe();clearTimeout(e.timer);e.timer=setTimeout(async()=>{if(!e.post)return;try{e.post=await psSend("GET","/api/posts/"+encodeURIComponent(e.id))}catch(x){}
+  if(e.post.running)pePoll();else{e.msg=e.post.error||"Done. Read it on the right, and ask again if it's not right yet.";e.ask=""}peDraw()},2000)}
+function wirePe(){const e=pe(),box=$("#peBox");if(!box)return;const q=sel=>[...box.querySelectorAll(sel)];
+  q("[data-peclose]").forEach(b=>b.onclick=peClose);box.onclick=x=>{if(x.target===box)peClose()};
+  box.onkeydown=x=>{if(x.key==="Escape"){x.stopPropagation();peClose()}};
+  q("[data-pestudio]").forEach(b=>b.onclick=x=>{x.preventDefault();const id=e.id;peClose();ps().tab="new";location.hash="#post";setTimeout(()=>psOpen(id),50)});
+  q("[data-petid]").forEach(b=>b.onclick=async()=>{await peFlush();e.tid=b.dataset.petid;e.msg="";peDraw()});
+  const t=peTargets().find(x=>x.id===e.tid);
+  const tx=$("#peText");if(tx)tx.oninput=()=>peQueue(e.tid,{text:tx.value,hashtags:[]});
+  const ti=$("#peTitle");if(ti)ti.oninput=()=>peQueue(e.tid,{title:ti.value});
+  const ov=$("#peOver");if(ov)ov.oninput=()=>peQueue(e.tid,{overlay:ov.value});
+  const ask=$("#peAsk");if(ask){ask.oninput=()=>{e.ask=ask.value};ask.onkeydown=x=>{if(x.key==="Enter"&&(x.metaKey||x.ctrlKey)){x.preventDefault();box.querySelector('[data-peai="one"]')?.click()}}}
+  q("[data-perequeue]").forEach(b=>b.onclick=async()=>{await peFlush();const at=e.post.queue[e.tid].at;b.disabled=true;
+    try{await psSend("POST",`/api/posts/${encodeURIComponent(e.id)}/unqueue`,{target:e.tid});await psSend("POST",`/api/posts/${encodeURIComponent(e.id)}/approve`,{target:e.tid,when:"at",at:Math.max(at,Date.now()+90e3)});e.post=await psSend("GET","/api/posts/"+encodeURIComponent(e.id));toast("Scheduled again with the new words")}catch(x){toast(x.message)}peDraw()});
+  q("[data-pechip]").forEach(b=>b.onclick=()=>{e.ask=(e.ask?e.ask.trim()+" ":"")+b.dataset.pechip+".";peDraw();$("#peAsk")?.focus()});
+  q("[data-peai]").forEach(b=>b.onclick=async()=>{const hint=(e.ask||"").trim();if(!hint){toast("Write what to change first");$("#peAsk")?.focus();return}
+    await peFlush();try{e.post=await psSend("POST",`/api/posts/${encodeURIComponent(e.id)}/regen`,{target:b.dataset.peai==="all"?"*":e.tid,hint})}catch(x){toast(x.message);return}
+    e.msg="";e.post.running=true;peDraw();pePoll()});
+  const ids=()=>e.post.photos.map(x=>x.id);
+  const setOrder=async l=>{await pePut({photos:l});peDraw()};
+  q("[data-perm]").forEach(b=>b.onclick=x=>{x.stopPropagation();const l=ids();l.splice(+b.dataset.perm,1);setOrder(l);toast("Picture taken out of this post")});
+  q("[data-pemv]").forEach(b=>b.onclick=x=>{x.stopPropagation();const [i,dv]=b.dataset.pemv.split(":").map(Number),l=ids(),j=i+dv;if(j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];setOrder(l)});
+  q("[data-pepic]").forEach(el=>{el.ondragstart=x=>x.dataTransfer.setData("text/plain",el.dataset.pepic);
+    el.ondragover=x=>{x.preventDefault();el.classList.add("over")};el.ondragleave=()=>el.classList.remove("over");
+    el.ondrop=x=>{x.preventDefault();el.classList.remove("over");const from=+x.dataTransfer.getData("text/plain"),to=+el.dataset.pepic;if(isNaN(from)||from===to)return;const l=ids(),[m]=l.splice(from,1);l.splice(to,0,m);setOrder(l)}});
+  if(!document.activeElement||!box.contains(document.activeElement))box.querySelector(".petext,#peOver,.pex")?.focus();
 }
 function psView(){
   const p=ps(),tabs=[["new","New"],["ideas","Ideas"],["schedule","Schedule"],["earlier","Earlier"],["links","Links"],["settings","Settings"]];
@@ -11013,6 +11119,7 @@ function wirePs(){
   all("[data-pscopycmd]").forEach(b=>b.onclick=async()=>toast(await copyText(b.dataset.pscopycmd)?"Copied. Paste it in Terminal":"Could not copy"));
   all("[data-pssavedoc]").forEach(b=>b.onclick=async()=>{try{const v=await psSend("POST",`/api/posts/${encodeURIComponent(p.cur.id)}/savedoc`,{doc:b.dataset.pssavedoc});
     const a=document.createElement("a");a.href="/api/utilities/file/"+v.file;a.download="";document.body.append(a);a.click();a.remove();toast("Saving to Downloads")}catch(e){toast(e.message)}});
+  all("[data-peopen]").forEach(b=>b.onclick=()=>peOpen(p.cur.id,b.dataset.peopen));
   all("[data-psask]").forEach(b=>b.onclick=()=>{p.open[b.dataset.psask]=true;psDraw();$(`[data-pshint="${b.dataset.psask}"]`)?.focus()});
   const regen=async id=>{const hint=$(`[data-pshint="${id}"]`)?.value||"";p.open[id]=false;try{p.cur=await psSend("POST",`/api/posts/${encodeURIComponent(p.cur.id)}/regen`,{target:id,hint})}catch(e){toast(e.message)}psDraw();psOpen(p.cur.id)};
   all("[data-psregen]").forEach(b=>b.onclick=()=>regen(b.dataset.psregen));
