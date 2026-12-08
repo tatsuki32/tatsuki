@@ -35,6 +35,7 @@ import accounts
 import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import netspeed
 import poststats  # Post Stats: the numbers and new comments of the person's own posts, once a night (desk/poststats.py)
+import reel_desk  # Reel Kit: tafer's Edit screen, short videos made step by step in ~/Reels (desk/reel.py)
 import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
@@ -162,7 +163,7 @@ REPO = os.path.dirname(ROOT)
 # commands that work in the person's Chrome (Claude in Chrome), started with --chrome
 CLAUDE_CHROME = ("/joins-apply",)
 # Desk's ⌨️ buttons may start only these Claude Code commands (POST /api/claude)
-CLAUDE_CMDS = ("/morning-kickoff", "/begin", "/recap", "/rsd", "/learn", "/sync", "/knowledge", "/desk-feature", "/followup", "/newtool", "/kickoff", "/clarify", "/split", "/where", "/lowenergy", "/mail-send", "/money-review", "/joins-apply", "/learn-video")
+CLAUDE_CMDS = ("/morning-kickoff", "/begin", "/recap", "/rsd", "/learn", "/sync", "/knowledge", "/desk-feature", "/followup", "/newtool", "/kickoff", "/clarify", "/split", "/where", "/lowenergy", "/mail-send", "/money-review", "/joins-apply", "/learn-video", "/reel")
 CLAUDE_ARG_MAX = 6000
 FOCUS_URL = "http://127.0.0.1:47800"
 # no proxy: while websites are blocked the system proxy points at FocusBlock itself
@@ -1162,6 +1163,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path.startswith("/videos/"):
             return self.video_get(path.rsplit("/", 1)[1])
+        if path == "/api/reel":
+            return self.send(200, reel_desk.view())
+        m = re.match(r"^/api/reel/([A-Za-z0-9_-]{1,40})(/file)?$", path)
+        if m and not m.group(2):
+            return self.send(*reel_desk.detail(m.group(1)))
+        if m:
+            info = reel_desk.file_info(m.group(1), parse_qs(urlsplit(self.path).query).get("p", [""])[0])
+            if not info:
+                return self.send(404, {"error": "no such file"})
+            return self.range_file(*info)
         if path.startswith("/heritage-photos/"):
             return self.heritage_photo(path.rsplit("/", 1)[1])
         col, doc_id = self.route()
@@ -1494,6 +1505,44 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             return self.send(500, {"error": "Could not save"})
 
+    def range_file(self, path, ctype):
+        """A file of a reel (desk/reel_desk.py already checked it is inside ~/Reels/<reel>/), with byte ranges for video."""
+        size = os.path.getsize(path)
+        start, end = 0, size - 1
+        r = re.match(r"^bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
+        if r and (r[1] or r[2]):
+            if r[1]:
+                start, end = int(r[1]), min(int(r[2]), size - 1) if r[2] else size - 1
+            else:
+                start = max(0, size - int(r[2]))
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.end_headers()
+                return
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")  # a new render keeps the name of nothing, but a re-made thumbnail does
+        self.end_headers()
+        try:
+            with open(path, "rb") as f:
+                f.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    chunk = f.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def video_get(self, name):
         """Byte ranges: Safari and the Desk window will not play an MP4 without them, and seeking uses them everywhere."""
         m = VIDEO_NAME.match(name)
@@ -1614,6 +1663,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return self.send(413, {"error": "A file can be up to 4 GB"})
             return self.send(*aitatsuki.add_file(self.rfile, n, unquote(self.headers.get("X-File-Name") or "")))
+        ru = re.match(r"^/api/reel/([A-Za-z0-9_-]{1,40})/upload$", urlsplit(self.path).path)
+        if method == "POST" and ru and self.headers.get("X-Desk-Upload") == "1":
+            # Reel Kit: a video or sound dropped on tafer's Edit screen goes into the reel's 01_素材 (the header needs a preflight no other site gets)
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > reel_desk.UPLOAD_MAX:
+                self.close_connection = True
+                return self.send(413, {"error": "A file can be up to 8 GB"})
+            return self.send(*reel_desk.upload(ru.group(1), self.rfile, n, unquote(self.headers.get("X-File-Name") or "")))
         if method == "POST" and urlsplit(self.path).path == "/api/reader/books" and self.headers.get("X-Desk-Upload") == "1":
             # a book file (.txt, .epub, PDF with text): the custom header needs a CORS preflight this server never answers
             n = int(self.headers.get("Content-Length") or 0)
@@ -1841,6 +1898,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*aitatsuki.remove_file(rec.get("id")))
             code, out = aitatsuki.say(rec.get("text"), rec.get("lang"))
             return self.send(code, out, "audio/mp4") if code == 200 else self.send(code, out)
+        rp = re.match(r"^/api/reel(?:/([A-Za-z0-9_-]{1,40})(?:/(run|open))?)?$", urlsplit(self.path).path)
+        if rp:  # Reel Kit (tafer → Edit): make a reel, fix its captions, run one step at a time
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            rid, act = rp.group(1), rp.group(2)
+            if not rid and method == "POST":
+                return self.send(*reel_desk.create(rec))
+            if rid and act == "run" and method == "POST":
+                return self.send(*reel_desk.run(rid, rec))
+            if rid and act == "open" and method == "POST":
+                return self.send(*reel_desk.open_folder(rid))
+            if rid and not act and method == "PUT":
+                return self.send(*reel_desk.put(rid, rec))
+            return self.send(405, {"error": "not allowed"})
         if method == "POST" and urlsplit(self.path).path == "/api/poststats/refresh":
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})

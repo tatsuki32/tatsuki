@@ -628,6 +628,74 @@ def check(d, video=None):
     return notes
 
 
+# ---------- 1本ずつの道具（計画なしで、動画1本にすぐ掛ける） ----------
+# どれも元のファイルは変えず、横に新しいファイルを作る。
+
+TOOLS = {
+    'srt': 'Transcribe to captions (SRT)',
+    'audio': 'Take the sound out (M4A)',
+    'clean': 'Reduce background noise',
+    'silence': 'Cut the silences',
+    'loud': 'Set loudness to -14 LUFS',
+}
+
+
+def tool_out(src, out_dir, suffix, ext):
+    stem = os.path.splitext(os.path.basename(src))[0]
+    n, out = 1, os.path.join(out_dir, f'{stem}_{suffix}{ext}')
+    while os.path.exists(out):
+        n += 1
+        out = os.path.join(out_dir, f'{stem}_{suffix}{n}{ext}')
+    return out
+
+
+def srt_from_segments(segs):
+    p = {'captions': [[s['start'], s['end'], wrap(s['text'])] for s in segs]}
+    return srt(p)
+
+
+def run_tool(tool, src, out_dir, lang='ja'):
+    os.makedirs(out_dir, exist_ok=True)
+    if tool == 'srt':
+        out = tool_out(src, out_dir, 'captions', '.srt')
+        with open(out, 'w', encoding='utf-8') as f:
+            f.write(srt_from_segments(whisper(src, lang)))
+    elif tool == 'audio':
+        out = tool_out(src, out_dir, 'sound', '.m4a')
+        subprocess.run([FF, '-v', 'error', '-y', '-i', src, '-vn', '-c:a', 'aac', '-b:a', '192k', out], check=True)
+    elif tool == 'clean':
+        # 声の帯だけを残し、ずっと鳴っている騒音を下げる（強すぎると水の中の声になるので弱め）
+        out = tool_out(src, out_dir, 'clean', '.mp4')
+        subprocess.run([FF, '-v', 'error', '-y', '-i', src, '-map', '0:v?', '-map', '0:a',
+                        '-af', 'highpass=f=80,lowpass=f=12000,afftdn=nr=12:nf=-30:tn=1',
+                        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', out], check=True)
+    elif tool == 'silence':
+        out = tool_out(src, out_dir, 'tight', '.mp4')
+        gaps, dur = gaps_of(src)
+        segs = keep_from_gaps(dur, gaps, DEFAULTS['pad'])
+        if not segs:
+            raise RuntimeError('No speech found')
+        with tempfile.TemporaryDirectory() as t:
+            mid = os.path.join(t, 'a.mov')
+            _run_enc([FF, '-v', 'error', '-y', '-i', src, '-filter_complex',
+                      cut_filter(segs, DEFAULTS['zoom'], DEFAULTS['fade'], alt=False), '-map', '[v]', '-map', '[a]'], mid)
+            subprocess.run([FF, '-v', 'error', '-y', '-i', mid, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+                            '-movflags', '+faststart', out], check=True)
+    elif tool == 'loud':
+        out = tool_out(src, out_dir, 'loud', '.mp4')
+        m = loud(src)
+        ln = 'loudnorm=I=-14:TP=-1:LRA=11'
+        if m:
+            ln += (f":measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+                   f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
+        subprocess.run([FF, '-v', 'error', '-y', '-i', src, '-map', '0:v?', '-map', '0:a',
+                        '-af', ln + ',alimiter=limit=0.84:level=false,aresample=48000',
+                        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', out], check=True)
+    else:
+        raise ValueError('unknown tool')
+    return out
+
+
 def status(d):
     p = load(d)
     order = ['transcribe', 'cut', 'captions', 'render', 'thumb']

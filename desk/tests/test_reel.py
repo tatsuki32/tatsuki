@@ -113,3 +113,65 @@ class Files(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DeskSide(unittest.TestCase):
+    """tafer の Edit 画面の受け口（desk/reel_desk.py）。動画は作らない。"""
+
+    def setUp(self):
+        import io
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+        import reel_desk
+        self.t = tempfile.TemporaryDirectory()
+        reel_desk.ROOT = self.t.name
+        self.rd, self.io = reel_desk, io
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def test_create_and_list(self):
+        self.assertEqual(self.rd.create({'name': 'reel02', 'title': 'x'})[0], 200)
+        self.assertEqual(self.rd.create({'name': 'reel02'})[0], 409)
+        self.assertEqual(self.rd.create({'name': '../up'})[0], 400)
+        self.assertEqual(self.rd.create({'name': '_quick'})[0], 400)
+        v = self.rd.view()
+        self.assertEqual([r['id'] for r in v['reels']], ['reel02'])
+        self.assertEqual(v['quick']['id'], '_quick')
+
+    def test_files_stay_inside_the_reel(self):
+        self.rd.create({'name': 'r1'})
+        d = os.path.join(self.t.name, 'r1')
+        open(os.path.join(d, '05_書き出し', 'r1_v1.mp4'), 'wb').close()
+        open(os.path.join(self.t.name, 'secret.mp4'), 'wb').close()
+        self.assertIsNotNone(self.rd.file_info('r1', '05_書き出し/r1_v1.mp4'))
+        self.assertIsNone(self.rd.file_info('r1', '../secret.mp4'))
+        self.assertIsNone(self.rd.file_info('r1', '/etc/hosts'))
+        self.assertIsNone(self.rd.file_info('r1', '06_資料/reel.json'))  # not a media file
+        os.symlink(os.path.join(self.t.name, 'secret.mp4'), os.path.join(d, '01_素材', 'link.mp4'))
+        self.assertIsNone(self.rd.file_info('r1', '01_素材/link.mp4'))
+
+    def test_put_cleans_rows(self):
+        self.rd.create({'name': 'r1'})
+        code, out = self.rd.put('r1', {'captions': [[2, 3, '二'], [0, 1, '一\n行'], [5, 4, 'bad'], ['x', 1, 'y'], [1, 2, '']],
+                                       'hook': {'text': 'レンタル', 'big': '180円', 'to': 2.9}, 'stamp': {'at': 1}})
+        self.assertEqual(code, 200)
+        self.assertEqual(out['captions'], [[0.0, 1.0, '一\\N行'], [2.0, 3.0, '二']])
+        self.assertEqual(out['hook']['big'], '180円')
+        self.assertIsNone(out['stamp'])
+
+    def test_run_rejects_unknown(self):
+        self.rd.create({'name': 'r1'})
+        self.assertEqual(self.rd.run('r1', {'step': 'rm'})[0], 400)
+        self.assertEqual(self.rd.run('r1', {'step': 'tool:audio', 'file': '../x.mp4'})[0], 400)
+        self.assertEqual(self.rd.run('nope', {'step': 'cut'})[0], 404)
+
+    def test_upload(self):
+        self.rd.create({'name': 'r1'})
+        data = b'0123456789'
+        code, out = self.rd.upload('r1', self.io.BytesIO(data), len(data), 'clip 1.MP4')
+        self.assertEqual((code, out['path']), (200, '01_素材/clip 1.MP4'))
+        code, out = self.rd.upload('r1', self.io.BytesIO(data), len(data), 'clip 1.MP4')
+        self.assertEqual(out['path'], '01_素材/clip 1_2.MP4')
+        self.assertEqual(self.rd.upload('r1', self.io.BytesIO(data), len(data), 'x.exe')[0], 400)
+        self.assertEqual(self.rd.upload('r1', self.io.BytesIO(data[:4]), len(data), 'short.mp4')[0], 500)
