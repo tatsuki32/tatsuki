@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Tatsuki Focus
 // @description  iPhone Safari: no video, no shopping. Night = Wikipedia only. SNS and adult sites blocked. News only in chosen genres.
-// @version      1.2.0
+// @version      1.3.0
 // @match        *://*/*
 // @run-at       document-start
 // @noframes
@@ -137,6 +137,22 @@ function translateUrl(text, to) {
 function meaningUrl(word) {
   return "https://" + (isJa(word) ? "ja" : "en") + ".wiktionary.org/w/index.php?search=" + encodeURIComponent(word);
 }
+const HELP = [
+  ["t ここ", "Translate (JA→EN, others→JA)"],
+  ["t ru 本", "Translate into: ja en ru es eo vi zh ko fr ar"],
+  ["m word", "Meaning & origin (Wiktionary)"],
+  ["w 明治維新", "Wikipedia"],
+  ["s topic", "Papers (Google Scholar)"],
+  ["pdf topic", "PDFs only"],
+  ["?", "Show this list"],
+];
+function helpHtml() {
+  return '<div style="font:14px/1.6 -apple-system,sans-serif;color:#f2f2f4;background:#26282d;border:1px solid #444;border-radius:12px;padding:12px 16px;margin:8px 12px">' +
+    '<div style="font-weight:700;margin-bottom:4px">Search shortcuts</div>' +
+    HELP.map(([k, v]) => '<div style="display:flex;gap:12px"><code style="flex:none;width:88px;color:#d9b45a">' + k + '</code><span style="color:#a0a1aa">' + v + "</span></div>").join("") +
+    "</div>";
+}
+
 function searchShortcut(q) {
   q = (q || "").trim().replace(/\u3000/g, " ");
   let m;
@@ -265,10 +281,27 @@ if (typeof module !== "undefined") {
         chip("Exact", g({ q: '"' + q.replace(/"/g, "") + '"' })) +
         chip("English only", g({ lr: "lang_en" }));
       const anchor = document.querySelector("#rso, #search, #center_col, #main");
-      if (anchor && q) anchor.parentElement.insertBefore(strip, anchor);
+      // 先頭に「?」の丸。押すと早見表が開く。「?」だけで検索しても開く
+      const help = document.createElement("div");
+      help.innerHTML = helpHtml();
+      help.style.display = /^\s*(\?|？|help|ヘルプ)\s*$/i.test(q) ? "block" : "none";
+      const qBtn = document.createElement("a");
+      qBtn.textContent = "?";
+      qBtn.style.cssText = "flex:none;width:32px;text-align:center;padding:6px 0;border-radius:16px;background:#d9b45a;color:#1c1d21;font:700 14px -apple-system,sans-serif";
+      qBtn.onclick = () => { help.style.display = help.style.display === "none" ? "block" : "none"; };
+      strip.prepend(qBtn);
+      if (anchor && q) { anchor.parentElement.insertBefore(strip, anchor); anchor.parentElement.insertBefore(help, anchor); }
 
       new MutationObserver(() => { clearTimeout(cleanGoogle.t); cleanGoogle.t = setTimeout(cleanGoogle, 200); })
         .observe(document.body, { childList: true, subtree: true });
+    }
+
+    // Google のトップ（検索する前）に早見表をいつも出す
+    if (/(^|\.)google\.[a-z.]+$/.test(host) && /^\/(webhp)?$/.test(location.pathname)) {
+      const box = document.createElement("div");
+      box.innerHTML = helpHtml();
+      const form = document.querySelector("form[role=search], form[action='/search'], form");
+      if (form) form.after(box); else document.body.prepend(box);
     }
 
     // 3. いいね・シェア・ランキング・おすすめを消す
