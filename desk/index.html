@@ -2828,7 +2828,7 @@ if(LOCALAPI) VIEWS.push({id:"usage",e:"📊",label:"Usage",g:"write"}); // which
 if(LOCALAPI) VIEWS.push({id:"claudeusage",e:"🧮",label:"Claude Usage",g:"write"}); // Claude cost and tokens by day, by model and by Desk routine (desk/claude_usage.py reads ~/ClaudeUsage/ledger.json)
 if(LOCALAPI) VIEWS.push({id:"utilities",e:"🧰",label:"Small Utilities",g:"write"}); // QR, character count, is.gd and PDF compression (desk/utilities.py)
 if(LOCALAPI) VIEWS.push({id:"post",e:"📣",label:"Post Studio",g:"write"});
-if(LOCALAPI) VIEWS.push({id:"queue",e:"🗓️",label:"Post Queue",g:"write"}); // Buffer-like queue: what goes out where and when, empty routine times, drag to move (desk/posts.py schedule)
+if(LOCALAPI) VIEWS.push({id:"queue",e:"🗓️",label:"tafer",g:"write"}); // tafer: the Buffer-like queue: what goes out where and when, empty routine times, drag to move (desk/posts.py schedule)
 if(LOCALAPI) VIEWS.push({id:"campus",e:"✉️",label:"Campus Letter",g:"write"}); // the free newsletter 地球キャンパス通信: written here, readers only on tany.im (desk/campus.py) // photos and a memo become drafts for each social account; nothing is posted from Desk (desk/posts.py)
 if(LOCALAPI) VIEWS.push({id:"forms",e:"📋",label:"Forms",g:"write"}); // forms on tany.im instead of Google Forms: made here, answered on tany.im, answers back every 5 minutes (desk/forms.py)
 if(LOCALAPI) VIEWS.push({id:"transcribe",e:"🎙️",label:"Transcribe",g:"write"}); // long recordings to text on this Mac (desk/transcribe/, its own server on 8791)
@@ -10645,7 +10645,7 @@ function psSched(){
   const p=ps(),sc=p.sc||{},d=sc.data;
   if(sc.err)return `<p class="due" role="alert">${esc(sc.err)}</p>`;
   if(!d)return `<p class="due">Loading…</p>`;
-  const head=`<div class="mpanelh"><h2>Schedule</h2><span class="sub">Japan time. Your routine times for the next ${d.days} days, filled or empty.</span><a class="btn primary" href="#queue">Open the Post Queue</a></div>`;
+  const head=`<div class="mpanelh"><h2>Schedule</h2><span class="sub">Japan time. Your routine times for the next ${d.days} days, filled or empty.</span><a class="btn primary" href="#queue">Open tafer</a></div>`;
   if(!d.items.length)return mpanel("Schedule","",`<p class="due">Nothing scheduled, and no routine times yet. Add them in Settings.</p>`);
   const today=psJstDay(Date.now()),tom=psJstDay(Date.now()+864e5);let last="",html="";
   for(const x of d.items){const day=psJstDay(x.at);
@@ -10705,14 +10705,16 @@ function quWeek(){const q=qu(),start=new Date();start.setHours(0,0,0,0);start.se
   return `<div class="quweeknav"><button class="btn" data-quwkgo="-1" aria-label="Previous week">←</button><button class="btn" data-quwkgo="0">This week</button><button class="btn" data-quwkgo="1" aria-label="Next week">→</button><span class="sub">Drag a scheduled post to another day (same time) or onto an empty time.</span></div>
     <div class="quweek">${cols}</div><p class="due quweekmsg" style="display:none">The week view needs a wider window. The list shows the same posts.</p>${qu().mode==="week"?`<div class="quweekmsg" style="display:none">${quQueue()}</div>`:""}`}
 function quView(){const q=qu(),d=q.data;
-  const top=`<div class="qutop"><h1>Post Queue</h1><div class="nsgo"><a class="btn" href="#post">Post Studio</a><button class="btn" data-qurefresh${q.loading?" disabled":""}>${q.loading?"Loading…":"Refresh"}</button></div></div>
+  const top=`<div class="qutop"><h1>tafer</h1><div class="nsgo"><a class="btn" href="#post">Post Studio</a><button class="btn" data-qurefresh${q.loading?" disabled":""}>${q.loading?"Loading…":"Refresh"}</button></div></div>
     <div class="mtabs" role="tablist" aria-label="Queue view">${[["queue","Queue"],["week","Week"]].map(([k,l])=>`<button role="tab" class="mtab" data-qumode="${k}" aria-selected="${q.mode===k}">${l}</button>`).join("")}</div>`;
   if(q.err&&!d)return `<div class="qup" id="quView">${top}<p class="due" role="alert">Couldn't reach the queue: ${esc(q.err)}</p></div>`;
   if(!d)return `<div class="qup" id="quView">${top}<p class="due">Loading…</p></div>`;
   const wk=Date.now()+7*864e5,soon=d.items.filter(x=>x.at>=Date.now()&&x.at<wk&&(!q.only||x.target===q.only));
   const cnt=id=>d.items.filter(x=>x.kind==="post"&&x.status==="waiting"&&x.target===id).length;
   const places=`<div class="quplaces" role="group" aria-label="Accounts"><button class="quchip" data-quonly="" aria-pressed="${!q.only}">All</button>${d.places.filter(p=>p.on).map(p=>`<button class="quchip" data-quonly="${esc(p.id)}" aria-pressed="${q.only===p.id}">${quBadge(p.id)}${esc(p.name)}${cnt(p.id)?` · ${cnt(p.id)}`:""}</button>`).join("")}${d.places.filter(p=>!p.on&&p.kind!=="article"&&p.kind!=="news").map(p=>`<a class="quchip off" href="#post" title="Not connected. Connect it in Post Studio → Settings">${esc(p.name)}</a>`).join("")}</div>`;
-  const sum=`<p class="qusum">Next 7 days: ${soon.filter(x=>x.kind==="post"&&x.status==="waiting").length} scheduled · ${soon.filter(x=>x.kind==="empty").length} empty times${q.err?` · last refresh failed: ${esc(q.err)}`:""}</p>`;
+  const mon=new Date();mon.setHours(0,0,0,0);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));const sun=+mon+7*864e5;
+  const wkPosts=new Set(d.items.filter(x=>x.kind==="post"&&["posted","waiting","sending","processing"].includes(x.status)&&x.at>=+mon&&x.at<sun).map(x=>x.post)).size;
+  const sum=`<p class="qusum">This week: ${wkPosts} of 4 posts (plan: 4 a week) · Next 7 days: ${soon.filter(x=>x.kind==="post"&&x.status==="waiting").length} scheduled · ${soon.filter(x=>x.kind==="empty").length} empty times${q.err?` · last refresh failed: ${esc(q.err)}`:""}</p>`;
   return `<div class="qup" id="quView" data-noauto>${top}${places}${sum}${q.mode==="week"?quWeek():quQueue()}</div>`}
 function quDraw(){if(document.activeElement?.id==="quMvAt")return;$("#view").innerHTML=searchResults()+quView();wire();wireQu()}
 async function quAct(fn,ok){const q=qu();try{await fn();if(ok)toast(ok)}catch(e){toast(e.message)}q.move="";q.fill="";await quLoad(true)}
@@ -12615,7 +12617,7 @@ function openAsk(){ // 🤖 button / C key: the same list as the Home card
 const isAsk=q=>/^[?？]/.test(q.trim());
 const askQ=q=>q.trim().replace(/^[?？]+/,"").trim();
 const FDESC={ // what each screen is for, in plain words (English and Japanese keywords help the word matches too)
-  queue:"Post Queue: scheduled posts for every account in one list and a week calendar, empty routine times to fill, drag to move, try again 予約投稿 キュー カレンダー Buffer",
+  queue:"tafer (Post Queue): scheduled posts for every account in one list and a week calendar, empty routine times to fill, drag to move, try again 予約投稿 キュー カレンダー Buffer",
   settings:"look (Paper, Warm, Night), menu pins, Home rows, sound, keys せってい 設定 テーマ 白 黒",
   home:"overview of today: today's 3, progress, next event ホーム 今日",
   tasks:"all tasks by timing, add, sort, triage, filter by genre and type タスク やること",
