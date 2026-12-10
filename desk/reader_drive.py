@@ -73,14 +73,14 @@ def _token():
         raise DriveError(str(e)) from None
 
 
-def _get(path, query=None, raw=False):
+def _get(path, query=None, raw=False, limit=None):
     url = f"{DRIVE}/{path}" if path else DRIVE
     if query:
         url += "?" + urllib.parse.urlencode(query)
     req = urllib.request.Request(url, headers={"Authorization": "Bearer " + _token()})
     try:
         with urllib.request.urlopen(req, timeout=120 if raw else 30) as r:
-            body = r.read(reader.BOOK_MAX + 1) if raw else r.read()
+            body = r.read((limit or reader.BOOK_MAX) + 1) if raw else r.read()
     except urllib.error.HTTPError as e:
         if e.code == 401:
             if not FAKE:

@@ -15,6 +15,12 @@ FILES = {
     "doc1": {"name": "Notes on grammar", "mimeType": "application/vnd.google-apps.document", "parents": ["root"], "modifiedTime": "2026-11-29T10:00:00Z"},
     "img1": {"name": "photo.jpg", "mimeType": "image/jpeg", "parents": ["root"], "modifiedTime": "2026-11-26T10:00:00Z", "body": b"\xff\xd8"},
     "shr1": {"name": "Shared story.txt", "mimeType": "text/plain", "parents": ["zzz"], "shared": True, "modifiedTime": "2026-11-25T10:00:00Z", "body": TEXT.encode()},
+    "aud0": {"name": "Esperanto_NewExpress_Audio", "mimeType": "application/vnd.google-apps.folder", "parents": ["media"], "modifiedTime": "2026-10-28T10:00:00Z"},
+    "aud2": {"name": "02 Pronunciation 1.mp3", "mimeType": "audio/mpeg", "parents": ["aud0"], "size": "6", "modifiedTime": "2026-10-28T10:00:00Z", "body": b"ID3two"},
+    "aud1": {"name": "01 Title.mp3", "mimeType": "audio/mpeg", "parents": ["aud0"], "size": "6", "modifiedTime": "2026-10-28T10:00:00Z", "body": b"ID3one"},
+    "aud10": {"name": "10 Lesson 1.mp3", "mimeType": "audio/mpeg", "parents": ["aud0"], "size": "6", "modifiedTime": "2026-10-28T10:00:00Z", "body": b"ID3ten"},
+    "song0": {"name": "Music", "mimeType": "application/vnd.google-apps.folder", "parents": ["media"], "modifiedTime": "2026-10-28T10:00:00Z"},
+    "song1": {"name": "Song.mp3", "mimeType": "audio/mpeg", "parents": ["song0"], "size": "6", "modifiedTime": "2026-10-28T10:00:00Z", "body": b"ID3sng"},
     "big1": {"name": "Huge.pdf", "mimeType": "application/pdf", "parents": ["root"], "size": str(60 * 1024 * 1024), "modifiedTime": "2026-11-24T10:00:00Z"},
 }
 
@@ -37,6 +43,10 @@ FILES["pdf1"]["body"] = pdf_bytes()
 
 
 def matches(fid, f, q):
+    if "mimeType contains 'audio/'" in q and not f["mimeType"].startswith("audio/"):
+        return False
+    if q.startswith("trashed = false and mimeType = 'application/vnd.google-apps.folder'") and not f["mimeType"].endswith("folder"):
+        return False
     if "sharedWithMe = true" in q and not f.get("shared"):
         return False
     m = re.search(r"'([^']*)' in parents", q)
@@ -67,7 +77,8 @@ class H(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         parts = u.path.split("/")[4:]  # /drive/v3/files/<id>[/export]
         if not parts or parts == [""]:
-            rows = [{"id": k, **{x: y for x, y in f.items() if x not in ("body", "parents", "shared")}}
+            hide = ("body", "shared") if "parents" in q.get("fields", "") else ("body", "parents", "shared")
+            rows = [{"id": k, **{x: y for x, y in f.items() if x not in hide}}
                     for k, f in FILES.items() if matches(k, f, q.get("q", ""))]
             return self.send(200, {"files": rows})
         f = FILES.get(parts[0])

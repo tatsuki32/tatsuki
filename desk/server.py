@@ -88,6 +88,7 @@ import card_media  # flashcard photos from Wikimedia Commons (desk/card_media.py
 import reader
 import reader_pages  # Reader "Pages": a PDF as printed, with notes written on top (app/pdfpages.swift)
 import reader_drive  # Reader: books picked from Google Drive (read only, the Transcribe connection)
+import reader_audio  # Reader: audio tracks from a Google Drive folder on a book (read only)
 import langbook  # every word and sentence looked up -> one private Rhizome Box page per language pair, nightly
 import reader_notes  # Reader: the Rhizome Box page beside a book (its own key; the page never sees it)
 import reader_parallel  # Reader side by side: a chapter and its translation (sent to Claude only when asked)
@@ -1248,6 +1249,13 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/parallel/(\d+)", path)
         if m:
             return self.send(*reader_parallel.state(m.group(1), int(m.group(2))))
+        m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/audio/find", path)
+        if m:  # Drive folders with audio for this book (desk/reader_audio.py); read only, not saved
+            return self.send(*reader_audio.find(m.group(1), (parse_qs(urlsplit(self.path).query).get("q") or [""])[0]))
+        m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/audio/([A-Za-z0-9_-]{1,200})", path)
+        if m:  # one track of the book, taken from Drive the first time and kept on this Mac
+            got = reader_audio.track(m.group(1), m.group(2))
+            return self.range_file(*got) if isinstance(got[0], str) else self.send(*got)
         m = re.fullmatch(r"/api/reader/books/([a-z0-9]+)/pdfinfo", path)
         if m:
             return self.send(*reader_pages.info(m.group(1)))
@@ -2202,6 +2210,12 @@ class Handler(BaseHTTPRequestHandler):
         if step[0] == "reader":
             if method == "POST" and step[1:] == ["books"]:
                 return self.send(*reader.add_text(rec.get("text"), rec.get("title") or "", rec.get("author") or "", rec.get("lang") or ""))
+            if method == "PUT" and len(step) == 4 and step[1] == "books" and step[3] == "done":  # a page (or chapter) marked done
+                return self.send(*reader.set_done(step[2], rec))
+            if method == "POST" and len(step) == 4 and step[1] == "books" and step[3] == "audio":  # put Drive audio on the book
+                return self.send(*reader_audio.attach(step[2], rec))
+            if method == "PUT" and len(step) == 4 and step[1] == "books" and step[3] == "audio":
+                return self.send(*reader_audio.settings(step[2], rec))
             if method == "PUT" and len(step) == 4 and step[1] == "books" and step[3] == "pos":
                 return self.send(*reader.set_pos(step[2], rec))
             if method == "PUT" and len(step) == 3 and step[1] == "books":

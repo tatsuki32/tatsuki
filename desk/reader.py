@@ -76,7 +76,50 @@ def meta(book):
             "pos": pos, "progress": round(min(1, (int(pos["page"]) + 1) / int(book["pages"])), 3) if pos.get("page") is not None and book.get("pages")
             else round(before / total, 3) if total else 0, "pages": book.get("pages") or 0, "scanned": bool(book.get("scanned")), "addedAt": book.get("addedAt") or 0,
             "lastReadAt": book.get("lastReadAt") or 0, "words": book.get("words") or 0, "file": book.get("file") or "",
-            "rbPage": book.get("rbPage") or ""}
+            "rbPage": book.get("rbPage") or "", **done_info(book), "audio": audio_info(book)}
+
+
+def done_units(book):
+    """What "Done" counts in this book: its pages for a PDF, otherwise its chapters."""
+    return ("page", int(book["pages"])) if book.get("pages") else ("chapter", len(book.get("chapters") or []))
+
+
+def done_info(book):
+    unit, total = done_units(book)
+    done = sorted({int(x) for x in book.get("done") or [] if isinstance(x, int) and 0 <= x < max(total, 1)})
+    return {"done": done, "doneUnit": unit, "doneTotal": total, "donePct": round(len(done) / total * 100) if total else 0}
+
+
+def audio_info(book):
+    """The audio tracks put on this book (desk/reader_audio.py); only what the page shows."""
+    a = book.get("audio") or {}
+    if not a.get("tracks"):
+        return None
+    return {"folder": a.get("folder") or "", "name": a.get("name") or "", "at": a.get("at") or 0,
+            "tracks": [{k: t.get(k) for k in ("id", "n", "title", "size")} for t in a["tracks"]],
+            "last": a.get("last") or "", "auto": a.get("auto", True), "rate": a.get("rate") or 1}
+
+
+def set_done(book_id, rec):
+    """PUT /api/reader/books/<id>/done {n, done}: one page (or chapter) marked done or not done again."""
+    try:
+        b = read_book(book_id)
+    except ValueError:
+        b = None
+    if not b:
+        return 404, {"error": "not found"}
+    unit, total = done_units(b)
+    try:
+        n = int(rec.get("n"))
+    except (TypeError, ValueError):
+        return 400, {"error": "Which " + unit + "?"}
+    if not 0 <= n < max(total, 1):
+        return 400, {"error": "No such " + unit}
+    done = {int(x) for x in b.get("done") or [] if isinstance(x, int)}
+    (done.add if rec.get("done", True) else done.discard)(n)
+    b.update(done=sorted(done), updatedAt=now_ms())
+    _write(_path(book_id), {k: v for k, v in b.items() if k != "id"})
+    return 200, meta(b)
 
 
 def list_books():

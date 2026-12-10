@@ -2505,7 +2505,7 @@ html:has(.rdread.rpgv.fit){scroll-snap-type:y proximity}
   .rpgbar>.rdseg:not(.rpgtools){display:flex}
   .rpgbar>.rdseg .btn{flex:1}
   .rpgbar .rpgnav{display:grid;grid-template-columns:1fr auto 1fr;gap:4px}
-  .rpgbar .rpgnav>#rpgFit,.rpgbar .rpgnav>#rpgBm,.rpgbar .rpgnav>#rpgUndo,.rpgbar .rpgnav>#rpgSave{grid-column:1/-1}
+  .rpgbar .rpgnav>#rpgFit,.rpgbar .rpgnav>#rpgDone,.rpgbar .rpgnav>#rpgBm,.rpgbar .rpgnav>#rpgUndo,.rpgbar .rpgnav>#rpgSave{grid-column:1/-1}
   .rpgbar .rpgnav>#rpgZv{text-align:center}
   .rpgbar .rpgnav>.rpggo{width:100%;grid-column:1/3}
   .rpgbar .rpgnav .btn{white-space:normal}
@@ -2550,6 +2550,22 @@ html:has(.rdread.rpgv.fit){scroll-snap-type:y proximity}
 .rdstats{margin:0;font-size:var(--t1);color:var(--muted)}
 .rdstats div{display:grid;gap:2px}
 .rdstats b{font-size:var(--t4);line-height:1.2}
+.rddonebar{display:grid;gap:4px;margin:var(--s1) 0}
+.rddonebar .rdprog{margin-top:0;height:6px}
+.btn.rddone[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+#rdChDone{margin-bottom:var(--s2)}
+.rda{display:grid;gap:var(--s2)}
+.rdafind{flex-wrap:nowrap;gap:var(--s1)}.rdafind input{flex:1;min-width:0}
+.rdli.rdafold{grid-template-columns:1fr auto;align-items:center;cursor:default}.rdafold>div{display:grid;gap:2px;min-width:0}
+.rdanow{display:grid;gap:var(--s1);padding:var(--s2);border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2)}
+.rdatitle{font-size:var(--t3);display:flex;gap:var(--s2);align-items:baseline;overflow-wrap:anywhere}
+.rdano{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:700;min-width:2ch}
+.rdactl{flex-wrap:wrap;gap:var(--s1)}.rdactl select{width:auto}
+#rdaSeek{width:100%;accent-color:var(--accent)}
+.rdaauto{display:flex;gap:var(--s1);align-items:center}
+.rdatracks{max-height:50vh;overflow-y:auto}
+.rdli.rdatr{grid-template-columns:auto 1fr;gap:var(--s2);align-items:baseline}
+.rdatr.on{color:var(--accent);font-weight:700}.rdatr.on .rdano{color:var(--accent)}
 .rdtabs{display:flex;flex-wrap:wrap;gap:0 var(--s1);border-bottom:1px solid var(--line)}
 .rdtabs button{background:none;border:0;border-bottom:2px solid transparent;padding:var(--s2) var(--s1);margin-bottom:-1px;color:var(--muted);font:inherit;font-size:var(--t2);cursor:pointer}
 .rdtabs button[aria-selected="true"]{color:var(--ink);font-weight:700;border-color:var(--accent)}
@@ -13496,8 +13512,8 @@ function readerView(){
   if(!books)return wrap(`<p class="due">Loading…</p>`);
   if(!books.length)return wrap(`<section class="card mfocus"><p class="mtalk">No books yet. Paste text, or add a .txt, .epub or a PDF.</p><p class="sub">Bought e-books with a lock (Kindle and the like) cannot be read here.</p></section>`);
   const last=books.find(b=>b.lastReadAt)||null;
-  const pct=b=>Math.round((b.progress||0)*100);
-  const card=b=>`<a class="card rdbook" href="#reader/${esc(b.id)}" data-noauto><b>${esc(b.title)}</b>${b.author?`<span class="sub">${esc(b.author)}</span>`:""}<span class="sub rdmeta">${esc(RD_LANGS[b.lang]||b.lang)} · ${b.file===".pdf"&&b.pages?`${b.pages} pages`:`${b.chapters.length} chapter${b.chapters.length===1?"":"s"}`} · ${pct(b)}% read${rdCardsOf(b.id)?` · ${rdCardsOf(b.id)} card${rdCardsOf(b.id)===1?"":"s"}`:""}</span><span class="rdprog"><i style="width:${pct(b)}%"></i></span></a>`;
+  const pct=b=>b.done?.length?b.donePct:Math.round((b.progress||0)*100);
+  const card=b=>`<a class="card rdbook" href="#reader/${esc(b.id)}" data-noauto><b>${esc(b.title)}</b>${b.author?`<span class="sub">${esc(b.author)}</span>`:""}<span class="sub rdmeta">${esc(RD_LANGS[b.lang]||b.lang)} · ${b.file===".pdf"&&b.pages?`${b.pages} pages`:`${b.chapters.length} chapter${b.chapters.length===1?"":"s"}`} · ${b.done?.length?`${b.done.length}/${b.doneTotal} ${b.doneUnit}s done · ${b.donePct}%`:`${pct(b)}% read`}${b.audio?` · ${b.audio.tracks.length} tracks`:""}${rdCardsOf(b.id)?` · ${rdCardsOf(b.id)} card${rdCardsOf(b.id)===1?"":"s"}`:""}</span><span class="rdprog"><i style="width:${pct(b)}%"></i></span></a>`;
   return wrap(`${last?`<a class="card rdcont" href="#reader/${esc(last.id)}" data-noauto><span class="sub">Continue reading</span><b>${esc(last.title)}</b><span class="sub">${esc(last.chapters[last.pos?.ch||0]?.title||`Chapter ${(last.pos?.ch||0)+1}`)} · ${pct(last)}%</span></a>`:""}
     <div class="rdgrid">${books.map(card).join("")}</div>`);
 }
@@ -14116,7 +14132,7 @@ function rpgView(b){
     <span class="rdseg" role="group" aria-label="Text size">${PG_SIZES.map(([v,l])=>`<button class="btn sm${String(P.size)===v?" on":""}" data-rpgsize="${v}" aria-pressed="${String(P.size)===v}" title="Text size">${l}</button>`).join("")}</span>
     <span class="row rpgnav"><button class="btn sm${P.fit?" on":""}" id="rpgFit" aria-pressed="${!!P.fit}" title="One whole page fits the window">Fit page</button><button class="btn sm" id="rpgZo" aria-label="Zoom out" ${!P.fit&&P.zoom<=PG_ZOOMS[0]?"disabled":""}>−</button><span class="sub" id="rpgZv">${P.fit?"Fit":Math.round(P.zoom*100)+"%"}</span><button class="btn sm" id="rpgZi" aria-label="Zoom in" ${!P.fit&&P.zoom>=PG_ZOOMS.at(-1)?"disabled":""}>+</button>
       <input class="wd-field rpggo" id="rpgGo" inputmode="numeric" aria-label="Page" value="${P.page+1}"><span class="sub">/ ${pages.length}</span></span>
-    <span class="row rpgnav"><button class="btn sm" id="rpgBm" aria-pressed="${!!rpgMarks(P.page).some(m=>m.kind==="bookmark")}">Bookmark page</button><button class="btn sm" id="rpgUndo" title="Undo (⌘Z)" ${P.undo.length?"":"disabled"}>Undo</button><button class="btn sm primary" id="rpgSave">Save PDF with notes</button></span></div>`;
+    <span class="row rpgnav"><button class="btn sm rddone" id="rpgDone" aria-pressed="${rdIsDone(S.rd.book,P.page)}" title="Mark this page done (D)">${rdIsDone(S.rd.book,P.page)?"Page done":"Mark page done"}</button><button class="btn sm" id="rpgBm" aria-pressed="${!!rpgMarks(P.page).some(m=>m.kind==="bookmark")}">Bookmark page</button><button class="btn sm" id="rpgUndo" title="Undo (⌘Z)" ${P.undo.length?"":"disabled"}>Undo</button><button class="btn sm primary" id="rpgSave">Save PDF with notes</button></span></div>`;
   const sheets=pages.map(([w,h],n)=>`<div class="rpgpage" data-pg="${n}" style="--pw:${(w/maxW*P.zoom*100).toFixed(3)}%;aspect-ratio:${w}/${h}"><img class="rpgimg" alt="Page ${n+1}" draggable="false"><svg class="rpgsvg" viewBox="0 0 1000 ${(1000*h/w).toFixed(1)}" preserveAspectRatio="none" aria-hidden="true"></svg><div class="rpghtml"></div><span class="rpgno">${n+1}</span></div>`).join("");
   return `<div class="rdread rpgv${P.fit?" fit":""}" id="rdView" lang="${esc(b.lang)}">${top}${tools}
     ${b.scanned?`<p class="sub rpgnote0">This PDF is a scan. Its words are read on this Mac as each page opens, so you can tap and translate them; they may be less exact than printed text.</p>`:""}
@@ -14160,6 +14176,7 @@ function rpgTrack(){
   const n=+el.dataset.pg;if(n===P.page)return;
   P.page=n;const g=$("#rpgGo");if(g&&document.activeElement!==g)g.value=n+1;
   const bm=$("#rpgBm");if(bm)bm.setAttribute("aria-pressed",rpgMarks(n).some(m=>m.kind==="bookmark"));
+  rdDoneBtn();
   clearTimeout(S.rd.pgPosT);S.rd.pgPosT=setTimeout(rpgSavePos,1200);
   const st=$("#rdSide .rdstats");if(st)st.textContent=rpgStats();
 }
@@ -14439,23 +14456,24 @@ async function rpgBookmark(){
 
 /* ---------- the panel on the right in Pages ---------- */
 const rpgY=m=>m.pdf.rects?.[0]?.[1]??m.pdf.box?.[1]??m.pdf.from?.[1]??0;
-function rpgStats(){const P=S.rd.pg, N=P.info?.pages.length||0;return N?`Page ${P.page+1} of ${N} · ${Math.round((P.page+1)/N*100)}%`:""}
+function rpgStats(){const P=S.rd.pg, N=P.info?.pages.length||0, b=S.rd.book;return N?`Page ${P.page+1} of ${N} · ${b?.done?.length||0} done (${b?.donePct||0}%)`:""}
 function rpgSideHtml(){
   const b=S.rd.book, t=S.rd.tab, short=(s,n)=>{s=String(s||"");return s.length>n?s.slice(0,n-1)+"…":s};
   const ms=rdBookMarks().filter(m=>m.pdf), byPlace=(x,y)=>(x.pdf.page-y.pdf.page)||(rpgY(x)-rpgY(y));
   const lk=ms.filter(m=>m.kind==="lookup").sort((x,y)=>(y.at||0)-(x.at||0)), hl=ms.filter(m=>["highlight","underline","strike"].includes(m.kind)).sort(byPlace),
     nt=ms.filter(m=>m.kind==="text"||m.kind==="sticky").sort(byPlace), bm=ms.filter(m=>m.kind==="bookmark").sort(byPlace);
   const pn=m=>`<span class="sub">p. ${m.pdf.page+1}</span>`;
-  const tabs=`<div class="rdtabs" role="tablist">${[["look","Words"],["hl","Marks"],["notes","Notes"],["bm","Bookmarks"],["rb","Rhizome Box"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
+  const tabs=`<div class="rdtabs" role="tablist">${[["look","Words"],["hl","Marks"],["notes","Notes"],["bm","Bookmarks"],["audio","Audio"],["rb","Rhizome Box"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
   let body="";
   if(t==="rb")body=`<div class="rbpanel" id="rbPanel"></div>`;
-  else if(t==="look"||!["hl","notes","bm"].includes(t)){const seen=new Map();for(const m of lk){const k=rdNorm(m.text);if(seen.has(k))seen.get(k).n++;else seen.set(k,{m,n:1})}
+  else if(t==="look"||!["hl","notes","bm","audio"].includes(t)){const seen=new Map();for(const m of lk){const k=rdNorm(m.text);if(seen.has(k))seen.get(k).n++;else seen.set(k,{m,n:1})}
     body=`<div id="rdCur"></div>${seen.size?`<div class="rdlist">${[...seen.values()].slice(0,300).map(({m,n})=>`<button class="rdli rdli1" data-rdgo="${esc(m.id)}" data-noauto><b>${esc(short(m.text,40))}</b><span class="rdlr">${esc(short(m.info?.meaning_ja||m.result||m.info?.meaning_en||"",80))}</span>${n>1?`<span class="sub">×${n}</span>`:pn(m)}</button>`).join("")}</div>`:`<p class="sub">${b.scanned?"This scan has no text to translate.":"Click a word on the page, or drag over words, to translate."}</p>`}`}
   if(t==="hl")body=hl.length?`<div class="rdlist">${hl.map(m=>`<div class="rdli rdhli rpgli-${esc(m.color||"yellow")}" data-noauto><span class="rdhlbar" aria-hidden="true"></span><div class="rdhlmain"><button class="rdlink" data-rdgo="${esc(m.id)}">${m.text?esc(short(m.text,220)):`<i>An area of the page</i>`}</button><span class="sub">p. ${m.pdf.page+1}${m.kind!=="highlight"?" · "+m.kind:""}</span><textarea class="wd-field rdnote" data-rdnote="${esc(m.id)}" rows="1" placeholder="Add a note">${esc(m.note||"")}</textarea></div><button class="ibtn" data-rddel="${esc(m.id)}" aria-label="Remove">✕</button></div>`).join("")}</div>`:`<p class="sub">Pick Highlight, Underline or Strike and drag over words. Off the words, Highlight marks an area.</p>`;
   if(t==="notes")body=nt.length?`<div class="rdlist">${nt.map(m=>`<div class="rdli rdnoteli" data-noauto><button class="rdlink" data-rdgo="${esc(m.id)}">${esc(short(m.kind==="sticky"?(m.note||"Empty sticky"):m.text,200))}</button><div class="row"><span class="sub">p. ${m.pdf.page+1} · ${m.kind==="sticky"?"sticky":"text"}</span><button class="btn sm" data-rddel="${esc(m.id)}">Delete</button></div></div>`).join("")}</div>`:`<p class="sub">Pick Text and click anywhere on a page to write there. Sticky puts a small note you open with a click.</p>`;
   if(t==="bm")body=`<button class="btn sm" id="rpgBmSide">${rpgMarks(S.rd.pg.page).some(m=>m.kind==="bookmark")?"Remove the bookmark on this page":"Bookmark this page"}</button>
     ${bm.length?`<div class="rdlist">${bm.map(m=>`<div class="rdli rpgbmli" data-noauto><button class="btn sm" data-rdgo="${esc(m.id)}">p. ${m.pdf.page+1}</button><input class="wd-field" data-rpgbmname="${esc(m.id)}" value="${esc(m.name||"")}" aria-label="Bookmark name"><button class="ibtn" data-rddel="${esc(m.id)}" aria-label="Remove bookmark">✕</button></div>`).join("")}</div>`:`<p class="sub">Mark where you stopped. Press B on a page.</p>`}`;
-  return `<p class="rdstats">${rpgStats()}</p>${tabs}<div class="rdtabbody">${body}</div>`;
+  if(t==="audio")body=rdaHtml();
+  return `<p class="rdstats">${rpgStats()}</p>${rdDoneBar(b)}${tabs}<div class="rdtabbody">${body}</div>`;
 }
 function rpgWireSide(){
   const el=$("#rdSide");if(!el)return;
@@ -14511,7 +14529,7 @@ function rpgWire(){
   document.querySelectorAll("[data-rpgcol]").forEach(x=>x.onclick=()=>{P.color=x.dataset.rpgcol;document.querySelectorAll("[data-rpgcol]").forEach(y=>{const k=y.dataset.rpgcol===P.color;y.classList.toggle("on",k);y.setAttribute("aria-pressed",k)});if(P.picked)rpgRecolor(P.picked,P.color)});
   document.querySelectorAll("[data-rpgsize]").forEach(x=>x.onclick=async()=>{P.size=+x.dataset.rpgsize;document.querySelectorAll("[data-rpgsize]").forEach(y=>{const k=+y.dataset.rpgsize===P.size;y.classList.toggle("on",k);y.setAttribute("aria-pressed",k)});
     const m=P.picked&&S.rd.marks.find(y=>y.id===P.picked);if(m&&m.kind==="text")await rpgSave({...m,size:P.size},m)});
-  on("#rpgZo",()=>rpgZoom(-1));on("#rpgZi",()=>rpgZoom(1));on("#rpgFit",()=>rpgSetFit(!P.fit));on("#rpgUndo",rpgUndo);on("#rpgBm",rpgBookmark);
+  on("#rpgZo",()=>rpgZoom(-1));on("#rpgZi",()=>rpgZoom(1));on("#rpgFit",()=>rpgSetFit(!P.fit));on("#rpgUndo",rpgUndo);on("#rpgBm",rpgBookmark);on("#rpgDone",()=>rdToggleDone(S.rd.pg.page));
   on("#rpgSave",async()=>{const btn=$("#rpgSave");btn.disabled=true;btn.textContent="Writing the PDF…";
     try{const v=await xlPost(`/api/reader/books/${encodeURIComponent(b.id)}/export`,{});const a=document.createElement("a");a.href="/api/utilities/file/"+v.file;a.download="";document.body.append(a);a.click();a.remove();toast(`Saving to Downloads · ${v.marks} note${v.marks===1?"":"s"}`)}
     catch(e){toast(e.message||"Could not write the PDF")}btn.disabled=false;btn.textContent="Save PDF with notes"});
@@ -14551,7 +14569,7 @@ function rdSideHtml(){
   const t=S.rd.tab, short=(s,n)=>{s=String(s||"");return s.length>n?s.slice(0,n-1)+"…":s};
   const stats=`<p class="rdstats">${rdPct(b)}% read · ${lk.length} looked up${hl.length?` · ${hl.length} highlight${hl.length===1?"":"s"}`:""}</p>`;
   const pm=ms.filter(m=>m.kind==="par"), showPar=rdIsPar()||pm.length;
-  const tabs=`<div class="rdtabs" role="tablist">${[...(showPar?[["par","Translated"]]:[]),["look","Translations"],["hl","Highlights"],["notes","Notes"],["rb","Rhizome Box"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
+  const tabs=`<div class="rdtabs" role="tablist">${[...(showPar?[["par","Translated"]]:[]),["look","Translations"],["hl","Highlights"],["notes","Notes"],["audio","Audio"],["rb","Rhizome Box"]].map(([k,l])=>`<button role="tab" data-rdtab="${k}" aria-selected="${t===k}">${l}</button>`).join("")}</div>`;
   const chip=m=>`<span class="sub">${esc(rdChLabel(b,m.ch))}</span>`;
   let body="";
   if(t==="look"){const seen=new Map();for(const m of lk){const k=rdNorm(m.text);if(seen.has(k))seen.get(k).n++;else seen.set(k,{m,n:1})}
@@ -14561,7 +14579,9 @@ function rdSideHtml(){
   if(t==="hl")body=hl.length?`<div class="rdlist">${hl.map(m=>`<div class="rdli rdhli c-${esc(m.color||"yellow")}" data-noauto><span class="rdhlbar" aria-hidden="true"></span><div class="rdhlmain"><button class="rdlink" data-rdgo="${esc(m.id)}">${esc(short(m.text,220))}</button>${chip(m)}<textarea class="wd-field rdnote" data-rdnote="${esc(m.id)}" rows="1" placeholder="Add a note">${esc(m.note||"")}</textarea></div><button class="ibtn" data-rddel="${esc(m.id)}" aria-label="Remove highlight">✕</button></div>`).join("")}</div>`:`<p class="sub">Select words in the book, then pick a color.</p>`;
   if(t==="notes")body=`<div class="rdnew"><textarea class="wd-field rdnote" id="rdNoteNew" rows="3" placeholder="A note on ${esc(rdChLabel(b,S.rd.ch))}"></textarea><button class="btn sm primary" id="rdNoteAdd">Add note</button></div>
     ${nt.length?`<div class="rdlist">${nt.map(m=>`<div class="rdli rdnoteli" data-noauto>${m.kind==="highlight"?`<button class="rdlink rdq" data-rdgo="${esc(m.id)}">“${esc(short(m.text,160))}”</button>`:`<button class="rdlink" data-rdgo="${esc(m.id)}">${esc(rdChLabel(b,m.ch))}</button>`}<textarea class="wd-field rdnote" data-rdnote="${esc(m.id)}" rows="2">${esc(m.note||"")}</textarea><div class="row"><span class="sub">${new Date(m.at||0).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</span><button class="btn sm" data-rddel="${esc(m.id)}">${m.kind==="highlight"?"Remove highlight":"Delete"}</button></div></div>`).join("")}</div>`:`<p class="sub">Notes stay with this book.</p>`}`;
-  return stats+tabs+`<div class="rdtabbody">${body}</div>`;
+  if(t==="audio")body=rdaHtml();
+  const chDone=b.doneUnit==="chapter"?`<button class="btn sm rddone" id="rdChDone" aria-pressed="${rdIsDone(b,S.rd.ch)}">${rdIsDone(b,S.rd.ch)?"Chapter done":"Mark chapter done"}</button>`:"";
+  return stats+rdDoneBar(b)+chDone+tabs+`<div class="rdtabbody">${body}</div>`;
 }
 function rdDrawSide(){
   const el=$("#rdSide");if(!el)return;
@@ -14582,8 +14602,98 @@ function rdWireSide(){
     t.value="";t.blur();await rdPutMark({id:rdMarkId(),bookId:S.rd.book.id,kind:"note",ch:S.rd.ch,para:top?+top.dataset.p:0,text:"",note:v,at:Date.now(),deleted:false});rdDrawSide()};
   if(S.rd.tab==="look")rdDrawCur();
   if(S.rd.tab==="rb")rbDraw();
+  if(S.rd.tab==="audio")rdaWire();
+  const cd=$("#rdChDone");if(cd)cd.onclick=()=>rdToggleDone(S.rd.ch);
   if(rdIsPages())rpgWireSide();
 }
+/* ---------- Done: a page (a chapter in a book without pages) pressed done, and how much of the book that is ---------- */
+const rdIsDone=(b,n)=>!!b?.done?.includes(n);
+function rdDoneBar(b){if(!b?.doneTotal)return "";const u=b.doneUnit==="page"?"pages":"chapters";
+  return `<div class="rddonebar" id="rdDoneBar"><div class="rdprog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${b.donePct||0}" aria-label="Done"><i style="width:${b.donePct||0}%"></i></div><span class="sub">${b.done?.length||0} / ${b.doneTotal} ${u} done · ${b.donePct||0}%</span></div>`}
+function rdDoneBtn(){const b=S.rd.book, x=$("#rpgDone");if(!x||!b)return;const on=rdIsDone(b,S.rd.pg.page);x.setAttribute("aria-pressed",on);x.textContent=on?"Page done":"Mark page done"}
+async function rdToggleDone(n){
+  const b=S.rd.book;if(!b||!LOCALAPI)return;const on=!rdIsDone(b,n);
+  try{const m=await api("PUT",`/api/reader/books/${encodeURIComponent(b.id)}/done`,{n,done:on});
+    Object.assign(b,{done:m.done,donePct:m.donePct,doneTotal:m.doneTotal,doneUnit:m.doneUnit});if(S.rd.books)S.rd.books=S.rd.books.map(x=>x.id===m.id?m:x);
+    rdDoneBtn();rdDrawSide();
+    if(on){const u=m.doneUnit==="page"?"Page":"Chapter";toast(m.done.length===m.doneTotal?`Every ${m.doneUnit} done. The whole book!`:`${u} ${n+1} done · ${m.donePct}%`)}
+  }catch(e){toast("Couldn't save. Is the Desk server running?")}
+}
+document.addEventListener("keydown",e=>{ // D in Pages: this page done / not done
+  if(viewId()!=="reader"||!rdIsPages()||!$("#rpgCol")||$("#modal").firstChild)return;
+  const t=e.target.tagName;if(t==="INPUT"||t==="TEXTAREA"||t==="SELECT"||e.target.isContentEditable||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==="d"||e.key==="D"){e.preventDefault();rdToggleDone(S.rd.pg.page)}
+});
+
+/* ---------- Audio: the tracks of a Drive folder on this book (desk/reader_audio.py). One player for the Desk, so a redraw never stops the sound ---------- */
+const RDA={el:new Audio(),book:"",id:"",find:null,q:"",busy:false};
+RDA.el.preload="auto";
+const rdaFmt=s=>!isFinite(s)?"0:00":`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
+const rdaNo=t=>t.n==null?"":String(t.n).padStart(2,"0");
+function rdaTracks(){return S.rd.book?.audio?.tracks||[]}
+function rdaHtml(){
+  const b=S.rd.book, a=b?.audio;
+  if(!LOCALAPI)return `<p class="sub">Audio works in the Desk on the Mac.</p>`;
+  if(!a||RDA.find){const f=RDA.find;
+    let list="";
+    if(f?.loading)list=`<p class="sub">Looking through Google Drive…</p>`;
+    else if(f&&f.connected===false)list=`<p class="sub">${esc(f.error||"Google Drive is not connected.")}</p><button class="btn sm primary" id="rdaConnect">${f.connecting?"Waiting for Google…":"Connect Google Drive"}</button>`;
+    else if(f?.error)list=`<p class="sub">${esc(f.error)}</p>`;
+    else if(f)list=f.folders.length?`<div class="rdlist">${f.folders.map(x=>`<div class="rdli rdafold" data-noauto><div><b>${esc(x.name)}</b><span class="sub">${x.tracks} audio file${x.tracks===1?"":"s"}${x.score?" · fits this book":""}</span></div><button class="btn sm${x.score&&x===f.folders[0]?" primary":""}" data-rdause="${esc(x.id)}">${f.current===x.id?"In use":"Use"}</button></div>`).join("")}</div>`:`<p class="sub">No folder with audio ${f.q?`named like “${esc(f.q)}”`:"fits this book"}. Search by a word in the folder name.</p>`;
+    return `<div class="rda">${a?`<button class="btn sm" id="rdaBack">Back to the tracks</button>`:`<p class="sub">Put a textbook's recordings on this book: they come from a folder in your Google Drive, in number order.</p>`}
+      <div class="row rdafind"><input class="wd-field" id="rdaQ" placeholder="Folder name, e.g. Esperanto" value="${esc(RDA.q)}" aria-label="Search Drive folders"><button class="btn sm${f?"":" primary"}" id="rdaFind">Find audio in Drive</button></div>${list}</div>`}
+  const cur=a.tracks.find(t=>t.id===(RDA.book===b.id&&RDA.id?RDA.id:a.last))||a.tracks[0], playing=RDA.book===b.id&&RDA.id===cur.id&&!RDA.el.paused;
+  const rates=[0.7,0.8,0.9,1,1.1,1.2,1.5];
+  return `<div class="rda">
+    <div class="rdanow"><span class="sub">${esc(a.name)} · ${a.tracks.length} tracks</span><b class="rdatitle"><span class="rdano">${esc(rdaNo(cur))}</span>${esc(cur.title)}</b>
+      <div class="row rdactl"><button class="btn sm" id="rdaPrev" aria-label="Previous track">Prev</button><button class="btn sm primary" id="rdaPlay">${playing?"Pause":"Play"}</button><button class="btn sm" id="rdaNext" aria-label="Next track">Next</button>
+        <select class="wd-field" id="rdaRate" aria-label="Speed">${rates.map(r=>`<option value="${r}"${+a.rate===r?" selected":""}>${r}×</option>`).join("")}</select></div>
+      <input type="range" id="rdaSeek" min="0" max="1000" value="0" aria-label="Position"><span class="sub" id="rdaTime">0:00 / 0:00</span>
+      <label class="sub rdaauto"><input type="checkbox" id="rdaAuto"${a.auto?" checked":""}> Play the next track by itself</label></div>
+    <div class="rdlist rdatracks">${a.tracks.map(t=>`<button class="rdli rdatr${t.id===cur.id?" on":""}" data-rdatr="${esc(t.id)}" data-noauto${t.id===cur.id?' aria-current="true"':""}><span class="rdano">${esc(rdaNo(t))}</span><span>${esc(t.title)}</span></button>`).join("")}</div>
+    <div class="row"><button class="btn sm" id="rdaChange">Change folder</button><button class="btn sm" id="rdaOff">Remove audio</button></div></div>`;
+}
+async function rdaFind(){
+  const b=S.rd.book;if(!b)return;RDA.q=($("#rdaQ")?.value||"").trim();RDA.find={loading:true};rdDrawSide();
+  try{RDA.find=await api("GET",`/api/reader/books/${encodeURIComponent(b.id)}/audio/find?q=${encodeURIComponent(RDA.q)}`)}catch(e){RDA.find={error:"Couldn't reach the Desk server.",folders:[]}}
+  if(S.rd.book?.id===b.id)rdDrawSide();
+}
+async function rdaPick(t,play){
+  const b=S.rd.book;if(!b||!t)return;
+  if(RDA.book!==b.id||RDA.id!==t.id){RDA.book=b.id;RDA.id=t.id;RDA.el.src=`/api/reader/books/${encodeURIComponent(b.id)}/audio/${encodeURIComponent(t.id)}`;RDA.el.playbackRate=+b.audio.rate||1}
+  if(play)RDA.el.play().catch(()=>toast("Couldn't play this track. Is Google Drive connected?"));
+  b.audio.last=t.id;api("PUT",`/api/reader/books/${encodeURIComponent(b.id)}/audio`,{last:t.id}).catch(()=>{});
+  rdDrawSide();
+}
+function rdaStep(d){const ts=rdaTracks(), i=ts.findIndex(t=>t.id===(RDA.id||S.rd.book?.audio?.last));const n=ts[Math.max(0,Math.min(ts.length-1,(i<0?0:i)+d))];if(n)rdaPick(n,true)}
+function rdaWire(){
+  const b=S.rd.book;
+  const on=(sel,f)=>{const x=$(sel);if(x)x.onclick=f};
+  on("#rdaFind",rdaFind);on("#rdaBack",()=>{RDA.find=null;rdDrawSide()});on("#rdaChange",()=>{RDA.q="";rdaFind()});
+  const q=$("#rdaQ");if(q){q.onkeydown=e=>{e.stopPropagation();if(e.key==="Enter"){e.preventDefault();rdaFind()}}}
+  on("#rdaConnect",async()=>{try{await api("POST","/api/reader/drive/connect",{});toast("Allow Google Drive in the browser, then press Find again")}catch(e){toast("Couldn't start the connection")}});
+  document.querySelectorAll("[data-rdause]").forEach(x=>x.onclick=async()=>{x.disabled=true;x.textContent="Adding…";
+    try{const m=await api("POST",`/api/reader/books/${encodeURIComponent(b.id)}/audio`,{folder:x.dataset.rdause});b.audio=m.audio;RDA.find=null;if(RDA.book===b.id){RDA.el.pause();RDA.id=""}toast(`${m.audio.tracks.length} tracks added`)}
+    catch(e){toast("Couldn't take the audio from this folder");x.disabled=false;x.textContent="Use"}rdDrawSide()});
+  on("#rdaOff",async()=>{if(!confirm("Take the audio off this book? The files in Drive stay as they are."))return;
+    try{await api("POST",`/api/reader/books/${encodeURIComponent(b.id)}/audio`,{off:true});if(RDA.book===b.id){RDA.el.pause();RDA.el.removeAttribute("src");RDA.id=""}b.audio=null;rdDrawSide()}catch(e){toast("Couldn't remove")}});
+  if(!b?.audio)return;
+  const cur=()=>rdaTracks().find(t=>t.id===(RDA.book===b.id&&RDA.id?RDA.id:b.audio.last))||rdaTracks()[0];
+  on("#rdaPlay",()=>{if(RDA.book===b.id&&RDA.id&&!RDA.el.paused){RDA.el.pause();return}if(RDA.book===b.id&&RDA.id===cur().id){RDA.el.play().catch(()=>{});return}rdaPick(cur(),true)});
+  on("#rdaPrev",()=>rdaStep(-1));on("#rdaNext",()=>rdaStep(1));
+  document.querySelectorAll("[data-rdatr]").forEach(x=>x.onclick=()=>rdaPick(rdaTracks().find(t=>t.id===x.dataset.rdatr),true));
+  const r=$("#rdaRate");if(r)r.onchange=()=>{b.audio.rate=+r.value;RDA.el.playbackRate=+r.value;api("PUT",`/api/reader/books/${encodeURIComponent(b.id)}/audio`,{rate:+r.value}).catch(()=>{})};
+  const au=$("#rdaAuto");if(au)au.onchange=()=>{b.audio.auto=au.checked;api("PUT",`/api/reader/books/${encodeURIComponent(b.id)}/audio`,{auto:au.checked}).catch(()=>{})};
+  const sk=$("#rdaSeek");if(sk)sk.oninput=()=>{if(RDA.book===b.id&&RDA.el.duration)RDA.el.currentTime=sk.value/1000*RDA.el.duration};
+  rdaTick();
+}
+function rdaTick(){const sk=$("#rdaSeek"), tm=$("#rdaTime");if(!sk||RDA.book!==S.rd.book?.id)return;const d=RDA.el.duration||0, c=RDA.el.currentTime||0;
+  if(document.activeElement!==sk)sk.value=d?Math.round(c/d*1000):0;if(tm)tm.textContent=`${rdaFmt(c)} / ${rdaFmt(d)}`}
+RDA.el.addEventListener("timeupdate",rdaTick);RDA.el.addEventListener("loadedmetadata",rdaTick);
+["play","pause"].forEach(ev=>RDA.el.addEventListener(ev,()=>{const p=$("#rdaPlay");if(p&&RDA.book===S.rd.book?.id)p.textContent=RDA.el.paused?"Play":"Pause"}));
+RDA.el.addEventListener("ended",()=>{const b=S.rd.book;if(b?.id===RDA.book&&b.audio?.auto){const ts=rdaTracks(), i=ts.findIndex(t=>t.id===RDA.id);if(i>=0&&i<ts.length-1)rdaPick(ts[i+1],true)}});
+window.addEventListener("hashchange",()=>{if(RDA.book&&!(viewId()==="reader"&&rdBookId()===RDA.book))RDA.el.pause()}); // leaving the book stops the sound
+
 /* keys in a book: ← → turn the chapter, Esc closes the translation */
 document.addEventListener("keydown",e=>{
   if(viewId()!=="reader"||!rdBookId()||!$("#rdBody")||$("#modal").firstChild)return;
