@@ -14177,7 +14177,13 @@ function rpgGoPage(n,y,smooth){
   const r=el.getBoundingClientRect();const off=rpgBarH()+rpgTabsH()+12; // Fit: the page sits just under the sticky bar, as the snap puts it
   window.scrollTo({top:window.scrollY+r.top+(y||0)*r.height-(y?innerHeight/3:off),behavior:smooth?"smooth":"auto"});
   P.page=n;const g=$("#rpgGo");if(g)g.value=n+1;
+  rpgPageUi(n); // ← → and the page box set P.page first, so the scroll tracker sees no change: refresh the buttons here
   clearTimeout(S.rd.pgPosT);S.rd.pgPosT=setTimeout(rpgSavePos,1200);
+}
+/* the bar's buttons that belong to one page (Done, Bookmark) and the side stats follow the page on screen */
+function rpgPageUi(n){
+  const bm=$("#rpgBm");if(bm)bm.setAttribute("aria-pressed",rpgMarks(n).some(m=>m.kind==="bookmark"));
+  rdDoneBtn();const st=$("#rdSide .rdstats");if(st)st.textContent=rpgStats();
 }
 /* the page whose top half is on screen is "this page": saved a little after the scrolling stops */
 function rpgTrack(){
@@ -14185,10 +14191,8 @@ function rpgTrack(){
   const els=[...document.querySelectorAll("#rpgCol .rpgpage")], el=els.find(x=>x.getBoundingClientRect().bottom>innerHeight*.4)||els[0];if(!el)return;
   const n=+el.dataset.pg;if(n===P.page)return;
   P.page=n;const g=$("#rpgGo");if(g&&document.activeElement!==g)g.value=n+1;
-  const bm=$("#rpgBm");if(bm)bm.setAttribute("aria-pressed",rpgMarks(n).some(m=>m.kind==="bookmark"));
-  rdDoneBtn();
+  rpgPageUi(n);
   clearTimeout(S.rd.pgPosT);S.rd.pgPosT=setTimeout(rpgSavePos,1200);
-  const st=$("#rdSide .rdstats");if(st)st.textContent=rpgStats();
 }
 async function rpgSavePos(){
   const b=S.rd.book, P=S.rd.pg;if(!b||!LOCALAPI||!P.info||!$("#rpgCol"))return;
