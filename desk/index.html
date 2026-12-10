@@ -14339,6 +14339,7 @@ async function rpgUp(e){
   if(P.picked){const was=P.picked;P.picked=null;rpgMkBar(null);const om=S.rd.marks.find(x=>x.id===was);if(om?.pdf)rpgDraw(om.pdf.page)}
   if(a.kind==="words"&&a.a>=0){
     const lo=Math.min(a.a,a.z), hi=Math.max(a.a,a.z), rects=rpgRects(ws,lo,hi), text=rpgText(ws,lo,hi);rpgDrawSel(n,null);
+    if(a.tool==="select"&&a.moved&&ws[lo]?.l!==ws[hi]?.l){const r=rpgBox(a.start,l);if(r[2]>=.01&&r[3]>=.006){rpgDrawSel(n,[r]);rdAreaRead(n,r);return}} // more than one line (a word list, two columns): read the box itself
     if(a.tool==="select"){if(a.moved){rpgDrawSel(n,rects);rpgSelBar({n,a:lo,z:hi,rects,text},e)}rpgLookup(n,lo,hi);return}
     await rpgAddMark(a.tool,n,{rects,a:lo,z:hi},text);return;
   }
@@ -14665,7 +14666,15 @@ function rdTopWire(){
 }
 
 /* ---------- Read area: a box dragged on the page is read by Vision on this Mac, then every line can be looked up ---------- */
+/* a box grows to take in every word it cuts, so no line comes back half read ("TunI" for nun) */
+function rpgSnapBox(n,r){
+  const ws=S.rd.pg.words[n]||[];let [x0,y0,x1,y1]=[r[0],r[1],r[0]+r[2],r[1]+r[3]];
+  for(const w of ws){const [x,y,ww,hh]=w.r, cx=x+ww/2, cy=y+hh/2;
+    if(cx>=r[0]&&cx<=r[0]+r[2]&&cy>=r[1]&&cy<=r[1]+r[3]||(x<r[0]+r[2]&&x+ww>r[0]&&y<r[1]+r[3]&&y+hh>r[1]&&Math.min(x+ww,r[0]+r[2])-Math.max(x,r[0])>ww*.3)){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+ww);y1=Math.max(y1,y+hh)}}
+  const p=.004;return [Math.max(0,x0-p),Math.max(0,y0-p),Math.min(1,x1+p)-Math.max(0,x0-p),Math.min(1,y1+p)-Math.max(0,y0-p)].map(v=>+v.toFixed(4));
+}
 async function rdAreaRead(n,rect){
+  rect=rpgSnapBox(n,rect);rpgDrawSel(n,[rect]);
   const b=S.rd.book;const cur={id:"area",mode:"area",n,rect,busy:true,lines:[],text:""};S.rd.cur=cur;S.rd.tab="look";rdDrawSide();rdDrawCur();
   try{const r=await api("POST",`/api/reader/books/${encodeURIComponent(b.id)}/area`,{page:n,rect,lang:rdStudy(b)});cur.lines=r.lines||[];cur.text=r.text||""}
   catch(e){cur.err="Couldn't read this area. Try a slightly bigger box."}
@@ -14699,7 +14708,8 @@ function rdAreaWord(t){const m=t.match(/^([A-Za-zÀ-ɏ][A-Za-zÀ-ɏ'’\- ]*?)\s
 async function rdFreeLookup(text,area,sent){
   const b=S.rd.book;text=String(text||"").trim();if(!text||text.length>600)return;
   const lang=rdLangFor(text), word=!sent&&rdIsWord(text,lang)&&text.split(/\s+/).length<=4;
-  const cur={id:rdMarkId(),bookId:b.id,kind:"lookup",pdf:{page:area.n,rects:[area.rect]},text,context:area.text.slice(0,400),lang,mode:word?"word":"sent",busy:true,back:area};
+  const ln=(area.lines||[]).find(l=>l.t.includes(text)), at=ln?.r?[ln.r.map(v=>+(+v).toFixed(4))]:null; // the line it came from, never the whole box (it would catch every tap)
+  const cur={id:rdMarkId(),bookId:b.id,kind:"lookup",...(at?{pdf:{page:area.n,rects:at}}:{}),text,context:area.text.slice(0,400),lang,mode:word?"word":"sent",busy:true,back:area};
   S.rd.cur=cur;rdDrawCur();
   try{
     if(word){const i=await api("POST","/api/cards/lookup",{term:text,context:"",lang});

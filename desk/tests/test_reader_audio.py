@@ -124,3 +124,13 @@ class StudyAndSearch(unittest.TestCase):
         fix = lambda t: t.translate(reader_pages.EO_FIX)
         self.assertEqual(reader_pages._fix_line("ankau ～も", "ankaŭ", fix), "ankaŭ ～も")
         self.assertEqual(reader_pages._fix_line("ciam いつも", "êiam", fix), "ĉiam いつも")
+
+
+class PageWords(unittest.TestCase):
+    def test_columns_split_and_accents_from_cards(self):
+        import reader_pages
+        ws = [{"t": "fartas", "r": [.04, .5, .06, .015], "l": 0}, {"t": "体", "r": [.17, .5, .02, .015], "l": 0},
+              {"t": "ja", "r": [.45, .5, .02, .015], "l": 0}, {"t": "vi", "r": [.04, .52, .02, .015], "l": 1}]
+        self.assertEqual([w["l"] for w in reader_pages.split_columns(ws)], [0, 1, 2, 3])
+        fix = reader_pages.spell_fixer(["ĉiam", "ĉar", "ankaŭ"])
+        self.assertEqual(fix("Ciam iam car ankau ja"), "Ĉiam ĉiam ĉar ankaŭ ja")

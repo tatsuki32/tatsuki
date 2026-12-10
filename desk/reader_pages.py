@@ -197,6 +197,42 @@ def ocr(book_id, n, lang):
     return out
 
 
+def known_terms(lang):
+    """The person's own cards in this language: words they already know the spelling of."""
+    lang = str(lang or "")
+    if not lang:
+        return []
+    try:
+        with open(os.path.join(os.environ.get("DESK_DATA_DIR") or os.path.join(ROOT, "data"), "cards.json"), encoding="utf-8") as f:
+            cs = json.load(f)
+    except (OSError, ValueError):
+        return []
+    cs = cs.values() if isinstance(cs, dict) else cs
+    return [c.get(k) for c in cs if isinstance(c, dict) and not c.get("deleted") and (c.get("lang") or "en") == lang
+            for k in ("term", "lemma")]
+
+
+def spell_fixer(known):
+    """"Ciam" -> "ĉiam", "car" -> "ĉar": a word Vision read without its accents takes the spelling of the person's card
+    when only the accents (and dropped hat letters) differ."""
+    spell = {}
+    for t in known or ():
+        if isinstance(t, str) and t.strip() and " " not in t.strip():
+            spell.setdefault(_bare(t), t.strip())
+            spell.setdefault("~" + _bare(t)[1:], t.strip())  # Vision often drops a first ĉ/ĝ entirely: "iam" for ĉiam
+    def fix_word(m):
+        w = m.group(0)
+        k = spell.get(_bare(w))
+        if not k and len(w) >= 3:
+            k = spell.get("~" + _bare(w))
+            if k and not re.match(r"[ĉĝĥĵŝŭĈĜĤĴŜŬ]", k):
+                k = None
+        if not k or k == w or k.lower() == w.lower():
+            return w
+        return k[0].upper() + k[1:] if w[:1].isupper() else k
+    return lambda t: re.sub(r"[A-Za-zÀ-ɏ~]{2,}", fix_word, t)
+
+
 def _fix_line(base, latin, fix):
     """One line of the Japanese-first pass with its Latin words spelled as the Latin-first pass read them."""
     alt = {}
@@ -250,19 +286,9 @@ def read_area(book_id, n, rect, lang, known=()):
         if t:
             lines.append({"t": t, "r": [round(x + lx * w, 4), round(y + ly * h, 4), round(lw * w, 4), round(lh * h, 4)]})
     lines = pair_rows(lines)
-    if known:  # the person's own cards know the spelling: "Ciam" -> "ĉiam" when only the accents differ
-        spell = {}
-        for t in known:
-            if isinstance(t, str) and " " not in t.strip():
-                spell.setdefault(_bare(t), t.strip())
-        def fix_word(m):
-            w = m.group(0)
-            k = spell.get(_bare(w))
-            if not k or k == w or _bare(k) != _bare(w) or k.lower() == w.lower():
-                return w
-            return k[0].upper() + k[1:] if w[:1].isupper() and m.start() == 0 else k
-        for l in lines:
-            l["t"] = re.sub(r"[A-Za-zÀ-ɏ]{2,}", fix_word, l["t"])
+    fix = spell_fixer(known or known_terms(lang))
+    for l in lines:
+        l["t"] = fix(l["t"])
     return 200, {"lines": lines, "text": "\n".join(l["t"] for l in lines)}
 
 
@@ -293,28 +319,55 @@ def pair_rows(lines):
     return out
 
 
+WORDS_V = 2  # 2: lines split where the columns of a word list part
+
+
+def split_columns(ws):
+    """A line of the page that crosses a wide empty gap is two lines ("fartas 体調が〜である | ja まったく"): a drag
+    then stays in its own column. Words keep their order; only the line numbers change."""
+    out, last, line, prev = [], None, -1, None
+    for w in ws:
+        x, y, ww, hh = (w.get("r") or [0, 0, 0, 0])[:4]
+        if w.get("l") != last or prev is None or x - (prev[0] + prev[2]) > max(.03, 2.5 * max(hh, prev[3])) or x < prev[0] - .02:
+            line += 1
+        last, prev = w.get("l"), (x, y, ww, hh)
+        out.append({**w, "l": line})
+    return out
+
+
 def words(book_id, n):
     """GET /api/reader/books/<id>/page/<n>/words → {words: [{t, r: [x, y, w, h], l: line}]}; kept next to the pictures."""
     code, v = _page_no(book_id, n)
     if code != 200:
         return code, v
     cache = os.path.join(PAGES, book_id, f"{n}.words.json")
+    book = reader.read_book(book_id) or {}
     try:
         if os.path.getmtime(cache) >= max(os.path.getmtime(_pdf(book_id)), os.path.getmtime(SOURCE)):  # a newer helper reads again
             with open(cache, encoding="utf-8") as f:
-                return 200, json.load(f)
+                got = json.load(f)
+            if got.get("ocr") and not book.get("ocrAll"):  # read by Vision before the book-wide rule existed
+                reader.mark_ocr_all(book_id)
+            if got.get("v") == WORDS_V and (got.get("ocr") or not book.get("ocrAll")):
+                return 200, got
     except (OSError, ValueError):
         pass
     try:
         out = json.loads(_run(["words", _pdf(book_id), str(n)]))
-        book = reader.read_book(book_id) or {}
-        if (not out.get("words") and book.get("scanned")) or bad_layer(out.get("words") or []):
-            out = ocr(book_id, n, book.get("lang"))  # a scan, or a text layer with its words run together: Vision reads it
+        bad = bad_layer(out.get("words") or [])
+        if bad and not book.get("ocrAll"):  # one page with a broken text layer: the whole book's layer is not trusted
+            reader.mark_ocr_all(book_id)
+        if (not out.get("words") and book.get("scanned")) or bad or book.get("ocrAll"):
+            lang = book.get("studyLang") or book.get("lang")
+            out = ocr(book_id, n, lang)  # Vision reads it, the learned language second
+            fix = spell_fixer(known_terms(lang))
+            out["words"] = [{**w, "t": fix(w["t"])} if LATIN.search(w.get("t") or "") else w for w in out.get("words") or []]
     except Unavailable as e:
         return 503, {"error": str(e)}
     except (ValueError, subprocess.SubprocessError) as e:
         return 400, {"error": str(e) or "Could not read this page"}
-    out = {"words": [w for w in out.get("words") or [] if isinstance(w, dict) and w.get("t")], **({"ocr": True} if out.get("ocr") else {})}
+    out = {"v": WORDS_V, "words": split_columns([w for w in out.get("words") or [] if isinstance(w, dict) and w.get("t")]),
+           **({"ocr": True} if out.get("ocr") else {})}
     try:
         os.makedirs(os.path.dirname(cache), mode=0o700, exist_ok=True)
         with open(cache, "w", encoding="utf-8") as f:

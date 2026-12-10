@@ -639,6 +639,17 @@ def get(book_id):
     return (200, {**meta(b), "chapters_full": b.get("chapters") or []}) if b else (404, {"error": "not found"})
 
 
+def mark_ocr_all(book_id):
+    """Pages: the PDF's own text layer was found broken on one page, so Vision reads every page of this book."""
+    try:
+        b = read_book(book_id)
+    except ValueError:
+        return
+    if b and not b.get("ocrAll"):
+        b["ocrAll"] = True
+        _write(_path(book_id), {k: v for k, v in b.items() if k != "id"})
+
+
 def set_pos(book_id, rec):
     try:
         b = read_book(book_id)
