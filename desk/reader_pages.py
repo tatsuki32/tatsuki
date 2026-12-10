@@ -197,6 +197,102 @@ def ocr(book_id, n, lang):
     return out
 
 
+def _fix_line(base, latin, fix):
+    """One line of the Japanese-first pass with its Latin words spelled as the Latin-first pass read them."""
+    alt = {}
+    for w in latin.split():
+        alt.setdefault(_bare(fix(w)), re.sub(r"^\W+|\W+$", "", fix(w)))
+    out = []
+    for w in base.split(" "):
+        k = _bare(w)
+        if LATIN.search(w) and k in alt and alt[k]:
+            m = re.match(r"^(\W*).*?(\W*)$", w, re.S)
+            w = m.group(1) + alt[k] + m.group(2)
+        out.append(fix(w) if LATIN.search(w) else w)
+    return " ".join(out)
+
+
+def read_area(book_id, n, rect, lang, known=()):
+    """POST /api/reader/books/<id>/area {page, rect, lang}: the text in a boxed area of a page, read by Vision on this
+    Mac (nothing is sent). Japanese first for the Japanese, then the study language first for the accents."""
+    code, v = _page_no(book_id, n)
+    if code != 200:
+        return code, v
+    try:
+        x, y, w, h = [max(0.0, min(1.0, float(t))) for t in rect]
+    except (TypeError, ValueError):
+        return 400, {"error": "Box an area of the page"}
+    w, h = min(w, 1 - x), min(h, 1 - y)
+    if w < .01 or h < .005:
+        return 400, {"error": "Box an area of the page"}
+    lang = str(lang or "")
+    box = ",".join(f"{t:.4f}" for t in (x, y, w, h))
+    fix = (lambda t: t.translate(EO_FIX)) if lang == "eo" else (lambda t: t)
+    try:
+        with _ocr_lock:
+            first = json.loads(_run(["ocrbox", _pdf(book_id), str(n), box, "ja-JP,en-US"], timeout=60)).get("lines") or []
+            second = []
+            if lang not in ("ja", "zh", "ko") and any(LATIN.search(l.get("t", "")) for l in first):
+                head = VISION_LANGS.get(lang, "en-US") if lang != "eo" else "en-US"
+                second = json.loads(_run(["ocrbox", _pdf(book_id), str(n), box, ",".join(dict.fromkeys([head, "en-US"]))], timeout=60)).get("lines") or []
+    except Unavailable as e:
+        return 503, {"error": str(e)}
+    except (ValueError, subprocess.SubprocessError):
+        return 400, {"error": "Could not read this area"}
+    lines = []
+    for l in first:
+        t = l.get("t") or ""
+        lx, ly, lw, lh = l.get("r") or [0, 0, 0, 0]
+        cy = ly + lh / 2
+        twin = [o for o in second if (o.get("r") or [0, 0, 0, 0])[1] <= cy <= sum((o.get("r") or [0, 0, 0, 0])[1::2])]
+        t = _fix_line(t, " ".join(o.get("t") or "" for o in twin), fix)
+        t = " ".join(t.split())
+        if t:
+            lines.append({"t": t, "r": [round(x + lx * w, 4), round(y + ly * h, 4), round(lw * w, 4), round(lh * h, 4)]})
+    lines = pair_rows(lines)
+    if known:  # the person's own cards know the spelling: "Ciam" -> "ĉiam" when only the accents differ
+        spell = {}
+        for t in known:
+            if isinstance(t, str) and " " not in t.strip():
+                spell.setdefault(_bare(t), t.strip())
+        def fix_word(m):
+            w = m.group(0)
+            k = spell.get(_bare(w))
+            if not k or k == w or _bare(k) != _bare(w) or k.lower() == w.lower():
+                return w
+            return k[0].upper() + k[1:] if w[:1].isupper() and m.start() == 0 else k
+        for l in lines:
+            l["t"] = re.sub(r"[A-Za-zÀ-ɏ]{2,}", fix_word, l["t"])
+    return 200, {"lines": lines, "text": "\n".join(l["t"] for l in lines)}
+
+
+def pair_rows(lines):
+    """A word list is two columns: the word and its meaning sit on the same height. Lines whose middles are at the
+    same height become one row, left to right ("ankaŭ  ～も")."""
+    rows = []
+    for l in sorted(lines, key=lambda l: l["r"][1] + l["r"][3] / 2):
+        cy, h = l["r"][1] + l["r"][3] / 2, l["r"][3]
+        row = next((r for r in rows if abs(r["cy"] - cy) < min(r["h"], h) * 0.55), None)
+        if row:
+            row["parts"].append(l)
+        else:
+            rows.append({"cy": cy, "h": h, "parts": [l]})
+    latin = lambda t: len(LATIN.findall(t)) > len(re.findall(r"[\u3040-\u30ff\u3400-\u9fff]", t))
+    out = []
+    for r in rows:
+        ps, groups = sorted(r["parts"], key=lambda l: l["r"][0]), []
+        for p in ps:  # a word in Latin letters takes the Japanese just right of it; anything else stays its own line
+            if groups and len(groups[-1]) == 1 and latin(groups[-1][0]["t"]) and not latin(p["t"]):
+                groups[-1].append(p)
+            else:
+                groups.append([p])
+        for g in groups:
+            x0, y0 = min(p["r"][0] for p in g), min(p["r"][1] for p in g)
+            x1, y1 = max(p["r"][0] + p["r"][2] for p in g), max(p["r"][1] + p["r"][3] for p in g)
+            out.append({"t": "  ".join(p["t"] for p in g), "r": [x0, y0, round(x1 - x0, 4), round(y1 - y0, 4)]})
+    return out
+
+
 def words(book_id, n):
     """GET /api/reader/books/<id>/page/<n>/words → {words: [{t, r: [x, y, w, h], l: line}]}; kept next to the pictures."""
     code, v = _page_no(book_id, n)

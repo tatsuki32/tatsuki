@@ -76,7 +76,27 @@ def meta(book):
             "pos": pos, "progress": round(min(1, (int(pos["page"]) + 1) / int(book["pages"])), 3) if pos.get("page") is not None and book.get("pages")
             else round(before / total, 3) if total else 0, "pages": book.get("pages") or 0, "scanned": bool(book.get("scanned")), "addedAt": book.get("addedAt") or 0,
             "lastReadAt": book.get("lastReadAt") or 0, "words": book.get("words") or 0, "file": book.get("file") or "",
-            "rbPage": book.get("rbPage") or "", **done_info(book), "audio": audio_info(book)}
+            "rbPage": book.get("rbPage") or "", **done_info(book), "audio": audio_info(book),
+            "studyLang": book.get("studyLang") or "", "studySuggest": study_suggest(book)}
+
+
+# the language a textbook teaches, said in its (Japanese) title: "エスペラント語 ニューエクスプレス" teaches Esperanto
+STUDY_HINTS = {"エスペラント": "eo", "esperanto": "eo", "セルビア": "sr", "クロアチア": "hr", "ロシア": "ru", "ドイツ": "de", "フランス": "fr",
+               "スペイン": "es", "イタリア": "it", "ポルトガル": "pt", "ベトナム": "vi", "インドネシア": "id", "ギリシャ": "el", "ポーランド": "pl",
+               "オランダ": "nl", "トルコ": "tr", "チェコ": "cs", "ブルガリア": "bg", "タイ語": "th", "アラビア": "ar", "ジョージア": "ka",
+               "ウクライナ": "uk", "中国語": "zh", "韓国語": "ko", "英語": "en"}
+
+
+def study_suggest(book):
+    """The language words picked in this book are read in, when the title says it (otherwise the book's own)."""
+    if book.get("studyLang"):
+        return ""
+    import unicodedata
+    t = unicodedata.normalize("NFKC", book.get("title") or "").lower()  # a file name from macOS keeps ペ as ヘ + ゜
+    for k, v in STUDY_HINTS.items():
+        if k.lower() in t and v != (book.get("lang") or ""):
+            return v
+    return ""
 
 
 def done_units(book):
@@ -660,6 +680,12 @@ def edit(book_id, rec):
     if "lang" in rec and str(rec["lang"] or "").split("-")[0].lower() in BOOK_LANGS:
         b["lang"] = str(rec["lang"]).split("-")[0].lower()
         b["langSure"] = True  # the person chose it (or confirmed the guess)
+    if "studyLang" in rec:  # the language this book teaches: picked words are read and sent to Anki in it
+        v = str(rec["studyLang"] or "").split("-")[0].lower()
+        if v in BOOK_LANGS:
+            b["studyLang"] = v
+        elif not v:
+            b.pop("studyLang", None)
     b["updatedAt"] = now_ms()
     _write(_path(book_id), {k: v for k, v in b.items() if k != "id"})
     return 200, meta(b)

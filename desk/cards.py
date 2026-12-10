@@ -42,7 +42,9 @@ ENRICH_BATCH = 20
 TERM_MAX = 80
 CONTEXT_MAX = 400
 LANG_NAMES = {"en": "English", "ja": "Japanese", "ru": "Russian", "es": "Spanish", "fr": "French", "de": "German", "vi": "Vietnamese",
-              "zh": "Chinese", "ko": "Korean", "it": "Italian", "pt": "Portuguese", "id": "Indonesian", "th": "Thai", "ar": "Arabic"}
+              "zh": "Chinese", "ko": "Korean", "it": "Italian", "pt": "Portuguese", "id": "Indonesian", "th": "Thai", "ar": "Arabic",
+              "eo": "Esperanto", "sr": "Serbian", "hr": "Croatian", "uk": "Ukrainian", "pl": "Polish", "nl": "Dutch", "tr": "Turkish",
+              "el": "Greek", "cs": "Czech", "bg": "Bulgarian", "ka": "Georgian"}
 _DICT_LOCK = threading.Lock()
 
 SYSTEM = """You are a dictionary for a language learner whose first language is Japanese and who also reads English.

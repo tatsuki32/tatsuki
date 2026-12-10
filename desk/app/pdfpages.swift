@@ -8,6 +8,8 @@
 //                                                  measured from the top left of the page as it is seen
 //   pdfpages ocr <pdf> <page> <langs>           → the same {"words":…} for a scan, read by Vision on this Mac
 //                                                  (<langs> like "ja-JP,en-US"; nothing leaves the Mac)
+//   pdfpages ocrbox <pdf> <page> <x,y,w,h> <langs> → {"lines":[{"t":"line","r":[x,y,w,h]}]} for one area of the page
+//                                                  (x y w h from 0 to 1, top left), drawn sharp and read by Vision
 //   pdfpages export <pdf> <marks.json> <out>    → a copy with the marks as PDF annotations (the original is not touched)
 // Exit 2: the PDF is locked with a password. Exit 1: it cannot be opened or written. Only <png> and <out> are written.
 import Cocoa
@@ -191,6 +193,36 @@ case "ocr":
         }
     }
     out(["words": words, "ocr": true])
+
+case "ocrbox":
+    // The area the person boxed on the page: drawn about 2400 px wide for itself (small print gets big), read line by line.
+    guard args.count >= 6, let n = Int(args[3]), let page = doc.page(at: n) else { fail(1) }
+    let box = args[4].split(separator: ",").compactMap { Double($0) }
+    guard box.count == 4, box[2] > 0.005, box[3] > 0.005 else { fail(1) }
+    let v = View(page)
+    let bw = max(1, v.size.width * CGFloat(box[2]))
+    let k = min(12, max(2, 2400 / bw))
+    let img = page.thumbnail(of: CGSize(width: v.size.width * k, height: v.size.height * k), for: .cropBox)
+    guard let full = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { fail(1) }
+    let W = CGFloat(full.width), H = CGFloat(full.height)
+    let crop = CGRect(x: CGFloat(box[0]) * W, y: CGFloat(box[1]) * H, width: CGFloat(box[2]) * W, height: CGFloat(box[3]) * H).integral
+        .intersection(CGRect(x: 0, y: 0, width: W, height: H))
+    guard !crop.isEmpty, let cg = full.cropping(to: crop) else { fail(1) }
+    let req = VNRecognizeTextRequest()
+    req.recognitionLevel = .accurate
+    req.usesLanguageCorrection = false
+    req.recognitionLanguages = args[5].split(separator: ",").map(String.init)
+    do { try VNImageRequestHandler(cgImage: cg, options: [:]).perform([req]) } catch { fail(1) }
+    let obs = (req.results ?? []).sorted { a, b in
+        abs(a.boundingBox.midY - b.boundingBox.midY) > min(a.boundingBox.height, b.boundingBox.height) * 0.5
+            ? a.boundingBox.midY > b.boundingBox.midY : a.boundingBox.minX < b.boundingBox.minX }
+    var lines: [[String: Any]] = []
+    for o in obs {
+        guard let c = o.topCandidates(1).first else { continue }
+        let bb = o.boundingBox
+        lines.append(["t": c.string, "r": [r4(bb.minX), r4(1 - bb.maxY), r4(bb.width), r4(bb.height)]])
+    }
+    out(["lines": lines])
 
 case "export":
     guard args.count >= 5, let data = FileManager.default.contents(atPath: args[3]),

@@ -79,3 +79,48 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StudyAndSearch(unittest.TestCase):
+    def test_study_language_is_suggested_and_saved(self):
+        import unicodedata
+        code, out = reader.add_text("Saluton.", unicodedata.normalize("NFD", "エスペラント語 ニューエクスプレス"), "", "ja")
+        self.assertEqual(out["studySuggest"], "eo")  # a macOS file name keeps ペ as ヘ + ゜
+        code, m = reader.edit(out["id"], {"studyLang": "eo"})
+        self.assertEqual((m["studyLang"], m["studySuggest"]), ("eo", ""))
+        code, m = reader.edit(out["id"], {"studyLang": "xx"})
+        self.assertEqual(m["studyLang"], "eo")
+        code, m = reader.edit(out["id"], {"studyLang": ""})
+        self.assertEqual(m["studyLang"], "")
+
+    def test_search_sends_only_the_typed_words(self):
+        import io
+        import json
+        import reader_search
+        sent = {}
+
+        class R(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def opener(req, timeout=0):
+            sent["body"] = json.loads(req.data)
+            ans = {"understood": "saluton", "items": [{"term": "saluton", "reading": "サルートン", "meaning_ja": "こんにちは",
+                   "meaning_en": "hello", "pos": "interjection", "example": "Saluton, Maria!", "example_ja": "こんにちは、マリア！", "note": ""}]}
+            return R(json.dumps({"content": [{"type": "text", "text": json.dumps(ans)}]}).encode())
+
+        code, out = reader_search.search({"q": " サルートン ", "lang": "eo", "to": "eo"}, key="k", opener=opener)
+        self.assertEqual(code, 200)
+        self.assertEqual(out["items"][0]["term"], "saluton")
+        self.assertIn("Typed: サルートン", sent["body"]["messages"][0]["content"])
+        self.assertIn("Esperanto", sent["body"]["messages"][0]["content"])
+        self.assertEqual(reader_search.search({"q": "  "}, key="k", opener=opener)[0], 400)
+
+    def test_area_line_keeps_latin_accents(self):
+        import reader_pages
+        fix = lambda t: t.translate(reader_pages.EO_FIX)
+        self.assertEqual(reader_pages._fix_line("ankau ～も", "ankaŭ", fix), "ankaŭ ～も")
+        self.assertEqual(reader_pages._fix_line("ciam いつも", "êiam", fix), "ĉiam いつも")

@@ -88,6 +88,7 @@ import card_media  # flashcard photos from Wikimedia Commons (desk/card_media.py
 import reader
 import reader_pages  # Reader "Pages": a PDF as printed, with notes written on top (app/pdfpages.swift)
 import reader_drive  # Reader: books picked from Google Drive (read only, the Transcribe connection)
+import reader_search  # Reader: the look-up box (typed words only, to Claude Haiku)
 import reader_audio  # Reader: audio tracks from a Google Drive folder on a book (read only)
 import langbook  # every word and sentence looked up -> one private Rhizome Box page per language pair, nightly
 import reader_notes  # Reader: the Rhizome Box page beside a book (its own key; the page never sees it)
@@ -2210,6 +2211,18 @@ class Handler(BaseHTTPRequestHandler):
         if step[0] == "reader":
             if method == "POST" and step[1:] == ["books"]:
                 return self.send(*reader.add_text(rec.get("text"), rec.get("title") or "", rec.get("author") or "", rec.get("lang") or ""))
+            if method == "POST" and len(step) == 4 and step[1] == "books" and step[3] == "area":  # a boxed area read by Vision (Mac only)
+                try:
+                    page = int(rec.get("page"))
+                except (TypeError, ValueError):
+                    return self.send(400, {"error": "Which page?"})
+                lang = str(rec.get("lang") or "")[:8]
+                cs = load_locked("cards")
+                known = [c.get(k) for c in (cs.values() if isinstance(cs, dict) else cs) if isinstance(c, dict) and not c.get("deleted")
+                         and (c.get("lang") or "en") == lang for k in ("term", "lemma")] if lang else []
+                return self.send(*reader_pages.read_area(step[2], page, rec.get("rect") or [], lang, known))
+            if method == "POST" and step[1:] == ["search"]:  # look a word up yourself: only the typed words go to Claude
+                return self.send(*reader_search.search(rec))
             if method == "PUT" and len(step) == 4 and step[1] == "books" and step[3] == "done":  # a page (or chapter) marked done
                 return self.send(*reader.set_done(step[2], rec))
             if method == "POST" and len(step) == 4 and step[1] == "books" and step[3] == "audio":  # put Drive audio on the book
