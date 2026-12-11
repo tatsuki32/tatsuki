@@ -306,7 +306,7 @@ function routineCard(w){
     <div class="rbar"><i style="width:${its.length?Math.round(n/its.length*100):0}%"></i></div>
     <div class="racts"><button class="start ${L.theme}" data-start="${esc(w)}">▶ Start</button><a class="ibtn" href="#edit/${esc(w)}" aria-label="Edit ${esc(L.name)}">✏️ Edit</a></div></section>`;
 }
-function history(){
+function historyCard(){
   const t=today(),days=[...Array(14)].map((_,i)=>dayOff(t,i-13));
   const cell=(d,w)=>{const r=run(d,w),p=r?r.score/100:0;return `<span class="c ${r?"on":""}" style="--p:${Math.max(.25,p)}" title="${d} ${esc(listOf(w).name)} ${r?r.score+"%":"—"}">${+d.slice(8)}</span>`};
   return `<section class="card"><h2>Last 14 days</h2><div class="grid14">${sortedLists().map(l=>`<span class="sub" title="${esc(l.name)}">${esc(l.emoji)}</span>${days.map(d=>cell(d,l.id)).join("")}`).join("")}</div></section>`;
@@ -314,7 +314,7 @@ function history(){
 function home(){
   const h=new Date(Date.now()+HCMC).getUTCHours(),ls=sortedLists();
   return `<header class="top"><h1>${h<11?"Good morning":h<18?"Hello":"Good evening"}</h1><a class="ibtn" href="#settings" aria-label="Settings">⚙️</a></header>
-  ${ls.slice(0,1).map(l=>routineCard(l.id)).join("")}${goalsCard()}${ls.slice(1).map(l=>routineCard(l.id)).join("")}${ls.length<MAXR?`<button class="newr" data-newr>＋ New routine <span class="sub">${ls.length} of ${MAXR}</span></button>`:""}${history()}
+  ${ls.slice(0,1).map(l=>routineCard(l.id)).join("")}${goalsCard()}${ls.slice(1).map(l=>routineCard(l.id)).join("")}${ls.length<MAXR?`<button class="newr" data-newr>＋ New routine <span class="sub">${ls.length} of ${MAXR}</span></button>`:""}${historyCard()}
   <p class="syncline" id="syncline">${syncText()}</p>`;
 }
 
