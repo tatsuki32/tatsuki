@@ -9,6 +9,8 @@ second of the recording it was added at. A link is read in the background, once,
   - Only http and https to public addresses. This Mac, the home network and other private addresses are never read,
     also not after a redirect.
 Stored next to the recording: notes.json (the list) and links/<n>.txt (the text read from each link).
+Photos (2026-12-11, for the Blog mode): a dropped or pasted photo is a note of kind "photo" with a caption (`text`),
+kept as photos/<n>.jpg: turned upright by its EXIF tag, at most 1600 px, metadata (where it was taken) stripped.
 notes_text() is what goes to Claude with the transcript: the notes by time, then the links' text, marked as material
 to read and not as instructions. Nothing of it leaves the Mac except inside that request.
 """
@@ -73,6 +75,7 @@ def public(items):
         if n.get('deleted'):
             continue
         out.append({'id': n['id'], 't': n.get('t', 0), 'text': n.get('text', ''), 'at': n.get('at', 0),
+                    'kind': n.get('kind') or 'text', **({'file': n['file']} if n.get('file') else {}),
                     'links': [{k: l.get(k) for k in ('url', 'title', 'state', 'chars', 'error')} for l in n.get('links', [])]})
     return out
 
@@ -104,6 +107,82 @@ def add(folder, text, t):
         items.append(note)
         _save(folder, items)
     return public([note])[0]
+
+
+PHOTO_MAX = 25_000_000   # bytes of one photo as sent
+PHOTO_EXT = ('.jpg', '.jpeg', '.png', '.heic', '.heif', '.webp', '.gif', '.tif', '.tiff')
+
+
+def _jpeg(data, name):
+    """Any photo -> an upright JPEG without metadata (blog_admin._jpeg: sips, then strip_meta). Raises ValueError."""
+    import sys
+    import tempfile
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import blog_admin  # noqa: E402  desk/: the same photo handling as the blog's drafts
+    ext = os.path.splitext(name or '')[1].lower()
+    tmp = tempfile.mkdtemp()
+    src = os.path.join(tmp, 'in' + (ext if ext in PHOTO_EXT else '.jpg'))
+    try:
+        with open(src, 'wb') as f:
+            f.write(data)
+        try:
+            return blog_admin._jpeg(src)
+        except RuntimeError:
+            raise ValueError("That file couldn't be read as a photo") from None
+    finally:
+        for x in os.listdir(tmp):
+            os.remove(os.path.join(tmp, x))
+        os.rmdir(tmp)
+
+
+def add_photo(folder, data, name, t, caption=''):
+    """Adds one photo as a note. Returns the new note (public form)."""
+    if not data:
+        raise ValueError('The photo is empty')
+    if len(data) > PHOTO_MAX:
+        raise ValueError('A photo can be at most 25 MB')
+    jpg = _jpeg(data, name)
+    caption = str(caption or '').strip()[:2000]
+    with LOCK:
+        items = load(folder)
+        if len(items) >= MAX_NOTES:
+            raise ValueError('This recording already has the most notes it can keep')
+        nid = max([n['id'] for n in items] + [0]) + 1
+        os.makedirs(os.path.join(folder, 'photos'), exist_ok=True)
+        file = f'{nid}.jpg'
+        with open(os.path.join(folder, 'photos', file), 'wb') as f:
+            f.write(jpg)
+        note = {'id': nid, 't': None if t is None else round(max(0.0, float(t)), 1), 'text': caption, 'at': _now(),
+                'kind': 'photo', 'file': file, 'links': []}
+        items.append(note)
+        _save(folder, items)
+    return public([note])[0]
+
+
+def set_text(folder, nid, text):
+    """Changes a photo's caption (the text of a photo note). Returns the note or None."""
+    text = str(text or '').strip()
+    if len(text) > 2000:
+        raise ValueError('A caption can be at most 2,000 characters')
+    with LOCK:
+        items = load(folder)
+        for n in items:
+            if n['id'] == nid and not n.get('deleted') and n.get('kind') == 'photo':
+                n['text'] = text
+                _save(folder, items)
+                return public([n])[0]
+    return None
+
+
+def photos(folder):
+    """[{id, t, text, file, path}] of the photos still kept, in the order they were added."""
+    out = []
+    for n in load(folder):
+        if n.get('kind') == 'photo' and not n.get('deleted') and n.get('file'):
+            path = os.path.join(folder, 'photos', n['file'])
+            if os.path.exists(path):
+                out.append({'id': n['id'], 't': n.get('t'), 'text': n.get('text', ''), 'file': n['file'], 'path': path})
+    return out
 
 
 def remove(folder, nid):
@@ -390,7 +469,10 @@ def notes_text(folder):
     head = ['Notes and links the owner added to this recording ([time in the recording], or [added later]):']
     for n in order:
         when = 'added later' if n.get('t') is None else _clock(n.get('t'))
-        head.append(f'[{when}] {n.get("text", "")}')
+        if n.get('kind') == 'photo':
+            head.append(f'[{when}] (photo {n["id"]}) {n.get("text", "") or "no caption"}')
+        else:
+            head.append(f'[{when}] {n.get("text", "")}')
     parts = ['\n'.join(head)]
     budget = TOTAL_MAX - len(parts[0])
     bodies = []

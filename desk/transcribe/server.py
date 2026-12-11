@@ -27,6 +27,10 @@ Desk のサーバー(4747)が起動時に立ち上げる(desk/transcribe_desk.py
   - 録音中も録音後も、記録に文やリンクを足せる(notes.json。録音中は何秒目か、後からは t: None)。リンクは裏で1回だけ読み、links/ に文字を残す。
   - 議事録(ここの Make minutes と Desk の Minutes)は文字起こしに添えて読む。GET …/notes.txt が Claude に渡す形。
 
+ブログ用に録音(2026-12-11、blogpost.py):
+  - モード 'blog' は録り方は Mic only と同じ(meta の mode は 'mic'、purpose: 'blog')。メモの欄に写真(説明つき)も入る(notes.py)。
+  - 議事録は作らない。「Write blog post」で Claude が Tany Blog の記事の下書き(blog/post.md)を作り、押したときだけ管理画面の下書き・予約枠へ。
+
 文の記録と議事録(2026-11-21、docs.py):
   - kind 'text': 貼り付け・Word・PDF・テキスト・Google Docs のリンクから。本文は text.txt、会議の日は met。
   - 「Make minutes」を押したときだけ、文(録音なら文字起こし)を Claude に送って minutes.json にする。
@@ -56,6 +60,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import auto  # noqa: E402  this folder: records a meeting on the calendar by itself
 import docs  # noqa: E402  this folder: text out of files, Google Docs, minutes
 import notes  # noqa: E402  this folder: notes and links added while recording
+import blogpost  # noqa: E402  this folder: a Blog recording becomes a Tany Blog post
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, 'public')
@@ -246,6 +251,8 @@ def public_meta(meta):
     if meta['has_notes']:  # Minutes makes the minute again when notes come after it
         meta['notes_at'] = os.path.getmtime(os.path.join(sdir(sid), 'notes.json'))
     meta['speakers'] = speakers_of(meta)
+    if meta.get('purpose') == 'blog':
+        meta['blog'] = blogpost.summary(sdir(sid))
     if meta['mode'] == 'inperson':
         meta['people'] = people_of(meta)
     if meta['mode'] == 'meeting':
@@ -303,13 +310,15 @@ def matches(meta, q):
         return False
 
 
-def create_session(title, language, source, status, mode='mic', voice='mac', people=2):
+def create_session(title, language, source, status, mode='mic', voice='mac', people=2, purpose=''):
     sid = uuid.uuid4().hex
     os.makedirs(sdir(sid))
     now = time.time()
     meta = {'id': sid, 'title': title, 'language': language, 'source': source, 'status': status,
             'created': now, 'last_chunk': now, 'done_chunks': 0, 'total_chunks': 0, 'failed_chunks': [],
             'error': None, 'mode': mode if mode in MODES else 'mic'}
+    if purpose == 'blog':
+        meta['purpose'] = 'blog'
     if meta['mode'] == 'inperson':
         meta['people'] = people if people in PEOPLE else 2
     if meta['mode'] == 'meeting':
@@ -420,6 +429,36 @@ def run_minutes(sid):
     except Exception as e:  # 1件の失敗でサーバーを止めない
         print(f'[{sid[:8]}] minutes failed: {e}', flush=True)
         update_meta(sid, minutes_state='error', minutes_error='Something went wrong. Try again')
+
+
+blog_jobs = {}  # sid -> start time of Claude writing the post
+
+
+def blog_busy(sid):
+    return sid in blog_jobs
+
+
+def start_blog(sid, ask=''):
+    """Claude writes (or rewrites) the post in the background. False when it is already writing."""
+    with lock:
+        if sid in blog_jobs:
+            return False
+        blog_jobs[sid] = time.time()
+
+    def run():
+        try:
+            meta = load_meta(sid) or {}
+            text = '\n'.join(transcript_lines(sid, True))
+            blogpost.write(sdir(sid), meta.get('title', ''), text, ask)
+        except docs.DocError as e:
+            blogpost._set_state(sdir(sid), error=str(e))
+        except Exception as e:  # noqa: BLE001
+            print(f'[{sid[:8]}] blog post failed: {e}', flush=True)
+            blogpost._set_state(sdir(sid), error='Something went wrong. Try again')
+        finally:
+            blog_jobs.pop(sid, None)
+    threading.Thread(target=run, daemon=True).start()
+    return True
 
 
 def start_minutes(sid):
@@ -1216,12 +1255,14 @@ class Handler(BaseHTTPRequestHandler):
             if method == 'POST':
                 data = self.body_json()
                 language = data.get('language') if data.get('language') in LANGUAGES else 'ja'
-                mode = data.get('mode') if data.get('mode') in MODES else 'mic'
+                purpose = 'blog' if data.get('mode') == 'blog' else ''
+                mode = 'mic' if purpose else data.get('mode') if data.get('mode') in MODES else 'mic'
                 default = {'meeting': 'Meeting %Y-%m-%d %H:%M', 'inperson': 'Conversation %Y-%m-%d %H:%M'}
-                title = str(data.get('title') or '')[:200] or time.strftime(default.get(mode, 'Recording %Y-%m-%d %H:%M'))
+                fmt = 'Blog %Y-%m-%d %H:%M' if purpose else default.get(mode, 'Recording %Y-%m-%d %H:%M')
+                title = str(data.get('title') or '')[:200] or time.strftime(fmt)
                 voice = data.get('voice') if data.get('voice') in VOICES else 'mac'
                 people = data.get('people') if data.get('people') in PEOPLE else 2
-                return self.send_obj(public_meta(create_session(title, language, 'recording', 'recording', mode, voice, people)))
+                return self.send_obj(public_meta(create_session(title, language, 'recording', 'recording', mode, voice, people, purpose)))
         if len(parts) >= 3 and parts[1] == 'sessions':
             return self.handle_session(method, parts[2], parts[3:], query)
         return self.fail(404, 'Not found')
@@ -1270,6 +1311,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(409, 'This entry is text, not a recording')
         if action == 'notes':
             return self.handle_notes(method, sid, meta, rest[1:])
+        if action == 'photos' and method == 'GET' and len(rest) == 2 and re.fullmatch(r'\d+\.jpg', rest[1]):
+            path = os.path.join(sdir(sid), 'photos', rest[1])
+            if not os.path.exists(path):
+                return self.fail(404, 'Not found')
+            with open(path, 'rb') as f:
+                return self.send_body(200, f.read(), 'image/jpeg', {'Cache-Control': 'private, max-age=3600'})
+        if action == 'blog':
+            return self.handle_blog(method, sid, meta, rest[1:])
         if action == 'notes.txt' and method == 'GET':
             return self.send_body(200, notes.notes_text(sdir(sid)).encode('utf-8'), 'text/plain; charset=utf-8')
         if action == 'chunk' and method == 'POST':
@@ -1392,10 +1441,68 @@ class Handler(BaseHTTPRequestHandler):
             if note['links']:
                 notes.read_later(folder, note['id'])
             return self.send_obj(note)
+        if method == 'POST' and rest == ['photo']:
+            self.body_read = True
+            length = int(self.headers.get('Content-Length') or 0)
+            if length > notes.PHOTO_MAX:
+                return self.fail(413, 'A photo can be at most 25 MB')
+            data = self.rfile.read(length)
+            live = meta['status'] == 'recording' and meta.get('kind') != 'text'
+            t = file_size(pcm_path(sid)) / BYTES_PER_SEC if live else None
+            from urllib.parse import unquote
+            try:
+                note = notes.add_photo(folder, data, unquote(self.headers.get('X-File-Name') or 'photo.jpg'), t,
+                                       unquote(self.headers.get('X-Caption') or ''))
+            except ValueError as e:
+                return self.fail(400, str(e))
+            return self.send_obj(note)
+        if method == 'PATCH' and len(rest) == 1 and rest[0].isdigit():
+            try:
+                note = notes.set_text(folder, int(rest[0]), self.body_json().get('text'))
+            except ValueError as e:
+                return self.fail(400, str(e))
+            if note is None:
+                return self.fail(404, 'Photo not found')
+            return self.send_obj(note)
         if method == 'DELETE' and len(rest) == 1 and rest[0].isdigit():
             if not notes.remove(folder, int(rest[0])):
                 return self.fail(404, 'Note not found')
             return self.send_obj({'ok': True})
+        return self.fail(404, 'Not found')
+
+    def handle_blog(self, method, sid, meta, rest):
+        """The post a Blog recording becomes (blogpost.py). Writing runs in the background; the page polls GET."""
+        folder = sdir(sid)
+        if method == 'GET' and not rest:
+            return self.send_obj({'post': blogpost.read(folder), 'state': blogpost.state(folder),
+                                  'versions': blogpost.versions(folder), 'writing': blog_busy(sid)})
+        if method == 'GET' and rest == ['preview']:
+            return self.send_body(200, blogpost.preview(folder, sid).encode('utf-8'), 'text/html; charset=utf-8')
+        if method == 'GET' and len(rest) == 2 and rest[0] == 'img':
+            path = blogpost.photo_file(folder, rest[1])
+            if not path:
+                return self.fail(404, 'Not found')
+            with open(path, 'rb') as f:
+                return self.send_body(200, f.read(), 'image/jpeg')
+        if method == 'POST' and not rest:
+            if meta['status'] in ACTIVE or meta['status'] == 'recording':
+                return self.fail(409, 'Wait until the text is ready')
+            ask = str(self.body_json().get('ask') or '').strip()[:1000]
+            if not start_blog(sid, ask):
+                return self.fail(409, 'Claude is already writing it')
+            return self.send_obj({'writing': True})
+        try:
+            if method == 'PUT' and not rest:
+                data = self.body_json()
+                return self.send_obj({'post': blogpost.save(folder, data.get('fields') or {}, data.get('body')), 'versions': blogpost.versions(folder)})
+            if method == 'POST' and rest == ['restore']:
+                return self.send_obj({'post': blogpost.restore(folder, str(self.body_json().get('id') or '')), 'versions': blogpost.versions(folder)})
+            if method == 'POST' and rest == ['send']:
+                return self.send_obj({'state': blogpost.send(folder)})
+            if method == 'POST' and rest == ['queue']:
+                return self.send_obj({'state': blogpost.queue(folder)})
+        except docs.DocError as e:
+            return self.fail(400, str(e))
         return self.fail(404, 'Not found')
 
     def send_file(self, name, ctype):

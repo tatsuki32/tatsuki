@@ -118,6 +118,26 @@
   .notes textarea { width: 100%; box-sizing: border-box; min-height: 40px; max-height: 240px; resize: vertical; background: var(--panel); color: var(--text);
     border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; margin-top: 8px; }
   .notes textarea:focus { outline: 0; border-color: var(--accent); }
+  .notes.over { outline: 2px dashed var(--accent); outline-offset: 4px; }
+  .nphoto { display: grid; grid-template-columns: 96px 1fr; gap: 8px; align-items: start; }
+  .nphoto img { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; display: block; }
+  .nphoto input { width: 100%; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 14px; }
+  .nadd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .blogbox .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+  .blogbox label { display: block; font-size: 12px; color: var(--muted); }
+  .blogbox label input, .blogbox select { width: 100%; box-sizing: border-box; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 14px; margin-top: 2px; }
+  .blogbox label.wide { grid-column: 1 / -1; }
+  .blogbox textarea.body { width: 100%; box-sizing: border-box; min-height: 420px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; font-size: 14px; line-height: 1.7; resize: vertical; }
+  .blogbox .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .blogbox iframe { width: 100%; min-height: 640px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .blogbox .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .blogbox .row input { flex: 1 1 220px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 14px; }
+  .blogbox .tabs { display: none; }
+  .blogbox .row .spacer { flex: 1; }
+  .blogbox button.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+  @media (max-width: 900px) { .blogbox .cols { grid-template-columns: 1fr; } .blogbox .tabs { display: flex; gap: 8px; margin: 8px 0; }
+    .blogbox .cols[data-show="edit"] .pv, .blogbox .cols[data-show="preview"] .ed { display: none; } }
+  @media (max-width: 480px) { .blogbox .grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -138,7 +158,7 @@ const STATUS = {
   converting: 'Converting', transcribing: 'Transcribing', splitting: 'Telling voices apart', done: 'Done', partial: 'Partly done', error: "Didn't finish",
 };
 const ACTIVE = ['queued', 'converting', 'transcribing', 'splitting'];
-const MODES = { inperson: 'In person', meeting: 'Meeting', mic: 'Mic only' };
+const MODES = { inperson: 'In person', meeting: 'Meeting', mic: 'Mic only', blog: 'Blog' };
 const SPK_CLASS = { me: 's1', A: 's1', them: 's2', B: 's2', C: 's3', D: 's4' };
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -148,6 +168,7 @@ const MODE_HINT = {
   mic: 'One voice, no split by speaker',
   meeting: 'Your mic is “Me”. What Zoom or Meet plays on this Mac is “Them”.',
   inperson: 'One mic in the room. After the text is ready, voices are split into the number of people you choose.',
+  blog: 'Talk about a trip or something you learned. Drop photos below as you go and say what each one shows. Afterwards it becomes a Tany Blog post.',
 };
 const VOICES = { mac: 'This Mac', room: 'The room' };
 const VOICE_HINT = {
@@ -407,7 +428,7 @@ function renderRecorder() {
   if (rec.active && $('addForm').innerHTML) $('addForm').innerHTML = '';
   const slot = $('noteSlot');
   if (rec.active && rec.sid && !rec.finishing) {
-    if (!$('notes') || $('notes').dataset.sid !== rec.sid) { slot.innerHTML = notesBox(rec.sid, true); wireNotes(); loadNotes(); }
+    if (!$('notes') || $('notes').dataset.sid !== rec.sid) { slot.innerHTML = notesBox(rec.sid, true, true, rec.mode === 'blog'); wireNotes(); loadNotes(); }
   } else if (slot.innerHTML) slot.innerHTML = '';
   if (!rec.active) { $('timer').textContent = '00:00:00'; $('level').style.width = 0; $('recNote').textContent = 'Saved every few seconds while recording'; }
   else renderMeter();
@@ -559,7 +580,7 @@ function renderList() {
   $('list').innerHTML = sessions.map((m) => `
     <button class="item ${m.id === selected ? 'active' : ''}" data-id="${m.id}">
       <b>${esc(m.title)}</b>
-      <small>${m.met} · ${m.kind === 'text' ? 'Notes' : clock(m.duration)}${m.status === 'done' ? '' : ` · ${STATUS[m.status] || m.status}`}${m.status === 'transcribing' && m.total_chunks ? ` ${Math.round(m.done_chunks / m.total_chunks * 100)}%` : ''}${m.auto ? ' · Auto' : ''}${m.has_minutes ? ' · Minutes' : ''}</small>
+      <small>${m.met} · ${m.kind === 'text' ? 'Notes' : clock(m.duration)}${m.status === 'done' ? '' : ` · ${STATUS[m.status] || m.status}`}${m.status === 'transcribing' && m.total_chunks ? ` ${Math.round(m.done_chunks / m.total_chunks * 100)}%` : ''}${m.auto ? ' · Auto' : ''}${m.purpose === 'blog' ? ' · Blog' : ''}${m.has_minutes ? ' · Minutes' : ''}</small>
     </button>`).join('') || `<div class="hint" style="padding:0 4px">${query ? 'Nothing matches' : 'Nothing yet'}</div>`;
   $('list').querySelectorAll('.item').forEach((el) => {
     el.onclick = () => { selected = el.dataset.id; renderedKey = ''; renderList(); renderMain(); };
@@ -584,7 +605,8 @@ async function renderDetail() {
     m.minutes ? m.minutes.actions.map((a) => a.taskId).join(',') : ''].join('|');
   if (key === renderedKey) return;
   // 編集中や再生中は描き直さない
-  if (document.activeElement && (document.activeElement.isContentEditable || document.activeElement.id === 'noteIn')) return;
+  if (document.activeElement && (document.activeElement.isContentEditable || document.activeElement.id === 'noteIn'
+    || document.activeElement.closest('#blogBox') || (document.activeElement.dataset && document.activeElement.dataset.cap))) return;
   const player = document.querySelector('audio');
   const keepTime = player && !player.paused ? null : player ? player.currentTime : 0;
   if (player && !player.paused) return;
@@ -627,8 +649,8 @@ async function renderDetail() {
       <span class="spacer"></span>
       ${isLiveRecording ? '' : '<button id="del" class="danger">Delete</button>'}
     </div>
-    ${minutesHtml(m, hasText || isText)}
-    ${notesBox(m.id, true, m.status === 'recording')}
+    ${m.purpose === 'blog' ? '<section class="minutes blogbox" id="blogBox"><div class="head"><b>Blog post</b></div><div class="hint">Loading…</div></section>' : minutesHtml(m, hasText || isText)}
+    ${notesBox(m.id, true, m.status === 'recording', m.purpose === 'blog')}
     ${isText ? `<details class="orig" ${m.minutes ? '' : 'open'}><summary>Original text (${m.text.length.toLocaleString('en-US')} characters)</summary><pre>${esc(m.text)}</pre></details>` : ''}
     <div id="segments">
       ${m.segments.map((s) => `<div class="segment"><time data-t="${s.start}">${clock(s.start)}</time><div class="line">${s.spk ? `<button class="who ${SPK_CLASS[s.spk] || ''}" data-spk="${esc(s.spk)}" data-key="${esc(s.key)}" aria-label="Speaker: ${esc(names[s.spk] || s.spk)}">${esc(names[s.spk] || s.spk)}</button>` : ''}<div contenteditable="plaintext-only" data-key="${esc(s.key)}" data-spk="${esc(s.spk || '')}">${esc(s.text)}</div></div></div>`).join('')}
@@ -639,7 +661,7 @@ async function renderDetail() {
   if (newPlayer && keepTime) newPlayer.addEventListener('loadedmetadata', () => { newPlayer.currentTime = keepTime; }, { once: true });
   $('title').onchange = async (e) => { await api(`/api/sessions/${m.id}`, { method: 'PATCH', body: JSON.stringify({ title: e.target.value }) }); refreshList(); };
   $('met').onchange = async (e) => { await api(`/api/sessions/${m.id}`, { method: 'PATCH', body: JSON.stringify({ met: e.target.value }) }); refreshList(); };
-  wireMinutes(m);
+  if (m.purpose === 'blog') { blogState.ready = ['done', 'partial'].includes(m.status); blogState.key = ''; loadBlog(m.id); } else wireMinutes(m);
   if ($('notes')) { wireNotes(); loadNotes(); }
   if ($('copy')) $('copy').onclick = async (e) => {
     // 話者があるときは「名前: 発言」。同じ人が続く行は1つにまとめる
@@ -762,12 +784,13 @@ const noteState = { sid: null, items: [], drafts: {} };
 const LINK_STATE = { reading: 'Reading…', ok: 'Read', failed: "Couldn't read — the link is kept" };
 
 // recording: true while the audio runs (a note keeps its time); after it, notes are still added and marked "Later"
-function notesBox(sid, live, recording = true) {
-  return `<section class="notes" id="notes" data-sid="${esc(sid)}" data-live="${live ? 1 : 0}" data-rec="${recording ? 1 : 0}">
-    <h3>Notes and links</h3>
+function notesBox(sid, live, recording = true, blog = false) {
+  return `<section class="notes" id="notes" data-sid="${esc(sid)}" data-live="${live ? 1 : 0}" data-rec="${recording ? 1 : 0}" data-blog="${blog ? 1 : 0}">
+    <h3>${blog ? 'Notes, photos and links' : 'Notes and links'}</h3>
     <div id="nlist"></div>
-    ${live ? `<textarea id="noteIn" rows="1" placeholder="${recording ? 'Add a note or link — it goes into the minutes' : 'Paste text or a link — it is combined with the recording in the minutes'}" aria-label="Add a note or link"></textarea>
-      <div class="hint" id="noteMsg">Enter to add · Shift+Enter for a new line · Up to 50,000 characters · Links are read for the minutes</div>` : ''}
+    ${live ? `<textarea id="noteIn" rows="1" placeholder="${blog ? 'Add a note or link — it goes into the post' : recording ? 'Add a note or link — it goes into the minutes' : 'Paste text or a link — it is combined with the recording in the minutes'}" aria-label="Add a note or link"></textarea>
+      ${blog ? '<div class="nadd"><button type="button" id="photoBtn">Add photo</button><span class="hint">or drop or paste photos here. Where they were taken is removed.</span><input type="file" id="photoIn" accept="image/*,.heic,.heif" multiple hidden></div>' : ''}
+      <div class="hint" id="noteMsg">Enter to add · Shift+Enter for a new line · Up to 50,000 characters · Links are read for the ${blog ? 'post' : 'minutes'}</div>` : ''}
   </section>`;
 }
 
@@ -777,10 +800,18 @@ function drawNotes() {
   const live = box.dataset.live === '1';
   const items = noteState.sid === box.dataset.sid ? noteState.items : [];
   $('nlist').innerHTML = items.length ? items.map((n) => `<div class="nrow"><time>${n.t === null || n.t === undefined ? 'Later' : clock(n.t)}</time><div>
-      <div class="nt">${esc(n.text.length > 600 ? `${n.text.slice(0, 600)}… (${n.text.length.toLocaleString('en-US')} characters)` : n.text)}</div>
+      ${n.kind === 'photo' ? `<div class="nphoto"><img src="/api/sessions/${esc(box.dataset.sid)}/photos/${esc(n.file)}" alt="" loading="lazy">
+        <input data-cap="${n.id}" value="${esc(n.text)}" placeholder="What is this? Where, what you did" aria-label="Caption" ${live ? '' : 'disabled'}></div>` : `<div class="nt">${esc(n.text.length > 600 ? `${n.text.slice(0, 600)}… (${n.text.length.toLocaleString('en-US')} characters)` : n.text)}</div>`}
       ${n.links.map((l) => `<div class="nl ${l.state === 'failed' ? 'bad' : ''}">${esc(l.title || l.url)} · ${l.state === 'ok' ? `Read ${Number(l.chars).toLocaleString('en-US')} chars` : esc(l.state === 'failed' && l.error ? `Couldn't read: ${l.error}. The link is kept` : LINK_STATE[l.state] || '')}</div>`).join('')}
     </div>${live ? `<button class="nx" data-nid="${n.id}" aria-label="Remove this note" title="Remove">×</button>` : '<span></span>'}</div>`).join('')
     : '';
+  document.querySelectorAll('#nlist input[data-cap]').forEach((inp) => {
+    inp.onchange = async () => {
+      try { await api(`/api/sessions/${box.dataset.sid}/notes/${inp.dataset.cap}`, { method: 'PATCH', body: JSON.stringify({ text: inp.value }) }); noteMsg('Caption saved'); }
+      catch (e) { noteMsg(e.message, true); }
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) inp.blur(); };
+  });
   document.querySelectorAll('#nlist .nx').forEach((b) => {
     b.onclick = async () => {
       try { await api(`/api/sessions/${box.dataset.sid}/notes/${b.dataset.nid}`, { method: 'DELETE' }); } catch (e) { noteMsg(e.message, true); }
@@ -805,14 +836,46 @@ async function loadNotes() {
     if (!$('notes') || $('notes').dataset.sid !== sid) return;
     noteState.sid = sid;
     noteState.items = d.notes || [];
+    const a = document.activeElement;
+    if (a && a.dataset && a.dataset.cap) return;  // typing a caption: drawn again after it is saved
     drawNotes();
+    const npics = noteState.items.filter((n) => n.kind === 'photo').map((n) => n.id).join(',');
+    if ($('blogBox') && blogState.sid === sid && blogState.npics !== npics) { blogState.npics = npics; blogState.key = ''; loadBlog(sid); }
   } catch (e) { /* the next pass tries again */ }
+}
+
+async function addPhotos(sid, files) {
+  const pics = [...files].filter((f) => /^image\//.test(f.type) || /\.(heic|heif|jpe?g|png|webp|gif|tiff?)$/i.test(f.name));
+  if (!pics.length) return false;
+  let done = 0;
+  for (const f of pics.slice(0, 30)) {
+    noteMsg(`Adding photo ${done + 1} of ${Math.min(pics.length, 30)}…`);
+    try {
+      await api(`/api/sessions/${sid}/notes/photo`, { method: 'POST', body: f,
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name || 'photo.jpg') } });
+      done += 1;
+    } catch (e) { noteMsg(`${f.name || 'A photo'}: ${e.message}`, true); }
+    await loadNotes();
+  }
+  if (done) noteMsg(`${done} photo${done > 1 ? 's' : ''} added. Write what each one shows under it`);
+  return true;
 }
 
 function wireNotes() {
   const box = $('notes'), input = $('noteIn');
   if (!box || !input) return;
   const sid = box.dataset.sid;
+  if (box.dataset.blog === '1') {
+    $('photoBtn').onclick = () => $('photoIn').click();
+    $('photoIn').onchange = (e) => { addPhotos(sid, e.target.files); e.target.value = ''; };
+    box.ondragover = (e) => { e.preventDefault(); box.classList.add('over'); };
+    box.ondragleave = () => box.classList.remove('over');
+    box.ondrop = (e) => { e.preventDefault(); box.classList.remove('over'); if (e.dataTransfer.files.length) addPhotos(sid, e.dataTransfer.files); };
+    input.onpaste = (e) => {
+      const files = [...(e.clipboardData && e.clipboardData.files || [])];
+      if (files.length) { e.preventDefault(); addPhotos(sid, files); }
+    };
+  }
   const fit = () => { input.style.height = 'auto'; input.style.height = `${Math.min(240, input.scrollHeight + 2)}px`; };
   input.value = noteState.drafts[sid] || '';
   fit();
@@ -828,7 +891,7 @@ function wireNotes() {
     fit();
     try {
       await post(`/api/sessions/${sid}/notes`, { text });
-      noteMsg($('notes') && $('notes').dataset.rec === '1' ? 'Added. Enter to add another'
+      noteMsg($('notes') && ($('notes').dataset.rec === '1' || $('notes').dataset.blog === '1') ? 'Added. Enter to add another'
         : 'Added. The Desk’s minutes are made again with it in about 2 minutes. Here, press Make again.');
     } catch (err) {
       const box = $('noteIn');
@@ -836,6 +899,147 @@ function wireNotes() {
       noteMsg(err.message, true);
     }
     loadNotes();
+  };
+}
+
+/* ---------- ブログの記事(blogpost.py) ---------- */
+const blogState = { sid: null, ready: false, writing: false, key: '', show: 'edit', saveTimer: null, msg: '', bad: false, dirty: false };
+const BLOG_FIELDS = [['title', 'Title', true], ['lead', 'Lead', true], ['place', 'Place'], ['when', 'When'], ['days', 'Days'], ['cost', 'Cost'], ['slug', 'Address (slug)']];
+const BLOG_WHY = { 'before-write': 'Before writing again', 'before-ask': 'Before a change', edit: 'Before an edit', 'before-restore': 'Before going back' };
+
+async function loadBlog(sid) {
+  if (!$('blogBox')) return;
+  let d;
+  try { d = await api(`/api/sessions/${sid}/blog`); } catch (e) { return; }
+  if (!$('blogBox') || selected !== sid) return;
+  const a = document.activeElement;
+  const editing = a && a.closest && a.closest('#blogBox') && a.tagName !== 'BUTTON';
+  const key = JSON.stringify([d.writing, d.state, d.versions.length, blogState.ready]);
+  blogState.sid = sid;
+  blogState.writing = d.writing;
+  if (editing && !d.writing) return;  // the owner is typing; their words stay
+  if (key === blogState.key && !blogState.dirty) return;
+  blogState.key = key;
+  drawBlog(sid, d);
+}
+
+function slotText(ms) {
+  if (!ms) return '';
+  return new Date(Number(ms)).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function drawBlog(sid, d) {
+  const box = $('blogBox');
+  const st = d.state || {};
+  const p = d.post;
+  const head = `<div class="head"><b>Blog post</b>${p && !d.writing && st.usd ? `<span class="hint">Claude so far: $${Number(st.usd).toFixed(2)}</span>` : ''}</div>`;
+  const msg = `<div class="hint" id="blogMsg" style="${blogState.bad ? 'color:var(--danger)' : ''}">${esc(blogState.msg || '')}</div>`;
+  const err = st.error && !d.writing ? `<div class="notice">${esc(st.error)}</div>` : '';
+  if (d.writing) {
+    box.innerHTML = `${head}<div class="hint">Claude is writing the post from what you said, your notes and photos. This takes about a minute; you can leave this page.</div>`;
+    return;
+  }
+  if (!p) {
+    box.innerHTML = `${head}${err}<div class="hint">${blogState.ready ? 'Press “Write blog post”. The text, your notes and the photos go to Claude (Sonnet 5.5) with three of your posts as examples of your voice. Audio is never sent. About $0.1–0.3.' : 'The post can be written once the text is ready.'}</div>
+      ${blogState.ready ? '<div class="row"><button id="blogWrite" class="primary">Write blog post</button></div>' : ''}${msg}`;
+    if ($('blogWrite')) $('blogWrite').onclick = () => blogWrite(sid, '');
+    return;
+  }
+  const f = p.fields;
+  const pics = noteState.sid === sid ? noteState.items.filter((n) => n.kind === 'photo') : [];
+  const where = st.queuedAt ? `Queued for ${esc(slotText(st.slot)) || 'the next slot'}. The Mac translates it before then.`
+    : st.sentAt ? 'In the blog drafts. Not queued yet.' : 'Only on this Mac. Nothing is sent until you press Send.';
+  box.innerHTML = `${head}${err}
+    <div class="hint">${where}${st.adminUrl ? ` <a href="${esc(st.adminUrl)}" target="_blank" rel="noopener">Open blog admin ↗</a>` : ''}</div>
+    <div class="tabs" role="group"><button data-show="edit" aria-pressed="${blogState.show === 'edit'}">Edit</button><button data-show="preview" aria-pressed="${blogState.show === 'preview'}">Preview</button></div>
+    <div class="cols" data-show="${blogState.show}">
+      <div class="ed">
+        <div class="grid">${BLOG_FIELDS.map(([k, label, wide]) => `<label class="${wide ? 'wide' : ''}">${label}<input data-f="${k}" value="${esc(f[k] || '')}"></label>`).join('')}
+          <label class="wide">Top photo<select data-f="image"><option value="">None</option>${pics.map((n) => `<option value="img/p${n.id}.jpg" ${f.image === `img/p${n.id}.jpg` ? 'selected' : ''}>Photo ${n.id}${n.text ? ` · ${esc(n.text.slice(0, 40))}` : ''}</option>`).join('')}</select></label></div>
+        <textarea class="body" id="blogBody" aria-label="Post text (Markdown)">${esc(p.body)}</textarea>
+        <div class="hint">Markdown, as in your other posts. Photos are lines like ![caption](img/p3.jpg). “（出典が要る）” marks what to check; it is removed when the post goes live.</div>
+      </div>
+      <div class="pv"><iframe id="blogFrame" title="Preview" src="/api/sessions/${esc(sid)}/blog/preview?t=${Date.now()}"></iframe></div>
+    </div>
+    <div class="row"><input id="blogAsk" placeholder="Ask for a change, e.g. keep more of the harsh parts, put photo 3 first" aria-label="Ask for a change" maxlength="1000"><button id="blogAskBtn">Ask for changes</button></div>
+    <div class="row">
+      ${d.versions.length ? `<select id="blogVer" aria-label="Earlier versions">${d.versions.map((v) => `<option value="${esc(v.id)}">${esc(BLOG_WHY[v.why] || 'Earlier')} · ${esc(new Date(v.at * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</option>`).join('')}</select><button id="blogRestore">Go back to this</button>` : ''}
+      <button id="blogRewrite">Write again</button>
+      <span class="spacer"></span>
+      <button id="blogSend">${st.sentAt ? 'Update blog draft' : 'Send to blog drafts'}</button>
+      ${st.sentAt && !st.queuedAt ? '<button id="blogQueue" class="primary">Queue for next slot</button>' : ''}
+    </div>${msg}`;
+  wireBlog(sid);
+}
+
+function blogSay(text, bad) {
+  blogState.msg = text; blogState.bad = !!bad;
+  const el = $('blogMsg');
+  if (el) { el.textContent = text; el.style.color = bad ? 'var(--danger)' : ''; }
+}
+
+async function blogSave(sid) {
+  const box = $('blogBox');
+  if (!box || !$('blogBody')) return;
+  const fields = {};
+  box.querySelectorAll('[data-f]').forEach((el) => { fields[el.dataset.f] = el.value; });
+  try {
+    await api(`/api/sessions/${sid}/blog`, { method: 'PUT', body: JSON.stringify({ fields, body: $('blogBody').value }) });
+    blogState.dirty = false;
+    blogSay('Saved');
+    const fr = $('blogFrame');
+    if (fr) fr.src = `/api/sessions/${sid}/blog/preview?t=${Date.now()}`;
+  } catch (e) { blogSay(e.message, true); }
+}
+
+async function blogWrite(sid, ask) {
+  try {
+    await post(`/api/sessions/${sid}/blog`, { ask });
+    blogState.writing = true; blogState.key = ''; blogSay('');
+    loadBlog(sid);
+  } catch (e) { blogSay(e.message, true); }
+}
+
+function wireBlog(sid) {
+  const box = $('blogBox');
+  const later = () => { blogState.dirty = true; clearTimeout(blogState.saveTimer); blogState.saveTimer = setTimeout(() => blogSave(sid), 1500); };
+  box.querySelectorAll('[data-f]').forEach((el) => { el.oninput = later; el.onchange = later; });
+  $('blogBody').oninput = later;
+  box.querySelectorAll('.tabs button').forEach((b) => {
+    b.onclick = () => {
+      blogState.show = b.dataset.show;
+      box.querySelector('.cols').dataset.show = b.dataset.show;
+      box.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    };
+  });
+  const ask = async () => {
+    const text = $('blogAsk').value.trim();
+    if (!text) { blogSay('Write what to change first', true); return; }
+    if (blogState.dirty) await blogSave(sid);
+    blogWrite(sid, text);
+  };
+  $('blogAskBtn').onclick = ask;
+  $('blogAsk').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) ask(); };
+  $('blogRewrite').onclick = () => {
+    if (!confirm('Write the post again from the start? This version is kept under the earlier versions.')) return;
+    blogWrite(sid, '');
+  };
+  if ($('blogRestore')) $('blogRestore').onclick = async () => {
+    try { await post(`/api/sessions/${sid}/blog/restore`, { id: $('blogVer').value }); blogState.key = ''; blogSay('Went back. The version before is kept too'); loadBlog(sid); }
+    catch (e) { blogSay(e.message, true); }
+  };
+  $('blogSend').onclick = async (e) => {
+    if (blogState.dirty) await blogSave(sid);
+    e.target.disabled = true; blogSay('Sending with the photos…');
+    try { await post(`/api/sessions/${sid}/blog/send`); blogState.key = ''; blogSay('In the blog drafts. Nothing is published until it is queued'); loadBlog(sid); refreshList(); }
+    catch (err) { blogSay(err.message, true); e.target.disabled = false; }
+  };
+  if ($('blogQueue')) $('blogQueue').onclick = async (e) => {
+    if (!confirm('Put this post in the next free Tue/Fri 19:00 slot? It goes live then, in Japanese and 7 translations. You can take it back in blog admin.')) return;
+    if (blogState.dirty) await blogSave(sid);
+    e.target.disabled = true;
+    try { await post(`/api/sessions/${sid}/blog/queue`); blogState.key = ''; blogSay('Queued'); loadBlog(sid); refreshList(); }
+    catch (err) { blogSay(err.message, true); e.target.disabled = false; }
   };
 }
 
@@ -973,6 +1177,7 @@ setInterval(async () => {
   await refreshList();
   if (selected !== null) renderDetail();
   loadNotes();
+  if ($('blogBox') && blogState.writing) loadBlog(blogState.sid);
 }, 3000);
 selected = new URLSearchParams(location.search).get('id'); // Desk opens a recording with ?id=
 refreshList().then(renderMain);

@@ -71,6 +71,20 @@ def watch():
         time.sleep(60)
 
 
+def _blog_state(folder):
+    """A Blog recording's post (transcribe/blogpost.py): none | draft | sent | queued. Read from its files only."""
+    try:
+        with open(os.path.join(folder, "blog", "state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    if st.get("queuedAt"):
+        return "queued"
+    if st.get("sentAt"):
+        return "sent"
+    return "draft" if os.path.exists(os.path.join(folder, "blog", "post.md")) else "none"
+
+
 def sessions(limit=60):
     out = []
     base = os.path.join(DIR, "sessions")
@@ -92,7 +106,8 @@ def sessions(limit=60):
             status = "interrupted"
         out.append({"id": m["id"], "title": m.get("title", ""), "created": m.get("created", 0),
                     "duration": size / 32000, "status": status, "done": m.get("done_chunks", 0),
-                    "total": m.get("total_chunks", 0), "auto": bool(m.get("auto")), "failed": len(m.get("failed_chunks") or [])})
+                    "total": m.get("total_chunks", 0), "auto": bool(m.get("auto")), "failed": len(m.get("failed_chunks") or []),
+                    "blog": _blog_state(os.path.join(base, sid)) if m.get("purpose") == "blog" else ""})
     out.sort(key=lambda x: x["created"], reverse=True)
     return out if limit is None else out[:limit]
 
