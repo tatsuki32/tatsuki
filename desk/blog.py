@@ -1292,6 +1292,11 @@ def build():
     urls += [(f"/blog/year/{y}/", today) for y, _ in idx["years"]]
     _sitemap(urls + lang_urls)
     _company_list(all_posts)
+    try:  # tany.im's own pages in the other languages show the new posts too
+        import tany_i18n
+        tany_i18n.build(quiet=True)
+    except Exception as ex:
+        print(f"tany.im languages skipped: {ex}")
     print(f"built {len(all_posts)} posts, {len(idx['genres'])} genres ({', '.join(f'{GENRE_NAME[g]} {n}' for g, n in idx['genres'])}), {len(counts)} tags, languages: {', '.join(f'{l}({len(ps)})' for l, ps in trans.items()) or 'ja only'} -> {OUT}")
     for p in all_posts:
         print(f"  {p['slug']}: [{', '.join(GENRE_NAME[g] for g in p['_genres'])}] {', '.join(tags_of[p['slug']])}")
