@@ -8,7 +8,7 @@ import unittest
 
 TMP = tempfile.mkdtemp()
 os.environ.update({"DESK_BLOG_DIR": os.path.join(TMP, "blog"), "DESK_TANY_SITE": os.path.join(TMP, "site"),
-                   "BLOGADMIN_KEY": "k", "BLOGADMIN_DEPLOY": "echo", "BLOGADMIN_FAKE_AI": "1"})
+                   "BLOGADMIN_KEY": "k", "BLOGADMIN_DEPLOY": "echo", "BLOGADMIN_FAKE_AI": "1", "BLOGADMIN_NOTE": "0"})
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import blog  # noqa: E402
 import blog_admin  # noqa: E402
@@ -40,9 +40,14 @@ class Stub:
 
 class T(unittest.TestCase):
     def setUp(self):
-        shutil.rmtree(TMP, ignore_errors=True)
-        os.makedirs(os.path.join(TMP, "blog", "posts"))
-        os.makedirs(os.path.join(TMP, "site", "public"))
+        # blog may have been imported by another test module first: use its folders, but never real ones
+        tmp = os.path.realpath(tempfile.gettempdir())
+        for d in (blog.DATA, blog.SITE):
+            if not os.path.realpath(d).startswith(tmp):
+                raise RuntimeError(f"refusing to test against a real folder: {d}")
+            shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(blog.POSTS)
+        os.makedirs(os.path.join(blog.SITE, "public"))
         os.environ.pop("BLOG_NOW", None)
 
     def test_publish_at_keeps_a_post_off_the_site(self):

@@ -8,6 +8,8 @@ Every 5 minutes (server.py, port 4747 only) this:
      `publish_at:` (blog.py leaves it out of the site until then), the photos (metadata stripped again) and the
      translations into every language of blog.LANG_NAMES (Claude Sonnet; cached by the text, so a re-take costs nothing),
   3. at the slot: builds the site, deploys it, checks the page answers, and tells the Worker (which mails the owner).
+When a post is made ready it is also saved as a note draft, and at the slot the owner is told to press 投稿する on note
+(blog_note.py; BLOGADMIN_NOTE=0 turns it off).
 A post more than 12 hours late (the Mac was off) is not published: the Worker moves it to the next open slot.
 A post taken back to drafts, or moved later, has its files removed again until it is due.
 Requirements: https://claude.ai/artifact/CwcfWBobbiGCMNeHYLJhvN
@@ -36,6 +38,7 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blog  # noqa: E402
+import blog_note  # noqa: E402
 
 JST = timezone(timedelta(hours=9))
 AHEAD = 2 * 3600            # take a post this long before its slot
@@ -351,6 +354,8 @@ def _once(now=None):
                 fixes, langs = prepare(d)
                 p = s["prepared"][d["id"]] = {"slug": d["slug"], "updated": d["updated"], "slot": d["slot"], "fixes": fixes, "langs": langs}
                 _save(s)
+                if os.environ.get("BLOGADMIN_NOTE", "1") != "0":
+                    blog_note.ensure(d["slug"])  # the same post as a note draft, once (never stops the blog)
             if late >= 0:
                 if d["status"] == "queued":
                     api("POST", f"{d['id']}/state", {"state": "publishing"})
@@ -364,6 +369,8 @@ def _once(now=None):
                 api("POST", f"{d['id']}/state", {"state": "published", "url": url, "late": int(late / 1000) if late > 600000 else 0, "fixes": p.get("fixes", 0)})
                 p["published"] = now_ms
                 done.append((d["id"], "published"))
+                if os.environ.get("BLOGADMIN_NOTE", "1") != "0":
+                    blog_note.published(d["slug"], d.get("title") or d["slug"])  # Mac + Telegram: press 投稿する on note
         except Exception as e:
             reason = str(e)[:300]
             print(f"blog_admin: {d['id']} {d.get('slug')}: {reason}", flush=True)
