@@ -190,6 +190,35 @@ class Minutes(unittest.TestCase):
                 minutes.sync()
         self.assertEqual(len(calls), 3)
 
+    def test_being_offline_does_not_use_up_the_tries(self):
+        now = 1795000000.0
+        rec = {"id": "e" * 32, "title": "Recording 2026-11-17 10:02", "body": "## Summary\nNot made yet.", "status": "draft",
+               "place": "", "at": now, "source": {"kind": "transcribe", "sid": SID}, "event": None, "calendar": None,
+               "created": now, "updated": now}
+        minutes._write(rec)
+        sess = [{"id": SID, "title": rec["title"], "status": "done", "created": CREATED}]
+        calls, clock = [], [now]
+        with mock.patch.dict(os.environ, {"MINUTES_FAKE": "", "ANTHROPIC_API_KEY": "test"}), \
+                mock.patch.object(minutes, "_http_json", return_value=sess), \
+                mock.patch.object(minutes, "_http_text", return_value="A: hi\n"), \
+                mock.patch.object(minutes, "_added", return_value=("", [])), \
+                mock.patch.object(minutes.time, "time", side_effect=lambda: clock[0]), \
+                mock.patch.object(minutes.urllib.request, "urlopen", side_effect=lambda *a, **k: calls.append(1) or self._down()):
+            for _ in range(6):
+                minutes.sync()
+                clock[0] += minutes.OFFLINE_WAIT + 1
+            minutes.sync()
+            minutes.sync()  # inside the wait: not asked again
+        self.assertEqual(len(calls), 7)
+        self.assertEqual(minutes._read(rec["id"])["source"].get("tries", 0), 0)
+        with mock.patch.object(minutes, "_http_json", return_value=sess), mock.patch.object(minutes, "_http_text", return_value="A: hi\n"), \
+                mock.patch.object(minutes, "_added", return_value=("", [])):
+            minutes.sync()  # back online (the fixed test answer)
+        self.assertEqual(minutes._read(rec["id"])["source"]["v"], minutes.VERSION)
+
+    def _down(self):
+        raise minutes.urllib.error.URLError("no network")
+
     def test_no_transcriber_is_not_an_error(self):
         with mock.patch.object(minutes, "_http_json", side_effect=OSError("down")):
             self.assertEqual(minutes.sync(), 0)

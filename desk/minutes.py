@@ -412,6 +412,17 @@ def _meeting_info(s, summary, solo=False):
     return "## Meeting\n" + "\n".join(lines)
 
 
+OFFLINE_WAIT = 300  # seconds before asking again after no network or a busy Claude; those do not use up the 3 tries
+_offline = threading.local()  # .yes: the last summarize() failed for a reason that passes by itself
+
+
+def _passes(e):
+    """No network, a timeout, or Claude being busy: worth asking again later. A refused request is not."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code in (408, 409, 429) or e.code >= 500
+    return isinstance(e, OSError)
+
+
 def _redo_old_recordings(sessions):
     """Minutes made by an older version (English only, the time as the title, no summary, or before the meeting-record
     format) are made again once, if nobody has touched them. Returns how many were remade."""
@@ -420,7 +431,7 @@ def _redo_old_recordings(sessions):
         olds = [r for r in _all() if (r.get("source") or {}).get("kind") == "transcribe"
                 and (r.get("source") or {}).get("from") != "notes" and (r.get("source") or {}).get("v") != VERSION
                 and r.get("updated") == r.get("created") and (not r.get("event") or r["event"].get("auto"))
-                and (r.get("source") or {}).get("tries", 0) < 3]
+                and (r.get("source") or {}).get("tries", 0) < 3 and (r.get("source") or {}).get("retryAt", 0) <= time.time()]
     done = 0
     for r in olds[:3]:  # a few per pass, so a long list does not hold the loop
         s = by_sid.get(r["source"]["sid"])
@@ -434,10 +445,12 @@ def _redo_old_recordings(sessions):
         solo = _solo(s)
         summary = summarize(text, s.get("title") or "", extra, solo) if text.strip() else None
         if not summary:
-            with LOCK:  # try again on a later pass, 3 times at most
+            later = bool(text.strip()) and getattr(_offline, "yes", False)
+            with LOCK:  # try again on a later pass, 3 times at most; being offline does not count
                 cur = _read(r["id"])
                 if cur:
-                    cur["source"] = {**cur["source"], "tries": cur["source"].get("tries", 0) + 1}
+                    cur["source"] = {**cur["source"], **({"retryAt": time.time() + OFFLINE_WAIT} if later else
+                                                         {"tries": cur["source"].get("tries", 0) + 1})}
                     _write(cur)
             continue
         title = _pick_title(s.get("title"), summary)
@@ -447,6 +460,7 @@ def _redo_old_recordings(sessions):
                 continue
             cur.update(title=title, body=build_body(summary, text, _meeting_info(s, summary, solo), links, solo))
             cur["source"] = {**cur["source"], "v": VERSION, "tries": 0}
+            cur["source"].pop("retryAt", None)
             _write(cur)
         _retitle_recording(s["id"], s.get("title"), title)
         done += 1
@@ -685,6 +699,7 @@ def _prompt(solo=False):
 def summarize(text, title="", extra="", solo=False):
     """Claude's summary as a dict, or None when there is no key, no network, or no usable answer.
     extra: the notes and links added during the recording (sent after the transcript). solo: a work memo."""
+    _offline.yes = False
     if os.environ.get("MINUTES_FAKE") == "1":
         return sanitize({"title": title, "purpose": "Test purpose", "summary": ["Test summary"], "decisions": [], "open": ["Test open point"], "todos": [
             {"text": "Check the test result", "owner": "", "due": ""}], "topics": []})
@@ -708,7 +723,9 @@ def summarize(text, title="", extra="", solo=False):
             data = json.load(r)
         out = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         parsed = json.loads(out[out.find("{"): out.rfind("}") + 1])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        _offline.yes = _passes(e)
+        print(f"[minutes] summary failed: {type(e).__name__} {getattr(e, 'code', '')}", flush=True)
         return None
     out = sanitize(parsed)
     return check_names(out, title, key) if out else out
