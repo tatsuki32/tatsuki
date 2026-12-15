@@ -98,6 +98,8 @@ BYTES_PER_SEC = RATE * 2
 CHUNK_SEC = 300          # 1区間の長さの目安
 SEARCH_SEC = 60          # 区間の終わり何秒の中から最も静かな位置を探すか
 RECORDING_STALE_SEC = 30 # これだけ音声が届かなければ録音は中断扱い
+AUTO_FINISH_SEC = 600    # 中断のまま Mac が起きている間にこれだけたったら、自動で文字起こしへ進める
+AUTO_FINISH_MAX = 6 * 3600  # これより長い録音は止め忘れとみて、自動では始めない(画面のボタンからはできる)
 LANGUAGES = {'ja', 'en', 'vi', 'zh', 'ko', 'auto'}
 ACTIVE = ('queued', 'converting', 'transcribing', 'splitting')
 ID_RE = re.compile(r'^[0-9a-f]{32}$')
@@ -1083,6 +1085,35 @@ def worker():
         current['sid'] = None
 
 
+stale_since = {}  # 録音の id -> 中断に気づいた時刻(monotonic。スリープ中は進まない)
+
+
+def finish_stale():
+    """途中で切れた録音(ふたを閉じた・画面を閉じた・再起動)を、本人が押さなくても文字にする。文字になると議事録ができる。
+    スリープ明けに画面が録音を続けることがあるので、起きている時間で AUTO_FINISH_SEC 待つ。進めた id を返す。"""
+    now = time.monotonic()
+    stopped = {m['id']: m for m in list_sessions() if m['status'] == 'interrupted' and not m.get('auto')}
+    for sid in [x for x in stale_since if x not in stopped]:
+        del stale_since[sid]  # 続きが届いたか、本人が押した
+    done = []
+    for sid, meta in stopped.items():
+        if now - stale_since.setdefault(sid, now) < AUTO_FINISH_SEC:
+            continue
+        if not 0 < pcm_size(sid) <= AUTO_FINISH_MAX * RATE * 2:
+            continue
+        with lock:
+            fresh = load_meta(sid)
+            if not fresh or fresh['status'] != 'recording' or time.time() - fresh.get('last_chunk', 0) <= RECORDING_STALE_SEC:
+                continue
+            if fresh.get('mode') == 'meeting':
+                stop_tap(sid, wait=False)
+            queue_transcription(sid)
+        del stale_since[sid]
+        print(f'[{sid[:8]}] recording stopped early; transcribing what was saved', flush=True)
+        done.append(sid)
+    return done
+
+
 def keep_awake():
     """録音中と文字起こし中だけ、Macのスリープを止める。"""
     proc = None
@@ -1091,6 +1122,10 @@ def keep_awake():
             tend_taps()
         except OSError as e:
             print(f'meeting audio check failed: {e}', flush=True)
+        try:
+            finish_stale()
+        except Exception as e:  # この見回りが落ちても、スリープ止めは続ける
+            print(f'stopped-early check failed: {type(e).__name__}', flush=True)
         busy = any(m['status'] in ACTIVE or m['status'] == 'recording' for m in list_sessions())
         if busy and proc is None:
             proc = subprocess.Popen(['/usr/bin/caffeinate', '-i', '-s', '-w', str(os.getpid())])

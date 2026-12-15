@@ -333,6 +333,37 @@ class TranscribeSpeakers(unittest.TestCase):
                                                                  'actions': [{'what': 'Send', 'who': 'Aki', 'due': 'Fri'}]})
         self.assertEqual(txt, 'Planning (2026-11-20)\n\nSummary\n- A\n\nActions\n- Send (Aki, Fri)\n')
 
+    def test_stopped_early_is_transcribed_by_itself(self):
+        s = self.s
+        old = time.time() - 3600
+
+        def made(seconds, **more):
+            sid = s.create_session('Cut', 'ja', 'recording', 'recording', 'inperson')['id']
+            with open(s.pcm_path(sid), 'wb') as f:
+                f.truncate(int(seconds * s.RATE * 2))
+            s.update_meta(sid, **{'last_chunk': old, **more})
+            return sid
+        cut, live, empty, long_, auto = (made(60), made(60, last_chunk=time.time() + 999), made(0),
+                                         made(s.AUTO_FINISH_MAX + 60), made(60, auto=True))
+        ours = {cut, live, empty, long_, auto}
+        real, clock = s.time.monotonic, [1000.0]
+        s.stale_since.clear()
+        s.time.monotonic = lambda: clock[0]
+        try:
+            self.assertFalse(ours & set(s.finish_stale()))      # noticed only
+            clock[0] += s.AUTO_FINISH_SEC - 1
+            self.assertFalse(ours & set(s.finish_stale()))      # the page may still go on after a sleep
+            clock[0] += 2
+            self.assertEqual(ours & set(s.finish_stale()), {cut})
+            self.assertFalse(ours & set(s.finish_stale()))      # once
+        finally:
+            s.time.monotonic = real
+            status = {x: s.load_meta(x)['status'] for x in ours}
+            for x in ours:
+                shutil.rmtree(s.sdir(x), ignore_errors=True)
+        self.assertNotEqual(status[cut], 'recording')
+        self.assertEqual({status[x] for x in ours - {cut}}, {'recording'})
+
 
 if __name__ == '__main__':
     unittest.main()
