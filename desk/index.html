@@ -1511,6 +1511,9 @@ button.mhbar[data-mdrillcat]{cursor:pointer}
 .evwrap>.ev{flex:1;min-width:0;border-top:0}
 .day>h2+.evwrap{border-top:0}
 .evdone{white-space:nowrap}
+.evmoved{white-space:nowrap;font-size:12px}
+.evwrap>.btn,.evwrap>.tlclock{flex:none}
+@media (max-width:700px){.evwrap{flex-wrap:wrap;padding-bottom:var(--s2)}.evwrap>.ev{flex-basis:100%}.evwrap>.evmoved,.evwrap>.btn:first-of-type{margin-left:var(--s3)}}
 
 /* ---------- calendar ---------- */
 .days{display:grid;gap:var(--s3)}
@@ -2999,7 +3002,7 @@ async function loadApiMemos(){try{
   S.line=await api("GET","/api/line").catch(()=>({}));lineAlert();
   S.ig=await api("GET","/api/instagram").catch(()=>({}));
   S.replyWin=((await api("GET","/api/replywin").catch(()=>[]))||[]).find(x=>x&&x.id==="state")||{};
-  S.genres=await api("GET","/api/genres").catch(()=>S.genres||[]);S.ttypes=await api("GET","/api/tasktypes").catch(()=>S.ttypes||[]);S.mprops=await api("GET","/api/mergeprops").catch(()=>S.mprops||[]);S.timelog=await api("GET","/api/timelog").catch(()=>S.timelog||[]);S.genrelog=await api("GET","/api/genrelog").catch(()=>S.genrelog||[]);S.typeprops=await api("GET","/api/typeprops").catch(()=>S.typeprops||[]);
+  S.genres=await api("GET","/api/genres").catch(()=>S.genres||[]);S.ttypes=await api("GET","/api/tasktypes").catch(()=>S.ttypes||[]);S.mprops=await api("GET","/api/mergeprops").catch(()=>S.mprops||[]);S.timelog=await api("GET","/api/timelog").catch(()=>S.timelog||[]);S.evmoves=await api("GET","/api/evmoves").catch(()=>S.evmoves||[]);S.genrelog=await api("GET","/api/genrelog").catch(()=>S.genrelog||[]);S.typeprops=await api("GET","/api/typeprops").catch(()=>S.typeprops||[]);
   await cdLoad();
   S.habits=habits.filter(h=>!h.deleted);S.wins=wins.filter(w=>!w.deleted);S.presents=presents.filter(p=>!p.deleted);S.memos=memos.filter(m=>!m.deleted&&!m.movedTo);S.dues=duesById(dues);S.tasks=tasks.filter(t=>!t.deleted);S.prompts=promptsById(prompts);S.wnotes=notes.filter(n=>!n.deleted);render();absorbMemos()}catch(e){toast("Cannot reach the Desk server. Is it running?")}}
 const promptsById=list=>Object.fromEntries(list.filter(p=>p&&p.id&&!p.deleted).map(p=>[p.id,p]));
@@ -3678,14 +3681,14 @@ function stopTimer(id){const r=(S.timelog||[]).find(x=>x.id===id);if(!r||r.end||
   const close=()=>{$("#modal").innerHTML=""};$("#xTl").onclick=close;$("#tlCancel").onclick=close;$("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
   const go=async done=>{let end=new Date($("#tlEnd").value).getTime();if(isNaN(end)||end>Date.now())end=Date.now();if(end<r.start)end=r.start;
     const paused=(r.pausedMs||0)+(r.pausedAt?Math.max(0,end-r.pausedAt):0);
-    try{await tlPut({...r,end,pausedMs:paused,pausedAt:null});close();if(done)await setTaskStatus(r.taskId,"done");else toast(`Logged ${tlMin(tlMs({...r,end,pausedMs:paused,pausedAt:null}))}`);render()}catch(e){toast("Couldn't save. Please try again")}};
+    try{await tlPut({...r,end,pausedMs:paused,pausedAt:null});close();if(done&&r.calEventId&&!r.taskId){const ev=calEvents().find(x=>String(x.id)===r.calEventId);if(ev)await eventWin(ev)}else if(done)await setTaskStatus(r.taskId,"done");else toast(`Logged ${tlMin(tlMs({...r,end,pausedMs:paused,pausedAt:null}))}`);render()}catch(e){toast("Couldn't save. Please try again")}};
   $("#tlStop").onclick=()=>go(false);$("#tlDone").onclick=()=>go(true);$("#tlStop").focus()}
 /* the running timers, one line each, above every screen */
 function timerBar(){const xs=tlRunning();const el=$("#timerBar");if(!el)return;
   if(!xs.length){el.hidden=true;el.innerHTML="";return}
   el.hidden=false;
   el.innerHTML=xs.map(r=>`<div class="tlrow" data-noauto><i class="tldot" style="background:${genreColor(tlGenre(r))}" aria-hidden="true"></i><button class="tt tltitle" data-topen="${esc(r.taskId)}">${esc(tlTitle(r))}</button><span class="tlclock" data-tlrun="${esc(r.id)}">${tlFmt(tlMs(r))}</span>${Date.now()-r.start>TL_LONG?`<span class="sub">Over 4h · still going?</span>`:""}${r.pausedAt?`<span class="sub">Paused</span>`:""}<button class="btn sm" data-tlpause="${esc(r.id)}">${r.pausedAt?"Resume":"Pause"}</button><button class="btn sm" data-tlstop="${esc(r.id)}">Stop</button></div>`).join("")+`<a class="shelfbtn tlall" href="#timelog">See all times →</a>`;
-  el.querySelectorAll("[data-topen]").forEach(b=>b.onclick=()=>openTask(b.dataset.topen));
+  el.querySelectorAll("[data-topen]").forEach(b=>b.onclick=()=>{if(b.dataset.topen)openTask(b.dataset.topen);else location.hash="#calendar"});
   el.querySelectorAll("[data-tlpause]").forEach(b=>b.onclick=()=>pauseTimer(b.dataset.tlpause));
   el.querySelectorAll("[data-tlstop]").forEach(b=>b.onclick=()=>stopTimer(b.dataset.tlstop))}
 function tlTick(){document.querySelectorAll("[data-tlrun]").forEach(el=>{const r=(S.timelog||[]).find(x=>x.id===el.dataset.tlrun);if(r)el.textContent=tlFmt(tlMs(r))})}
@@ -5494,10 +5497,40 @@ const dayStart=(base,i)=>{const d=new Date(base);d.setDate(d.getDate()+i);return
 const fmtTime=ms=>new Date(ms).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
 function calEvents(){
   const ms=(v,allDay)=>allDay?Date.parse(String(v).slice(0,10)+"T00:00:00"):Date.parse(v);
-  return (S.cal?.events||[]).map(e=>({...e,title:e.titleOrig&&MARK.test(e.titleOrig)&&!MARK.test(e.title)?"TODO: "+e.title:e.title,startMs:ms(e.start,e.allDay),endMs:ms(e.end,e.allDay)}))
+  return (S.cal?.events||[]).map(e=>{const x={...e,title:e.titleOrig&&MARK.test(e.titleOrig)&&!MARK.test(e.title)?"TODO: "+e.title:e.title,startMs:ms(e.start,e.allDay),endMs:ms(e.end,e.allDay)};
+      const mv=!e.allDay&&evMove(e.id);return mv?{...x,startMs:mv.start,endMs:mv.end,moved:x.startMs}:x})
     .filter(e=>!isNaN(e.startMs)&&!isNaN(e.endMs)).sort((a,b)=>(b.allDay-a.allDay)||a.startMs-b.startMs);
 }
 function untilText(ms){const a=Math.max(0,ms),h=Math.floor(a/HOUR),m=Math.floor(a%HOUR/6e4),s=Math.floor(a%6e4/1e3);return "in "+(h?h+":"+pad(m):m)+":"+pad(s)}
+/* Desk-only moves of a calendar event (evmoves): Later / Change time / Start now. Google Calendar itself stays as it is. */
+const evMoveId=id=>"ev-"+String(id).replace(/[^\w-]/g,"_").slice(0,120);
+const evMove=id=>{const m=(S.evmoves||[]).find(x=>x.id===evMoveId(id));return m&&!m.deleted&&typeof m.start==="number"&&typeof m.end==="number"?m:null};
+async function evMoveTo(e,start,quiet){const len=Math.max(5*6e4,e.endMs-e.startMs), id=evMoveId(e.id);
+  const rec={eventId:String(e.id),title:e.title,start,end:start+len,from:e.moved??e.startMs,at:Date.now(),deleted:false,updatedAt:Date.now()};
+  try{await api("PUT","/api/evmoves/"+encodeURIComponent(id),rec);S.evmoves=[...(S.evmoves||[]).filter(x=>x.id!==id),{id,...rec}];
+    if(!quiet)toast("Moved to "+fmtTime(start)+(startOfDay(start)!==startOfDay(Date.now())?" · "+new Date(start).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}):""));render()}catch(err){toast("Couldn't move it")}}
+async function evMoveBack(e){const id=evMoveId(e.id),m=(S.evmoves||[]).find(x=>x.id===id);if(!m)return;
+  try{await api("PUT","/api/evmoves/"+encodeURIComponent(id),{...m,id:undefined,deleted:true,updatedAt:Date.now()});S.evmoves=S.evmoves.map(x=>x.id===id?{...x,deleted:true}:x);toast("Back at "+fmtTime(e.moved));render()}catch(err){toast("Couldn't move it back")}}
+async function evStart(e){if(tlRunning().some(r=>r.calEventId===String(e.id))){toast("Already timing this one");return}
+  const now=Date.now();
+  try{await tlPut({id:"tl-"+now.toString(36)+Math.random().toString(36).slice(2,5),taskId:"",calEventId:String(e.id),title:e.title,start:now,pausedMs:0,via:"desk",cat:"",deleted:false});
+    if(Math.abs(e.startMs-now)>5*6e4)await evMoveTo(e,now,true);toast("Started · timer running");render()}catch(err){toast("Couldn't start the timer")}}
+function evLater(e){if($("#modal").firstChild)return;const now=Date.now(),base=Math.max(now,e.startMs);
+  const round=ms=>Math.ceil(ms/(5*6e4))*5*6e4;
+  const local=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
+  const tm=new Date(e.startMs);const tmr=new Date(startOfDay(now)+DAY);tmr.setHours(tm.getHours(),tm.getMinutes(),0,0);
+  const opts=[["In 15 min",round(now+15*6e4)],["In 30 min",round(now+30*6e4)],["In 1 hour",round(now+HOUR)],["In 2 hours",round(now+2*HOUR)],["Tomorrow, same time",tmr.getTime()]].filter(([,ms])=>ms>now);
+  $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop" role="dialog" aria-modal="true" aria-label="Move this event"><div class="top"><h2>Move this event</h2><button class="ibtn" id="xEv" aria-label="Close">✕</button></div>
+    <p class="hint" data-noauto>${esc(e.title)} · ${esc(fmtTime(e.startMs))}–${esc(fmtTime(e.endMs))}</p>
+    <div class="chips" role="group" aria-label="Move to">${opts.map(([l,ms])=>`<button class="chip" data-evto="${ms}">${esc(l)} <span class="sub">${esc(fmtTime(ms))}</span></button>`).join("")}</div>
+    <label class="sub" for="evAt">Or pick a time</label><input type="datetime-local" id="evAt" value="${local(round(base))}">
+    <div class="row"><button class="btn primary" id="evSet">Move</button>${e.moved?`<button class="btn" id="evBack">Back to ${esc(fmtTime(e.moved))}</button>`:""}<button class="btn" id="evCancel">Cancel</button></div>
+    <p class="hint">Moves it on the Desk only (Calendar, Today, menu bar). To change Google Calendar too, <a href="https://calendar.google.com/" target="_blank" rel="noopener">open it ↗</a>.</p></div></div>`;
+  const close=()=>{$("#modal").innerHTML=""};$("#xEv").onclick=close;$("#evCancel").onclick=close;$("#scrim").onclick=x=>{if(x.target.id==="scrim")close()};
+  document.querySelectorAll("[data-evto]").forEach(b=>b.onclick=()=>{close();evMoveTo(e,+b.dataset.evto)});
+  $("#evSet").onclick=()=>{const ms=new Date($("#evAt").value).getTime();if(isNaN(ms)){toast("Pick a time");return}close();evMoveTo(e,ms)};
+  if($("#evBack"))$("#evBack").onclick=()=>{close();evMoveBack(e)};
+  document.querySelector("[data-evto]")?.focus()}
 const untilChip=ms=>`<span class="until" data-until="${ms}">${untilText(ms-Date.now())}</span>`;
 function evRow(e,ds,win,mtgb){
   const now=Date.now(), de=dayStart(ds,1);
@@ -5506,9 +5539,15 @@ function evRow(e,ds,win,mtgb){
   const tail=MARK.test(e.title)?`<span class="pill amber">Task</span>`:state==="now"?`<span class="pill live">Now</span>`:"";
   const inner=`<time>${esc(time)}</time><span class="t"${e.titleOrig?` title="${esc(e.titleOrig)}" lang="en"`:""}>${esc(e.title)}</span>${tail}${e.location?`<span class="loc">📍 ${esc(e.location)}</span>`:""}`;
   const row=okUrl(e.url)?`<a class="ev ${state}" href="${esc(e.url)}" target="_blank" rel="noopener">${inner}</a>`:`<div class="ev ${state}">${inner}</div>`;
-  if(mtgb&&LOCALAPI&&!e.allDay&&state!=="past"&&!MARK.test(e.title)) return `<div class="evwrap">${row}<button class="btn sm mtgevb" data-mtgev="${esc(e.id)}">Meeting check</button></div>`;
-  if(!(win&&state==="past"&&!MARK.test(e.title))) return row;
-  return `<div class="evwrap">${row}${S.wins.some(w=>w.id===evWinId(e))?`<span class="sub evdone">✓ Done</span>`:`<button class="btn sm" data-winev="${esc(e.id)}">Done</button>`}</div>`;
+  const done=S.wins.some(w=>w.id===evWinId(e)), run=tlRunning().find(r=>r.calEventId===String(e.id));
+  /* today, a timed event that isn't done yet: Start now (a timer, "doing"), Later (move it on the Desk), Done */
+  const acts=win&&LOCALAPI&&!e.allDay&&!MARK.test(e.title)&&!done
+    ?(run?`<span class="tlclock sub" data-tlrun="${esc(run.id)}">${tlFmt(tlMs(run))}</span><button class="btn sm" data-tlstop="${esc(run.id)}">Stop</button>`
+      :`<button class="btn sm" data-evstart="${esc(e.id)}">Start now</button><button class="btn sm" data-evlater="${esc(e.id)}">Later</button>`):"";
+  const moved=e.moved?`<span class="sub evmoved">Moved from ${esc(fmtTime(e.moved))}</span>`:"";
+  if(mtgb&&LOCALAPI&&!e.allDay&&state!=="past"&&!MARK.test(e.title)) return `<div class="evwrap">${row}${moved}${acts}${done?`<span class="sub evdone">✓ Done</span>`:`<button class="btn sm mtgevb" data-mtgev="${esc(e.id)}">Meeting check</button>`}</div>`;
+  if(!(win&&state==="past"&&!MARK.test(e.title))) return acts||moved?`<div class="evwrap">${row}${moved}${acts}</div>`:row;
+  return `<div class="evwrap">${row}${moved}${acts}${done?`<span class="sub evdone">✓ Done</span>`:`<button class="btn sm" data-winev="${esc(e.id)}">Done</button>`}</div>`;
 }
 function todayEvents(){
   const now=Date.now(), d0=startOfDay(now), d1=dayStart(d0,1);
@@ -12811,6 +12850,9 @@ function wire(){
   $("#winMore")&&($("#winMore").onclick=()=>{S.winsDays+=30;render()});
   document.querySelectorAll("[data-mtgev]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.mtgev);if(e)mtgNew(mtgFromEvent(e))});
   document.querySelectorAll("[data-winev]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.winev);if(e){b.disabled=true;eventWin(e)}});
+  document.querySelectorAll("[data-evstart]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.evstart);if(e){b.disabled=true;evStart(e)}});
+  document.querySelectorAll("[data-evlater]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.evlater);if(e)evLater(e)});
+  document.querySelectorAll("#view [data-tlstop]").forEach(b=>b.onclick=()=>stopTimer(b.dataset.tlstop));
   document.querySelectorAll("[data-windel]").forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Delete?";return}
     const w=S.wins.find(x=>x.id===b.dataset.windel);if(w)try{await store.putWin({...w,deleted:true})}catch(e){toast("Could not save")}});
   document.querySelectorAll("[data-turl]").forEach(b=>b.onclick=()=>openToolUrl(b.dataset.turl));
