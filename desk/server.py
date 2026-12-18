@@ -34,6 +34,7 @@ import bank
 import accounts
 import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import study_time  # study minutes from screen time (desk/study_time.py)
+import home_summary  # the numbers for Home's summary tiles (desk/home_summary.py)
 import netspeed
 import poststats  # Post Stats: the numbers and new comments of the person's own posts, once a night (desk/poststats.py)
 import reel_desk  # Reel Kit: tafer's Edit screen, short videos made step by step in ~/Reels (desk/reel.py)
@@ -1433,6 +1434,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, poststats.home())
         if path == "/api/claude-usage":
             return self.send(200, claude_usage.view())
+        if path == "/api/summary":
+            return self.send(200, home_summary.summary())  # Home's summary tiles; reads the Desk's files, keeps nothing (desk/home_summary.py)
         if path == "/api/studytime":
             return self.send(200, study_time.view())  # study minutes from screen time, nothing new is tracked (desk/study_time.py)
         if path == "/api/screentime":

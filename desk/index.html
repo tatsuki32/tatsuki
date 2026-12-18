@@ -1556,6 +1556,15 @@ a.ev:hover{background:var(--surface-2)}
 .stedit summary{cursor:pointer;color:var(--muted);font-size:var(--t1);margin-top:8px}
 .stedit label{display:block;margin:8px 0;font-size:var(--t1);color:var(--muted)}
 .stedit textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:6px;padding:8px;font:inherit}
+.sumgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 24px}
+.sumt{display:flex;flex-direction:column;gap:4px;min-width:0;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);color:var(--ink);text-decoration:none}
+.sumt:hover{border-color:var(--line-2);background:var(--surface-2)}
+.sumt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sumt .sl{font-size:12px;color:var(--muted);font-weight:700}
+.sumt .sb{font-size:20px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sumt .sline{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sumt.none .sb{color:var(--muted)}
+@media(max-width:900px){.sumgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .qsug{position:fixed;z-index:80;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:4px;max-height:min(60vh,480px);overflow-y:auto}
 .qsrow{display:flex;align-items:center;border-radius:6px}
 .qsrow.sel,.qsrow:hover{background:var(--surface-2)}
@@ -4016,6 +4025,47 @@ const tdTaskRow=(t,done)=>`<div class="tdrow ${done?"done":""}"><button class="t
 /* the day runs until bed, so Today counts what is done and cheers it on (2026-11-29), never "2 of 11" */
 const tdRange=(a,b)=>{const x=fmtTime(a);if(!(b>a))return x;const y=fmtTime(b),sx=x.slice(-2),sy=y.slice(-2);return (sx===sy?x.slice(0,-3):x)+"–"+y}; // "10:00–11:30 AM"
 const tdCheer=n=>n===0?"Start with one":n+" done"+(n<3?" · nice start":n<6?" · good pace":n<10?" · great day":" · amazing day");
+/* summary tiles at the top of Home (2026-12-18, Notion style): one big number and one line each, a tap opens the
+   screen behind it. Money, sleep, meals and Study Focus come from /api/summary (desk/home_summary.py); study on this
+   Mac from /api/studytime; schedule, writing and what is being made from data the page already has. "—" + how to fill it when empty. */
+function sumLoad(){
+  if(!LOCALAPI||S.sumBusy||(S.sum&&Date.now()-S.sumAt<120000))return;
+  S.sumBusy=true;api("GET","/api/summary").then(v=>{const same=JSON.stringify(v)===JSON.stringify(S.sum);S.sum=v;S.sumAt=Date.now();S.sumBusy=false;if(!same&&viewId()==="home")render()}).catch(()=>{S.sumBusy=false;S.sumAt=Date.now()});
+}
+const sumUsd=v=>v==null?"—":"$"+(Math.round(v*100)/100).toLocaleString("en-US",{minimumFractionDigits:v<100?2:0,maximumFractionDigits:v<100?2:0});
+const sumYen=(v,r)=>v==null||!r?"":"≈ ¥"+Math.round(v*r).toLocaleString("en-US");
+function summaryTiles(){
+  if(!LOCALAPI)return "";
+  sumLoad();stuLoad();
+  const s=S.sum||{}, m=s.money, now=Date.now(), d0=startOfDay(now), d1=dayStart(d0,1);
+  const tile=(href,label,big,line,empty)=>`<a class="sumt${empty?" none":""}" href="#${href}" data-noauto><span class="sl">${esc(label)}</span><b class="sb">${esc(big)}</b><span class="sline">${esc(line)}</span></a>`;
+  const t=[];
+  // money: yesterday big, this month on the line
+  if(m)t.push(tile("money","Spent yesterday",sumUsd(m.yesterday),`This month ${sumUsd(m.month)} ${sumYen(m.month,m.rate)}${m.monthLimit?` of ${sumUsd(m.monthLimit)}`:""}`));
+  else t.push(tile("money","Spent yesterday","—",S.sum?"Wise is not read on this Mac yet":"Loading…",true));
+  // today's schedule
+  const evs=S.cal?calEvents().filter(e=>e.startMs<d1&&e.endMs>d0):[], next=evs.filter(e=>!e.allDay&&e.endMs>now).sort((a,b)=>a.startMs-b.startMs)[0];
+  t.push(tile("calendar","Today's schedule",evs.length?`${evs.length} event${evs.length>1?"s":""}`:"Free",next?`Next ${tdRange(next.startMs,next.endMs)} ${next.title||""}`:evs.length?"Nothing more today":(S.cal?"Nothing on the calendar":"Calendar not read yet"),!evs.length));
+  // sleep
+  const sl=s.sleep;
+  t.push(sl?tile("bodysleep","Sleep last night",bdMins(sl.min),`${sl.bed&&sl.wake?sl.bed+" → "+sl.wake+" · ":""}goal ${bdMins(s.sleepGoal||480)}`):tile("bodysleep","Sleep last night","—","Answer the 4:00 bot to fill this",true));
+  // meals
+  const me=s.meals;
+  t.push(me&&me.count?tile("bodymeal","Meals today",`${Math.round(me.kcal||0).toLocaleString("en-US")} kcal`,`${me.count} meal${me.count>1?"s":""}${me.target?` · goal ${Math.round(me.target).toLocaleString("en-US")}`:""}${me.labels[0]?` · ${me.labels[0]}`:""}`):tile("bodymeal","Meals today","—","Send a photo to the Meals bot",true));
+  // bought yesterday
+  t.push(m&&m.boughtCount?tile("money","Bought yesterday",`${m.boughtCount} item${m.boughtCount>1?"s":""}`,m.bought.slice(0,2).map(b=>`${b.title} ${sumUsd(b.usd)}`).join(" · ")):tile("money","Bought yesterday",m?"Nothing":"—",m?"No spending in Wise yesterday":"Wise is not read yet",true));
+  // writing: notes changed today
+  const wrote=noteList().filter(n=>(n.updatedAt||0)>=d0).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  t.push(tile("notes","Writing today",wrote.length?`${wrote.length} note${wrote.length>1?"s":""}`:"None yet",wrote.length?`Last: ${wrote[0].title||"Untitled"}`:"Press N to write a line",!wrote.length));
+  // making: tasks in progress
+  const doing=(S.board||[]).filter(x=>x.status==="doing"&&!x.deleted);
+  const projs=[...new Set(doing.map(x=>projById(x.projectId)?.name).filter(Boolean))];
+  t.push(tile("tasks","Making now",doing.length?`${doing.length} in progress`:"Nothing",doing.length?(projs.length?projs.slice(0,2).join(" · "):taskName(doing[0])):"Start a task to see it here",!doing.length));
+  // study: this Mac (screen time) + Study Focus
+  const st=S.stu, pc=st?st.today.sec/60:null, sf=(s.focus||{}).study||0;
+  t.push(pc!=null||sf?tile("bodyhabits","Study today",bdMins(pc||0),`${pc!=null?"On this Mac":"Mac not read"}${sf?` · Study Focus ${bdMins(sf)}`:""}${st&&st.today.items[0]?` · ${st.today.items[0].name}`:""}`,!(pc||sf)):tile("bodyhabits","Study today","—","Screen time not read yet",true));
+  return `<section class="sumgrid" aria-label="Today at a glance">${t.join("")}</section>`;
+}
 function todayBlock(){
   const now=Date.now(), d0=startOfDay(now), d1=dayStart(d0,1);
   const evs=S.cal?calEvents().filter(e=>e.startMs<d1&&e.endMs>d0):[];
@@ -6879,6 +6929,7 @@ function home(){
   ${mtgHomeLine()}
   ${rflHome()}
   ${pplHome()}
+  ${summaryTiles()}
   ${todayBlock()}
   ${suggCard()}
   ${homeRows()}
