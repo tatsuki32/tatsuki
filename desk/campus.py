@@ -34,6 +34,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DIR = os.environ.get("DESK_CAMPUS_DIR") or os.path.join(ROOT, "data", "campus")
 ISSUES = os.path.join(DIR, "issues")
 SETTINGS = os.path.join(DIR, "settings.json")
+WELCOME = os.path.join(DIR, "welcome.json")  # the thank-you letter a new reader gets once: {"title", "body"} (markdown)
 UPLOADS = os.path.join(ROOT, "data", "uploads")
 KEYCHAIN = "tatsuki-desk-campus"
 WORKER = os.environ.get("DESK_CAMPUS_WORKER") or "https://tany.im"
@@ -325,6 +326,45 @@ def email(d, no, pics=None):
     page = f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head><body style="margin:0">{body}</body></html>'
     text = f"{TITLE} #{no}\n\n{d.get('title') or ''}\n\n{to_text(d.get('body'))}{footer_text(s)}"
     return subject(d, no), page, text
+
+
+def _letter(head, title, body_md):
+    """The same paper as an issue, for letters that are not numbered issues."""
+    s = settings()
+    e = html.escape
+    body = (f'<div style="background:#F6F5F0;padding:24px 12px"><div style="max-width:600px;margin:0 auto;background:#fff;'
+            f'border-radius:12px;padding:32px 24px;font-family:-apple-system,BlinkMacSystemFont,\'Hiragino Sans\',\'Noto Sans JP\',sans-serif;'
+            f'font-size:16px;color:#1B1B18">'
+            f'<p style="margin:0 0 24px;font-size:12px;color:#77736a">{TITLE}　{e(head)}</p>'
+            f'<h1 style="font-size:24px;line-height:1.5;margin:0 0 24px">{e(title)}</h1>'
+            f'{to_html(body_md)}{footer_html(s)}</div></div>')
+    page = f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)}</title></head><body style="margin:0">{body}</body></html>'
+    return page, f"{TITLE}\n\n{title}\n\n{to_text(body_md)}{footer_text(s)}"
+
+
+def welcome_email():
+    """(subject, html, text) of the thank-you letter, or None when it isn't written yet."""
+    d = _read(WELCOME, None)
+    if not d or not (d.get("title") and d.get("body")):
+        return None
+    page, text = _letter("ご登録のお礼", d["title"], d["body"])
+    return f"【{TITLE}】{d['title']}", page, text
+
+
+def push_welcome():
+    """Hands the letter to tany.im. From then on every reader who presses the confirm button gets it once."""
+    w = welcome_email()
+    if not w:
+        raise RuntimeError("No letter yet (" + WELCOME + ")")
+    return worker("PUT", "/campus/api/welcome", {"subject": w[0], "html": w[1], "text": w[2]})
+
+
+def test_welcome():
+    w = welcome_email()
+    to = settings().get("testTo")
+    if not w or not to:
+        raise RuntimeError("Write the letter and set a test address first")
+    return worker("POST", "/campus/api/send", {"test": True, "to": to, "subject": "[Test] " + w[0], "html": w[1], "text": w[2]})
 
 
 def preview(iid):
@@ -772,4 +812,17 @@ def handle(method, parts, rec):
 
 
 if __name__ == "__main__":
-    print(json.dumps(view(), ensure_ascii=False, indent=1))
+    import sys
+    if sys.argv[1:2] == ["welcome"]:
+        act = (sys.argv[2:3] or ["preview"])[0]
+        if act == "push":
+            print(json.dumps(push_welcome(), ensure_ascii=False))
+        elif act == "test":
+            print(json.dumps(test_welcome(), ensure_ascii=False))
+        elif act == "status":
+            print(json.dumps(worker("GET", "/campus/api/welcome"), ensure_ascii=False))
+        else:
+            w = welcome_email()
+            print(w[0] + "\n\n" + w[2] if w else "No letter yet: " + WELCOME)
+    else:
+        print(json.dumps(view(), ensure_ascii=False, indent=1))
