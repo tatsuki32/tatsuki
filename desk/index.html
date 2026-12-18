@@ -1548,6 +1548,34 @@ a.ev:hover{background:var(--surface-2)}
 .rgroup{border-top:1px solid var(--line);padding:var(--s2) 0 var(--s1)}
 .rgroup .section-title{margin:var(--s1) var(--s3) var(--s1)}
 .rgroup .section-title .count{margin-left:0}
+.stbig{margin:0 0 4px}.stbig b{font-size:28px}
+.stuw{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;height:96px;align-items:end;margin:16px 0 8px}
+.stub{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.stub span{display:block;width:100%;max-width:32px;min-height:2px;background:var(--accent);border-radius:4px 4px 0 0}
+.stub small{font-size:12px;color:var(--muted)}
+.stedit summary{cursor:pointer;color:var(--muted);font-size:var(--t1);margin-top:8px}
+.stedit label{display:block;margin:8px 0;font-size:var(--t1);color:var(--muted)}
+.stedit textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:6px;padding:8px;font:inherit}
+.sumgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 24px}
+.sumt{display:flex;flex-direction:column;gap:4px;min-width:0;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);color:var(--ink);text-decoration:none}
+.sumt:hover{border-color:var(--line-2);background:var(--surface-2)}
+.sumt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sumt .sl{font-size:12px;color:var(--muted);font-weight:700}
+.sumt .sb{font-size:20px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sumt .sline{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sumt.none .sb{color:var(--muted)}
+@media(max-width:900px){.sumgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.qsug{position:fixed;z-index:80;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:4px;max-height:min(60vh,480px);overflow-y:auto}
+.qsrow{display:flex;align-items:center;border-radius:6px}
+.qsrow.sel,.qsrow:hover{background:var(--surface-2)}
+.qsrow button[data-qs]{flex:1;display:flex;align-items:center;gap:8px;min-width:0;background:none;border:0;color:var(--ink);font:inherit;font-size:var(--t2);text-align:left;padding:8px;cursor:pointer}
+.qst{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qsk{flex:none;font-size:12px;color:var(--muted)}
+.qsx{flex:none;background:none;border:0;color:var(--muted);font-size:16px;padding:4px 10px;cursor:pointer;border-radius:4px}
+.qsx:hover{color:var(--ink)}
+.qsh{margin:8px 8px 4px;font-size:12px;color:var(--muted);font-weight:700}
+.qsf{font-weight:400;border-top:1px solid var(--line);padding-top:8px}
+.rk{margin-right:6px}
 .rrow{display:block;width:100%;text-align:left;border:0;background:none;padding:6px var(--s3);cursor:pointer;font-size:var(--t2);color:var(--ink)}
 .rrow:hover{background:var(--surface-2)}
 .palrow{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);min-width:0}
@@ -2692,7 +2720,7 @@ html:has(.rdread.rpgv.fit){scroll-snap-type:y proximity}
 .tabbar{position:sticky;top:0;z-index:30;display:flex;align-items:flex-end;gap:4px;background:var(--rail);border-bottom:1px solid var(--line);padding:6px 8px 0;min-width:0}
 .tabbar[hidden]{display:none}
 .tbstrip{display:flex;gap:2px;overflow-x:auto;min-width:0;flex:1 1 auto;scrollbar-width:thin}
-.tbtab{display:flex;align-items:center;flex:0 1 200px;min-width:120px;max-width:220px;background:var(--surface);border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;color:var(--muted)}
+.tbtab{display:flex;align-items:center;flex:0 1 200px;min-width:36px;max-width:220px;background:var(--surface);border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;color:var(--muted)}
 .tbtab.on{background:var(--bg);color:var(--ink);border-color:var(--line-2)}
 .tbgo{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:6px 6px 6px 10px;background:none;border:0;color:inherit;font:inherit;font-size:var(--t1);cursor:pointer;text-align:left}
 .tbt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2701,6 +2729,31 @@ html:has(.rdread.rpgv.fit){scroll-snap-type:y proximity}
 .tbgo:focus-visible,.tbx:focus-visible,.tbnew:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .tbnew{flex:none;background:none;border:0;color:var(--muted);font:inherit;font-size:18px;line-height:1;padding:6px 10px 8px;border-radius:6px;cursor:pointer}
 .tbnew:hover{color:var(--ink);background:var(--surface)}
+.tbtab.pin{flex:0 0 40px;min-width:40px}
+.tbtab.pin .tbt{display:none}
+.tbtab.pin .tbgo{justify-content:center;padding:6px}
+.tbstrip.tight .tbtab:not(.on) .tbt{display:none}
+.tbstrip.tight .tbtab:not(.on) .tbgo{justify-content:center;padding:6px 2px}
+.tbstrip.tight .tbtab:not(.on):not(:hover) .tbx{display:none}
+.tbstrip.tiny .tbtab:not(.on) .tbx{display:none}
+.tbstrip.tight .tbtab.on{flex:0 0 auto;min-width:140px}
+.tblist{flex:none;display:flex;align-items:center;gap:4px;background:none;border:0;color:var(--muted);font:inherit;font-size:var(--t1);padding:6px 8px 8px;border-radius:6px;cursor:pointer}
+.tblist:hover{color:var(--ink);background:var(--surface)}
+.tbn{font-size:12px;color:var(--muted)}
+.tbpop{position:fixed;z-index:90;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);color:var(--ink)}
+.tbmenu{display:flex;flex-direction:column;min-width:200px;padding:4px}
+.tbmenu button,.tbrow{display:flex;align-items:center;gap:8px;background:none;border:0;color:inherit;font:inherit;font-size:var(--t1);text-align:left;padding:8px;border-radius:6px;cursor:pointer;min-width:0}
+.tbmenu button:hover,.tbmenu button:focus-visible,.tbrow:hover,.tbrow.sel{background:var(--surface-2);outline:none}
+.tbpanel{top:44px;right:8px;width:min(400px,calc(100vw - 16px));max-height:min(70vh,560px);display:flex;flex-direction:column;padding:8px}
+.tbq{width:100%;box-sizing:border-box;padding:8px;background:var(--bg);border:1px solid var(--line-2);border-radius:6px;color:var(--ink);font:inherit}
+.tbrows{overflow-y:auto;margin:8px 0;display:flex;flex-direction:column}
+.tbrow .tbt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbrow.on .tbt{color:var(--accent)}
+.tbh{margin:8px 8px 4px;font-size:12px;color:var(--muted);font-weight:700}
+.tbfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 4px 0;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.tbfoot select{background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:4px;font:inherit}
+.tbtoast{display:flex;gap:16px;align-items:center}
+.tbtoast button{background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
 /* Study Focus (#study): the forest stage, the food jar */
 .sfstage{position:relative;height:min(66vh,620px);min-height:380px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#6f8f6b;margin-bottom:var(--s3)}
 .sfstage.small{height:min(36vh,320px);min-height:220px}
@@ -3972,6 +4025,47 @@ const tdTaskRow=(t,done)=>`<div class="tdrow ${done?"done":""}"><button class="t
 /* the day runs until bed, so Today counts what is done and cheers it on (2026-11-29), never "2 of 11" */
 const tdRange=(a,b)=>{const x=fmtTime(a);if(!(b>a))return x;const y=fmtTime(b),sx=x.slice(-2),sy=y.slice(-2);return (sx===sy?x.slice(0,-3):x)+"–"+y}; // "10:00–11:30 AM"
 const tdCheer=n=>n===0?"Start with one":n+" done"+(n<3?" · nice start":n<6?" · good pace":n<10?" · great day":" · amazing day");
+/* summary tiles at the top of Home (2026-12-18, Notion style): one big number and one line each, a tap opens the
+   screen behind it. Money, sleep, meals and Study Focus come from /api/summary (desk/home_summary.py); study on this
+   Mac from /api/studytime; schedule, writing and what is being made from data the page already has. "—" + how to fill it when empty. */
+function sumLoad(){
+  if(!LOCALAPI||S.sumBusy||(S.sum&&Date.now()-S.sumAt<120000))return;
+  S.sumBusy=true;api("GET","/api/summary").then(v=>{const same=JSON.stringify(v)===JSON.stringify(S.sum);S.sum=v;S.sumAt=Date.now();S.sumBusy=false;if(!same&&viewId()==="home")render()}).catch(()=>{S.sumBusy=false;S.sumAt=Date.now()});
+}
+const sumUsd=v=>v==null?"—":"$"+(Math.round(v*100)/100).toLocaleString("en-US",{minimumFractionDigits:v<100?2:0,maximumFractionDigits:v<100?2:0});
+const sumYen=(v,r)=>v==null||!r?"":"≈ ¥"+Math.round(v*r).toLocaleString("en-US");
+function summaryTiles(){
+  if(!LOCALAPI)return "";
+  sumLoad();stuLoad();
+  const s=S.sum||{}, m=s.money, now=Date.now(), d0=startOfDay(now), d1=dayStart(d0,1);
+  const tile=(href,label,big,line,empty)=>`<a class="sumt${empty?" none":""}" href="#${href}" data-noauto><span class="sl">${esc(label)}</span><b class="sb">${esc(big)}</b><span class="sline">${esc(line)}</span></a>`;
+  const t=[];
+  // money: yesterday big, this month on the line
+  if(m)t.push(tile("money","Spent yesterday",sumUsd(m.yesterday),`This month ${sumUsd(m.month)} ${sumYen(m.month,m.rate)}${m.monthLimit?` of ${sumUsd(m.monthLimit)}`:""}`));
+  else t.push(tile("money","Spent yesterday","—",S.sum?"Wise is not read on this Mac yet":"Loading…",true));
+  // today's schedule
+  const evs=S.cal?calEvents().filter(e=>e.startMs<d1&&e.endMs>d0):[], next=evs.filter(e=>!e.allDay&&e.endMs>now).sort((a,b)=>a.startMs-b.startMs)[0];
+  t.push(tile("calendar","Today's schedule",evs.length?`${evs.length} event${evs.length>1?"s":""}`:"Free",next?`Next ${tdRange(next.startMs,next.endMs)} ${next.title||""}`:evs.length?"Nothing more today":(S.cal?"Nothing on the calendar":"Calendar not read yet"),!evs.length));
+  // sleep
+  const sl=s.sleep;
+  t.push(sl?tile("bodysleep","Sleep last night",bdMins(sl.min),`${sl.bed&&sl.wake?sl.bed+" → "+sl.wake+" · ":""}goal ${bdMins(s.sleepGoal||480)}`):tile("bodysleep","Sleep last night","—","Answer the 4:00 bot to fill this",true));
+  // meals
+  const me=s.meals;
+  t.push(me&&me.count?tile("bodymeal","Meals today",`${Math.round(me.kcal||0).toLocaleString("en-US")} kcal`,`${me.count} meal${me.count>1?"s":""}${me.target?` · goal ${Math.round(me.target).toLocaleString("en-US")}`:""}${me.labels[0]?` · ${me.labels[0]}`:""}`):tile("bodymeal","Meals today","—","Send a photo to the Meals bot",true));
+  // bought yesterday
+  t.push(m&&m.boughtCount?tile("money","Bought yesterday",`${m.boughtCount} item${m.boughtCount>1?"s":""}`,m.bought.slice(0,2).map(b=>`${b.title} ${sumUsd(b.usd)}`).join(" · ")):tile("money","Bought yesterday",m?"Nothing":"—",m?"No spending in Wise yesterday":"Wise is not read yet",true));
+  // writing: notes changed today
+  const wrote=noteList().filter(n=>(n.updatedAt||0)>=d0).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+  t.push(tile("notes","Writing today",wrote.length?`${wrote.length} note${wrote.length>1?"s":""}`:"None yet",wrote.length?`Last: ${wrote[0].title||"Untitled"}`:"Press N to write a line",!wrote.length));
+  // making: tasks in progress
+  const doing=(S.board||[]).filter(x=>x.status==="doing"&&!x.deleted);
+  const projs=[...new Set(doing.map(x=>projById(x.projectId)?.name).filter(Boolean))];
+  t.push(tile("tasks","Making now",doing.length?`${doing.length} in progress`:"Nothing",doing.length?(projs.length?projs.slice(0,2).join(" · "):taskName(doing[0])):"Start a task to see it here",!doing.length));
+  // study: this Mac (screen time) + Study Focus
+  const st=S.stu, pc=st?st.today.sec/60:null, sf=(s.focus||{}).study||0;
+  t.push(pc!=null||sf?tile("bodyhabits","Study today",bdMins(pc||0),`${pc!=null?"On this Mac":"Mac not read"}${sf?` · Study Focus ${bdMins(sf)}`:""}${st&&st.today.items[0]?` · ${st.today.items[0].name}`:""}`,!(pc||sf)):tile("bodyhabits","Study today","—","Screen time not read yet",true));
+  return `<section class="sumgrid" aria-label="Today at a glance">${t.join("")}</section>`;
+}
 function todayBlock(){
   const now=Date.now(), d0=startOfDay(now), d1=dayStart(d0,1);
   const evs=S.cal?calEvents().filter(e=>e.startMs<d1&&e.endMs>d0):[];
@@ -4242,9 +4336,32 @@ function bdWorkoutExtra(d){
   const list=(d.sessions||[]).slice().reverse();
   return list.length?`<section class="bdsec"><h2>Past workouts</h2><div class="bdlist">${list.map(s=>`<div class="rcrow"><span class="sub rcdate">${esc(bdShort(s.date))}</span><div class="rctext"><span>${esc(s.label||"Workout")}${s.values.workout_min?` <span class="sub">${esc(bdMins(s.values.workout_min))}</span>`:""}</span>${s.items.length?`<span class="sub">${s.items.map(esc).join("<br>")}</span>`:""}</div></div>`).join("")}</div></section>`:"";
 }
+/* study on this Mac (2026-12-18): minutes on the study sites and apps, from screen time (desk/study_time.py). Shown next to the hand-written Study log, never added to it */
+function stuLoad(force){
+  if(!LOCALAPI||S.stuBusy||(!force&&S.stu&&Date.now()-S.stuAt<120000))return;
+  S.stuBusy=true;api("GET","/api/studytime").then(v=>{const same=JSON.stringify(v)===JSON.stringify(S.stu);S.stu=v;S.stuAt=Date.now();S.stuBusy=false;if(!same&&["bodyhabits","home"].includes(viewId()))render()}).catch(()=>{S.stuBusy=false;S.stuAt=Date.now()});
+}
+const stLogged=(d,date)=>(d.studied||[]).filter(s=>s.date===date).reduce((a,s)=>a+(+s.minutes||0),0);
+function bdStudyPc(d){
+  stuLoad();const v=S.stu;
+  if(!v)return `<section class="bdsec"><h2>Study on this Mac</h2><p class="sub">Loading…</p></section>`;
+  const max=Math.max(1,...v.week.map(x=>x.sec)), logged=stLogged(d,v.today.date);
+  return `<section class="bdsec stpc"><h2>Study on this Mac</h2>
+    <p class="stbig"><b>${bdMins(v.today.sec/60)}</b> <span class="sub">today on this Mac${logged?` · logged ${esc(bdMins(logged))}`:""} · this week ${esc(bdMins(v.weekSec/60))}</span></p>
+    ${v.today.items.length?`<p class="sub">${v.today.items.map(r=>`${esc(r.name)} ${esc(bdMins(r.sec/60))}`).join(" · ")}</p>`:`<p class="sub">${v.hasData?"Nothing on the study list yet today.":"Screen time has not been read on this Mac yet."}</p>`}
+    <div class="stuw" aria-label="Study minutes, last 7 days">${v.week.map(x=>`<div class="stub" title="${esc(bdShort(x.date))}: ${esc(bdMins(x.sec/60))}"><span style="height:${Math.round(x.sec/max*100)}%"></span><small>${esc(bdShort(x.date))}</small></div>`).join("")}</div>
+    <details class="stedit"><summary>What counts as study</summary>
+      <p class="sub">One per line. Sites count with their subdomains; apps match by name. Counted from screen time on this Mac only.</p>
+      <label>Sites<textarea id="stuSites" rows="5">${esc(v.settings.sites.join("\n"))}</textarea></label>
+      <label>Apps<textarea id="stuApps" rows="3">${esc(v.settings.apps.join("\n"))}</textarea></label>
+      <button class="btn sm primary" id="stuSave" type="button">Save</button></details></section>`;
+}
+document.addEventListener("click",e=>{if(e.target.id!=="stuSave")return;
+  const lines=id=>($("#"+id)?.value||"").split(/\n/).map(x=>x.trim()).filter(Boolean);
+  api("PUT","/api/studytime/settings",{sites:lines("stuSites"),apps:lines("stuApps")}).then(()=>{toast("Study list saved");stuLoad(true)}).catch(()=>toast("Could not save"));});
 function bdHabitsExtra(d){
   const apps=(d.apps||[]).slice().reverse()[0],studied=(d.studied||[]).slice().reverse();
-  return (apps?`<section class="bdsec"><h2>Screen time on ${esc(bdShort(apps.date))}</h2><p class="sub">${apps.peak?`Peak hours ${esc(apps.peak)}`:""}${apps.genre?` · Top category ${esc(apps.genre)}`:""}</p>${apps.items.length?`<p class="sub">${apps.items.map(esc).join("<br>")}</p>`:""}</section>`:"")+(studied.length?`<section class="bdsec"><h2>Study log</h2><div class="bdlist">${studied.map(s=>`<div class="rcrow"><span class="sub rcdate">${esc(bdShort(s.date))}</span><span>${esc(s.label||"Study")} <span class="sub">${esc(bdMins(s.minutes))}</span></span></div>`).join("")}</div></section>`:"");
+  return bdStudyPc(d)+(apps?`<section class="bdsec"><h2>Screen time on ${esc(bdShort(apps.date))}</h2><p class="sub">${apps.peak?`Peak hours ${esc(apps.peak)}`:""}${apps.genre?` · Top category ${esc(apps.genre)}`:""}</p>${apps.items.length?`<p class="sub">${apps.items.map(esc).join("<br>")}</p>`:""}</section>`:"")+(studied.length?`<section class="bdsec"><h2>Study log</h2><div class="bdlist">${studied.map(s=>`<div class="rcrow"><span class="sub rcdate">${esc(bdShort(s.date))}</span><span>${esc(s.label||"Study")} <span class="sub">${esc(bdMins(s.minutes))}</span></span></div>`).join("")}</div></section>`:"");
 }
 /* Each Body screen opens on the one number it exists for. The full tables stay below, folded. */
 const bdRow0=(d,id,key)=>(d.groups.find(g=>g.id===id)?.rows||[]).find(r=>r.key===key);
@@ -6450,7 +6567,13 @@ const SYNN=SYN.map(g=>g.map(norm));
 const SHOW=Object.fromEntries(SYN.flat().map(w=>[norm(w),w])); // how a matched synonym is shown
 function expand(term){const t=norm(term),out=new Set([t]);SYNN.forEach(g=>{if(g.includes(t))g.forEach(w=>out.add(w))});return [...out]}
 const plain=s=>String(s||"").replace(/\[(https:\/\/\S+)\s+([^\]]+)\]/g,"$2").replace(/[\[\]*`]/g,"").replace(/^\s*(#{1,4}|[-・])\s+/gm,"").replace(/\s*\n\s*/g," ");
+let SIDX=null; // the index is made again only when the data changes (a key from the sizes and last edits), not on every key
 function searchIndex(){
+  const key=[S.tools.length,noteList().length,S.memos.length,S.board.length,(S.board[0]||{}).updatedAt,S.all?.length,S.editions.length,S.watch.length,S.heritage.length,!!S.lgm?.data,(S.cal||[]).length,VIEWS.length,Math.max(0,...noteList().slice(0,50).map(n=>n.updatedAt||0)),Math.max(0,...S.board.slice(0,200).map(t=>t.updatedAt||0))].join("|");
+  if(SIDX&&SIDX.key===key&&Date.now()-SIDX.at<60000)return SIDX.list;
+  SIDX={key,at:Date.now(),list:searchIndexBuild()};return SIDX.list;
+}
+function searchIndexBuild(){
   const out=[];const add=(kind,title,text,go,extra)=>out.push({kind,title:plain(title),text:plain(text),go,...extra});
   S.tools.filter(t=>!t.deleted).forEach(t=>add("tool",t.name,[t.desc,(t.tags||[]).join(" "),t.path,GROUPJA[t.group]].join(" "),{href:S.local&&t.local?t.local:(t.url||t.local||"")}));
   noteList().forEach(n=>add("note",n.title,n.body,{note:n.id},{at:n.updatedAt}));
@@ -6465,26 +6588,46 @@ function searchIndex(){
   S.watch.forEach(w=>add("watch",w.title||w.id,w.body,{watch:w.id},{date:w.date}));
   S.heritage.forEach(h=>(h.countries||[]).forEach(c=>add("heritage",c.name,[c.capital,c.about,c.noSites,(c.sites||[]).map(s=>s.name+" "+s.why).join(" ")].join(" "),{heritage:h.id,code:c.code},{date:h.date})));
   calEvents().forEach(e=>add("event",e.title,[e.location,e.description].join(" "),{cal:1},{at:e.startMs}));
+  const fd=typeof FDESC==="object"?FDESC:{};
+  VIEWS.filter(v=>!["bank","accounts","showcase"].includes(v.id)).forEach(v=>add("screen",v.label,[v.id,fd[v.id]||""].join(" "),{view:v.id},{e:v.e}));
   return out;
 }
-const SKIND={tool:["🧩","Tools"],note:["📒","Notes"],memo:["📝","Memos"],task:["🗂️","Tasks"],news:["🌍","News"],watch:["🗺️","Minor Countries"],heritage:["🏛️","Daily World Heritage"],mail:["✉️","Email"],event:["📅","Events"],win:["✨","Wins"],habit:["🌱","Habits"],log:["🤖","Claude Log"],lifeos:["🧰","Life OS"],followup:["⏳","Awaiting Reply"],money:["💰","Money"],memory:["🧭","What's next?"],gear:["🎒","Belongings"],lgmap:["🗺️","Language Map"]};
+const SKIND={screen:["🧭","Screens"],tool:["🧩","Tools"],note:["📒","Notes"],memo:["📝","Memos"],task:["🗂️","Tasks"],news:["🌍","News"],watch:["🗺️","Minor Countries"],heritage:["🏛️","Daily World Heritage"],mail:["✉️","Email"],event:["📅","Events"],win:["✨","Wins"],habit:["🌱","Habits"],log:["🤖","Claude Log"],lifeos:["🧰","Life OS"],followup:["⏳","Awaiting Reply"],money:["💰","Money"],memory:["🧭","What's next?"],gear:["🎒","Belongings"],lgmap:["🗺️","Language Map"]};
+/* 2026-12-18: nothing is ever "0 results" just because one word missed. Items with every word come first; items with
+   some of the words come after as "Close matches", most words first. A word of 4+ letters also matches with one typo. */
+function lev1(a,b){ // true when a and b differ by at most one letter (added, dropped or changed)
+  if(a===b)return true;const la=a.length,lb=b.length;if(Math.abs(la-lb)>1)return false;
+  let i=0,j=0,d=0;while(i<la&&j<lb){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(la>lb)i++;else if(lb>la)j++;else{i++;j++}}
+  return d+(la-i)+(lb-j)<=1;
+}
+function typoHit(word,text){ // a word in the text one letter away (Latin and kana words of 4+ letters)
+  if(word.length<4)return null;
+  const ws=text.split(/[\s、。,.\/()「」\[\]:;!?・\-_]+/);
+  for(const x of ws){if(x.length>=3&&Math.abs(x.length-word.length)<=1&&lev1(word,x))return x}
+  return null;
+}
 function runSearch(q){
-  const terms=q.trim().split(/\s+/).filter(Boolean); if(!terms.length) return {hits:[],via:[]};
+  const terms=q.trim().split(/\s+/).filter(Boolean); if(!terms.length) return {hits:[],near:[],via:[]};
   const ai=(S.aiExp||{})[norm(q)]||[];
   const sets=terms.map(expand), via=new Set();
-  const hits=[];
+  const hits=[], near=[];
   for(const it of searchIndex()){
-    const T=norm(it.title), X=norm(it.text); let score=0, ok=true, hitWord=null;
+    const T=norm(it.title), X=norm(it.text); let score=0, got=0, hitWord=null;
     for(const [k,alts] of sets.entries()){
       const own=norm(terms[k]); let best=0, w=null;
-      for(const a of alts){ if(!a) continue; const s=(T.includes(a)?3:X.includes(a)?1:0)*(a===own?1:.6); if(s>best){best=s;w=a} }
-      if(!best){ok=false;break} score+=best; if(w&&w!==own)via.add(w); hitWord=hitWord||w;
+      for(const a of alts){ if(!a) continue; const s=(T.startsWith(a)?4:T.includes(a)?3:X.includes(a)?1:0)*(a===own?1:.6); if(s>best){best=s;w=a} }
+      if(!best){const t=typoHit(own,T)||typoHit(own,X);if(t){best=T.includes(t)?1.5:.5;w=t;via.add(t)}}
+      if(!best) continue;
+      got++;score+=best; if(w&&w!==own)via.add(w); hitWord=hitWord||w;
     }
-    if(!ok&&ai.length){const a=ai.map(norm).find(a=>a&&(T.includes(a)||X.includes(a)));if(a){ok=true;score=.4;hitWord=a;via.add(a)}}
-    if(ok) hits.push({...it,score,hitWord});
+    if(it.kind==="screen")score+=1; // a screen is usually what a short word is looking for
+    if(got===terms.length) hits.push({...it,score,hitWord});
+    else if(ai.length&&!got){const a=ai.map(norm).find(a=>a&&(T.includes(a)||X.includes(a)));if(a){hits.push({...it,score:.4,hitWord:a});via.add(a)}}
+    else if(got) near.push({...it,score:score+got*2,hitWord,got});
   }
-  hits.sort((a,b)=>b.score-a.score||((b.at||Date.parse(b.date)||0)-(a.at||Date.parse(a.date)||0)));
-  return {hits,via:[...via].map(w=>SHOW[w]||w).slice(0,8)};
+  const by=(a,b)=>b.score-a.score||((b.at||Date.parse(b.date)||0)-(a.at||Date.parse(a.date)||0));
+  hits.sort(by);near.sort((a,b)=>b.got-a.got||by(a,b));
+  return {hits,near:near.slice(0,30),via:[...via].map(w=>SHOW[w]||w).slice(0,8)};
 }
 function snippet(it){
   const src=it.text||"", w=it.hitWord; if(!w) return esc(src.slice(0,90));
@@ -6494,7 +6637,7 @@ function snippet(it){
 }
 function searchResults(){
   const q=S.q.trim(); if(!q) return ""; if(isPal(q)) return palette(); if(isAsk(q)) return askView(); if(isTr(q)) return xlPanel();
-  const {hits,via}=runSearch(q);
+  const {hits,near,via}=runSearch(q);
   const kinds=Object.keys(SKIND).filter(k=>hits.some(h=>h.kind===k));
   const aiState=S.aiBusy?`<span class="sub">Thinking of related words…</span>`:S.sampleOk?`<button class="btn sm" id="aiSearch">Expand with AI</button>`:"";
   const aiWords=(S.aiExp||{})[norm(q)];
@@ -6503,11 +6646,15 @@ function searchResults(){
     ${kinds.map(k=>{const xs=hits.filter(h=>h.kind===k), all=S.qAll===k, shown=all?xs:xs.slice(0,5);
       return `<div class="rgroup"><div class="section-title"><span class="e">${SKIND[k][0]}</span>${SKIND[k][1]} <span class="count">${xs.length}</span></div>
       ${shown.map((h,i)=>`<button class="rrow" data-hit="${k}:${hits.indexOf(h)}"${k==="news"||k==="watch"||k==="task"||k==="heritage"?" data-noauto":""}><b>${esc(h.title)}</b>${h.date?`<span class="sub"> · ${esc(h.date)}</span>`:""}<span class="snip">${snippet(h)}</span></button>`).join("")}
-      ${xs.length>5&&!all?`<button class="dmore" data-qall="${k}">Show all (${xs.length})</button>`:""}</div>`}).join("")||`<p class="sub" style="padding:4px 12px 10px;margin:0">No results. ${S.sampleOk?"Try “Expand with AI”.":"Try a different word."}</p>`}
+      ${xs.length>5&&!all?`<button class="dmore" data-qall="${k}">Show all (${xs.length})</button>`:""}</div>`}).join("")}
+    ${near.length?`<div class="rgroup"><div class="section-title"><span class="e">≈</span>Close matches <span class="count">${near.length}</span><span class="sub"> · some of your words</span></div>
+      ${(S.qAll==="near"?near:near.slice(0,8)).map((h,i)=>`<button class="rrow" data-near="${i}" data-noauto><span class="rk">${SKIND[h.kind]?SKIND[h.kind][0]:""}</span><b>${esc(h.title)}</b><span class="sub"> · ${SKIND[h.kind]?SKIND[h.kind][1]:""}</span><span class="snip">${snippet(h)}</span></button>`).join("")}
+      ${near.length>8&&S.qAll!=="near"?`<button class="dmore" data-qall="near">Show all (${near.length})</button>`:""}</div>`:""}
+    ${!hits.length&&!near.length?`<p class="sub" style="padding:4px 12px 10px;margin:0">No results. ${S.sampleOk?"Try “Expand with AI”.":"Try fewer or shorter words."}</p>`:""}
   </section>`;
 }
 function goHit(h){
-  const g=h.go;
+  const g=h.go;qhAdd(S.q);qsClose();
   if(h.kind!=="tool"){S.q="";$("#q").value=""}
   if(h.kind==="tool"){if(okUrl(h.href)){if(/^https?:/.test(h.href))window.open(h.href,"_blank","noopener");else location.href=h.href}return}
   if(g.note){S.noteId=g.note;S.noteKeep=true;if(location.hash==="#notes")render();else location.hash="notes";return}
@@ -6782,6 +6929,7 @@ function home(){
   ${mtgHomeLine()}
   ${rflHome()}
   ${pplHome()}
+  ${summaryTiles()}
   ${todayBlock()}
   ${suggCard()}
   ${homeRows()}
@@ -12796,6 +12944,7 @@ function wire(){
   document.querySelectorAll("[data-pal]").forEach(b=>b.onclick=()=>palRun(+b.dataset.pal));
   document.querySelectorAll("#view [data-cc]").forEach(b=>b.onclick=()=>openCC(b.dataset.cc));
   document.querySelectorAll("[data-hit]").forEach(b=>b.onclick=()=>{const [,i]=b.dataset.hit.split(":");const h=runSearch(S.q).hits[+i];if(h)goHit(h)});
+  document.querySelectorAll("[data-near]").forEach(b=>b.onclick=()=>{const h=runSearch(S.q).near[+b.dataset.near];if(h)goHit(h)});
   document.querySelectorAll("[data-qall]").forEach(b=>b.onclick=()=>{S.qAll=b.dataset.qall;render()});
   $("#aiSearch")&&($("#aiSearch").onclick=aiSearch);wireAsk();
   // notes and [links]
@@ -12945,6 +13094,53 @@ function openNote(){
   ta.onkeydown=e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();save()} if(e.key==="Escape")close()};
 }
 $("#noteBtn").onclick=openNote;
+/* ---------- search suggestions (2026-12-18): a small list under the search box ----------
+   While typing: the best 8 matches (screens, tasks, notes…), ↑↓ to choose, Enter to open. With an empty box:
+   the last 10 searches (× removes one) and 5 screens opened most. Searches are kept on this Mac only (desk-qhist). */
+function qhList(){try{const v=JSON.parse(localStorage.getItem("desk-qhist"));if(Array.isArray(v))return v.filter(x=>typeof x==="string")}catch(e){}return []}
+function qhAdd(q){q=String(q||"").trim();if(q.length<2||isPal(q)||isAsk(q)||isTr(q))return;
+  try{localStorage.setItem("desk-qhist",JSON.stringify([q,...qhList().filter(x=>norm(x)!==norm(q))].slice(0,10)))}catch(e){}}
+function qhDel(q){try{localStorage.setItem("desk-qhist",JSON.stringify(qhList().filter(x=>x!==q)))}catch(e){}}
+function qsTop(){ // screens opened most: the usage counts when there are some, else Recent, else the core menu
+  const seen=new Set(), out=[];const push=id=>{const v=VIEWS.find(x=>x.id===id);if(v&&!seen.has(id)&&id!=="home"){seen.add(id);out.push(v)}};
+  (S.usageTop||[]).forEach(push);deskRecent().forEach(x=>push(x.id));["tasks","calendar","replies","notes","habits"].forEach(push);
+  return out.slice(0,5);
+}
+const QS={sel:-1,items:[]};
+function qsClose(){document.getElementById("qSug")?.remove();QS.items=[];QS.sel=-1}
+function qsDraw(){
+  const q=$("#q");if(!q||document.activeElement!==q){qsClose();return}
+  const v=q.value, t=v.trim();
+  if(isPal(v)||isAsk(v)||isTr(v)){qsClose();return}
+  let items=[];
+  if(!t){
+    items=[...qhList().map(x=>({kind:"hist",title:x})),...qsTop().map(x=>({kind:"top",title:x.label,e:x.e,go:{view:x.id}}))];
+  }else{
+    const r=runSearch(t);items=[...r.hits,...r.near].slice(0,8).map(h=>({...h,sug:1}));
+  }
+  QS.items=items;QS.sel=Math.min(QS.sel,items.length-1);
+  let box=document.getElementById("qSug");
+  if(!items.length){if(box)box.remove();return}
+  if(!box){box=document.createElement("div");box.id="qSug";box.className="qsug";box.setAttribute("role","listbox");document.body.appendChild(box);
+    box.onmousedown=e=>e.preventDefault();
+    box.onclick=e=>{const x=e.target.closest("[data-qsdel]");if(x){qhDel(x.dataset.qsdel);qsDraw();return}const b=e.target.closest("[data-qs]");if(b)qsPick(+b.dataset.qs)}}
+  const hist=items.filter(x=>x.kind==="hist").length, top=items.filter(x=>x.kind==="top").length;
+  box.innerHTML=items.map((it,i)=>{
+    const head=!t&&i===0&&hist?`<p class="qsh">Recent searches</p>`:!t&&i===hist&&top?`<p class="qsh">Screens you open most</p>`:"";
+    if(it.kind==="hist")return head+`<div class="qsrow${i===QS.sel?" sel":""}" role="option" aria-selected="${i===QS.sel}"><button data-qs="${i}"><span class="e">🕘</span><span class="qst">${esc(it.title)}</span></button><button class="qsx" data-qsdel="${esc(it.title)}" aria-label="Remove from recent searches">×</button></div>`;
+    const k=SKIND[it.kind]||["🧭","Screen"];
+    return head+`<div class="qsrow${i===QS.sel?" sel":""}" role="option" aria-selected="${i===QS.sel}"><button data-qs="${i}" data-noauto><span class="e">${it.e||k[0]}</span><span class="qst">${esc(it.title)}</span><span class="qsk">${it.kind==="top"||it.kind==="screen"?"Screen":k[1]}${it.got?" · close":""}</span></button></div>`;
+  }).join("")+(t?`<p class="qsh qsf">Enter: ${QS.sel>=0?"open":"see all results"} · ↑↓ choose · Esc close</p>`:"");
+  const r=q.getBoundingClientRect();
+  box.style.left=Math.max(8,Math.min(r.left,innerWidth-Math.min(440,innerWidth-16)-8))+"px";box.style.top=(r.bottom+4)+"px";
+  box.style.width=Math.min(440,innerWidth-16)+"px";
+}
+function qsPick(i){
+  const it=QS.items[i];if(!it)return;const q=$("#q");
+  if(it.kind==="hist"){q.value=it.title;S.q=it.title;S.qAll=null;render();q.focus();qsDraw();return}
+  if(it.kind==="top"){qsClose();q.value="";S.q="";q.blur();location.hash=it.go.view;return}
+  goHit(it);q.blur();
+}
 {const q=$("#q"),go=()=>{S.q=q.value;S.qAll=null;render();if(S.q.trim())window.scrollTo(0,0)};
   q.oninput=e=>{if(!e.isComposing){if(isPal(q.value)&&!isPal(S.q))S.palSel=0;if(isAsk(q.value)){S.ask.auto=0;if(!askQ(q.value))S.ask.focus=true}go()}};q.addEventListener("compositionend",go);
   q.onkeydown=e=>{if(e.isComposing)return;
@@ -12956,7 +13152,19 @@ $("#noteBtn").onclick=openNote;
     if(isAsk(q.value)){ // "?" Ask Desk: Enter asks, or opens the chosen place when nothing new is typed
       if(e.key==="ArrowDown"){e.preventDefault();return askMove(1)} if(e.key==="ArrowUp"){e.preventDefault();return askMove(-1)}
       if(e.key==="Enter"){e.preventDefault();S.q=q.value;return askEnter()}}
-    if(e.key==="Escape"){S.ask=ASK0();q.value="";go();q.blur()}}}
+    if(QS.items.length&&!isPal(q.value)&&!isAsk(q.value)&&!isTr(q.value)){ // the suggestion list
+      if(e.key==="ArrowDown"){e.preventDefault();QS.sel=Math.min(QS.sel+1,QS.items.length-1);return qsDraw()}
+      if(e.key==="ArrowUp"){e.preventDefault();QS.sel=Math.max(QS.sel-1,-1);return qsDraw()}
+      if(e.key==="Enter"&&QS.sel>=0){e.preventDefault();return qsPick(QS.sel)}}
+    if(e.key==="Enter"&&q.value.trim()){qhAdd(q.value);qsClose();return}
+    if(e.key==="Escape"){qsClose();S.ask=ASK0();q.value="";go();q.blur()}}
+  q.addEventListener("input",()=>{QS.sel=-1;setTimeout(qsDraw,0)});
+  q.addEventListener("focus",()=>{QS.sel=-1;qsDraw()});
+  q.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement!==q)qsClose()},120));
+  window.addEventListener("resize",()=>{if(document.getElementById("qSug"))qsDraw()});
+  fetch("/api/usage?period=30").then(r=>r.ok?r.json():null).then(u=>{ // which screens are opened most (counts only)
+    const v=u&&(u.views||u.screens);if(!v)return;const arr=Array.isArray(v)?v:Object.entries(v).map(([id,x])=>({id,...(typeof x==="object"?x:{opens:x})}));
+    S.usageTop=arr.map(x=>({id:x.id||x.view,n:x.opens||x.open||x.n||0})).filter(x=>x.id).sort((a,b)=>b.n-a.n).map(x=>x.id)}).catch(()=>{});}
 
 /* ---------- ⌨️ Claude commands: one button sends a Claude Code command (until it becomes a habit) ---------- */
 /* Mac (localhost): server.py opens Terminal and starts `claude "<command>"` in the repo.
@@ -16231,47 +16439,163 @@ autoLinkStart();
    The tabs are saved on the Mac (/api/tabs), so they come back after a restart. Online (no local server): off. */
 (function tabsModule(){
   if(typeof LOCALAPI==="undefined"||!LOCALAPI)return;
-  const MAX=30, TB={tabs:[],active:null,timer:null};
+  // 2026-12-18: 50 tabs, pinned tabs, tabs not seen for an hour close by themselves, recently closed (⌘⇧T), the ∨ list of every tab
+  const MAX=50, CLOSED=20, AUTOS=[30,60,120,0], TB={tabs:[],active:null,closed:[],auto:60,timer:null};
   const tbId=()=>"t"+Math.random().toString(36).slice(2,10);
   const tbNorm=h=>{const s=String(h||"").trim();return !s||s==="#"?"#home":(s[0]==="#"?s:"#"+s)};
   const tbEsc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const tbCur=()=>TB.tabs.find(t=>t.id===TB.active);
   const tbBar=()=>document.getElementById("tabBar");
-  function tbSave(){clearTimeout(TB.timer);TB.timer=setTimeout(()=>{fetch("/api/tabs",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({tabs:TB.tabs,active:TB.active})}).catch(()=>{})},200)}
+  const autoWord=m=>m?(m<60?m+" min":(m/60)+(m===60?" hour":" hours")):"Never";
+  function tbSave(){clearTimeout(TB.timer);TB.timer=setTimeout(()=>{fetch("/api/tabs",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({tabs:TB.tabs,active:TB.active,closed:TB.closed,auto:TB.auto})}).catch(()=>{})},200)}
   function tbLabel(h){
     const s=h.slice(1), m=/^project\/(.+)$/.exec(s);
     if(m){const p=(S.projects||[]).find(x=>x.id===decodeURIComponent(m[1]));return p?{e:p.emoji||"📁",t:p.name}:{e:"📁",t:"Project"}}
     const first=s.split(/[\/?]/)[0];
     if(!first||first==="home")return {e:"🏠",t:"Home"};
+    const tk=/^task\/(.+)$/.exec(s);
+    if(tk){const t=(S.all||[]).find(x=>x.id===decodeURIComponent(tk[1]));return {e:"☑️",t:t?t.title:"Task"}}
     const v=VIEWS.find(x=>x.id===first);
     if(v)return {e:v.e,t:v.label};
     return {e:"📄",t:first.replace(/^./,c=>c.toUpperCase())};
   }
+  // the tabs that the hourly tidy closes: not active, not pinned, not on show for `auto` minutes
+  function tbStale(now){
+    if(!TB.auto)return [];
+    const lim=now-TB.auto*60000;
+    return TB.tabs.filter(t=>t.id!==TB.active&&!t.pinned&&(t.seen||0)<lim);
+  }
+  function tbRemember(list){
+    const now=Date.now();
+    TB.closed=[...list.map(t=>({hash:t.hash,at:now})),...TB.closed].slice(0,CLOSED);
+  }
+  function tbSort(){TB.tabs=[...TB.tabs.filter(t=>t.pinned),...TB.tabs.filter(t=>!t.pinned)]}
+  function tbTouch(){const t=tbCur();if(t)t.seen=Date.now()}
   function tbRender(){
     const bar=tbBar();if(!bar)return;bar.hidden=false;
     bar.innerHTML=`<div class="tbstrip" role="tablist">${TB.tabs.map(t=>{const L=tbLabel(t.hash),on=t.id===TB.active;
-      return `<div class="tbtab${on?" on":""}" role="tab" aria-selected="${on}" title="${tbEsc(L.t)}"><button class="tbgo" data-tbgo="${t.id}"><span class="e">${L.e}</span><span class="tbt">${tbEsc(L.t)}</span></button><button class="tbx" data-tbx="${t.id}" aria-label="Close tab">×</button></div>`}).join("")}</div><button class="tbnew" id="tbNew" aria-label="New tab" title="New tab (⌘T)">+</button>`;
+      return `<div class="tbtab${on?" on":""}${t.pinned?" pin":""}" role="tab" aria-selected="${on}" title="${tbEsc(L.t)}${t.pinned?" (pinned)":""}" data-tbid="${t.id}"><button class="tbgo" data-tbgo="${t.id}"><span class="e">${L.e}</span><span class="tbt">${tbEsc(L.t)}</span></button>${t.pinned?"":`<button class="tbx" data-tbx="${t.id}" aria-label="Close tab">×</button>`}</div>`}).join("")}</div><button class="tbnew" id="tbNew" aria-label="New tab" title="New tab (⌘T)">+</button><button class="tblist" id="tbList" aria-label="All tabs" title="All tabs (⌘⇧A)" aria-haspopup="true">∨<span class="tbn">${TB.tabs.length}</span></button>`;
     bar.querySelectorAll("[data-tbgo]").forEach(b=>b.onclick=()=>tbGo(b.dataset.tbgo));
     bar.querySelectorAll("[data-tbx]").forEach(b=>b.onclick=e=>{e.stopPropagation();tbClose(b.dataset.tbx)});
+    bar.querySelectorAll("[data-tbid]").forEach(el=>{el.oncontextmenu=e=>{e.preventDefault();tbMenu(el.dataset.tbid,e.clientX,e.clientY)};el.onauxclick=e=>{if(e.button===1){e.preventDefault();tbClose(el.dataset.tbid)}}});
     document.getElementById("tbNew").onclick=()=>tbOpen("#home");
+    document.getElementById("tbList").onclick=()=>tbPanel();
+    // many tabs: titles give way to the icon only (the full title is on hover), like Chrome
+    const strip=bar.querySelector(".tbstrip"), free=TB.tabs.filter(t=>!t.pinned).length||1;
+    const room=(strip.clientWidth-TB.tabs.filter(t=>t.pinned).length*42)/free;
+    strip.classList.toggle("tight",room<92);
+    strip.classList.toggle("tiny",room<52);
+    const on=strip.querySelector(".tbtab.on");if(on&&on.scrollIntoView)on.scrollIntoView({block:"nearest",inline:"nearest"});
   }
   function tbGo(id){
     const t=TB.tabs.find(x=>x.id===id);if(!t)return;
-    TB.active=id;tbSave();tbRender();
+    tbTouch();TB.active=id;tbTouch();tbSave();tbRender();
     if(tbNorm(location.hash)!==t.hash)location.hash=t.hash;
   }
-  function tbOpen(hash){
-    if(TB.tabs.length>=MAX){toast("Close a tab first (30 open)");return}
-    const h=tbNorm(hash), t={id:tbId(),hash:h};
-    TB.tabs.push(t);TB.active=t.id;tbSave();tbRender();
-    if(tbNorm(location.hash)!==h)location.hash=h;
+  function tbOpen(hash,stay){
+    const h=tbNorm(hash);
+    if(TB.tabs.length>=MAX){ // at 50 the tab least recently seen (not pinned, not active) makes room
+      const old=TB.tabs.filter(t=>!t.pinned&&t.id!==TB.active).sort((a,b)=>(a.seen||0)-(b.seen||0))[0];
+      if(!old){toast("All "+MAX+" tabs are pinned");return}
+      tbRemember([old]);TB.tabs.splice(TB.tabs.indexOf(old),1);
+    }
+    tbTouch();
+    const t={id:tbId(),hash:h,seen:Date.now()};
+    const cur=tbCur(), at=cur?TB.tabs.indexOf(cur)+1:TB.tabs.length;
+    TB.tabs.splice(Math.max(at,TB.tabs.filter(x=>x.pinned).length),0,t);
+    if(!stay)TB.active=t.id;
+    tbSave();tbRender();
+    if(!stay&&tbNorm(location.hash)!==h)location.hash=h;
   }
-  function tbClose(id){
+  function tbClose(id,quiet){
     const i=TB.tabs.findIndex(x=>x.id===id);if(i<0)return;
-    if(TB.tabs.length===1){TB.tabs[0].hash="#home";TB.active=TB.tabs[0].id;tbSave();tbRender();if(tbNorm(location.hash)!=="#home")location.hash="home";return}
+    const t=TB.tabs[i];
+    if(TB.tabs.length===1){if(t.hash!=="#home")tbRemember([t]);t.hash="#home";t.pinned=false;TB.active=t.id;tbSave();tbRender();if(tbNorm(location.hash)!=="#home")location.hash="home";return}
+    tbRemember([t]);
     const wasOn=TB.active===id;TB.tabs.splice(i,1);
-    if(wasOn){const n=TB.tabs[Math.max(0,i-1)];TB.active=n.id;tbSave();tbRender();if(tbNorm(location.hash)!==n.hash)location.hash=n.hash}
+    if(wasOn){const n=TB.tabs[Math.max(0,i-1)];TB.active=n.id;tbTouch();tbSave();tbRender();if(tbNorm(location.hash)!==n.hash)location.hash=n.hash}
     else{tbSave();tbRender()}
+  }
+  function tbCloseMany(list,word){
+    if(!list.length)return;
+    const ids=new Set(list.map(t=>t.id));
+    tbRemember(list);TB.tabs=TB.tabs.filter(t=>!ids.has(t.id));
+    tbSave();tbRender();
+    tbToast(word||("Closed "+list.length+" tab"+(list.length>1?"s":"")),list.length);
+  }
+  function tbReopen(n){ // the last n closed tabs come back, newest first in the strip's order
+    const back=TB.closed.splice(0,n||1);if(!back.length){toast("No closed tabs");return}
+    back.reverse().forEach((c,k)=>tbOpen(c.hash,k<back.length-1));
+  }
+  // a toast with Restore (the plain toast() has no button)
+  function tbToast(text,n){
+    const host=document.getElementById("toastHost");if(!host)return;
+    const el=document.createElement("div");el.className="toast tbtoast";
+    el.innerHTML=`<span>${tbEsc(text)}</span><button type="button">Restore</button>`;
+    el.querySelector("button").onclick=()=>{el.remove();tbReopen(n)};
+    host.replaceChildren(el);setTimeout(()=>el.remove(),8000);
+  }
+  function tbSweep(){
+    if(document.hidden)return; // only while Desk is open and on show, so a sleeping Mac does not wake to an empty strip
+    tbTouch();
+    const gone=tbStale(Date.now());
+    if(gone.length)tbCloseMany(gone,"Closed "+gone.length+" unused tab"+(gone.length>1?"s":"")+" ("+autoWord(TB.auto)+")");
+    else tbSave();
+  }
+  // right-click on a tab: pin, duplicate, close others, close to the right
+  function tbMenu(id,x,y){
+    tbPopClose();
+    const t=TB.tabs.find(v=>v.id===id);if(!t)return;
+    const i=TB.tabs.indexOf(t);
+    const m=document.createElement("div");m.className="tbpop tbmenu";m.setAttribute("role","menu");
+    const items=[[t.pinned?"Unpin":"Pin","pin"],["Duplicate","dup"],["Close","close"],["Close other tabs","others"],["Close tabs to the right","right"]];
+    m.innerHTML=items.map(([l,k])=>`<button role="menuitem" data-k="${k}">${l}</button>`).join("");
+    m.style.left=Math.min(x,innerWidth-220)+"px";m.style.top=y+"px";
+    m.onclick=e=>{const k=e.target.dataset.k;if(!k)return;tbPopClose();
+      if(k==="pin"){t.pinned=!t.pinned;tbSort();tbSave();tbRender()}
+      else if(k==="dup")tbOpen(t.hash);
+      else if(k==="close")tbClose(id);
+      else if(k==="others")tbCloseMany(TB.tabs.filter(v=>v.id!==id&&!v.pinned));
+      else if(k==="right")tbCloseMany(TB.tabs.slice(i+1).filter(v=>!v.pinned));
+    };
+    document.body.appendChild(m);m.querySelector("button").focus();
+  }
+  function tbPopClose(){document.querySelectorAll(".tbpop").forEach(p=>p.remove())}
+  document.addEventListener("pointerdown",e=>{if(!e.target.closest?.(".tbpop,#tbList"))tbPopClose()},true);
+  // ∨: every open tab with a filter, the recently closed ones, and the auto-close setting
+  function tbPanel(){
+    if(document.querySelector(".tbpanel")){tbPopClose();return}
+    tbPopClose();
+    const p=document.createElement("div");p.className="tbpop tbpanel";p.setAttribute("role","dialog");p.setAttribute("aria-label","All tabs");
+    p.innerHTML=`<input class="tbq" type="search" placeholder="Search tabs" aria-label="Search tabs"><div class="tbrows"></div><div class="tbfoot"><label>Close unused tabs after <select class="tbauto">${AUTOS.map(m=>`<option value="${m}"${m===TB.auto?" selected":""}>${autoWord(m)}</option>`).join("")}</select></label><span class="muted">${TB.tabs.length} / ${MAX}</span></div>`;
+    document.body.appendChild(p);
+    const q=p.querySelector(".tbq"), rows=p.querySelector(".tbrows");let sel=0;
+    function draw(){
+      const w=q.value.trim().toLowerCase();
+      const hit=t=>{const L=tbLabel(t.hash);return !w||(L.t+" "+t.hash).toLowerCase().includes(w)};
+      const open=TB.tabs.filter(hit), shut=TB.closed.filter(hit).slice(0,10);
+      const ago=ms=>{const m=Math.round((Date.now()-ms)/60000);return m<1?"now":m<60?m+"m":Math.round(m/60)+"h"};
+      const row=(L,extra,attr,on)=>`<button class="tbrow${on?" on":""}" ${attr}><span class="e">${L.e}</span><span class="tbt">${tbEsc(L.t)}</span><span class="muted">${extra}</span></button>`;
+      let h=`<p class="tbh">Open tabs (${open.length})</p>`+open.map(t=>row(tbLabel(t.hash),t.pinned?"pinned":(t.id===TB.active?"on show":ago(t.seen||Date.now())),`data-go="${t.id}"`,t.id===TB.active)).join("");
+      if(shut.length)h+=`<p class="tbh">Recently closed <span class="muted">⌘⇧T</span></p>`+shut.map(c=>row(tbLabel(c.hash),ago(c.at),`data-re="${TB.closed.indexOf(c)}"`)).join("");
+      if(!open.length&&!shut.length)h+=`<p class="muted tbh">No tab matches</p>`;
+      rows.innerHTML=h;
+      const all=[...rows.querySelectorAll(".tbrow")];sel=Math.min(sel,all.length-1);all.forEach((b,k)=>b.classList.toggle("sel",k===sel));
+    }
+    function pick(b){
+      if(!b)return;tbPopClose();
+      if(b.dataset.go)tbGo(b.dataset.go);
+      else{const c=TB.closed.splice(+b.dataset.re,1)[0];if(c)tbOpen(c.hash)}
+    }
+    rows.onclick=e=>pick(e.target.closest(".tbrow"));
+    q.oninput=()=>{sel=0;draw()};
+    q.onkeydown=e=>{const all=[...rows.querySelectorAll(".tbrow")];
+      if(e.key==="ArrowDown"){e.preventDefault();sel=Math.min(sel+1,all.length-1);draw()}
+      else if(e.key==="ArrowUp"){e.preventDefault();sel=Math.max(sel-1,0);draw()}
+      else if(e.key==="Enter"){e.preventDefault();pick(all[sel])}
+      else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();tbPopClose()}};
+    p.querySelector(".tbauto").onchange=e=>{TB.auto=+e.target.value;tbSave();toast(TB.auto?"Unused tabs close after "+autoWord(TB.auto):"Tabs stay open")};
+    draw();q.focus();
   }
   // a screen change that the tab bar did not start (a menu, search, a button, a link in a page) opens a new tab next to the current one
   // "Back to Today", Esc and the browser's back/forward move the current tab, they do not open one
@@ -16284,34 +16608,42 @@ autoLinkStart();
     const traverse=!!(history.state&&history.state.tbk);
     if(!traverse){try{history.replaceState({tbk:1},"")}catch(err){}}
     if(t.hash===h){tbRender();return}
-    if(TB.stay||traverse){TB.stay=false;t.hash=h;tbSave();tbRender();return}
-    if(TB.tabs.length>=MAX){t.hash=h;tbSave();tbRender();return}
-    const n={id:tbId(),hash:h};TB.tabs.splice(TB.tabs.indexOf(t)+1,0,n);TB.active=n.id;tbSave();tbRender();
+    if(TB.stay||traverse){TB.stay=false;t.hash=h;tbTouch();tbSave();tbRender();return}
+    tbOpen(h);
   });
   // menu links (rail, bottom bar, More sheet) open a new tab; ⌘/Ctrl-click does the same anywhere in Desk
   document.addEventListener("click",e=>{
     const a=e.target.closest?.('a[href^="#"]');if(!a)return;const href=a.getAttribute("href");if(href.length<2)return;
     const menu=!!a.closest("#nav,#tabs,#modal .nav");
-    if(menu||e.metaKey||e.ctrlKey){if(e.button!==0)return;e.preventDefault();tbOpen(href)}
+    if(menu||e.metaKey||e.ctrlKey){if(e.button!==0)return;e.preventDefault();tbOpen(href,(e.metaKey||e.ctrlKey)&&!menu)}
   },true);
-  document.addEventListener("auxclick",e=>{if(e.button!==1)return;const a=e.target.closest?.('a[href^="#"]');if(!a)return;e.preventDefault();tbOpen(a.getAttribute("href"))});
+  document.addEventListener("auxclick",e=>{if(e.button!==1)return;const a=e.target.closest?.('a[href^="#"]');if(!a||a.closest(".tabbar"))return;e.preventDefault();tbOpen(a.getAttribute("href"),true)});
   document.addEventListener("keydown",e=>{
     if(e.ctrlKey&&e.key==="Tab"){e.preventDefault();const i=TB.tabs.findIndex(t=>t.id===TB.active);tbGo(TB.tabs[(i+(e.shiftKey?-1:1)+TB.tabs.length)%TB.tabs.length].id);return}
     if(!(e.metaKey||e.ctrlKey)||e.altKey)return;
     const k=e.key.toLowerCase();
-    if(k==="t"&&!e.shiftKey){e.preventDefault();tbOpen("#home")}
-    else if(k==="w"&&TB.active){e.preventDefault();tbClose(TB.active)}
+    if(k==="t"&&e.shiftKey){e.preventDefault();tbReopen(1)}
+    else if(k==="t"){e.preventDefault();tbOpen("#home")}
+    else if(k==="a"&&e.shiftKey){e.preventDefault();tbPanel()}
+    else if(k==="w"&&TB.active){e.preventDefault();const t=tbCur();if(t&&t.pinned){toast("Unpin the tab to close it");return}tbClose(TB.active)}
+    else if(/^[1-9]$/.test(k)&&!e.shiftKey){e.preventDefault();const t=k==="9"?TB.tabs[TB.tabs.length-1]:TB.tabs[+k-1];if(t)tbGo(t.id)}
   });
+  window.addEventListener("resize",()=>{clearTimeout(TB.rz);TB.rz=setTimeout(tbRender,150)});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){tbTouch();setTimeout(tbSweep,1000)}});
+  window.tbStaleForTest=(state,now)=>{const keep={...TB};Object.assign(TB,state);const r=tbStale(now).map(t=>t.id);Object.assign(TB,keep);return r};
   (async function tbBoot(){
     let s={};try{s=await (await fetch("/api/tabs",{cache:"no-store"})).json()}catch(err){s={}}
-    const cur=tbNorm(location.hash);
-    TB.tabs=(Array.isArray(s.tabs)&&s.tabs.length?s.tabs:[{id:tbId(),hash:cur}]).slice(0,MAX).map(t=>({id:t.id,hash:t.hash}));
+    const cur=tbNorm(location.hash), now=Date.now();
+    TB.tabs=(Array.isArray(s.tabs)&&s.tabs.length?s.tabs:[{id:tbId(),hash:cur}]).slice(0,MAX).map(t=>({id:t.id,hash:t.hash,...(t.pinned?{pinned:true}:{}),seen:t.seen||now}));
+    TB.closed=Array.isArray(s.closed)?s.closed.slice(0,CLOSED):[];
+    TB.auto=AUTOS.includes(s.auto)?s.auto:60;
     const act=TB.tabs.find(t=>t.id===s.active)||TB.tabs[0];
     TB.active=act.id;
     // a page opened on a screen (a bookmark, the launcher) shows that screen in the active tab
     if(!location.hash)location.hash=act.hash;
     else if(tbNorm(location.hash)!==act.hash)act.hash=tbNorm(location.hash);
-    tbSave();tbRender();
+    tbTouch();tbSave();tbRender();
+    setTimeout(tbSweep,3000);setInterval(tbSweep,60000);
   })();
 })();
 </script>
