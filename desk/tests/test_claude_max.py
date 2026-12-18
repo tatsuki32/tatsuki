@@ -14,18 +14,19 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 FAKE = r'''#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
-prompt = sys.stdin.read()
+msg = json.loads(sys.stdin.readline())["message"]["content"]
+prompt = msg[-1]["text"]
+media = [b["source"]["media_type"] for b in msg[:-1]]
 log = os.environ["FAKE_LOG"]
 sysfile = args[args.index("--system-prompt-file") + 1]
-files = sorted(f for f in os.listdir(os.getcwd()) if f.startswith("file"))
 with open(log, "w") as f:
-    json.dump({"args": args, "prompt": prompt, "system": open(sysfile).read(), "files": files,
+    json.dump({"args": args, "prompt": prompt, "system": open(sysfile).read(), "media": media,
                "key": os.environ.get("ANTHROPIC_API_KEY")}, f)
 if "FAIL" in prompt:
     print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in · Please run /login",
                       "api_error": "no_credential"}))
     sys.exit(1)
-if "stream-json" in args:
+if "--include-partial-messages" in args:
     for ev in [{"type": "message_start", "message": {"usage": {"input_tokens": 9}}},
                {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hel"}},
                {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "lo"}},
@@ -36,6 +37,7 @@ if "stream-json" in args:
 out = {"type": "result", "subtype": "success", "is_error": False, "result": "plain answer", "session_id": "s1"}
 if "--json-schema" in args:
     out["structured_output"] = {"word": "日本"}
+print(json.dumps({"type": "system", "subtype": "init"}))
 print(json.dumps(out))
 '''
 
@@ -96,11 +98,9 @@ class ClaudeMaxTest(unittest.TestCase):
         with self.call(body) as r:
             self.assertEqual(json.load(r)["content"][0]["text"], "plain answer")
         s = self.seen()
-        self.assertEqual(s["files"], ["file1.png"])
-        self.assertIn("Read tool", s["prompt"])
-        tools = s["args"][s["args"].index("--tools") + 1]
-        self.assertIn("Read", tools)
-        self.assertIn("WebSearch", tools)
+        self.assertEqual(s["media"], ["image/png"])  # the picture goes in the message, not as a file
+        self.assertEqual(s["prompt"], "what is this")
+        self.assertEqual(s["args"][s["args"].index("--tools") + 1], "WebSearch")  # never Read
 
     def test_history_is_written_out(self):
         body = {"model": "m", "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "yo"},

@@ -214,8 +214,12 @@ def push():
                        text=True, timeout=3600)
         log("sent")
         return True
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-        log("not sent, will try again: no network or no GitHub sign-in")
+    except subprocess.CalledProcessError as e:
+        why = (e.stderr or "").strip().splitlines()[-1:] or ["?"]
+        log("not sent, will try again: " + why[0][:200])
+        return False
+    except subprocess.TimeoutExpired:
+        log("not sent, will try again: the push took over an hour")
         return False
 
 
@@ -257,7 +261,7 @@ def _backup():
     files = [p for p in files if p not in later]
     if files:
         # in pieces of at most CHUNK bytes, each pushed before the next (the first full backup is several GB)
-        chunk, size, n = [], 0, 0
+        chunk, size, n, done = [], 0, 0, 0
         for p in sorted(files) + [None]:
             s = _size(p) if p else 0
             if p is None or (chunk and size + s > CHUNK):
@@ -271,6 +275,7 @@ def _backup():
                 for q in chunk:
                     if _size(q) > CHURN:
                         sent[q] = now
+                done += len(chunk)
                 if p is not None and not push():
                     break
                 chunk, size = [], 0
@@ -279,7 +284,7 @@ def _backup():
                 size += s
         with open(state_path, "w", encoding="utf-8") as f:
             json.dump(sent, f)
-        log(f"saved {len(files)} files" + (f", {len(later)} big changed files wait for tomorrow" if later else ""))
+        log(f"saved {done} of {len(files)} files" + (f", {len(later)} big changed files wait for tomorrow" if later else ""))
     push()
 
 

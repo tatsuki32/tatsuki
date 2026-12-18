@@ -12,8 +12,9 @@ Messages API response, so the callers do not change. Other addresses go out as b
     environment, so Claude Code can never fall back to the paid key.
   - the run has no CLAUDE.md, hooks, plugins or MCP (--safe-mode), no saved session (--no-session-persistence:
     the AI notebook and the mind notes read ~/.claude/projects and must not see these runs), its own system prompt,
-    and only the tools the request asked for: Read for images and PDFs (written to a temporary folder that is
-    removed after), WebSearch for web_search. Structured output uses --json-schema.
+    and no tool but WebSearch (only when the request asks for web_search). Images and PDFs go into the run's own
+    message as base64 blocks (--input-format stream-json), so no file tool is ever needed: text written inside a
+    picture cannot make the run read other files on this Mac. Structured output uses --json-schema.
   - stream: true is answered as Server-Sent Events from `--output-format stream-json --include-partial-messages`.
   - usage is reported as 0 tokens: nothing is charged, so the Desk's monthly dollar caps do not stop anything.
   - the cloud parts (Workers on Cloudflare, Apps Script) cannot run Claude Code and still use their own keys.
@@ -86,11 +87,12 @@ def oauth_token():
 
 # ---- the request: Messages API body -> one prompt, files and flags
 
-def _text_of(content, tmp, n):
-    """A message's content as text. Images and PDFs become files the run reads with Read."""
+def _blocks(content):
+    """(text, media blocks) of a message. Images and PDFs stay base64 blocks and go into the run's own message:
+    the run never gets a file tool, so text written inside a picture cannot make it read other files."""
     if isinstance(content, str):
-        return content, False
-    parts, files = [], False
+        return content, []
+    parts, media = [], []
     for b in content or []:
         t = b.get("type")
         if t == "text":
@@ -98,32 +100,25 @@ def _text_of(content, tmp, n):
         elif t in ("image", "document"):
             src = b.get("source") or {}
             if src.get("type") == "base64":
-                import base64
-                n[0] += 1
-                path = os.path.join(tmp, f"file{n[0]}{EXT.get(src.get('media_type'), '.bin')}")
-                with open(path, "wb") as f:
-                    f.write(base64.b64decode(src.get("data") or ""))
-                kind = "PDF" if t == "document" else "image"
-                parts.append(f"[Attached {kind}: {path} — open it with the Read tool before answering]")
-                files = True
-            elif src.get("type") == "url":
-                parts.append(f"[Attached {t} at {src.get('url')}]")
+                media.append({"type": t, "source": {"type": "base64", "media_type": src.get("media_type"),
+                                                     "data": src.get("data") or ""}})
             elif src.get("type") == "text":
                 parts.append(src.get("data") or "")
+            elif src.get("type") == "url":
+                parts.append(f"[{t} at {src.get('url')}]")
         elif t == "tool_result":
             c = b.get("content")
-            parts.append(c if isinstance(c, str) else _text_of(c, tmp, n)[0])
-    return "\n".join(p for p in parts if p), files
+            parts.append(c if isinstance(c, str) else _blocks(c)[0])
+    return "\n".join(p for p in parts if p), media
 
 
-def build(body, tmp):
-    """(prompt, system, flags) for one run."""
-    n, files = [0], False
+def build(body, tmp=None):
+    """(the run's one user message as stream-json, system, flags)."""
     msgs = body.get("messages") or []
-    lines = []
+    lines, media = [], []
     for m in msgs:
-        text, f = _text_of(m.get("content"), tmp, n)
-        files = files or f
+        text, mb = _blocks(m.get("content"))
+        media += mb
         lines.append((m.get("role") or "user", text))
     if len(lines) == 1 and lines[0][0] == "user":
         prompt = lines[0][1]
@@ -139,30 +134,30 @@ def build(body, tmp):
     if isinstance(system, list):
         system = "\n\n".join(b.get("text") or "" for b in system if b.get("type") == "text")
     tools = []
-    if files:
-        tools.append("Read")
     if any((t.get("type") or "").startswith("web_search") or t.get("name") == "web_search" for t in body.get("tools") or []):
         tools.append("WebSearch")
     oc = body.get("output_config") or {}
     fmt = oc.get("format") or body.get("output_format") or {}
-    return prompt, (system or DEFAULT_SYSTEM), {"model": body.get("model"), "tools": tools,
-                                                "schema": fmt.get("schema") if fmt.get("type") == "json_schema" else None,
-                                                "effort": oc.get("effort"), "stream": bool(body.get("stream"))}
+    user = {"type": "user", "message": {"role": "user", "content": media + [{"type": "text", "text": prompt or "."}]}}
+    return json.dumps(user, ensure_ascii=False) + "\n", (system or DEFAULT_SYSTEM), {
+        "model": body.get("model"), "tools": tools, "media": bool(media),
+        "schema": fmt.get("schema") if fmt.get("type") == "json_schema" else None,
+        "effort": oc.get("effort"), "stream": bool(body.get("stream"))}
 
 
 def command(sysfile, tmp, opts):
+    # only WebSearch is ever turned on; no file, shell or fetch tool, whatever the request holds
     cmd = [cli(), "-p", "--safe-mode", "--no-session-persistence", "--system-prompt-file", sysfile,
-           "--tools", ",".join(opts["tools"]), "--permission-prompts", "none"]
+           "--tools", ",".join(opts["tools"]), "--permission-prompts", "none", "--input-format", "stream-json"]
     if opts["tools"]:
-        cmd += ["--allowedTools", ",".join(opts["tools"]), "--add-dir", tmp]
+        cmd += ["--allowedTools", ",".join(opts["tools"])]
     if opts["model"]:
         cmd += ["--model", opts["model"]]
     if opts["effort"] in ("low", "medium", "high", "xhigh", "max"):
         cmd += ["--effort", opts["effort"]]
     if opts["schema"]:
         cmd += ["--json-schema", json.dumps(opts["schema"], ensure_ascii=False)]
-    cmd += (["--output-format", "stream-json", "--include-partial-messages", "--verbose"] if opts["stream"]
-            else ["--output-format", "json"])
+    cmd += ["--output-format", "stream-json", "--verbose"] + (["--include-partial-messages"] if opts["stream"] else [])
     return cmd
 
 
@@ -324,12 +319,20 @@ def run(body, url="https://api.anthropic.com/v1/messages", timeout=None):
         SLOTS.release()
         shutil.rmtree(tmp, ignore_errors=True)
     try:
-        result = json.loads(out.stdout)
-    except ValueError:
+        result = [d for d in map(_json_line, out.stdout.splitlines()) if d.get("type") == "result"][-1]
+    except IndexError:
         raise _error(url, {"result": "Claude Code gave no answer"}) from None
     if result.get("is_error") or result.get("subtype") not in (None, "success"):
         raise _error(url, result)
     return _response(io.BytesIO(json.dumps(message(result, opts), ensure_ascii=False).encode("utf-8")), url)
+
+
+def _json_line(line):
+    try:
+        d = json.loads(line)
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
 
 
 class MaxHandler(urllib.request.HTTPSHandler):
