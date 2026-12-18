@@ -84,6 +84,14 @@ class LessonReport(unittest.TestCase):
         self.assertEqual(v['state']['voice']['state'], 'error')
         self.assertEqual(lesson.summary(self.folder), 'ready')  # the words part is there; pronunciation said why it is missing
 
+    def test_room_recording_never_sends_audio(self):
+        with mock.patch.object(lesson, '_ask_gemini', side_effect=AssertionError('audio must not go out')):
+            v = lesson.run(self.folder, 'a' * 32, 'Lesson test', '2026-12-18', TRANSCRIPT, '', self.pcm, '/x', self.data, room=True)
+        self.assertEqual(v['state']['voice']['state'], 'off')
+        self.assertIsNotNone(v['report'])
+        self.assertEqual(lesson.summary(self.folder), 'ready')
+        self.assertFalse(lesson.needs_work(self.folder))
+
     def test_again_forgets_both_parts(self):
         self.run_once()
         lesson.again(self.folder)

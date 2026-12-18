@@ -631,9 +631,12 @@ def _later(folder, part, msg):
         _set(folder, **{part: {'state': 'waiting', 'error': msg, 'tries': tries, 'nextAt': _now() + RETRY_SEC}})
 
 
-def run(folder, sid, title, day, transcript, my_lines, pcm, ffmpeg, data):
-    """One pass: Claude's part, Gemini's part, then the Google Doc and Anki. Each part that fails waits for the next pass."""
+def run(folder, sid, title, day, transcript, my_lines, pcm, ffmpeg, data, room=False):
+    """One pass: Claude's part, Gemini's part, then the Google Doc and Anki. Each part that fails waits for the next pass.
+    room: some of the lesson was recorded with "The room" (the teacher's voice is on the mic too), so no audio goes to Gemini."""
     _set(folder, running=_now(), startedAt=state(folder).get('startedAt') or _now())
+    if room and not voice(folder):
+        _set(folder, voice={'state': 'off', 'error': 'Not checked: the teacher was on the mic too ("The room"), and only your own voice may go to Gemini'})
     try:
         if not report(folder) and (state(folder).get('claude') or {}).get('state') != 'error':
             _set(folder, claude={'state': 'running'})

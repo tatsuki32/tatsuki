@@ -270,9 +270,9 @@ async function startRecording() {
     loadMics();
     await buildAudioGraph();
     const language = $('language').value;
-    const meta = await post('/api/sessions', { language, mode, voice, people });
+    const meta = await post('/api/sessions', { language, mode, voice: mode === 'lesson' ? 'mac' : voice, people });
     Object.assign(rec, { active: true, sid: meta.id, sent: 0, captured: 0, queue: [], pending: [], finishing: false, netError: false,
-      quietSince: Date.now(), mode, voice, clockSent: false, tap: null, themQuietSince: Date.now() });
+      quietSince: Date.now(), mode, voice: mode === 'lesson' ? 'mac' : voice, clockSent: false, tap: null, themQuietSince: Date.now() });
     if (isMeet(mode)) pollTap();
     rec.stream.getTracks().forEach((t) => {
       t.onended = () => { rec.warning = 'The microphone was disconnected. Everything up to now is saved. Check the connection, then press Stop.'; renderRecorder(); };
@@ -425,8 +425,9 @@ function renderRecorder() {
   $('language').disabled = $('mic').disabled = rec.active;
   document.querySelectorAll('.modes button[data-mode]').forEach((el) => { el.disabled = rec.active; el.setAttribute('aria-pressed', String(el.dataset.mode === (rec.active ? rec.mode : mode))); });
   const meeting = isMeet(rec.active ? rec.mode : mode);
-  const v = rec.active ? rec.voice : voice;
-  $('voiceBar').style.display = meeting ? 'flex' : 'none';
+  const lessonMode = (rec.active ? rec.mode : mode) === 'lesson';
+  const v = lessonMode ? 'mac' : rec.active ? rec.voice : voice; // a lesson is always "This Mac": only your own voice may go to Gemini
+  $('voiceBar').style.display = meeting && !lessonMode ? 'flex' : 'none';
   $('peopleBar').style.display = (rec.active ? rec.mode : mode) === 'inperson' ? 'flex' : 'none';
   document.querySelectorAll('#people button').forEach((el) => { el.disabled = rec.active; el.setAttribute('aria-pressed', String(Number(el.dataset.people) === people)); });
   document.querySelectorAll('#voices button').forEach((el) => { el.disabled = rec.finishing; el.setAttribute('aria-pressed', String(el.dataset.voice === v)); });
