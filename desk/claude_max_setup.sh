@@ -1,19 +1,15 @@
 #!/bin/bash
 # Tatsuki's Desk — one time: lets the Desk's Claude calls run on the Max plan (desk/claude_max.py).
 # Run it yourself in Terminal:  bash desk/claude_max_setup.sh
-# 1) Claude Code opens the browser; sign in with the account that has Max. It prints a long-lived token.
-# 2) Paste that token when asked. It goes into the macOS keychain (service tatsuki-desk-claude, account oauth)
-#    and nowhere else: not in a file, not in a log, not on the screen.
+# Claude Code's own sign-in opens the browser; sign in with the account that has Max. Claude Code keeps the sign-in
+# in its own keychain item and renews it as it is used (the Desk uses it every day), so nothing is copied or pasted.
+# (2026-12-18: `claude setup-token` shows its token hidden with dots, so it could not be copied; this replaced it.)
 set -e
 cd "$(dirname "$0")"
 CLAUDE="$(command -v claude || echo "$HOME/.local/bin/claude")"
-echo "Step 1: sign in with your Max account in the browser that opens."
-"$CLAUDE" setup-token
+echo "Sign in with your Max account in the browser that opens."
+"$CLAUDE" auth login --claudeai
 echo
-echo "Step 2: copy the token printed above (it starts with sk-ant-oat), then paste it here twice (macOS asks again to check)."
-security add-generic-password -U -s tatsuki-desk-claude -a oauth -w
-echo
-python3 claude_max.py status
 python3 claude_max.py test
 # the running Desk loaded its modules before this; start it again so every Claude call goes through Max
 launchctl kickstart -k "gui/$(id -u)/com.tatsuki.desk.server" && echo "Desk restarted: Claude now runs on Max."
