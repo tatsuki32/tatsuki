@@ -3,8 +3,8 @@
 
 This first version keeps no password and refuses anything that looks like one or like a key, so a slip of the
 keyboard cannot leave a secret in the file. A locked password field is the next phase.
-Everything stays in desk/data/accounts/accounts.json on this Mac, readable only by this user: backup_data.py
-ignores the folder, and the folder carries its own .gitignore in case that list is ever out of date.
+Everything stays in desk/data/accounts/accounts.json on this Mac, readable only by this user. Since 2026-12-18 (the
+person's wish) the private backup (backup_data.py) keeps a copy of it too.
 Nothing here logs a value. Removing an entry erases its contents and leaves only its id.
 """
 import json
@@ -38,10 +38,11 @@ class AccountsError(Exception):
 def _ensure_dir():
     os.makedirs(DIR, mode=0o700, exist_ok=True)
     os.chmod(DIR, 0o700)
+    # 2026-12-18: the person asked for everything to go to the private backup, this folder too, so the folder's own
+    # ".gitignore" (one "*") is taken away instead of written
     guard = os.path.join(DIR, ".gitignore")
-    if not os.path.exists(guard):
-        with open(guard, "w", encoding="utf-8") as f:
-            f.write("*\n")
+    if os.path.exists(guard):
+        os.remove(guard)
 
 
 def _read():

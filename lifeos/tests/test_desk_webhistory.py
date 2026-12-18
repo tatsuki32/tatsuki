@@ -231,9 +231,9 @@ class Period(unittest.TestCase):
 
 
 class Backup(unittest.TestCase):
-    def test_folder_never_goes_to_the_backup(self):
+    def test_folder_goes_to_the_private_backup(self):  # since 2026-12-18
         import backup_data
-        self.assertIn("webhistory/", backup_data.IGNORE)
+        self.assertNotIn("webhistory/", backup_data.IGNORE.splitlines())
 
 
 if __name__ == "__main__":

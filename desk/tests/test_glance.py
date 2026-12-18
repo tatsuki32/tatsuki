@@ -396,9 +396,11 @@ class App(Case):
         for b in gl.SKIP:
             self.assertIn(f'"{b}"', src)
 
-    def test_the_whole_folder_stays_out_of_the_backup(self):
+    def test_photos_stay_out_of_the_backup(self):  # the records go since 2026-12-18; the 24-hour photos do not
         import backup_data
-        self.assertIn("glance/", backup_data.IGNORE.splitlines())
+        lines = backup_data.IGNORE.splitlines()
+        self.assertIn("glance/shots/", lines)
+        self.assertNotIn("glance/", lines)
 
 
 if __name__ == "__main__":

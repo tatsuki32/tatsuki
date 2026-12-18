@@ -98,13 +98,29 @@ class Backup(Base):
         self.write("c.json", "ghp_" + "a" * 36)
         self.assertEqual(backup_data.leaks(["a.json", "b.json", "c.json"]), ["b.json", "c.json"])
 
-    def test_nothing_is_committed_when_a_key_is_found(self):
-        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull}
+    def test_a_file_with_a_key_is_left_out_and_the_rest_goes(self):  # 2026-12-18: one key no longer stops all
         backup_data.git("init", "-q", "-b", "main")
         self.write("c.json", "ghp_" + "a" * 36)
+        self.write("a.json", "{}")
         backup_data.backup()
-        head = subprocess.run(["git", "-C", self.td.name, "rev-parse", "HEAD"], capture_output=True, env=env)
-        self.assertNotEqual(head.returncode, 0)
+        sent = backup_data.git("ls-files").stdout.split()
+        self.assertIn("a.json", sent)
+        self.assertNotIn("c.json", sent)
+        self.assertEqual(backup_data.changed_files(), [])  # listed in .git/info/exclude
+
+    def test_big_files_are_left_out_and_raw_audio_is_ignored(self):
+        backup_data.git("init", "-q", "-b", "main")
+        old = backup_data.BIG
+        backup_data.BIG = 10
+        self.addCleanup(setattr, backup_data, "BIG", old)
+        self.write("big.json", "x" * 50)
+        self.write("rec.pcm", "x")
+        self.write("small.json", "{}")
+        backup_data.backup()
+        sent = backup_data.git("ls-files").stdout.split()
+        self.assertIn("small.json", sent)
+        self.assertNotIn("big.json", sent)
+        self.assertNotIn("rec.pcm", sent)
 
     def test_a_change_is_committed_without_a_remote(self):
         backup_data.git("init", "-q", "-b", "main")

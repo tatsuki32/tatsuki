@@ -7,6 +7,7 @@ when something changed, and only after the scan below passes. The log holds file
   python3 backup_data.py          one pass
   python3 backup_data.py --init URL   makes desk/data a repository with that private remote (once)
 """
+import json
 import os
 import re
 import subprocess
@@ -15,7 +16,21 @@ import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
-IGNORE = "*.lock\n.*.tmp\n.published\n.DS_Store\n__pycache__/\nwise/\nwhatsapp/\nline/\npresents.json\nheritage/\nscreentime/\nglance/\nnetspeed/\nwifilogin/\nfootprint/\nmailclean/\nideas/\nideas.js\ndocs/ideas/\nbank/\naccounts/\nnotify/\ntgnotify/\nwebhistory/\ntranscribe/\nclaude-usage/\nlifelog/\nbody/\npeople/\nlifeos/secrets/\nposts/\nsite/\nvideos/\ninstagram/\nigfans/\nforms/\nbook/\nreader/\nminutes/\nlangmap/raw/\nrhizomebox/files/\nunimail/\ndeadlines/\nreflect/transcribe-voice/\ndailymail/\naitatsuki/\nainote/\ninsights/\npoststats/\nreel/\n"  # reel/: sound effects and work files of Reel Kit (large audio). poststats/: other people's comments on the person's posts (Post Stats). insights/: money and follower numbers of every day (Insights screen). ainote/: titles of Claude conversations written into the AI notebook. aitatsuki/: clips of Tatsuki's own voice and sentences made in it stay on this Mac. dailymail/: the days a record mail went in. reflect/transcribe-voice/: a spoken answer while it is being turned into text (deleted right after). unimail/: the university Gmail address. deadlines/: subjects and sender names of mails with deadlines. reader/: books (copyrighted text) stay on this Mac. minutes/: meeting minutes and what was said in them stay on this Mac. site/: tany.im visitor ids and organisation names. bank/, accounts/: bank details and the list of accounts never leave this Mac, even privately (each folder also ignores itself). notify/, tgnotify/: names of people in the notification logs. mailclean/: unsubscribe links carry a personal key. wise/, whatsapp/, presents.json, screentime/, netspeed/, footprint/: statements, messages, sites visited and Wi-Fi names stay on this Mac, even out of the private copy. lifelog/, body/, people/: photos, health records and other people's contacts stay here too. lifeos/secrets/: settings of the bot. transcribe/: recorded meetings and their text. claude-usage/: titles of Claude conversations. posts/: photos with people in them and drafts before they are posted. instagram/: other people's direct messages. igfans/: who follows the Instagram accounts and what they did there. book/: guests' names and addresses from tany.im/book. forms/: other people's answers to tany.im forms. heritage/: public photos, large and fetched again from Commons ideas/, ideas.js, docs/ideas/: short quotes from private notes. videos/: Workout Board videos, too large for the backup. langmap/raw/: public data (Wikidata, Glottolog, Natural Earth) that can be fetched again. rhizomebox/files/: files of Rhizome Box, up to 500 MB each (GitHub refuses over 100 MB).
+# 2026-12-18, the person's wish: everything goes to the private backup, nothing is left out because it is personal
+# (the repository is private). Left out now are only things that are not information or that GitHub cannot hold:
+#  - *.pcm: raw recordings (about 115 MB an hour). Each finished one is copied first as a small .backup.m4a
+#    (AAC, 32 kbps mono, about 14 MB an hour) next to it, and that copy is what goes into the backup.
+#  - temporary files and caches made again by the Desk: Glance's photos (deleted after 24 hours), rendered PDF pages,
+#    read-aloud and voice caches, AI Tatsuki's training candidates (cut again from the recordings), *.pt tensors.
+#  - any single file over 95 MB (GitHub refuses over 100 MB), and any file that looks like it holds a key or a
+#    password; both are listed in .git/info/exclude (not in .gitignore) and named in the log, so the rest still goes.
+IGNORE = "*.lock\n.*.tmp\n.published\n.DS_Store\n__pycache__/\n*.pid\n*.pcm\nglance/shots/\nglance/.shot-*/\nglance/.pending/\nglance/.act-live/\nreader/pages/**/*.png\nreader/tts/cache/\nreader/tts/omni/\naitatsuki/say/\naitatsuki/train/cand/\n*.pt\n*.blend1\n"
+# what the data folder's .gitignore held before 2026-12-18; these lines are taken out of it again
+OLD_IGNORE = ['wise/', 'whatsapp/', 'line/', 'presents.json', 'heritage/', 'screentime/', 'glance/', 'netspeed/', 'wifilogin/', 'footprint/', 'mailclean/', 'ideas/', 'ideas.js', 'docs/ideas/', 'bank/', 'accounts/', 'notify/', 'tgnotify/', 'webhistory/', 'transcribe/', 'claude-usage/', 'lifelog/', 'body/', 'people/', 'lifeos/secrets/', 'posts/', 'site/', 'videos/', 'instagram/', 'igfans/', 'forms/', 'book/', 'reader/', 'minutes/', 'langmap/raw/', 'rhizomebox/files/', 'unimail/', 'deadlines/', 'reflect/transcribe-voice/', 'dailymail/', 'aitatsuki/', 'ainote/', 'insights/', 'poststats/', 'reel/']
+BIG = 95 * 1024 * 1024
+BINARY = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".pdf", ".epub", ".mp3", ".m4a", ".wav", ".mp4", ".mov",
+          ".webm", ".pcm", ".vrm", ".glb", ".blend", ".zip", ".pt", ".onnx", ".bin", ".sqlite", ".db", ".pdf")
+FFMPEG = os.path.join(ROOT, "omnivoice", "engine", "gsv", "bin", "ffmpeg")
 BRANCH = "main"
 # things that must not leave this Mac even privately: keys and passwords in the clear
 SECRETS = re.compile(
@@ -48,8 +63,7 @@ def changed_files():
         status, path = entry[:2], entry[3:]
         if "R" in status or "C" in status:
             i += 1  # the old name follows; only the new one holds content
-        if "D" not in status:
-            files.append(path)
+        files.append(path)  # a deleted file too: "git add -A -- <path>" records the deletion
         i += 1
     return files
 
@@ -72,7 +86,7 @@ def leaks(files):
     """The files holding something that looks like a secret. Contents are never printed."""
     hits = []
     for path in files:
-        if path.startswith("uploads/"):  # images and PDFs: binary, so a chance match would stop every backup
+        if path.startswith("uploads/") or path.lower().endswith(BINARY):  # binary: a chance match means nothing
             continue
         try:
             with open(os.path.join(DATA, path), encoding="utf-8", errors="ignore") as f:
@@ -84,18 +98,79 @@ def leaks(files):
 
 
 def ensure_ignore():
-    """Adds whatever IGNORE lines the data folder's .gitignore lacks, and keeps the lines already there."""
+    """Writes IGNORE into the data folder's .gitignore, takes out the lines of OLD_IGNORE, keeps any other line."""
     os.makedirs(DATA, exist_ok=True)
     path = os.path.join(DATA, ".gitignore")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        lines = []
+    keep = [l for l in lines if l not in OLD_IGNORE]
+    keep += [l for l in IGNORE.splitlines() if l not in keep]
+    text = "\n".join(keep) + "\n"
+    if lines != keep:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    for d in ("bank", "accounts"):  # these folders used to ignore themselves with a single "*"
+        guard = os.path.join(DATA, d, ".gitignore")
+        try:
+            with open(guard, encoding="utf-8") as f:
+                if f.read().strip() == "*":
+                    os.remove(guard)
+        except OSError:
+            pass
+
+
+def set_exclude(paths):
+    """The files left out this time (too big, or looking like a secret), in .git/info/exclude between markers."""
+    path = os.path.join(DATA, ".git", "info", "exclude")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read()
     except FileNotFoundError:
         text = ""
-    missing = [line for line in IGNORE.splitlines() if line not in text.splitlines()]
-    if missing:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text + ("" if not text or text.endswith("\n") else "\n") + "\n".join(missing) + "\n")
+    begin, end = "# desk-backup: begin", "# desk-backup: end"
+    if begin in text:
+        text = text[:text.index(begin)] + text[text.index(end) + len(end):].lstrip("\n") if end in text else text[:text.index(begin)]
+    block = "\n".join(["/" + p.replace("[", "\\[").replace("*", "\\*").replace("?", "\\?") for p in sorted(paths)])
+    if block:
+        text = text.rstrip("\n") + ("\n" if text.strip() else "") + f"{begin}\n{block}\n{end}\n"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def compress_recordings():
+    """Each raw recording (*.pcm, 16 kHz 16-bit mono) unchanged for 10 minutes gets a small <name>.backup.m4a next
+    to it, made again when the recording changes. Returns how many were made."""
+    if not os.path.exists(FFMPEG):
+        return 0
+    made = 0
+    for top, dirs, files in os.walk(DATA):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for name in files:
+            if not name.endswith(".pcm"):
+                continue
+            src = os.path.join(top, name)
+            out = src[:-4] + ".backup.m4a"
+            try:
+                st = os.stat(src)
+                if time.time() - st.st_mtime < 600 or st.st_size < 32000:
+                    continue  # still being recorded, or empty
+                if os.path.exists(out) and os.stat(out).st_mtime >= st.st_mtime:
+                    continue
+                tmp = out + ".tmp.m4a"
+                subprocess.run([FFMPEG, "-nostdin", "-loglevel", "error", "-y", "-f", "s16le", "-ar", "16000", "-ac", "1",
+                                "-i", src, "-c:a", "aac", "-b:a", "32k", tmp], check=True, timeout=1800)
+                os.replace(tmp, out)
+                made += 1
+            except (OSError, subprocess.SubprocessError):
+                try:
+                    os.remove(out + ".tmp.m4a")
+                except OSError:
+                    pass
+    return made
 
 
 def init(url):
@@ -110,26 +185,102 @@ def init(url):
     log("ready")
 
 
+CHURN = 5 * 1024 * 1024   # a changing file this big is sent at most once a day (a database read every hour, say)
+CHUNK = 700 * 1024 * 1024  # one push stays well under GitHub's 2 GB a push
+
+
+def _size(path):
+    try:
+        return os.path.getsize(os.path.join(DATA, path))
+    except OSError:
+        return 0
+
+
+def _sent_state():
+    path = os.path.join(DATA, ".git", "desk-big-sent.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return path, json.load(f)
+    except (OSError, ValueError):
+        return path, {}
+
+
+def push():
+    ahead = git("rev-list", "--count", f"origin/{BRANCH}..HEAD", check=False)
+    if ahead.returncode == 0 and ahead.stdout.strip() == "0":
+        return True
+    try:
+        subprocess.run(["git", "-C", DATA, "push", "-q", "-u", "origin", BRANCH], check=True, capture_output=True,
+                       text=True, timeout=3600)
+        log("sent")
+        return True
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        log("not sent, will try again: no network or no GitHub sign-in")
+        return False
+
+
 def backup():
     if not is_repo():
         return log("not set up: run backup_data.py --init <private repository URL>")
-    ensure_ignore()
-    files = changed_files()
-    if files:
-        hits = leaks(files)
-        if hits:
-            return log("stopped, looks like a secret, nothing sent: " + ", ".join(hits))
-        git("add", "-A")
-        git("-c", "user.name=Tatsuki's Desk", "-c", "user.email=desk@localhost", "commit", "-q", "-m", time.strftime("backup %F %T"))
-        log(f"saved {len(files)} files")
-    ahead = git("rev-list", "--count", f"origin/{BRANCH}..HEAD", check=False)
-    if ahead.returncode == 0 and ahead.stdout.strip() == "0":
-        return
+    import fcntl
+    lock = open(os.path.join(DATA, ".git", "desk-backup.lock"), "w")
     try:
-        git("push", "-q", "-u", "origin", BRANCH)
-        log("sent")
-    except subprocess.CalledProcessError:
-        log("not sent, will try again: no network or no GitHub sign-in")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return log("an earlier backup is still running")  # the first full backup takes long; launchd starts every 15 min
+    try:
+        _backup()
+    finally:
+        lock.close()
+
+
+def _backup():
+    ensure_ignore()
+    made = compress_recordings()
+    if made:
+        log(f"compressed {made} recordings")
+    set_exclude([])
+    files = changed_files()
+    big = [p for p in files if _size(p) > BIG]
+    hits = leaks([p for p in files if p not in big])
+    if big:
+        log("left out, over 95 MB (GitHub refuses over 100 MB): " + ", ".join(big))
+    if hits:
+        log("left out, looks like a key or a password: " + ", ".join(hits))
+    set_exclude(big + hits)
+    files = [p for p in files if p not in big and p not in hits]
+    # a big file that changes often goes at most once a day, so the history does not fill with copies of it
+    state_path, sent = _sent_state()
+    now = time.time()
+    tracked = set(git("ls-files", "-z").stdout.split("\0"))
+    later = [p for p in files if p in tracked and _size(p) > CHURN and now - sent.get(p, 0) < 86400]
+    files = [p for p in files if p not in later]
+    if files:
+        # in pieces of at most CHUNK bytes, each pushed before the next (the first full backup is several GB)
+        chunk, size, n = [], 0, 0
+        for p in sorted(files) + [None]:
+            s = _size(p) if p else 0
+            if p is None or (chunk and size + s > CHUNK):
+                # names go in on stdin, literally (thousands of names, and names may hold * or [)
+                subprocess.run(["git", "-C", DATA, "--literal-pathspecs", "add", "-A", "--pathspec-from-file=-",
+                                "--pathspec-file-nul"], input="\0".join(chunk), text=True, check=True,
+                               capture_output=True, timeout=1800)
+                git("-c", "user.name=Tatsuki's Desk", "-c", "user.email=desk@localhost", "commit", "-q", "-m",
+                    time.strftime("backup %F %T") + (f" ({n + 1})" if p or n else ""), check=False)
+                n += 1
+                for q in chunk:
+                    if _size(q) > CHURN:
+                        sent[q] = now
+                if p is not None and not push():
+                    break
+                chunk, size = [], 0
+            if p is not None:
+                chunk.append(p)
+                size += s
+        with open(state_path, "w", encoding="utf-8") as f:
+            json.dump(sent, f)
+        log(f"saved {len(files)} files" + (f", {len(later)} big changed files wait for tomorrow" if later else ""))
+    push()
 
 
 if __name__ == "__main__":

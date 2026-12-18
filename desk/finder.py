@@ -10,6 +10,11 @@ import urllib.error
 import urllib.request
 
 import lifelog
+import os
+import sys
+sys.path.append(os.path.dirname(os.path.abspath(__file__))) if os.path.dirname(os.path.abspath(__file__)) not in sys.path else None
+import claude_max  # noqa: E402  Claude calls go through Claude Code (Max), not the paid API (2026-12-18)
+claude_max.install()
 
 API = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"

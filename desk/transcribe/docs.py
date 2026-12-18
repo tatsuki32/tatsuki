@@ -27,6 +27,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')) if os.path.join(os.path.dirname(os.path.abspath(__file__)), '..') not in sys.path else None
+import claude_max  # noqa: E402  Claude calls go through Claude Code (Max), not the paid API (2026-12-18)
+claude_max.install()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DESK = os.path.dirname(HERE)

@@ -33,6 +33,10 @@ import urllib.request
 import webbrowser
 
 import lifelog
+import sys
+sys.path.append(os.path.dirname(os.path.abspath(__file__))) if os.path.dirname(os.path.abspath(__file__)) not in sys.path else None
+import claude_max  # noqa: E402  Claude calls go through Claude Code (Max), not the paid API (2026-12-18)
+claude_max.install()
 
 MODEL = 'claude-haiku-5-5'
 API = 'https://api.anthropic.com/v1/messages'

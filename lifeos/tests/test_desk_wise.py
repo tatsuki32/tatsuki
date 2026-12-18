@@ -192,24 +192,25 @@ class Recurring(Base):
 
 
 class Backup(Base):
-    def test_statements_are_not_sent_by_the_backup(self):
+    def test_statements_go_to_the_private_backup(self):  # since 2026-12-18 everything is backed up
         git = lambda *a: subprocess.run(["git", "-C", self.td.name, *a], check=True, capture_output=True, text=True)
         git("init", "-q", "-b", "main")
         with open(os.path.join(self.td.name, ".gitignore"), "w") as f:
             f.write("*.lock\n")
         wise_sync.run(FakeWise([[act("a", "2026-11-01T01:00:00Z")]]))
-        self.assertEqual([p for p in backup_data.changed_files() if p.startswith("wise")], [])
+        self.assertTrue([p for p in backup_data.changed_files() if p.startswith("wise")])
         self.assertTrue(os.path.exists(os.path.join(self.td.name, "wise", "activities.json")))
 
     def test_ensure_ignore_keeps_what_is_there(self):
         with open(os.path.join(self.td.name, ".gitignore"), "w") as f:
-            f.write("mine.txt")
+            f.write("mine.txt\nwise/\n")
         backup_data.ensure_ignore()
         backup_data.ensure_ignore()
         with open(os.path.join(self.td.name, ".gitignore")) as f:
             lines = f.read().splitlines()
         self.assertEqual(lines[0], "mine.txt")
-        self.assertEqual(lines.count("wise/"), 1)
+        self.assertNotIn("wise/", lines)  # the old "stays on this Mac" lines are taken out
+        self.assertEqual(lines.count("*.pcm"), 1)
 
 
 class Privacy(Base):

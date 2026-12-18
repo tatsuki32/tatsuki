@@ -56,6 +56,9 @@ import random
 import bedtime
 import glance_day
 import glance_track
+sys.path.append(os.path.dirname(os.path.abspath(__file__))) if os.path.dirname(os.path.abspath(__file__)) not in sys.path else None
+import claude_max  # noqa: E402  Claude calls go through Claude Code (Max), not the paid API (2026-12-18)
+claude_max.install()
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DESK_DATA") or os.environ.get("DESK_DATA_DIR") or os.path.join(ROOT, "data")

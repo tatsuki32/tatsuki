@@ -44,6 +44,10 @@ import urllib.request
 import zipfile
 from datetime import datetime, timedelta, timezone
 from xml.sax.saxutils import escape as xesc
+import sys
+sys.path.append(os.path.dirname(os.path.abspath(__file__))) if os.path.dirname(os.path.abspath(__file__)) not in sys.path else None
+import claude_max  # noqa: E402  Claude calls go through Claude Code (Max), not the paid API (2026-12-18)
+claude_max.install()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.environ.get("PEOPLE_DIR") or os.path.join(HERE, "data", "people")
