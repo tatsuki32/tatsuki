@@ -1548,6 +1548,17 @@ a.ev:hover{background:var(--surface-2)}
 .rgroup{border-top:1px solid var(--line);padding:var(--s2) 0 var(--s1)}
 .rgroup .section-title{margin:var(--s1) var(--s3) var(--s1)}
 .rgroup .section-title .count{margin-left:0}
+.qsug{position:fixed;z-index:80;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:4px;max-height:min(60vh,480px);overflow-y:auto}
+.qsrow{display:flex;align-items:center;border-radius:6px}
+.qsrow.sel,.qsrow:hover{background:var(--surface-2)}
+.qsrow button[data-qs]{flex:1;display:flex;align-items:center;gap:8px;min-width:0;background:none;border:0;color:var(--ink);font:inherit;font-size:var(--t2);text-align:left;padding:8px;cursor:pointer}
+.qst{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qsk{flex:none;font-size:12px;color:var(--muted)}
+.qsx{flex:none;background:none;border:0;color:var(--muted);font-size:16px;padding:4px 10px;cursor:pointer;border-radius:4px}
+.qsx:hover{color:var(--ink)}
+.qsh{margin:8px 8px 4px;font-size:12px;color:var(--muted);font-weight:700}
+.qsf{font-weight:400;border-top:1px solid var(--line);padding-top:8px}
+.rk{margin-right:6px}
 .rrow{display:block;width:100%;text-align:left;border:0;background:none;padding:6px var(--s3);cursor:pointer;font-size:var(--t2);color:var(--ink)}
 .rrow:hover{background:var(--surface-2)}
 .palrow{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);min-width:0}
@@ -6475,7 +6486,13 @@ const SYNN=SYN.map(g=>g.map(norm));
 const SHOW=Object.fromEntries(SYN.flat().map(w=>[norm(w),w])); // how a matched synonym is shown
 function expand(term){const t=norm(term),out=new Set([t]);SYNN.forEach(g=>{if(g.includes(t))g.forEach(w=>out.add(w))});return [...out]}
 const plain=s=>String(s||"").replace(/\[(https:\/\/\S+)\s+([^\]]+)\]/g,"$2").replace(/[\[\]*`]/g,"").replace(/^\s*(#{1,4}|[-・])\s+/gm,"").replace(/\s*\n\s*/g," ");
+let SIDX=null; // the index is made again only when the data changes (a key from the sizes and last edits), not on every key
 function searchIndex(){
+  const key=[S.tools.length,noteList().length,S.memos.length,S.board.length,(S.board[0]||{}).updatedAt,S.all?.length,S.editions.length,S.watch.length,S.heritage.length,!!S.lgm?.data,(S.cal||[]).length,VIEWS.length,Math.max(0,...noteList().slice(0,50).map(n=>n.updatedAt||0)),Math.max(0,...S.board.slice(0,200).map(t=>t.updatedAt||0))].join("|");
+  if(SIDX&&SIDX.key===key&&Date.now()-SIDX.at<60000)return SIDX.list;
+  SIDX={key,at:Date.now(),list:searchIndexBuild()};return SIDX.list;
+}
+function searchIndexBuild(){
   const out=[];const add=(kind,title,text,go,extra)=>out.push({kind,title:plain(title),text:plain(text),go,...extra});
   S.tools.filter(t=>!t.deleted).forEach(t=>add("tool",t.name,[t.desc,(t.tags||[]).join(" "),t.path,GROUPJA[t.group]].join(" "),{href:S.local&&t.local?t.local:(t.url||t.local||"")}));
   noteList().forEach(n=>add("note",n.title,n.body,{note:n.id},{at:n.updatedAt}));
@@ -6490,26 +6507,46 @@ function searchIndex(){
   S.watch.forEach(w=>add("watch",w.title||w.id,w.body,{watch:w.id},{date:w.date}));
   S.heritage.forEach(h=>(h.countries||[]).forEach(c=>add("heritage",c.name,[c.capital,c.about,c.noSites,(c.sites||[]).map(s=>s.name+" "+s.why).join(" ")].join(" "),{heritage:h.id,code:c.code},{date:h.date})));
   calEvents().forEach(e=>add("event",e.title,[e.location,e.description].join(" "),{cal:1},{at:e.startMs}));
+  const fd=typeof FDESC==="object"?FDESC:{};
+  VIEWS.filter(v=>!["bank","accounts","showcase"].includes(v.id)).forEach(v=>add("screen",v.label,[v.id,fd[v.id]||""].join(" "),{view:v.id},{e:v.e}));
   return out;
 }
-const SKIND={tool:["🧩","Tools"],note:["📒","Notes"],memo:["📝","Memos"],task:["🗂️","Tasks"],news:["🌍","News"],watch:["🗺️","Minor Countries"],heritage:["🏛️","Daily World Heritage"],mail:["✉️","Email"],event:["📅","Events"],win:["✨","Wins"],habit:["🌱","Habits"],log:["🤖","Claude Log"],lifeos:["🧰","Life OS"],followup:["⏳","Awaiting Reply"],money:["💰","Money"],memory:["🧭","What's next?"],gear:["🎒","Belongings"],lgmap:["🗺️","Language Map"]};
+const SKIND={screen:["🧭","Screens"],tool:["🧩","Tools"],note:["📒","Notes"],memo:["📝","Memos"],task:["🗂️","Tasks"],news:["🌍","News"],watch:["🗺️","Minor Countries"],heritage:["🏛️","Daily World Heritage"],mail:["✉️","Email"],event:["📅","Events"],win:["✨","Wins"],habit:["🌱","Habits"],log:["🤖","Claude Log"],lifeos:["🧰","Life OS"],followup:["⏳","Awaiting Reply"],money:["💰","Money"],memory:["🧭","What's next?"],gear:["🎒","Belongings"],lgmap:["🗺️","Language Map"]};
+/* 2026-12-18: nothing is ever "0 results" just because one word missed. Items with every word come first; items with
+   some of the words come after as "Close matches", most words first. A word of 4+ letters also matches with one typo. */
+function lev1(a,b){ // true when a and b differ by at most one letter (added, dropped or changed)
+  if(a===b)return true;const la=a.length,lb=b.length;if(Math.abs(la-lb)>1)return false;
+  let i=0,j=0,d=0;while(i<la&&j<lb){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(la>lb)i++;else if(lb>la)j++;else{i++;j++}}
+  return d+(la-i)+(lb-j)<=1;
+}
+function typoHit(word,text){ // a word in the text one letter away (Latin and kana words of 4+ letters)
+  if(word.length<4)return null;
+  const ws=text.split(/[\s、。,.\/()「」\[\]:;!?・\-_]+/);
+  for(const x of ws){if(x.length>=3&&Math.abs(x.length-word.length)<=1&&lev1(word,x))return x}
+  return null;
+}
 function runSearch(q){
-  const terms=q.trim().split(/\s+/).filter(Boolean); if(!terms.length) return {hits:[],via:[]};
+  const terms=q.trim().split(/\s+/).filter(Boolean); if(!terms.length) return {hits:[],near:[],via:[]};
   const ai=(S.aiExp||{})[norm(q)]||[];
   const sets=terms.map(expand), via=new Set();
-  const hits=[];
+  const hits=[], near=[];
   for(const it of searchIndex()){
-    const T=norm(it.title), X=norm(it.text); let score=0, ok=true, hitWord=null;
+    const T=norm(it.title), X=norm(it.text); let score=0, got=0, hitWord=null;
     for(const [k,alts] of sets.entries()){
       const own=norm(terms[k]); let best=0, w=null;
-      for(const a of alts){ if(!a) continue; const s=(T.includes(a)?3:X.includes(a)?1:0)*(a===own?1:.6); if(s>best){best=s;w=a} }
-      if(!best){ok=false;break} score+=best; if(w&&w!==own)via.add(w); hitWord=hitWord||w;
+      for(const a of alts){ if(!a) continue; const s=(T.startsWith(a)?4:T.includes(a)?3:X.includes(a)?1:0)*(a===own?1:.6); if(s>best){best=s;w=a} }
+      if(!best){const t=typoHit(own,T)||typoHit(own,X);if(t){best=T.includes(t)?1.5:.5;w=t;via.add(t)}}
+      if(!best) continue;
+      got++;score+=best; if(w&&w!==own)via.add(w); hitWord=hitWord||w;
     }
-    if(!ok&&ai.length){const a=ai.map(norm).find(a=>a&&(T.includes(a)||X.includes(a)));if(a){ok=true;score=.4;hitWord=a;via.add(a)}}
-    if(ok) hits.push({...it,score,hitWord});
+    if(it.kind==="screen")score+=1; // a screen is usually what a short word is looking for
+    if(got===terms.length) hits.push({...it,score,hitWord});
+    else if(ai.length&&!got){const a=ai.map(norm).find(a=>a&&(T.includes(a)||X.includes(a)));if(a){hits.push({...it,score:.4,hitWord:a});via.add(a)}}
+    else if(got) near.push({...it,score:score+got*2,hitWord,got});
   }
-  hits.sort((a,b)=>b.score-a.score||((b.at||Date.parse(b.date)||0)-(a.at||Date.parse(a.date)||0)));
-  return {hits,via:[...via].map(w=>SHOW[w]||w).slice(0,8)};
+  const by=(a,b)=>b.score-a.score||((b.at||Date.parse(b.date)||0)-(a.at||Date.parse(a.date)||0));
+  hits.sort(by);near.sort((a,b)=>b.got-a.got||by(a,b));
+  return {hits,near:near.slice(0,30),via:[...via].map(w=>SHOW[w]||w).slice(0,8)};
 }
 function snippet(it){
   const src=it.text||"", w=it.hitWord; if(!w) return esc(src.slice(0,90));
@@ -6519,7 +6556,7 @@ function snippet(it){
 }
 function searchResults(){
   const q=S.q.trim(); if(!q) return ""; if(isPal(q)) return palette(); if(isAsk(q)) return askView(); if(isTr(q)) return xlPanel();
-  const {hits,via}=runSearch(q);
+  const {hits,near,via}=runSearch(q);
   const kinds=Object.keys(SKIND).filter(k=>hits.some(h=>h.kind===k));
   const aiState=S.aiBusy?`<span class="sub">Thinking of related words…</span>`:S.sampleOk?`<button class="btn sm" id="aiSearch">Expand with AI</button>`:"";
   const aiWords=(S.aiExp||{})[norm(q)];
@@ -6528,11 +6565,15 @@ function searchResults(){
     ${kinds.map(k=>{const xs=hits.filter(h=>h.kind===k), all=S.qAll===k, shown=all?xs:xs.slice(0,5);
       return `<div class="rgroup"><div class="section-title"><span class="e">${SKIND[k][0]}</span>${SKIND[k][1]} <span class="count">${xs.length}</span></div>
       ${shown.map((h,i)=>`<button class="rrow" data-hit="${k}:${hits.indexOf(h)}"${k==="news"||k==="watch"||k==="task"||k==="heritage"?" data-noauto":""}><b>${esc(h.title)}</b>${h.date?`<span class="sub"> · ${esc(h.date)}</span>`:""}<span class="snip">${snippet(h)}</span></button>`).join("")}
-      ${xs.length>5&&!all?`<button class="dmore" data-qall="${k}">Show all (${xs.length})</button>`:""}</div>`}).join("")||`<p class="sub" style="padding:4px 12px 10px;margin:0">No results. ${S.sampleOk?"Try “Expand with AI”.":"Try a different word."}</p>`}
+      ${xs.length>5&&!all?`<button class="dmore" data-qall="${k}">Show all (${xs.length})</button>`:""}</div>`}).join("")}
+    ${near.length?`<div class="rgroup"><div class="section-title"><span class="e">≈</span>Close matches <span class="count">${near.length}</span><span class="sub"> · some of your words</span></div>
+      ${(S.qAll==="near"?near:near.slice(0,8)).map((h,i)=>`<button class="rrow" data-near="${i}" data-noauto><span class="rk">${SKIND[h.kind]?SKIND[h.kind][0]:""}</span><b>${esc(h.title)}</b><span class="sub"> · ${SKIND[h.kind]?SKIND[h.kind][1]:""}</span><span class="snip">${snippet(h)}</span></button>`).join("")}
+      ${near.length>8&&S.qAll!=="near"?`<button class="dmore" data-qall="near">Show all (${near.length})</button>`:""}</div>`:""}
+    ${!hits.length&&!near.length?`<p class="sub" style="padding:4px 12px 10px;margin:0">No results. ${S.sampleOk?"Try “Expand with AI”.":"Try fewer or shorter words."}</p>`:""}
   </section>`;
 }
 function goHit(h){
-  const g=h.go;
+  const g=h.go;qhAdd(S.q);qsClose();
   if(h.kind!=="tool"){S.q="";$("#q").value=""}
   if(h.kind==="tool"){if(okUrl(h.href)){if(/^https?:/.test(h.href))window.open(h.href,"_blank","noopener");else location.href=h.href}return}
   if(g.note){S.noteId=g.note;S.noteKeep=true;if(location.hash==="#notes")render();else location.hash="notes";return}
@@ -12821,6 +12862,7 @@ function wire(){
   document.querySelectorAll("[data-pal]").forEach(b=>b.onclick=()=>palRun(+b.dataset.pal));
   document.querySelectorAll("#view [data-cc]").forEach(b=>b.onclick=()=>openCC(b.dataset.cc));
   document.querySelectorAll("[data-hit]").forEach(b=>b.onclick=()=>{const [,i]=b.dataset.hit.split(":");const h=runSearch(S.q).hits[+i];if(h)goHit(h)});
+  document.querySelectorAll("[data-near]").forEach(b=>b.onclick=()=>{const h=runSearch(S.q).near[+b.dataset.near];if(h)goHit(h)});
   document.querySelectorAll("[data-qall]").forEach(b=>b.onclick=()=>{S.qAll=b.dataset.qall;render()});
   $("#aiSearch")&&($("#aiSearch").onclick=aiSearch);wireAsk();
   // notes and [links]
@@ -12970,6 +13012,53 @@ function openNote(){
   ta.onkeydown=e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();save()} if(e.key==="Escape")close()};
 }
 $("#noteBtn").onclick=openNote;
+/* ---------- search suggestions (2026-12-18): a small list under the search box ----------
+   While typing: the best 8 matches (screens, tasks, notes…), ↑↓ to choose, Enter to open. With an empty box:
+   the last 10 searches (× removes one) and 5 screens opened most. Searches are kept on this Mac only (desk-qhist). */
+function qhList(){try{const v=JSON.parse(localStorage.getItem("desk-qhist"));if(Array.isArray(v))return v.filter(x=>typeof x==="string")}catch(e){}return []}
+function qhAdd(q){q=String(q||"").trim();if(q.length<2||isPal(q)||isAsk(q)||isTr(q))return;
+  try{localStorage.setItem("desk-qhist",JSON.stringify([q,...qhList().filter(x=>norm(x)!==norm(q))].slice(0,10)))}catch(e){}}
+function qhDel(q){try{localStorage.setItem("desk-qhist",JSON.stringify(qhList().filter(x=>x!==q)))}catch(e){}}
+function qsTop(){ // screens opened most: the usage counts when there are some, else Recent, else the core menu
+  const seen=new Set(), out=[];const push=id=>{const v=VIEWS.find(x=>x.id===id);if(v&&!seen.has(id)&&id!=="home"){seen.add(id);out.push(v)}};
+  (S.usageTop||[]).forEach(push);deskRecent().forEach(x=>push(x.id));["tasks","calendar","replies","notes","habits"].forEach(push);
+  return out.slice(0,5);
+}
+const QS={sel:-1,items:[]};
+function qsClose(){document.getElementById("qSug")?.remove();QS.items=[];QS.sel=-1}
+function qsDraw(){
+  const q=$("#q");if(!q||document.activeElement!==q){qsClose();return}
+  const v=q.value, t=v.trim();
+  if(isPal(v)||isAsk(v)||isTr(v)){qsClose();return}
+  let items=[];
+  if(!t){
+    items=[...qhList().map(x=>({kind:"hist",title:x})),...qsTop().map(x=>({kind:"top",title:x.label,e:x.e,go:{view:x.id}}))];
+  }else{
+    const r=runSearch(t);items=[...r.hits,...r.near].slice(0,8).map(h=>({...h,sug:1}));
+  }
+  QS.items=items;QS.sel=Math.min(QS.sel,items.length-1);
+  let box=document.getElementById("qSug");
+  if(!items.length){if(box)box.remove();return}
+  if(!box){box=document.createElement("div");box.id="qSug";box.className="qsug";box.setAttribute("role","listbox");document.body.appendChild(box);
+    box.onmousedown=e=>e.preventDefault();
+    box.onclick=e=>{const x=e.target.closest("[data-qsdel]");if(x){qhDel(x.dataset.qsdel);qsDraw();return}const b=e.target.closest("[data-qs]");if(b)qsPick(+b.dataset.qs)}}
+  const hist=items.filter(x=>x.kind==="hist").length, top=items.filter(x=>x.kind==="top").length;
+  box.innerHTML=items.map((it,i)=>{
+    const head=!t&&i===0&&hist?`<p class="qsh">Recent searches</p>`:!t&&i===hist&&top?`<p class="qsh">Screens you open most</p>`:"";
+    if(it.kind==="hist")return head+`<div class="qsrow${i===QS.sel?" sel":""}" role="option" aria-selected="${i===QS.sel}"><button data-qs="${i}"><span class="e">🕘</span><span class="qst">${esc(it.title)}</span></button><button class="qsx" data-qsdel="${esc(it.title)}" aria-label="Remove from recent searches">×</button></div>`;
+    const k=SKIND[it.kind]||["🧭","Screen"];
+    return head+`<div class="qsrow${i===QS.sel?" sel":""}" role="option" aria-selected="${i===QS.sel}"><button data-qs="${i}" data-noauto><span class="e">${it.e||k[0]}</span><span class="qst">${esc(it.title)}</span><span class="qsk">${it.kind==="top"||it.kind==="screen"?"Screen":k[1]}${it.got?" · close":""}</span></button></div>`;
+  }).join("")+(t?`<p class="qsh qsf">Enter: ${QS.sel>=0?"open":"see all results"} · ↑↓ choose · Esc close</p>`:"");
+  const r=q.getBoundingClientRect();
+  box.style.left=Math.max(8,Math.min(r.left,innerWidth-Math.min(440,innerWidth-16)-8))+"px";box.style.top=(r.bottom+4)+"px";
+  box.style.width=Math.min(440,innerWidth-16)+"px";
+}
+function qsPick(i){
+  const it=QS.items[i];if(!it)return;const q=$("#q");
+  if(it.kind==="hist"){q.value=it.title;S.q=it.title;S.qAll=null;render();q.focus();qsDraw();return}
+  if(it.kind==="top"){qsClose();q.value="";S.q="";q.blur();location.hash=it.go.view;return}
+  goHit(it);q.blur();
+}
 {const q=$("#q"),go=()=>{S.q=q.value;S.qAll=null;render();if(S.q.trim())window.scrollTo(0,0)};
   q.oninput=e=>{if(!e.isComposing){if(isPal(q.value)&&!isPal(S.q))S.palSel=0;if(isAsk(q.value)){S.ask.auto=0;if(!askQ(q.value))S.ask.focus=true}go()}};q.addEventListener("compositionend",go);
   q.onkeydown=e=>{if(e.isComposing)return;
@@ -12981,7 +13070,19 @@ $("#noteBtn").onclick=openNote;
     if(isAsk(q.value)){ // "?" Ask Desk: Enter asks, or opens the chosen place when nothing new is typed
       if(e.key==="ArrowDown"){e.preventDefault();return askMove(1)} if(e.key==="ArrowUp"){e.preventDefault();return askMove(-1)}
       if(e.key==="Enter"){e.preventDefault();S.q=q.value;return askEnter()}}
-    if(e.key==="Escape"){S.ask=ASK0();q.value="";go();q.blur()}}}
+    if(QS.items.length&&!isPal(q.value)&&!isAsk(q.value)&&!isTr(q.value)){ // the suggestion list
+      if(e.key==="ArrowDown"){e.preventDefault();QS.sel=Math.min(QS.sel+1,QS.items.length-1);return qsDraw()}
+      if(e.key==="ArrowUp"){e.preventDefault();QS.sel=Math.max(QS.sel-1,-1);return qsDraw()}
+      if(e.key==="Enter"&&QS.sel>=0){e.preventDefault();return qsPick(QS.sel)}}
+    if(e.key==="Enter"&&q.value.trim()){qhAdd(q.value);qsClose();return}
+    if(e.key==="Escape"){qsClose();S.ask=ASK0();q.value="";go();q.blur()}}
+  q.addEventListener("input",()=>{QS.sel=-1;setTimeout(qsDraw,0)});
+  q.addEventListener("focus",()=>{QS.sel=-1;qsDraw()});
+  q.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement!==q)qsClose()},120));
+  window.addEventListener("resize",()=>{if(document.getElementById("qSug"))qsDraw()});
+  fetch("/api/usage?period=30").then(r=>r.ok?r.json():null).then(u=>{ // which screens are opened most (counts only)
+    const v=u&&(u.views||u.screens);if(!v)return;const arr=Array.isArray(v)?v:Object.entries(v).map(([id,x])=>({id,...(typeof x==="object"?x:{opens:x})}));
+    S.usageTop=arr.map(x=>({id:x.id||x.view,n:x.opens||x.open||x.n||0})).filter(x=>x.id).sort((a,b)=>b.n-a.n).map(x=>x.id)}).catch(()=>{});}
 
 /* ---------- ⌨️ Claude commands: one button sends a Claude Code command (until it becomes a habit) ---------- */
 /* Mac (localhost): server.py opens Terminal and starts `claude "<command>"` in the repo.
