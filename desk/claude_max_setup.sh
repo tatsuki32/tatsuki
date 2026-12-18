@@ -17,3 +17,5 @@ python3 claude_max.py status
 python3 claude_max.py test
 # the running Desk loaded its modules before this; start it again so every Claude call goes through Max
 launchctl kickstart -k "gui/$(id -u)/com.tatsuki.desk.server" && echo "Desk restarted: Claude now runs on Max."
+launchctl kickstart -k "gui/$(id -u)/com.tatsuki.desk.telegram" 2>/dev/null || true  # the photo bot reads meals with Claude
+# (the recording server, port 8791, is left alone so a recording is never cut; it switches when it next starts)
