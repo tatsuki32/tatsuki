@@ -362,6 +362,45 @@ def make_mp3(pcm, ffmpeg, out):
     return out
 
 
+BYTES_PER_SEC = 32000  # 16 kHz, 16-bit mono
+
+
+def keep_mine(pcm, spans, out):
+    """Writes only the parts of the mic recorded with "This Mac" (the owner alone on the mic) one after another.
+    spans: [(start, end), ...] in mic seconds. Returns the parts kept, [(start, end), ...], in the same order."""
+    size = os.path.getsize(pcm)
+    kept = []
+    with open(pcm, 'rb') as src, open(out, 'wb') as dst:
+        for a, b in spans:
+            lo, hi = int(max(0, a) * BYTES_PER_SEC) & ~1, int(min(b, size / BYTES_PER_SEC) * BYTES_PER_SEC) & ~1
+            if hi - lo < BYTES_PER_SEC:  # under a second: nothing to judge
+                continue
+            src.seek(lo)
+            dst.write(src.read(hi - lo))
+            kept.append((lo / BYTES_PER_SEC, hi / BYTES_PER_SEC))
+    return kept
+
+
+def to_cut(t, kept):
+    """Mic time -> time in the cut audio, or None when t is in a part that was left out."""
+    off = 0.0
+    for a, b in kept:
+        if a <= t < b:
+            return off + t - a
+        off += b - a
+    return None
+
+
+def from_cut(t, kept):
+    """Time in the cut audio -> mic time (so the report's times play the right place)."""
+    off = 0.0
+    for a, b in kept:
+        if t < off + (b - a):
+            return round(a + t - off, 1)
+        off += b - a
+    return round(kept[-1][1], 1) if kept else t
+
+
 def _g(method, url, key, body=None, headers=None, timeout=120):
     h = {'x-goog-api-key': key, **(headers or {})}
     req = urllib.request.Request(url, data=body, method=method, headers=h)
@@ -631,12 +670,28 @@ def _later(folder, part, msg):
         _set(folder, **{part: {'state': 'waiting', 'error': msg, 'tries': tries, 'nextAt': _now() + RETRY_SEC}})
 
 
-def run(folder, sid, title, day, transcript, my_lines, pcm, ffmpeg, data, room=False):
+def _lines_text(lines, kept):
+    """The owner's lines for Gemini, with times in the cut audio. lines: a ready string, or [(mic seconds, text), ...]."""
+    if isinstance(lines, str):
+        return lines
+    out = []
+    for t, text in lines:
+        c = to_cut(t, kept) if kept is not None else t
+        if c is not None:
+            c = int(c)
+            out.append(f'[{c // 3600:02d}:{c % 3600 // 60:02d}:{c % 60:02d}] {text}')
+    return '\n'.join(out)
+
+
+def run(folder, sid, title, day, transcript, my_lines, pcm, ffmpeg, data, mine=None):
     """One pass: Claude's part, Gemini's part, then the Google Doc and Anki. Each part that fails waits for the next pass.
-    room: some of the lesson was recorded with "The room" (the teacher's voice is on the mic too), so no audio goes to Gemini."""
+    Claude gets the whole transcript, the teacher's lines too, also from parts recorded with "The room".
+    mine: [(start, end), ...] the mic seconds recorded with "This Mac" (only the owner on the mic). Only those parts of the
+    audio go to Gemini; parts recorded with "The room" have the teacher on the mic too and stay on this Mac.
+    None: the whole recording is the owner alone (no part recorded with "The room")."""
     _set(folder, running=_now(), startedAt=state(folder).get('startedAt') or _now())
-    if room and not voice(folder):
-        _set(folder, voice={'state': 'off', 'error': 'Not checked: the teacher was on the mic too ("The room"), and only your own voice may go to Gemini'})
+    if mine is not None and not any(b - a >= 1 for a, b in mine) and not voice(folder):
+        _set(folder, voice={'state': 'off', 'error': 'Not checked: the whole lesson was recorded with "The room", so the teacher is on the mic too, and only your own voice may go to Gemini. Your words and the teacher\'s are in the report above'})
     try:
         if not report(folder) and (state(folder).get('claude') or {}).get('state') != 'error':
             _set(folder, claude={'state': 'running'})
@@ -657,9 +712,21 @@ def run(folder, sid, title, day, transcript, my_lines, pcm, ffmpeg, data, room=F
             try:
                 if not os.path.exists(pcm) or os.path.getsize(pcm) < 32000:
                     raise LessonError('There is no audio of your voice')
-                mp3 = make_mp3(pcm, ffmpeg, os.path.join(tmp, 'me.mp3')) if not fake() else ''
-                ans, model = _ask_gemini(mp3, my_lines)
-                _write(folder, 'voice.json', clean_voice(ans, model))
+                kept, src = None, pcm
+                if mine is not None:  # leave out what was recorded with "The room"
+                    src = os.path.join(tmp, 'mine.pcm')
+                    kept = keep_mine(pcm, mine, src)
+                    if not kept:
+                        raise LessonError('No part of the lesson has only your voice on the mic')
+                mp3 = make_mp3(src, ffmpeg, os.path.join(tmp, 'me.mp3')) if not fake() else ''
+                ans, model = _ask_gemini(mp3, _lines_text(my_lines, kept))
+                vo = clean_voice(ans, model)
+                if kept is not None:
+                    for key in ('issues', 'flow', 'good'):
+                        for row in vo[key]:
+                            row['t'] = from_cut(row['t'], kept)
+                    vo['partial'] = True  # the parts recorded with "The room" were not checked
+                _write(folder, 'voice.json', vo)
                 _set(folder, voice={'state': 'done', 'error': None, 'model': model})
             except Busy as e:
                 _later(folder, 'voice', str(e))

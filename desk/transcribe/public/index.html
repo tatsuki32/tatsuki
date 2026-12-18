@@ -170,6 +170,7 @@ const STATUS = {
 };
 const ACTIVE = ['queued', 'converting', 'transcribing', 'splitting'];
 const MODES = { inperson: 'In person', meeting: 'Meeting', mic: 'Mic only', lesson: 'English lesson', blog: 'Blog' };
+const LESSON_ROOM = 'In-person lesson: the teacher\'s words are transcribed and go into the report, but pronunciation is not checked while this is on (the teacher is on your mic too, and only your own voice goes to Gemini).';
 const isMeet = (x) => x === 'meeting' || x === 'lesson'; // a lesson records like a meeting: the mic is you, the Mac is the teacher
 const SPK_CLASS = { me: 's1', A: 's1', them: 's2', B: 's2', C: 's3', D: 's4' };
 const store = {
@@ -270,9 +271,9 @@ async function startRecording() {
     loadMics();
     await buildAudioGraph();
     const language = $('language').value;
-    const meta = await post('/api/sessions', { language, mode, voice: mode === 'lesson' ? 'mac' : voice, people });
+    const meta = await post('/api/sessions', { language, mode, voice, people });
     Object.assign(rec, { active: true, sid: meta.id, sent: 0, captured: 0, queue: [], pending: [], finishing: false, netError: false,
-      quietSince: Date.now(), mode, voice: mode === 'lesson' ? 'mac' : voice, clockSent: false, tap: null, themQuietSince: Date.now() });
+      quietSince: Date.now(), mode, voice, clockSent: false, tap: null, themQuietSince: Date.now() });
     if (isMeet(mode)) pollTap();
     rec.stream.getTracks().forEach((t) => {
       t.onended = () => { rec.warning = 'The microphone was disconnected. Everything up to now is saved. Check the connection, then press Stop.'; renderRecorder(); };
@@ -426,13 +427,13 @@ function renderRecorder() {
   document.querySelectorAll('.modes button[data-mode]').forEach((el) => { el.disabled = rec.active; el.setAttribute('aria-pressed', String(el.dataset.mode === (rec.active ? rec.mode : mode))); });
   const meeting = isMeet(rec.active ? rec.mode : mode);
   const lessonMode = (rec.active ? rec.mode : mode) === 'lesson';
-  const v = lessonMode ? 'mac' : rec.active ? rec.voice : voice; // a lesson is always "This Mac": only your own voice may go to Gemini
-  $('voiceBar').style.display = meeting && !lessonMode ? 'flex' : 'none';
+  const v = rec.active ? rec.voice : voice;
+  $('voiceBar').style.display = meeting ? 'flex' : 'none';
   $('peopleBar').style.display = (rec.active ? rec.mode : mode) === 'inperson' ? 'flex' : 'none';
   document.querySelectorAll('#people button').forEach((el) => { el.disabled = rec.active; el.setAttribute('aria-pressed', String(Number(el.dataset.people) === people)); });
   document.querySelectorAll('#voices button').forEach((el) => { el.disabled = rec.finishing; el.setAttribute('aria-pressed', String(el.dataset.voice === v)); });
   $('themRow').style.display = meeting && v === 'mac' ? 'contents' : 'none';
-  $('modeHint').textContent = meeting ? ((rec.active ? rec.mode : mode) === 'lesson' ? MODE_HINT.lesson + ' ' : '') + VOICE_HINT[v] + (rec.active ? ' Let everyone know you\'re recording.' : '') : MODE_HINT[mode];
+  $('modeHint').textContent = meeting ? (lessonMode ? (v === 'room' ? LESSON_ROOM + ' ' : MODE_HINT.lesson + ' ') : '') + VOICE_HINT[v] + (rec.active ? ' Let everyone know you\'re recording.' : '') : MODE_HINT[mode];
   $('recWarn').textContent = !rec.active && rec.warning ? rec.warning : '';
   $('recWarn').style.display = !rec.active && rec.warning ? 'block' : 'none';
   $('recTips').style.display = rec.active ? 'block' : 'none';
@@ -1094,7 +1095,8 @@ function lessonStatus(d) {
     else say.push('<div class="hint">Claude is writing the report from the text. This takes a minute or two; you can leave this page.</div>');
   }
   if (!d.voice) {
-    if (v.state === 'error') say.push(`<div class="notice soft">Pronunciation couldn't be checked: ${esc(v.error || '')}</div>`);
+    if (v.state === 'off') say.push(`<div class="hint">${esc(v.error || '')}</div>`);
+    else if (v.state === 'error') say.push(`<div class="notice soft">Pronunciation couldn't be checked: ${esc(v.error || '')}</div>`);
     else if (v.state === 'waiting') say.push(`<div class="hint">Gemini is busy or its free limit is used up for now. Pronunciation is checked again by itself every 10 minutes (try ${v.tries || 1} of 12).</div>`);
     else say.push('<div class="hint">Gemini is listening to your voice for pronunciation…</div>');
   }
@@ -1116,7 +1118,7 @@ function drawLesson(sid, d) {
     (x) => `<li>${tlink(x.t)} <b>${esc(x.a)}</b> — ${esc(x.b)}</li>`);
   const fixes = (r.fixes || []).map((x) => `<div class="lrow">${tlink(atSec(x.at))}<span class="lk">${esc(LKIND[x.kind] || '')}</span>
     <div class="said">${esc(x.said)}</div><div class="better">→ ${esc(x.better)}</div><div class="why">${esc(x.why)}</div></div>`).join('');
-  const pron = d.voice ? `${v.overall ? `<p>${esc(v.overall)}</p>` : ''}${v.focus && v.focus.length ? `<p class="hint">Practice first</p><ol>${v.focus.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+  const pron = d.voice ? `${v.partial ? '<p class="hint">Only the parts recorded with “This Mac” were checked. The parts with “The room” have the teacher on the mic too, so they stayed on this Mac.</p>' : ''}${v.overall ? `<p>${esc(v.overall)}</p>` : ''}${v.focus && v.focus.length ? `<p class="hint">Practice first</p><ol>${v.focus.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
     ${(v.issues || []).map((x) => `<div class="lrow">${tlink(x.t)}<b>${esc(x.word)}</b>
       <div class="said">You: /${esc(x.you_ipa)}/ ${esc(x.you_kana)}</div><div class="better">US: /${esc(x.us_ipa)}/ ${esc(x.us_kana)}</div><div class="why">${esc(x.tip)}</div></div>`).join('')}` : '';
   const flow = list(v.flow, (x) => `<li>${tlink(x.t)} <b>${esc(x.phrase)}</b> — ${esc(x.how)}</li>`);

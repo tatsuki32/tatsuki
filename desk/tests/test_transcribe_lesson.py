@@ -84,13 +84,48 @@ class LessonReport(unittest.TestCase):
         self.assertEqual(v['state']['voice']['state'], 'error')
         self.assertEqual(lesson.summary(self.folder), 'ready')  # the words part is there; pronunciation said why it is missing
 
-    def test_room_recording_never_sends_audio(self):
+    def test_all_room_never_sends_audio_but_keeps_the_teacher(self):
         with mock.patch.object(lesson, '_ask_gemini', side_effect=AssertionError('audio must not go out')):
-            v = lesson.run(self.folder, 'a' * 32, 'Lesson test', '2026-12-18', TRANSCRIPT, '', self.pcm, '/x', self.data, room=True)
+            v = lesson.run(self.folder, 'a' * 32, 'Lesson test', '2026-12-18', TRANSCRIPT, [], self.pcm, '/x', self.data, mine=[])
         self.assertEqual(v['state']['voice']['state'], 'off')
-        self.assertIsNotNone(v['report'])
+        self.assertIsNotNone(v['report'])  # Claude still read the whole talk, the teacher's lines too
         self.assertEqual(lesson.summary(self.folder), 'ready')
         self.assertFalse(lesson.needs_work(self.folder))
+
+    def test_only_this_mac_parts_go_to_gemini(self):
+        # 3 s of mic: 0-1 s "This Mac" (bytes 1), 1-2 s "The room" (bytes 2), 2-3 s "This Mac" (bytes 3)
+        with open(self.pcm, 'wb') as f:
+            f.write(b'\x01' * 32000 + b'\x02' * 32000 + b'\x03' * 32000)
+        sent = {}
+
+        def ask(mp3, lines):
+            sent['lines'] = lines
+            return ({'overall': 'x', 'focus': [], 'issues': [{'t': 1.5, 'word': 'think', 'kind': 'sound', 'you_ipa': 'a', 'us_ipa': 'b',
+                                                           'you_kana': 'c', 'us_kana': 'd', 'tip': 'e'}], 'flow': [], 'good': []}, 'm')
+
+        def mp3(src, ffmpeg, out):
+            with open(src, 'rb') as f:
+                sent['audio'] = f.read()
+            return out
+        with mock.patch.object(lesson, '_ask_gemini', ask), mock.patch.object(lesson, 'make_mp3', mp3), \
+                mock.patch.object(lesson, 'fake', return_value=False), mock.patch.object(lesson, '_claude', return_value=({}, {'usd': 0})), \
+                mock.patch.object(lesson, 'put_doc'), mock.patch.object(lesson, 'to_anki'):
+            v = lesson.run(self.folder, 'a' * 32, 'Lesson test', '2026-12-18', TRANSCRIPT,
+                           [(0.2, 'mine at the start'), (1.5, 'said in the room'), (2.4, 'mine at the end')],
+                           self.pcm, '/x', self.data, mine=[(0, 1), (2, 1e12)])
+        self.assertEqual(sent['audio'], b'\x01' * 32000 + b'\x03' * 32000)  # the room part never left
+        self.assertIn('[00:00:00] mine at the start', sent['lines'])
+        self.assertIn('[00:00:01] mine at the end', sent['lines'])  # 2.4 s on the mic is 1.4 s in the cut audio
+        self.assertNotIn('room', sent['lines'])
+        self.assertEqual(v['voice']['issues'][0]['t'], 2.5)  # back to mic time
+        self.assertTrue(v['voice']['partial'])
+
+    def test_time_mapping(self):
+        kept = [(0, 10), (20, 30)]
+        self.assertEqual(lesson.to_cut(25, kept), 15)
+        self.assertIsNone(lesson.to_cut(15, kept))
+        self.assertEqual(lesson.from_cut(15, kept), 25)
+        self.assertEqual(lesson.from_cut(5, kept), 5)
 
     def test_again_forgets_both_parts(self):
         self.run_once()

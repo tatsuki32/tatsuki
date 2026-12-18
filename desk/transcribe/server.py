@@ -330,7 +330,6 @@ def create_session(title, language, source, status, mode='mic', voice='mac', peo
         meta['purpose'] = purpose
     if purpose == 'lesson':
         meta['speakers'] = {'me': 'Me', 'them': 'Teacher'}
-        voice = 'mac'  # never "The room" in a lesson: only the owner's own voice may go to Gemini
     if meta['mode'] == 'inperson':
         meta['people'] = people if people in PEOPLE else 2
     if meta['mode'] == 'meeting':
@@ -477,8 +476,16 @@ lesson_jobs = {}  # sid -> start time of the lesson report being made
 
 
 def my_lines(sid):
-    """The owner's own lines with their mic time, for Gemini."""
-    return '\n'.join(f'[{format_time(s["start"])}] {s["text"]}' for s in assemble(sid) if s.get('spk', 'me') == 'me')
+    """The owner's own lines with their mic time, for Gemini: [(seconds, text), ...]. lesson.py drops the "The room" ones."""
+    return [(s['start'], s['text']) for s in assemble(sid) if s.get('spk', 'me') == 'me']
+
+
+def lesson_mine(meta):
+    """The mic seconds recorded with "This Mac" when some of the lesson used "The room", else None (all of it is the owner)."""
+    spans = voice_spans(meta)
+    if not any(v == 'room' for _, _, v in spans):
+        return None
+    return [(a, b) for a, b, v in spans if v == 'mac']
 
 
 def start_lesson(sid):
@@ -492,8 +499,7 @@ def start_lesson(sid):
         try:
             meta = load_meta(sid) or {}
             lesson.run(sdir(sid), sid, meta.get('title', ''), met_of(meta), '\n'.join(transcript_lines(sid, True)),
-                       my_lines(sid), pcm_path(sid), FFMPEG, DATA,
-                       room=any(v == 'room' for _, v in meta.get('src_log') or []))  # the teacher on the mic: no audio to Gemini
+                       my_lines(sid), pcm_path(sid), FFMPEG, DATA, mine=lesson_mine(meta))
         except Exception as e:  # noqa: BLE001  one report failing never stops the server
             print(f'[{sid[:8]}] lesson report failed: {type(e).__name__}: {e}', flush=True)
             lesson._set(sdir(sid), running=None, claude={'state': 'error', 'error': 'Something went wrong. Press Make again'})
@@ -1466,7 +1472,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_obj({'ok': True})
         if action == 'voice' and method == 'POST':
             voice = self.body_json().get('voice')
-            if meta.get('mode') != 'meeting' or voice not in VOICES or (meta.get('purpose') == 'lesson' and voice != 'mac'):
+            if meta.get('mode') != 'meeting' or voice not in VOICES:
                 return self.fail(400, 'Unknown choice')
             if meta['status'] != 'recording':
                 return self.fail(409, 'Only while recording')
