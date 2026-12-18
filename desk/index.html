@@ -1548,6 +1548,14 @@ a.ev:hover{background:var(--surface-2)}
 .rgroup{border-top:1px solid var(--line);padding:var(--s2) 0 var(--s1)}
 .rgroup .section-title{margin:var(--s1) var(--s3) var(--s1)}
 .rgroup .section-title .count{margin-left:0}
+.stbig{margin:0 0 4px}.stbig b{font-size:28px}
+.stuw{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;height:96px;align-items:end;margin:16px 0 8px}
+.stub{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.stub span{display:block;width:100%;max-width:32px;min-height:2px;background:var(--accent);border-radius:4px 4px 0 0}
+.stub small{font-size:12px;color:var(--muted)}
+.stedit summary{cursor:pointer;color:var(--muted);font-size:var(--t1);margin-top:8px}
+.stedit label{display:block;margin:8px 0;font-size:var(--t1);color:var(--muted)}
+.stedit textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:6px;padding:8px;font:inherit}
 .qsug{position:fixed;z-index:80;background:var(--surface);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:4px;max-height:min(60vh,480px);overflow-y:auto}
 .qsrow{display:flex;align-items:center;border-radius:6px}
 .qsrow.sel,.qsrow:hover{background:var(--surface-2)}
@@ -4278,9 +4286,32 @@ function bdWorkoutExtra(d){
   const list=(d.sessions||[]).slice().reverse();
   return list.length?`<section class="bdsec"><h2>Past workouts</h2><div class="bdlist">${list.map(s=>`<div class="rcrow"><span class="sub rcdate">${esc(bdShort(s.date))}</span><div class="rctext"><span>${esc(s.label||"Workout")}${s.values.workout_min?` <span class="sub">${esc(bdMins(s.values.workout_min))}</span>`:""}</span>${s.items.length?`<span class="sub">${s.items.map(esc).join("<br>")}</span>`:""}</div></div>`).join("")}</div></section>`:"";
 }
+/* study on this Mac (2026-12-18): minutes on the study sites and apps, from screen time (desk/study_time.py). Shown next to the hand-written Study log, never added to it */
+function stuLoad(force){
+  if(!LOCALAPI||S.stuBusy||(!force&&S.stu&&Date.now()-S.stuAt<120000))return;
+  S.stuBusy=true;api("GET","/api/studytime").then(v=>{const same=JSON.stringify(v)===JSON.stringify(S.stu);S.stu=v;S.stuAt=Date.now();S.stuBusy=false;if(!same&&["bodyhabits","home"].includes(viewId()))render()}).catch(()=>{S.stuBusy=false;S.stuAt=Date.now()});
+}
+const stLogged=(d,date)=>(d.studied||[]).filter(s=>s.date===date).reduce((a,s)=>a+(+s.minutes||0),0);
+function bdStudyPc(d){
+  stuLoad();const v=S.stu;
+  if(!v)return `<section class="bdsec"><h2>Study on this Mac</h2><p class="sub">Loading…</p></section>`;
+  const max=Math.max(1,...v.week.map(x=>x.sec)), logged=stLogged(d,v.today.date);
+  return `<section class="bdsec stpc"><h2>Study on this Mac</h2>
+    <p class="stbig"><b>${bdMins(v.today.sec/60)}</b> <span class="sub">today on this Mac${logged?` · logged ${esc(bdMins(logged))}`:""} · this week ${esc(bdMins(v.weekSec/60))}</span></p>
+    ${v.today.items.length?`<p class="sub">${v.today.items.map(r=>`${esc(r.name)} ${esc(bdMins(r.sec/60))}`).join(" · ")}</p>`:`<p class="sub">${v.hasData?"Nothing on the study list yet today.":"Screen time has not been read on this Mac yet."}</p>`}
+    <div class="stuw" aria-label="Study minutes, last 7 days">${v.week.map(x=>`<div class="stub" title="${esc(bdShort(x.date))}: ${esc(bdMins(x.sec/60))}"><span style="height:${Math.round(x.sec/max*100)}%"></span><small>${esc(bdShort(x.date))}</small></div>`).join("")}</div>
+    <details class="stedit"><summary>What counts as study</summary>
+      <p class="sub">One per line. Sites count with their subdomains; apps match by name. Counted from screen time on this Mac only.</p>
+      <label>Sites<textarea id="stuSites" rows="5">${esc(v.settings.sites.join("\n"))}</textarea></label>
+      <label>Apps<textarea id="stuApps" rows="3">${esc(v.settings.apps.join("\n"))}</textarea></label>
+      <button class="btn sm primary" id="stuSave" type="button">Save</button></details></section>`;
+}
+document.addEventListener("click",e=>{if(e.target.id!=="stuSave")return;
+  const lines=id=>($("#"+id)?.value||"").split(/\n/).map(x=>x.trim()).filter(Boolean);
+  api("PUT","/api/studytime/settings",{sites:lines("stuSites"),apps:lines("stuApps")}).then(()=>{toast("Study list saved");stuLoad(true)}).catch(()=>toast("Could not save"));});
 function bdHabitsExtra(d){
   const apps=(d.apps||[]).slice().reverse()[0],studied=(d.studied||[]).slice().reverse();
-  return (apps?`<section class="bdsec"><h2>Screen time on ${esc(bdShort(apps.date))}</h2><p class="sub">${apps.peak?`Peak hours ${esc(apps.peak)}`:""}${apps.genre?` · Top category ${esc(apps.genre)}`:""}</p>${apps.items.length?`<p class="sub">${apps.items.map(esc).join("<br>")}</p>`:""}</section>`:"")+(studied.length?`<section class="bdsec"><h2>Study log</h2><div class="bdlist">${studied.map(s=>`<div class="rcrow"><span class="sub rcdate">${esc(bdShort(s.date))}</span><span>${esc(s.label||"Study")} <span class="sub">${esc(bdMins(s.minutes))}</span></span></div>`).join("")}</div></section>`:"");
+  return bdStudyPc(d)+(apps?`<section class="bdsec"><h2>Screen time on ${esc(bdShort(apps.date))}</h2><p class="sub">${apps.peak?`Peak hours ${esc(apps.peak)}`:""}${apps.genre?` · Top category ${esc(apps.genre)}`:""}</p>${apps.items.length?`<p class="sub">${apps.items.map(esc).join("<br>")}</p>`:""}</section>`:"")+(studied.length?`<section class="bdsec"><h2>Study log</h2><div class="bdlist">${studied.map(s=>`<div class="rcrow"><span class="sub rcdate">${esc(bdShort(s.date))}</span><span>${esc(s.label||"Study")} <span class="sub">${esc(bdMins(s.minutes))}</span></span></div>`).join("")}</div></section>`:"");
 }
 /* Each Body screen opens on the one number it exists for. The full tables stay below, folded. */
 const bdRow0=(d,id,key)=>(d.groups.find(g=>g.id===id)?.rows||[]).find(r=>r.key===key);
