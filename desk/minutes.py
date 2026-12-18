@@ -268,7 +268,7 @@ def sync():
     made = 0
     for s in sessions:
         sid = s.get("id") or ""
-        if s.get("purpose") in ("blog", "lesson"):
+        if s.get("purpose") in ("blog", "lesson", "letter"):
             continue  # a Blog recording becomes a blog post (transcribe/blogpost.py), a lesson a report (lesson.py), not a minute
         if s.get("kind") == "text" and ID_RE.match(sid):
             made += _sync_notes(s, sid in known)

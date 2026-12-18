@@ -71,6 +71,18 @@ def watch():
         time.sleep(60)
 
 
+def _letter_state(folder):
+    """A Letter recording's issue (transcribe/newsletter.py): none | draft | sent. Read from its files only."""
+    try:
+        with open(os.path.join(folder, "letter", "state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    if st.get("sentAt"):
+        return "sent"
+    return "draft" if os.path.exists(os.path.join(folder, "letter", "issue.json")) else "none"
+
+
 def _blog_state(folder):
     """A Blog recording's post (transcribe/blogpost.py): none | draft | sent | queued. Read from its files only."""
     try:
@@ -126,7 +138,8 @@ def sessions(limit=60):
                     "duration": size / 32000, "status": status, "done": m.get("done_chunks", 0),
                     "total": m.get("total_chunks", 0), "auto": bool(m.get("auto")), "failed": len(m.get("failed_chunks") or []),
                     "blog": _blog_state(os.path.join(base, sid)) if m.get("purpose") == "blog" else "",
-                    "lesson": _lesson_state(os.path.join(base, sid)) if m.get("purpose") == "lesson" else ""})
+                    "lesson": _lesson_state(os.path.join(base, sid)) if m.get("purpose") == "lesson" else "",
+                    "letter": _letter_state(os.path.join(base, sid)) if m.get("purpose") == "letter" else ""})
     out.sort(key=lambda x: x["created"], reverse=True)
     return out if limit is None else out[:limit]
 

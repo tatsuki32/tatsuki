@@ -66,6 +66,7 @@ import docs  # noqa: E402  this folder: text out of files, Google Docs, minutes
 import notes  # noqa: E402  this folder: notes and links added while recording
 import blogpost  # noqa: E402  this folder: a Blog recording becomes a Tany Blog post
 import lesson  # noqa: E402  this folder: an English lesson becomes a learning report
+import newsletter  # noqa: E402  this folder: a Letter recording becomes an issue of 地球キャンパス通信
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, 'public')
@@ -262,6 +263,8 @@ def public_meta(meta):
         meta['blog'] = blogpost.summary(sdir(sid))
     if meta.get('purpose') == 'lesson':
         meta['lesson'] = lesson.summary(sdir(sid))
+    if meta.get('purpose') == 'letter':
+        meta['letter'] = newsletter.summary(sdir(sid))
     if meta['mode'] == 'inperson':
         meta['people'] = people_of(meta)
     if meta['mode'] == 'meeting':
@@ -326,7 +329,7 @@ def create_session(title, language, source, status, mode='mic', voice='mac', peo
     meta = {'id': sid, 'title': title, 'language': language, 'source': source, 'status': status,
             'created': now, 'last_chunk': now, 'done_chunks': 0, 'total_chunks': 0, 'failed_chunks': [],
             'error': None, 'mode': mode if mode in MODES else 'mic'}
-    if purpose in ('blog', 'lesson'):
+    if purpose in ('blog', 'lesson', 'letter'):
         meta['purpose'] = purpose
     if purpose == 'lesson':
         meta['speakers'] = {'me': 'Me', 'them': 'Teacher'}
@@ -468,6 +471,50 @@ def start_blog(sid, ask=''):
             blogpost._set_state(sdir(sid), error='Something went wrong. Try again')
         finally:
             blog_jobs.pop(sid, None)
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+letter_jobs = {}  # sid -> start time of Claude writing the issue
+brief_job = {'running': False}
+
+
+def start_letter(sid, ask=''):
+    """Claude writes (or rewrites) the newsletter issue in the background. False when it is already writing."""
+    with lock:
+        if sid in letter_jobs:
+            return False
+        letter_jobs[sid] = time.time()
+
+    def run():
+        try:
+            meta = load_meta(sid) or {}
+            newsletter.write(sdir(sid), meta.get('title', ''), '\n'.join(transcript_lines(sid, True)), ask)
+        except docs.DocError as e:
+            newsletter._set_state(sdir(sid), error=str(e))
+        except Exception as e:  # noqa: BLE001
+            print(f'[{sid[:8]}] newsletter failed: {e}', flush=True)
+            newsletter._set_state(sdir(sid), error='Something went wrong. Try again')
+        finally:
+            letter_jobs.pop(sid, None)
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def start_brief():
+    """This week's material and Claude's ideas, in the background. False when it is already running."""
+    with lock:
+        if brief_job['running']:
+            return False
+        brief_job['running'] = True
+
+    def run():
+        try:
+            newsletter.brief()
+        except Exception as e:  # noqa: BLE001
+            print(f'letter brief failed: {e}', flush=True)
+        finally:
+            brief_job['running'] = False
     threading.Thread(target=run, daemon=True).start()
     return True
 
@@ -1351,16 +1398,22 @@ class Handler(BaseHTTPRequestHandler):
             if method == 'POST':
                 data = self.body_json()
                 language = data.get('language') if data.get('language') in LANGUAGES else 'ja'
-                purpose = data.get('mode') if data.get('mode') in ('blog', 'lesson') else ''
-                mode = {'blog': 'mic', 'lesson': 'meeting'}.get(purpose) or (data.get('mode') if data.get('mode') in MODES else 'mic')
+                purpose = data.get('mode') if data.get('mode') in ('blog', 'lesson', 'letter') else ''
+                mode = {'blog': 'mic', 'lesson': 'meeting', 'letter': 'mic'}.get(purpose) or (data.get('mode') if data.get('mode') in MODES else 'mic')
                 if purpose == 'lesson':
                     language = 'en'  # an English lesson; what the owner says in Japanese is not the point
                 default = {'meeting': 'Meeting %Y-%m-%d %H:%M', 'inperson': 'Conversation %Y-%m-%d %H:%M'}
-                fmt = {'blog': 'Blog %Y-%m-%d %H:%M', 'lesson': 'Lesson %Y-%m-%d %H:%M'}.get(purpose) or default.get(mode, 'Recording %Y-%m-%d %H:%M')
+                fmt = {'blog': 'Blog %Y-%m-%d %H:%M', 'lesson': 'Lesson %Y-%m-%d %H:%M', 'letter': 'Letter %Y-%m-%d %H:%M'}.get(purpose) or default.get(mode, 'Recording %Y-%m-%d %H:%M')
                 title = str(data.get('title') or '')[:200] or time.strftime(fmt)
                 voice = data.get('voice') if data.get('voice') in VOICES else 'mac'
                 people = data.get('people') if data.get('people') in PEOPLE else 2
                 return self.send_obj(public_meta(create_session(title, language, 'recording', 'recording', mode, voice, people, purpose)))
+        if parts[1:] == ['letter', 'brief']:
+            if method == 'GET':
+                return self.send_obj({'brief': newsletter.last_brief(), 'running': brief_job['running']})
+            if method == 'POST':
+                start_brief()
+                return self.send_obj({'running': True})
         if len(parts) >= 3 and parts[1] == 'sessions':
             return self.handle_session(method, parts[2], parts[3:], query)
         return self.fail(404, 'Not found')
@@ -1417,6 +1470,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body(200, f.read(), 'image/jpeg', {'Cache-Control': 'private, max-age=3600'})
         if action == 'blog':
             return self.handle_blog(method, sid, meta, rest[1:])
+        if action == 'letter':
+            return self.handle_letter(method, sid, meta, rest[1:])
         if action == 'lesson':
             if meta.get('purpose') != 'lesson':
                 return self.fail(404, 'Not a lesson')
@@ -1613,6 +1668,38 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_obj({'state': blogpost.send(folder)})
             if method == 'POST' and rest == ['queue']:
                 return self.send_obj({'state': blogpost.queue(folder)})
+        except docs.DocError as e:
+            return self.fail(400, str(e))
+        return self.fail(404, 'Not found')
+
+    def handle_letter(self, method, sid, meta, rest):
+        """The issue a Letter recording becomes (newsletter.py). Writing runs in the background; the page polls GET."""
+        folder = sdir(sid)
+        if method == 'GET' and not rest:
+            return self.send_obj({'issue': newsletter.read(folder), 'state': newsletter.state(folder),
+                                  'versions': newsletter.versions(folder), 'writing': sid in letter_jobs})
+        if method == 'GET' and rest == ['preview']:
+            return self.send_body(200, newsletter.preview(folder, sid).encode('utf-8'), 'text/html; charset=utf-8')
+        if method == 'GET' and len(rest) == 2 and rest[0] == 'img':
+            path = newsletter.photo_file(folder, rest[1])
+            if not path:
+                return self.fail(404, 'Not found')
+            with open(path, 'rb') as f:
+                return self.send_body(200, f.read(), 'image/jpeg')
+        if method == 'POST' and not rest:
+            if meta['status'] in ACTIVE or meta['status'] == 'recording':
+                return self.fail(409, 'Wait until the text is ready')
+            if not start_letter(sid, str(self.body_json().get('ask') or '').strip()[:1000]):
+                return self.fail(409, 'Claude is already writing it')
+            return self.send_obj({'writing': True})
+        try:
+            if method == 'PUT' and not rest:
+                data = self.body_json()
+                return self.send_obj({'issue': newsletter.save(folder, data.get('title'), data.get('body')), 'versions': newsletter.versions(folder)})
+            if method == 'POST' and rest == ['restore']:
+                return self.send_obj({'issue': newsletter.restore(folder, str(self.body_json().get('id') or '')), 'versions': newsletter.versions(folder)})
+            if method == 'POST' and rest == ['send']:
+                return self.send_obj({'state': newsletter.send(folder, sid)})
         except docs.DocError as e:
             return self.fail(400, str(e))
         return self.fail(404, 'Not found')
