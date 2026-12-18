@@ -641,7 +641,8 @@ def gsc_pull():
         req = urllib.request.Request("https://www.googleapis.com/webmasters/v3/sites", headers={"Authorization": "Bearer " + token})
         with urllib.request.urlopen(req, timeout=30) as r:
             sites = [s["siteUrl"] for s in json.load(r).get("siteEntry", []) if s.get("permissionLevel") != "siteUnverifiedUser"]
-        prop = next((s for s in sites if s == "sc-domain:tany.im"), "") or next((s for s in sites if "tany.im" in s), "")
+        # tany.im itself, not another site under it (rhizomebox.tany.im is in the same account)
+        prop = next((s for s in ("sc-domain:tany.im", "https://tany.im/", "http://tany.im/") if s in sites), "")
         if not prop:
             keep.update(error="tany.im is not verified in Search Console yet", sites=sites, pulled=_now_iso())
             _save(GSC_FILE, keep)
