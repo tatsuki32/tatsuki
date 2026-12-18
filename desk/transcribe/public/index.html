@@ -61,6 +61,7 @@
   .modes button + button { border-left: 1px solid var(--line); }
   .modes button[aria-pressed="true"] { background: var(--panel); color: var(--accent); }
   .modes button:disabled { opacity: .45; }
+  @media (max-width: 560px) { .modes { flex-wrap: wrap; justify-content: center; } .modes button { flex: 1 1 auto; border-bottom: 1px solid var(--line); } }
   .meters { display: grid; grid-template-columns: 48px 1fr; gap: 4px 8px; align-items: center; max-width: 320px; margin: 0 auto 10px; font-size: 12px; color: var(--muted); text-align: left; }
   .meters .meter { margin: 0; max-width: none; }
   .meter.them i { background: var(--spk2); }
@@ -174,7 +175,7 @@ const STATUS = {
   converting: 'Converting', transcribing: 'Transcribing', splitting: 'Telling voices apart', done: 'Done', partial: 'Partly done', error: "Didn't finish",
 };
 const ACTIVE = ['queued', 'converting', 'transcribing', 'splitting'];
-const MODES = { inperson: 'In person', meeting: 'Meeting', mic: 'Mic only', lesson: 'English lesson', blog: 'Blog', letter: 'Newsletter' };
+const MODES = { inperson: 'In person', meeting: 'Meeting', mic: 'Mic only', lesson: 'Language lesson', blog: 'Blog', letter: 'Newsletter' };
 const LESSON_ROOM = 'In-person lesson: the teacher\'s words are transcribed and go into the report, but pronunciation is not checked while this is on (the teacher is on your mic too, and only your own voice goes to Gemini).';
 const isMeet = (x) => x === 'meeting' || x === 'lesson'; // a lesson records like a meeting: the mic is you, the Mac is the teacher
 const SPK_CLASS = { me: 's1', A: 's1', them: 's2', B: 's2', C: 's3', D: 's4' };
@@ -186,7 +187,7 @@ const MODE_HINT = {
   mic: 'One voice, no split by speaker',
   meeting: 'Your mic is “Me”. What Zoom or Meet plays on this Mac is “Them”.',
   inperson: 'One mic in the room. After the text is ready, voices are split into the number of people you choose.',
-  lesson: 'Online English lesson or practice. Afterwards you get a report: corrections, new words, and your pronunciation checked by Gemini (only your own voice is sent).',
+  lesson: 'Online language lesson or practice (English, Serbian, Russian, Vietnamese or Esperanto; taught mostly in English is fine). Afterwards you get a report: corrections, new words, and your pronunciation checked by Gemini (only your own voice is sent).',
   blog: 'Talk about a trip or something you learned. Drop photos below as you go and say what each one shows. Afterwards it becomes a Tany Blog post.',
   letter: 'This week\'s newsletter. Read the material and ideas below, pick a story, and just talk. Drop photos as you go. Afterwards Claude writes the issue into Campus Letter. Nothing is sent until you press Send there.',
 };
@@ -198,6 +199,9 @@ const VOICE_HINT = {
 let voice = VOICES[store.get('tr-voice')] ? store.get('tr-voice') : 'mac';
 let mode = MODES[store.get('tr-mode')] ? store.get('tr-mode') : 'inperson';
 let people = [2, 3, 4].includes(Number(store.get('tr-people'))) ? Number(store.get('tr-people')) : 2;
+// the language a lesson teaches (lesson.py TARGETS). The lesson itself is mostly in English, so the text stays English.
+const LESSON_LANGS = { en: 'English', sr: 'Serbian', ru: 'Russian', vi: 'Vietnamese', eo: 'Esperanto' };
+let lessonLang = LESSON_LANGS[store.get('tr-lesson-lang')] ? store.get('tr-lesson-lang') : 'en';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clock = (sec) => {
@@ -277,8 +281,8 @@ async function startRecording() {
     loadMics();
     await buildAudioGraph();
     const language = $('language').value;
-    const meta = await post('/api/sessions', { language, mode, voice, people });
-    Object.assign(rec, { active: true, sid: meta.id, sent: 0, captured: 0, queue: [], pending: [], finishing: false, netError: false,
+    const meta = await post('/api/sessions', { language, mode, voice, people, lesson_lang: lessonLang });
+    Object.assign(rec, { active: true, sid: meta.id, lessonLang, sent: 0, captured: 0, queue: [], pending: [], finishing: false, netError: false,
       quietSince: Date.now(), mode, voice, clockSent: false, tap: null, themQuietSince: Date.now() });
     if (isMeet(mode)) pollTap();
     rec.stream.getTracks().forEach((t) => {
@@ -436,6 +440,8 @@ function renderRecorder() {
   const v = rec.active ? rec.voice : voice;
   $('voiceBar').style.display = meeting ? 'flex' : 'none';
   $('peopleBar').style.display = (rec.active ? rec.mode : mode) === 'inperson' ? 'flex' : 'none';
+  $('lessonBar').style.display = lessonMode ? 'flex' : 'none';
+  document.querySelectorAll('#lessonLangs button').forEach((el) => { el.disabled = rec.active; el.setAttribute('aria-pressed', String(el.dataset.lang === (rec.active ? rec.lessonLang : lessonLang))); });
   document.querySelectorAll('#people button').forEach((el) => { el.disabled = rec.active; el.setAttribute('aria-pressed', String(Number(el.dataset.people) === people)); });
   document.querySelectorAll('#voices button').forEach((el) => { el.disabled = rec.finishing; el.setAttribute('aria-pressed', String(el.dataset.voice === v)); });
   $('themRow').style.display = meeting && v === 'mac' ? 'contents' : 'none';
@@ -477,6 +483,7 @@ function renderHome() {
     <div class="recorder">
       <div class="modes" role="group" aria-label="What are you recording?">${Object.entries(MODES).map(([k, v]) => `<button data-mode="${k}" aria-pressed="${k === mode}">${v}</button>`).join('')}</div>
       <div class="voicebar" id="voiceBar"><span class="hint">Their voice</span><div class="modes" id="voices" role="group" aria-label="Where does their voice come from?">${Object.entries(VOICES).map(([k, v]) => `<button data-voice="${k}" aria-pressed="${k === voice}">${v}</button>`).join('')}</div></div>
+      <div class="voicebar" id="lessonBar"><span class="hint">Learning</span><div class="modes" id="lessonLangs" role="group" aria-label="Which language is this lesson for?">${Object.entries(LESSON_LANGS).map(([k, v]) => `<button data-lang="${k}" aria-pressed="${k === lessonLang}">${v}</button>`).join('')}</div></div>
       <div class="voicebar" id="peopleBar"><span class="hint">People</span><div class="modes" id="people" role="group" aria-label="How many people are talking?">${[2, 3, 4].map((n) => `<button data-people="${n}" aria-pressed="${n === people}">${n}</button>`).join('')}</div></div>
       <div class="hint" id="modeHint"></div>
       <section class="minutes briefbox" id="briefBox" style="display:none"></section>
@@ -508,6 +515,9 @@ function renderHome() {
   });
   document.querySelectorAll('#people button').forEach((el) => {
     el.onclick = () => { people = Number(el.dataset.people); store.set('tr-people', people); renderRecorder(); };
+  });
+  document.querySelectorAll('#lessonLangs button').forEach((el) => {
+    el.onclick = () => { lessonLang = el.dataset.lang; store.set('tr-lesson-lang', lessonLang); renderRecorder(); };
   });
   const drop = $('drop');
   drop.onclick = () => $('file').click();
@@ -605,7 +615,7 @@ function renderList() {
   $('list').innerHTML = sessions.map((m) => `
     <button class="item ${m.id === selected ? 'active' : ''}" data-id="${m.id}">
       <b>${esc(m.title)}</b>
-      <small>${m.met} · ${m.kind === 'text' ? 'Notes' : clock(m.duration)}${m.status === 'done' ? '' : ` · ${STATUS[m.status] || m.status}`}${m.status === 'transcribing' && m.total_chunks ? ` ${Math.round(m.done_chunks / m.total_chunks * 100)}%` : ''}${m.auto ? ' · Auto' : ''}${m.purpose === 'blog' ? ' · Blog' : ''}${m.purpose === 'lesson' ? ' · Lesson' : ''}${m.purpose === 'letter' ? ' · Newsletter' : ''}${m.has_minutes ? ' · Minutes' : ''}</small>
+      <small>${m.met} · ${m.kind === 'text' ? 'Notes' : clock(m.duration)}${m.status === 'done' ? '' : ` · ${STATUS[m.status] || m.status}`}${m.status === 'transcribing' && m.total_chunks ? ` ${Math.round(m.done_chunks / m.total_chunks * 100)}%` : ''}${m.auto ? ' · Auto' : ''}${m.purpose === 'blog' ? ' · Blog' : ''}${m.purpose === 'lesson' ? ` · ${m.lesson_lang && m.lesson_lang !== 'en' ? (LESSON_LANGS[m.lesson_lang] || '') + ' lesson' : 'Lesson'}` : ''}${m.purpose === 'letter' ? ' · Newsletter' : ''}${m.has_minutes ? ' · Minutes' : ''}</small>
     </button>`).join('') || `<div class="hint" style="padding:0 4px">${query ? 'Nothing matches' : 'Nothing yet'}</div>`;
   $('list').querySelectorAll('.item').forEach((el) => {
     el.onclick = () => { selected = el.dataset.id; renderedKey = ''; renderList(); renderMain(); };
@@ -1294,9 +1304,10 @@ function drawLesson(sid, d) {
   const box = $('lessonBox');
   if (!box) return;
   const r = d.report || {}, v = d.voice || {}, st = d.state || {}, g = st.gdoc || {}, a = st.anki || {};
+  const tg = d.target || { code: 'en', name: 'English', base: 'American English', short: 'US', vars: ['US', 'UK'], vars_title: 'American vs British' };
   const sec = (title, body) => (body ? `<h3>${title}</h3>${body}` : '');
   const list = (xs, f) => (xs && xs.length ? `<ul>${xs.map(f).join('')}</ul>` : '');
-  const head = `<div class="head"><b>Lesson report</b>
+  const head = `<div class="head"><b>${tg.code === 'en' ? 'Lesson report' : `${esc(tg.name)} lesson report`}</b>
     ${g.url ? `<a class="btnlink" href="${esc(g.url)}" target="_blank" rel="noopener">Open Google Doc ↗</a>` : ''}
     ${lessonState.ready && !d.busy && (d.report || (st.claude || {}).state === 'error') ? '<button id="lessonAgain">Make again</button>' : ''}</div>`;
   const lv = r.level || {};
@@ -1307,20 +1318,20 @@ function drawLesson(sid, d) {
     <div class="said">${esc(x.said)}</div><div class="better">→ ${esc(x.better)}</div><div class="why">${esc(x.why)}</div></div>`).join('');
   const pron = d.voice ? `${v.partial ? '<p class="hint">Only the parts recorded with “This Mac” were checked. The parts with “The room” have the teacher on the mic too, so they stayed on this Mac.</p>' : ''}${v.overall ? `<p>${esc(v.overall)}</p>` : ''}${v.focus && v.focus.length ? `<p class="hint">Practice first</p><ol>${v.focus.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
     ${(v.issues || []).map((x) => `<div class="lrow">${tlink(x.t)}<b>${esc(x.word)}</b>
-      <div class="said">You: /${esc(x.you_ipa)}/ ${esc(x.you_kana)}</div><div class="better">US: /${esc(x.us_ipa)}/ ${esc(x.us_kana)}</div><div class="why">${esc(x.tip)}</div></div>`).join('')}` : '';
+      <div class="said">You: /${esc(x.you_ipa)}/ ${esc(x.you_kana)}</div><div class="better">${esc(tg.short)}: /${esc(x.us_ipa)}/ ${esc(x.us_kana)}</div><div class="why">${esc(x.tip)}</div></div>`).join('')}` : '';
   const flow = list(v.flow, (x) => `<li>${tlink(x.t)} <b>${esc(x.phrase)}</b> — ${esc(x.how)}</li>`);
   const words = (r.new_words || []).map((w) => `<div class="lrow">${tlink(atSec(w.at))}<b>${esc(w.term)}</b> <i class="hint">${esc(w.pos)}</i>
     <div>${esc(w.ja)} · <span class="hint">${esc(w.en)}</span></div><div class="hint">/${esc(w.ipa)}/ ${esc(w.kana)}</div><div class="why">${esc(w.example)}</div></div>`).join('');
   const talk = (r.summary ? `<p>${esc(r.summary)}</p>` : '') + list(r.names, (n) => `<li><b>${esc(n.name)}</b> — ${esc(n.note)}</li>`);
-  const usuk = (r.us_uk || []).map((x) => `<div class="lrow"><b>${esc(x.item)}</b><div>US: ${esc(x.us)}</div><div>UK: ${esc(x.uk)}</div><div class="why">${esc(x.note)}</div></div>`).join('');
+  const usuk = (r.us_uk || []).map((x) => `<div class="lrow"><b>${esc(x.item)}</b><div>${esc(tg.vars[0])}: ${esc(x.us)}</div><div>${esc(tg.vars[1])}: ${esc(x.uk)}</div><div class="why">${esc(x.note)}</div></div>`).join('');
   const prac = (r.practice || []).map((q, i) => `<div class="lrow"><span class="lk">${esc(LPRAC[q.kind] || '')}</span> ${i + 1}. ${esc(q.q)}
     <details><summary>Answer</summary>${esc(q.a)}</details></div>`).join('');
-  const foot = [a.count ? `${a.count} word${a.count === 1 ? '' : 's'} in Anki (English::Lessons)` : '', a.error ? esc(a.error) : '', g.error ? `Google Doc: ${esc(g.error)}` : '',
+  const foot = [a.count ? `${a.count} word${a.count === 1 ? '' : 's'} in Anki (${esc(tg.name)}::Lessons)` : '', a.error ? esc(a.error) : '', g.error ? `Google Doc: ${esc(g.error)}` : '',
     (st.claude || {}).usd ? `Claude: $${Number(st.claude.usd).toFixed(2)}` : ''].filter(Boolean).join(' · ');
   box.innerHTML = `${head}${lessonStatus(d)}${top}
-    ${sec('What went well', good)}${sec('Fix these', fixes)}${sec('Pronunciation (Gemini, American English)', pron)}${sec('Smoother speech', flow)}
+    ${sec('What went well', good)}${sec('Fix these', fixes)}${sec(`Pronunciation (Gemini, ${esc(tg.base)})`, pron)}${sec('Smoother speech', flow)}
     ${sec('New words', words)}${sec('What you talked about', talk)}${sec('Learned from the content', list(r.learn, (x) => `<li>${esc(x)}</li>`))}
-    ${sec('American vs British', usuk)}${sec('Practice', prac)}${foot ? `<div class="hint lfoot">${foot}</div>` : ''}`;
+    ${sec(esc(tg.vars_title), usuk)}${sec('Practice', prac)}${foot ? `<div class="hint lfoot">${foot}</div>` : ''}`;
   if ($('lessonAgain')) $('lessonAgain').onclick = async () => {
     if (!confirm('Make the report again? The text goes to Claude and your voice to Gemini again.')) return;
     try { await post(`/api/sessions/${sid}/lesson/again`); lessonState.key = ''; loadLesson(sid); } catch (e) { alert(e.message); }

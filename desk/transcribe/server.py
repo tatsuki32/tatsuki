@@ -33,6 +33,7 @@ Desk のサーバー(4747)が起動時に立ち上げる(desk/transcribe_desk.py
 
 英会話のレッスン(2026-12-18、lesson.py):
   - モード 'lesson' は録り方は Meeting と同じ(meta の mode は 'meeting'、purpose: 'lesson'、Them の名前は Teacher、言語は英語)。
+    学ぶ言語は meta の lesson_lang(en・sr・ru・vi・eo、lesson.TARGETS)。文字起こしは英語のまま、判定はその言語だけ。
   - 議事録は作らない。文字になると見回り(lesson_pass)が自動で学びのレポートを作る:Claude が文字起こしから、Gemini が自分のマイクの音から。
 
 文の記録と議事録(2026-11-21、docs.py):
@@ -322,7 +323,7 @@ def matches(meta, q):
         return False
 
 
-def create_session(title, language, source, status, mode='mic', voice='mac', people=2, purpose=''):
+def create_session(title, language, source, status, mode='mic', voice='mac', people=2, purpose='', lesson_lang='en'):
     sid = uuid.uuid4().hex
     os.makedirs(sdir(sid))
     now = time.time()
@@ -333,6 +334,7 @@ def create_session(title, language, source, status, mode='mic', voice='mac', peo
         meta['purpose'] = purpose
     if purpose == 'lesson':
         meta['speakers'] = {'me': 'Me', 'them': 'Teacher'}
+        meta['lesson_lang'] = lesson.target(lesson_lang)['code']
     if meta['mode'] == 'inperson':
         meta['people'] = people if people in PEOPLE else 2
     if meta['mode'] == 'meeting':
@@ -546,7 +548,7 @@ def start_lesson(sid):
         try:
             meta = load_meta(sid) or {}
             lesson.run(sdir(sid), sid, meta.get('title', ''), met_of(meta), '\n'.join(transcript_lines(sid, True)),
-                       my_lines(sid), pcm_path(sid), FFMPEG, DATA, mine=lesson_mine(meta))
+                       my_lines(sid), pcm_path(sid), FFMPEG, DATA, mine=lesson_mine(meta), code=meta.get('lesson_lang') or 'en')
         except Exception as e:  # noqa: BLE001  one report failing never stops the server
             print(f'[{sid[:8]}] lesson report failed: {type(e).__name__}: {e}', flush=True)
             lesson._set(sdir(sid), running=None, claude={'state': 'error', 'error': 'Something went wrong. Press Make again'})
@@ -1400,14 +1402,16 @@ class Handler(BaseHTTPRequestHandler):
                 language = data.get('language') if data.get('language') in LANGUAGES else 'ja'
                 purpose = data.get('mode') if data.get('mode') in ('blog', 'lesson', 'letter') else ''
                 mode = {'blog': 'mic', 'lesson': 'meeting', 'letter': 'mic'}.get(purpose) or (data.get('mode') if data.get('mode') in MODES else 'mic')
+                lesson_lang = lesson.target(data.get('lesson_lang'))['code']
                 if purpose == 'lesson':
-                    language = 'en'  # an English lesson; what the owner says in Japanese is not the point
+                    language = 'en'  # lessons are mostly taught in English, whatever language they teach
                 default = {'meeting': 'Meeting %Y-%m-%d %H:%M', 'inperson': 'Conversation %Y-%m-%d %H:%M'}
-                fmt = {'blog': 'Blog %Y-%m-%d %H:%M', 'lesson': 'Lesson %Y-%m-%d %H:%M', 'letter': 'Letter %Y-%m-%d %H:%M'}.get(purpose) or default.get(mode, 'Recording %Y-%m-%d %H:%M')
+                lesson_fmt = 'Lesson %Y-%m-%d %H:%M' if lesson_lang == 'en' else lesson.TARGETS[lesson_lang]['name'] + ' lesson %Y-%m-%d %H:%M'
+                fmt = {'blog': 'Blog %Y-%m-%d %H:%M', 'lesson': lesson_fmt, 'letter': 'Letter %Y-%m-%d %H:%M'}.get(purpose) or default.get(mode, 'Recording %Y-%m-%d %H:%M')
                 title = str(data.get('title') or '')[:200] or time.strftime(fmt)
                 voice = data.get('voice') if data.get('voice') in VOICES else 'mac'
                 people = data.get('people') if data.get('people') in PEOPLE else 2
-                return self.send_obj(public_meta(create_session(title, language, 'recording', 'recording', mode, voice, people, purpose)))
+                return self.send_obj(public_meta(create_session(title, language, 'recording', 'recording', mode, voice, people, purpose, lesson_lang)))
         if parts[1:] == ['letter', 'brief']:
             if method == 'GET':
                 return self.send_obj({'brief': newsletter.last_brief(), 'running': brief_job['running']})
@@ -1476,7 +1480,7 @@ class Handler(BaseHTTPRequestHandler):
             if meta.get('purpose') != 'lesson':
                 return self.fail(404, 'Not a lesson')
             if method == 'GET':
-                return self.send_obj({**lesson.view(sdir(sid)), 'busy': sid in lesson_jobs})
+                return self.send_obj({**lesson.view(sdir(sid)), 'busy': sid in lesson_jobs, 'target': lesson.target(meta.get('lesson_lang'))})
             if method == 'POST' and rest[1:] == ['again']:
                 if meta['status'] in ACTIVE or meta['status'] == 'recording':
                     return self.fail(409, 'Wait until the text is ready')
@@ -1484,7 +1488,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.fail(409, 'The report is being made')
                 lesson.again(sdir(sid))
                 start_lesson(sid)
-                return self.send_obj({**lesson.view(sdir(sid)), 'busy': True})
+                return self.send_obj({**lesson.view(sdir(sid)), 'busy': True, 'target': lesson.target(meta.get('lesson_lang'))})
             return self.fail(404, 'Not found')
         if action == 'notes.txt' and method == 'GET':
             return self.send_body(200, notes.notes_text(sdir(sid)).encode('utf-8'), 'text/plain; charset=utf-8')

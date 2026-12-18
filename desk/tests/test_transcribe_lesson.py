@@ -98,7 +98,7 @@ class LessonReport(unittest.TestCase):
             f.write(b'\x01' * 32000 + b'\x02' * 32000 + b'\x03' * 32000)
         sent = {}
 
-        def ask(mp3, lines):
+        def ask(mp3, lines, code="en"):
             sent['lines'] = lines
             return ({'overall': 'x', 'focus': [], 'issues': [{'t': 1.5, 'word': 'think', 'kind': 'sound', 'you_ipa': 'a', 'us_ipa': 'b',
                                                            'you_kana': 'c', 'us_kana': 'd', 'tip': 'e'}], 'flow': [], 'good': []}, 'm')
@@ -162,6 +162,55 @@ class LessonReport(unittest.TestCase):
         with mock.patch.dict(os.environ, {'LESSON_FAKE': ''}), mock.patch.object(lesson, 'CAP_USD', 2.0):
             with self.assertRaises(lesson.LessonError):
                 lesson._claude('t', 'x', self.data)
+
+
+class OtherLanguages(unittest.TestCase):
+    """Serbian, Russian, Vietnamese and Esperanto lessons (2026-12-18): the same report, judged in that language."""
+
+    def test_unknown_language_is_english(self):
+        self.assertEqual(lesson.target('xx')['code'], 'en')
+        self.assertEqual(lesson.target(None)['code'], 'en')
+        self.assertIs(lesson.report_system('en'), lesson.REPORT_SYSTEM)
+        self.assertIs(lesson.voice_prompt('en'), lesson.VOICE_PROMPT)
+        self.assertEqual(lesson.folder_name('en'), 'English lessons (Desk)')
+
+    def test_each_language_has_its_own_prompts_and_folder(self):
+        for code, name in (('sr', 'Serbian'), ('ru', 'Russian'), ('vi', 'Vietnamese'), ('eo', 'Esperanto')):
+            rs, vp = lesson.report_system(code), lesson.voice_prompt(code)
+            self.assertIn(f'learning {name}', rs)
+            self.assertIn('do not correct them', rs)
+            self.assertIn(f'judge\nonly what they say in {name}', vp)
+            self.assertEqual(lesson.folder_name(code), f'{name} lessons (Desk)')
+        self.assertIn('Cyrillic', lesson.report_system('sr'))
+        self.assertIn('tone', lesson.report_system('vi'))
+        self.assertIn('ĉ ĝ ĥ ĵ ŝ ŭ', lesson.report_system('eo'))
+
+    def test_serbian_run_sends_serbian_words_and_labels(self):
+        folder = tempfile.mkdtemp(prefix='desk-lesson-sr-')
+        data = tempfile.mkdtemp(prefix='desk-lesson-data-')
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.addCleanup(shutil.rmtree, data, True)
+        pcm = os.path.join(folder, 'audio.pcm')
+        with open(pcm, 'wb') as f:
+            f.write(b'\x00\x00' * 16000 * 3)
+        seen = {}
+        real_claude, real_gemini = lesson._claude, lesson._ask_gemini
+
+        def claude(title, transcript, d, code='en'):
+            seen['claude'] = code
+            return real_claude(title, transcript, d, code)
+
+        def gemini(mp3, lines, code='en'):
+            seen['gemini'] = code
+            return real_gemini(mp3, lines, code)
+        with mock.patch.object(lesson, '_claude', claude), mock.patch.object(lesson, '_ask_gemini', gemini):
+            v = lesson.run(folder, 'b' * 32, 'Serbian lesson', '2026-12-18', TRANSCRIPT, '', pcm, '/x', data, code='sr')
+        self.assertEqual(seen, {'claude': 'sr', 'gemini': 'sr'})
+        self.assertEqual(v['report']['lang'], 'sr')
+        self.assertEqual(v['state']['lang'], 'sr')
+        out = lesson.doc_html('T', '2026-12-18', v['report'], v['voice'], 'sr')
+        self.assertIn('Serbian vs Croatian / Bosnian', out)
+        self.assertNotIn('アメリカ英語', out)
 
 
 class FakeResp(io.BytesIO):
