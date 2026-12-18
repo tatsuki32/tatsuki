@@ -1,19 +1,23 @@
 // TatsukiCleanMic: a menu bar app that cleans your voice for calls.
 //
-// Mic (OpenComm2 or the Mac's default input)
-//   -> Apple's voice processing (noise suppression, echo cancel; the Mac's
-//      "Voice Isolation" mic mode works on this app)
+// Mic (OpenComm2 or the Mac's default input), read through AVCaptureSession
+//   at 48 kHz mono (it converts Bluetooth 16 kHz and anything else)
+//   -> a denoiser that removes steady noise (engines, fans, traffic hum)
 //   -> a gentle gate that lowers the room between your words
 //   -> a virtual loopback device (BlackHole 2ch, or Immersed as a fallback)
 // In NativeCamp, Zoom or Meet, pick that loopback device as the microphone.
+// Apple's voice processing (AVAudioEngine) did not open with a Bluetooth
+// headset whose input and output run at different rates, so it is not used.
 //
 // Nothing is recorded or sent anywhere. Audio only passes through memory.
 //
 // Flags:  --tone     send a 440 Hz tone instead of the mic (to test the path)
 //         --status   print devices and exit
+//         --selftest measure the denoiser on a made-up signal
 import AppKit
 import AVFoundation
 import CoreAudio
+import Accelerate
 
 // MARK: - Core Audio devices
 
@@ -139,11 +143,94 @@ final class Gate {
     }
 }
 
+// MARK: - The denoiser: removes steady noise (engines, fans, traffic hum)
+//
+// Spectral subtraction with a learned noise floor per frequency band.
+// Frames of 32 ms with half overlap; about 32 ms of delay.
+final class Denoiser {
+    let n: Int, hop: Int
+    private let fwd: vDSP_DFT_Setup, inv: vDSP_DFT_Setup
+    private var win: [Float]
+    private var inFifo: [Float] = [], outFifo: [Float] = []
+    private var overlap: [Float]
+    private var noise: [Float], gains: [Float], smooth: [Float]
+    private var frames = 0
+    var strong = false
+    var on = true
+
+    init(rate: Double) {
+        let size = rate >= 32000 ? 1024 : 512
+        n = size
+        hop = size / 2
+        fwd = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(n), .FORWARD)!
+        inv = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(n), .INVERSE)!
+        // sqrt of a periodic Hann on both sides: overlap-add at 50% gives 1.
+        win = (0..<size).map { Float(sqrt(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(size)))) }
+        overlap = [Float](repeating: 0, count: size)
+        noise = [Float](repeating: 0, count: size / 2 + 1)
+        gains = [Float](repeating: 1, count: size / 2 + 1)
+        smooth = [Float](repeating: 0, count: size / 2 + 1)
+        outFifo = [Float](repeating: 0, count: size / 2)   // the fixed delay
+    }
+    deinit { vDSP_DFT_DestroySetup(fwd); vDSP_DFT_DestroySetup(inv) }
+
+    /// Takes `count` samples, writes `count` samples (delayed by one frame).
+    func run(_ p: UnsafeMutablePointer<Float>, _ count: Int) {
+        guard on else { return }
+        inFifo.append(contentsOf: UnsafeBufferPointer(start: p, count: count))
+        while inFifo.count >= n {
+            frame(Array(inFifo[0..<n]))
+            inFifo.removeFirst(hop)
+        }
+        let k = min(count, outFifo.count)
+        for i in 0..<k { p[i] = outFifo[i] }
+        for i in k..<count { p[i] = 0 }
+        outFifo.removeFirst(k)
+    }
+
+    private func frame(_ x: [Float]) {
+        let h = n / 2
+        var re = [Float](repeating: 0, count: h), im = [Float](repeating: 0, count: h)
+        for i in 0..<h { re[i] = x[2 * i] * win[2 * i]; im[i] = x[2 * i + 1] * win[2 * i + 1] }
+        var oRe = [Float](repeating: 0, count: h), oIm = [Float](repeating: 0, count: h)
+        vDSP_DFT_Execute(fwd, re, im, &oRe, &oIm)
+        // Bin k: k=0 is oRe[0] (DC), k=h is oIm[0] (Nyquist), else oRe[k] + i*oIm[k].
+        var power = [Float](repeating: 0, count: h + 1)
+        power[0] = oRe[0] * oRe[0]; power[h] = oIm[0] * oIm[0]
+        for k in 1..<h { power[k] = oRe[k] * oRe[k] + oIm[k] * oIm[k] }
+        frames += 1
+        let over: Float = strong ? 3.0 : 2.0, floorG: Float = strong ? 0.06 : 0.12
+        for k in 0...h {
+            // Smooth over time first: raw noise power jumps around a lot.
+            smooth[k] = frames == 1 ? power[k] : smooth[k] * 0.75 + power[k] * 0.25
+            if frames <= 10 { noise[k] = smooth[k] }
+            else if smooth[k] < noise[k] { noise[k] += 0.08 * (smooth[k] - noise[k]) }
+            else { noise[k] += 0.006 * (smooth[k] - noise[k]) }      // rises over ~3 s: speech does not teach it
+            let p = max(smooth[k] * 0.5 + power[k] * 0.5, 1e-12)
+            var g = 1 - over * noise[k] / p
+            g = max(floorG, min(1, g))
+            // Open fast, close slowly: fewer "watery" artifacts.
+            gains[k] = g > gains[k] ? g : gains[k] * 0.6 + g * 0.4
+        }
+        oRe[0] *= gains[0]; oIm[0] *= gains[h]
+        for k in 1..<h { oRe[k] *= gains[k]; oIm[k] *= gains[k] }
+        var bRe = [Float](repeating: 0, count: h), bIm = [Float](repeating: 0, count: h)
+        vDSP_DFT_Execute(inv, oRe, oIm, &bRe, &bIm)
+        let scale = 1 / Float(2 * n)
+        for i in 0..<h {
+            overlap[2 * i] += bRe[i] * scale * win[2 * i]
+            overlap[2 * i + 1] += bIm[i] * scale * win[2 * i + 1]
+        }
+        outFifo.append(contentsOf: overlap[0..<hop])
+        overlap.removeFirst(hop)
+        overlap.append(contentsOf: [Float](repeating: 0, count: hop))
+    }
+}
+
 // MARK: - The pipeline
 
 final class CleanMic {
     let tone: Bool
-    var inEngine: AVAudioEngine?
     var outEngine: AVAudioEngine?
     let ring = Ring(48000 * 2)
     let gate = Gate()
@@ -153,6 +240,9 @@ final class CleanMic {
     var problem = ""
     var phase: Double = 0
     var onChange: (() -> Void)?
+    var den: Denoiser?
+    var strong = UserDefaults.standard.bool(forKey: "strong") { didSet { den?.strong = strong; UserDefaults.standard.set(strong, forKey: "strong") } }
+    var denoiseOn = true { didSet { den?.on = denoiseOn } }
 
     init(tone: Bool) { self.tone = tone }
 
@@ -168,27 +258,11 @@ final class CleanMic {
         guard let mic = micDevice(all) else { problem = "No microphone found."; onChange?(); return }
         micName = tone ? "Test tone" : mic.name
 
-        // 1) Input: the mic with Apple's voice processing.
-        let ie = AVAudioEngine()
+        // 1) Input: the mic, cleaned in process().
+        rate = 48000
         if !tone {
-            _ = setDevice(ie.inputNode.audioUnit, mic.id)
-            do { try ie.inputNode.setVoiceProcessingEnabled(true) } catch { problem = "Voice processing failed: \(error.localizedDescription)" }
-            ie.inputNode.isVoiceProcessingAGCEnabled = true
-            ie.mainMixerNode.outputVolume = 0        // never play your mic back to you
-            let fmt = ie.inputNode.outputFormat(forBus: 0)
-            rate = fmt.sampleRate
-            let keep = Int(rate * 0.12)
-            ie.inputNode.installTap(onBus: 0, bufferSize: 512, format: fmt) { [weak self] buf, _ in
-                guard let self = self, let ch = buf.floatChannelData else { return }
-                let n = Int(buf.frameLength)
-                self.gate.run(ch[0], n, self.rate)
-                self.ring.push(ch[0], n, maxKeep: keep)
-            }
-            ie.connect(ie.inputNode, to: ie.mainMixerNode, format: fmt)
-            do { try ie.start() } catch { problem = "Mic did not start: \(error.localizedDescription)"; onChange?(); return }
-            inEngine = ie
-        } else {
-            rate = 48000
+            var err = ""
+            guard openMic(mic, &err) else { problem = "Mic did not start: \(err)"; onChange?(); return }
         }
 
         // 2) Output: whatever is in the ring goes to the virtual device.
@@ -217,13 +291,62 @@ final class CleanMic {
         onChange?()
     }
 
+    var session: AVCaptureSession?
+    let capQueue = DispatchQueue(label: "cleanmic.capture")
+    lazy var catcher = Catcher(self)
+
+    /// Opens the mic through AVCaptureSession, which converts any headset
+    /// format (Bluetooth 16 kHz, built-in 96 kHz) to 48 kHz mono float.
+    func openMic(_ mic: Dev, _ err: inout String) -> Bool {
+        let all = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .externalUnknown], mediaType: .audio, position: .unspecified).devices
+        guard let dev = all.first(where: { $0.localizedName == mic.name }) ?? AVCaptureDevice.default(for: .audio) else { err = "mic not found"; return false }
+        let s = AVCaptureSession()
+        do {
+            let input = try AVCaptureDeviceInput(device: dev)
+            guard s.canAddInput(input) else { err = "cannot use \(dev.localizedName)"; return false }
+            s.addInput(input)
+        } catch { err = error.localizedDescription; return false }
+        let out = AVCaptureAudioDataOutput()
+        out.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1,
+                             AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: true]
+        out.setSampleBufferDelegate(catcher, queue: capQueue)
+        guard s.canAddOutput(out) else { err = "cannot read the mic"; return false }
+        s.addOutput(out)
+        s.startRunning()
+        guard s.isRunning else { err = "mic did not start"; return false }
+        session = s
+        micName = dev.localizedName
+        return true
+    }
+
+    func process(_ p: UnsafeMutablePointer<Float>, _ n: Int) {
+        if den == nil { let d = Denoiser(rate: rate); d.strong = strong; d.on = denoiseOn; den = d }
+        den?.run(p, n)
+        gate.run(p, n, rate)
+        ring.push(p, n, maxKeep: Int(rate * 0.12))
+    }
+
     func stop() {
-        inEngine?.inputNode.removeTap(onBus: 0)
-        inEngine?.stop(); outEngine?.stop()
-        inEngine = nil; outEngine = nil
+        session?.stopRunning(); session = nil
+        outEngine?.stop(); outEngine = nil
         ring.clear()
+        den = nil
         running = false
         onChange?()
+    }
+}
+
+final class Catcher: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
+    weak var mic: CleanMic?
+    init(_ m: CleanMic) { mic = m }
+    func captureOutput(_ o: AVCaptureOutput, didOutput sb: CMSampleBuffer, from c: AVCaptureConnection) {
+        var abl = AudioBufferList()
+        var block: CMBlockBuffer?
+        guard CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sb, bufferListSizeNeededOut: nil, bufferListOut: &abl,
+            bufferListSize: MemoryLayout<AudioBufferList>.size, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
+            flags: 0, blockBufferOut: &block) == noErr, let data = abl.mBuffers.mData else { return }
+        let n = Int(abl.mBuffers.mDataByteSize) / 4
+        mic?.process(data.assumingMemoryBound(to: Float.self), n)
     }
 }
 
@@ -241,6 +364,7 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         mic.onChange = { [weak self] in DispatchQueue.main.async { self?.redraw() } }
         item.menu = menu
+        log("launch, mic access: \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue)")
         AVCaptureDevice.requestAccess(for: .audio) { ok in
             DispatchQueue.main.async {
                 if ok || self.mic.tone { self.mic.start() } else { self.mic.problem = "Allow the microphone in System Settings > Privacy > Microphone."; self.redraw() }
@@ -264,7 +388,9 @@ final class App: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
     }
 
+    var lastProblem = ""
     func redraw() {
+        if mic.problem != lastProblem { lastProblem = mic.problem; if !mic.problem.isEmpty { log("problem: " + mic.problem) } }
         item.button?.title = mic.running ? "🎙✨" : (mic.problem.isEmpty ? "🎙" : "🎙!")
         menu.removeAllItems()
         func line(_ s: String) { let i = NSMenuItem(title: s, action: nil, keyEquivalent: ""); i.isEnabled = false; menu.addItem(i) }
@@ -273,13 +399,15 @@ final class App: NSObject, NSApplicationDelegate {
             line("Pick “\(mic.outName)” as the mic in NativeCamp / Zoom / Meet")
             let bars = max(0, min(10, Int((mic.gate.level + 60) / 5)))
             line("Level " + String(repeating: "▮", count: bars) + String(repeating: "▯", count: 10 - bars))
-            line("Mic mode: \(AVCaptureDevice.activeMicrophoneMode.label)")
         } else {
             line(mic.problem.isEmpty ? "Off" : mic.problem)
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: mic.running ? "Turn off" : "Turn on", action: #selector(toggle), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Choose Voice Isolation…", action: #selector(modes), keyEquivalent: "").target = self
+        let d = menu.addItem(withTitle: "Remove steady noise (engines, fans)", action: #selector(denToggle), keyEquivalent: "")
+        d.target = self; d.state = mic.denoiseOn ? .on : .off
+        let st = menu.addItem(withTitle: "Strong", action: #selector(strongToggle), keyEquivalent: "")
+        st.target = self; st.state = mic.strong ? .on : .off; st.indentationLevel = 1
         let g = menu.addItem(withTitle: "Lower the room between words", action: #selector(gateToggle), keyEquivalent: "")
         g.target = self; g.state = mic.gate.on ? .on : .off
         menu.addItem(.separator())
@@ -287,7 +415,8 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @objc func toggle() { mic.running ? mic.stop() : mic.start() }
-    @objc func modes() { AVCaptureDevice.showSystemUserInterface(.microphoneModes) }
+    @objc func denToggle() { mic.denoiseOn.toggle(); redraw() }
+    @objc func strongToggle() { mic.strong.toggle(); redraw() }
     @objc func gateToggle() { mic.gate.on.toggle(); redraw() }
     @objc func quit() { mic.stop(); NSApp.terminate(nil) }
 }
@@ -303,6 +432,35 @@ extension AVCaptureDevice.MicrophoneMode {
 }
 
 let args = CommandLine.arguments
+if args.contains("--selftest") {
+    // A 300 Hz "voice" that comes and goes, over steady noise. Prints the
+    // level of the voice parts and the noise-only parts, before and after.
+    let rate = 16000.0, len = Int(rate * 6)
+    var x = [Float](repeating: 0, count: len), voiceOn = [Bool](repeating: false, count: len)
+    var seed: UInt32 = 1
+    for i in 0..<len {
+        seed = seed &* 1664525 &+ 1013904223
+        let noise = (Float(seed >> 8) / Float(1 << 24) - 0.5) * 0.1
+        let t = Double(i) / rate
+        voiceOn[i] = Int(t * 2) % 2 == 1 && t > 1.5
+        x[i] = noise + (voiceOn[i] ? Float(sin(2 * .pi * 300 * t)) * 0.3 : 0)
+    }
+    let orig = x
+    let d = Denoiser(rate: rate)
+    x.withUnsafeMutableBufferPointer { p in
+        var i = 0
+        while i < len { let c = min(512, len - i); d.run(p.baseAddress! + i, c); i += c }
+    }
+    func db(_ a: [Float], _ pick: (Int) -> Bool, shift: Int) -> Float {
+        var s: Float = 0, c = 0
+        for i in Int(rate * 3)..<(len - shift) where pick(i) { s += a[i + shift] * a[i + shift]; c += 1 }
+        return 10 * log10(s / Float(max(c, 1)) + 1e-12)
+    }
+    let delay = d.hop
+    print(String(format: "noise only: %.1f dB -> %.1f dB", db(orig, { !voiceOn[$0] }, shift: 0), db(x, { !voiceOn[$0] }, shift: delay)))
+    print(String(format: "with voice: %.1f dB -> %.1f dB", db(orig, { voiceOn[$0] }, shift: 0), db(x, { voiceOn[$0] }, shift: delay)))
+    exit(0)
+}
 if args.contains("--status") {
     let all = devices()
     for d in all { print("\(d.name)\tin:\(d.ins)\tout:\(d.outs)\(d.id == defaultInput() ? "\tdefault input" : "")") }
