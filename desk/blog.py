@@ -48,6 +48,12 @@ OUT = os.path.join(PUBLIC, "blog")
 BASE = "https://tany.im"
 TITLE = "Tany Blog"
 SUB = "三橋龍起が世界を回って学んだこと"
+# Every way people type the name into a search box. The titles, the visible byline and the structured data carry them,
+# so "三橋龍起 ブログ", "みつはしたつき", "Tatsuki Mitsuhashi blog" and "たつきブログ" all lead here.
+NAME_FORMS = ["三橋龍起", "みつはしたつき", "みつはし たつき", "ミツハシタツキ", "Tatsuki Mitsuhashi", "たつき"]
+SITE_NAMES = ["三橋龍起のブログ", "たつきブログ", "みつはしたつきのブログ", "Tatsuki Mitsuhashi's blog"]
+HOME_TITLE = {"ja": "三橋龍起（みつはしたつき）のブログ｜Tany Blog・海外に出たい学生へ"}
+TITLE_TAIL = {"ja": "三橋龍起のブログ"}
 UA = "Mozilla/5.0 (Macintosh) TanyBlog/1"
 
 # Tags grow from the words in each post (Scrapbox style): a tag is used when its words show up often enough.
@@ -583,13 +589,16 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
     i18n_js = '<script id="tb-i18n" type="application/json">' + json.dumps(words, ensure_ascii=False).replace("</", "<\\/") + "</script>"
     dir_attr = ' dir="rtl"' if _L == "ar" else ""
     locale = {"ja": "ja_JP", "en": "en_US", "ru": "ru_RU", "eo": "eo", "fr": "fr_FR", "ar": "ar_AR", "ta": "ta_IN", "sw": "sw_KE"}.get(_L, _L)
-    full = title if title == TITLE else f"{title} | {TITLE}"
+    if title == TITLE:
+        full = HOME_TITLE.get(_L, f"{TITLE} · Tatsuki Mitsuhashi")
+    else:
+        full = f"{title} | {TITLE_TAIL.get(_L, TITLE + ' · Tatsuki Mitsuhashi')}"
     feed = f'<link rel="alternate" type="application/rss+xml" title="{TITLE}" href="{BASE}/blog/feed.xml">'
     js = "".join(f'<script src="{a}{s}?v={ASSET_V}" defer></script>' for s in scripts)
     foot_sns = " · ".join(f'<a href="{e(u)}" target="_blank" rel="noopener">{e(n)}</a>' for n, u in (c.get("sns") or {}).items())
     return f"""<!DOCTYPE html><html lang="{_L}"{dir_attr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(full)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{BASE}{url}">
-<meta property="og:type" content="{kind}"><meta property="og:site_name" content="{TITLE}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{BASE}{url}"><meta property="og:image" content="{e(og)}"><meta property="og:locale" content="{locale}"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="{kind}"><meta property="og:site_name" content="{TITLE}（{e(NAME_FORMS[0]) if _L == 'ja' else 'Tatsuki Mitsuhashi'}）"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{BASE}{url}"><meta property="og:image" content="{e(og)}"><meta property="og:locale" content="{locale}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{a}avatar.svg" type="image/svg+xml">{feed}<link rel="stylesheet" href="{a}blog.css?v={ASSET_V}">{alt_links}{head_extra}{i18n_js}
 <script src="/t.js" defer></script></head><body{' class="' + body_class + '"' if body_class else ''}>
 <div class="jungle" aria-hidden="true" id="top"></div>
@@ -678,7 +687,8 @@ def person_ld():
     """The writer as schema.org Person. sameAs ties the blog, the profiles, the company and the SNS to one person for search engines."""
     c = conf()
     same = [WORK_PROFILE, CASUAL_PROFILE, BASE + "/founder/"] + list((c.get("sns") or {}).values())
-    return {"@type": "Person", "name": c.get("name_plain", "Tatsuki Mitsuhashi"), "alternateName": c.get("name", "三橋龍起"),
+    alt = [n for n in [c.get("name", "三橋龍起")] + NAME_FORMS if n != c.get("name_plain", "Tatsuki Mitsuhashi")]
+    return {"@type": "Person", "name": c.get("name_plain", "Tatsuki Mitsuhashi"), "alternateName": list(dict.fromkeys(alt)),
             "url": BASE + "/blog/about/", "sameAs": same, "worksFor": {"@type": "Organization", "name": "Tany", "url": BASE + "/"}}
 
 
@@ -908,7 +918,7 @@ def browse(idx, genre=None, tag=None, year=None):
 def home(all_posts, idx):
     main = f"""<section class="worldwrap" aria-label="タッツァニア共和国">
 <div class="worldbox"><svg id="world" role="img" aria-label="赤い髪の龍起といろいろな人が、顔のある建物の並ぶ小さな星を歩いている絵"></svg></div>
-<div class="wrap hello"><h1>世界を回りながら、<br>学んだことを手紙のように。</h1><p>ようこそ、タッツァニア共和国へ。持ち物、お金、言葉、人。旅と留学とノマド生活の、本当の数字と失敗をそのまま書いています。</p></div>
+<div class="wrap hello"><p class="by">三橋龍起（みつはしたつき）のブログ<span>Tatsuki Mitsuhashi</span></p><h1>世界を回りながら、<br>学んだことを手紙のように。</h1><p>ようこそ、タッツァニア共和国へ。持ち物、お金、言葉、人。旅と留学とノマド生活の、本当の数字と失敗をそのまま書いています。</p></div>
 </section>
 <main class="wrap">
 {browse(idx)}
@@ -918,7 +928,18 @@ def home(all_posts, idx):
 {isles()}
 {letter("blog-home", text="新しい記事と、ブログに書かない話を手紙で届けます。")}
 </main>"""
-    return shell(TITLE, main, desc="三橋龍起が世界を回りながら学んだことを書くブログ。旅・留学・ワーホリ・ノマド生活の、本当の数字と失敗。", url="/blog/", scripts=("world.js", "deco.js", "ui.js"), alts=dict(_HOMES))
+    return shell(TITLE, main, desc=HOME_DESC, url="/blog/", scripts=("world.js", "deco.js", "ui.js"), alts=dict(_HOMES), head_extra=site_ld())
+
+
+HOME_DESC = ("三橋龍起（みつはし たつき / Tatsuki Mitsuhashi）のブログ。海外に出たい学生へ。"
+             "トビタテ留学・ワーホリ・ノマド生活・リュック1つの持ち物・多言語の勉強法・お金の、本当の数字と失敗。")
+
+
+def site_ld():
+    """The blog as schema.org WebSite with every name people search for, written by the Person."""
+    ld = {"@context": "https://schema.org", "@type": "WebSite", "name": TITLE, "alternateName": SITE_NAMES,
+          "url": BASE + "/blog/", "inLanguage": "ja", "author": person_ld(), "publisher": person_ld()}
+    return '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>"
 
 
 def order_row(title):
@@ -1089,7 +1110,7 @@ def about_page():
     main = f'<main class="wrap"><article class="narrow">{body}{letter("blog-about")}</article></main>'
     ld = {"@context": "https://schema.org", "@type": "ProfilePage", "mainEntity": person_ld()}
     head = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace("</", "<\\/") + "</script>"
-    return shell("このブログと私について", main, desc=c.get("bio", ""), url="/blog/about/", body_class="is-about", head_extra=head)
+    return shell("三橋龍起（みつはし たつき）について", main, desc="三橋龍起（みつはし たつき / Tatsuki Mitsuhashi）のプロフィール。" + c.get("bio", ""), url="/blog/about/", body_class="is-about", head_extra=head)
 
 
 def chat_page():
