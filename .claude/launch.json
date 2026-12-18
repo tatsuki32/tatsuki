@@ -33,7 +33,7 @@
       "runtimeExecutable": "bash",
       "runtimeArgs": [
         "-c",
-        "PORT=${PORT:-8792} TRANSCRIBE_DIR=/tmp/claude/transcribe-test TRANSCRIBE_TAP_CMD=/usr/bin/true exec python3 desk/transcribe/server.py"
+        "PORT=${PORT:-8792} TRANSCRIBE_DIR=/tmp/claude/transcribe-test TRANSCRIBE_TAP_CMD=/usr/bin/true LESSON_FAKE=1 MEETCHECK_FAKE=1 exec python3 desk/transcribe/server.py"
       ],
       "port": 8792
     },

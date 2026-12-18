@@ -480,7 +480,8 @@ def _own_folder(name=OWN_FOLDER):
 
 def put_doc(name, page, folder_name, role='reader', file_id=''):
     """Makes (or, with file_id, rewrites) a Google Doc from HTML in a folder this app made, readable by anyone
-    with the link (role reader) or commentable (commenter). Returns {id, url}. Used by Minutes too."""
+    with the link (role reader) or commentable (commenter). role None: not shared, only the owner (the English lesson
+    report). Returns {id, url}. Used by Minutes too."""
     if fake():
         fid = file_id or 'FAKE' + hashlib.sha1(name.encode()).hexdigest()[:20]
         return {'id': fid, 'url': f'https://docs.google.com/document/d/{fid}/edit?usp=sharing'}
@@ -496,7 +497,8 @@ def put_doc(name, page, folder_name, role='reader', file_id=''):
             made = _upload(name, page, _own_folder(folder_name))  # the old doc was deleted: make a new one
     else:
         made = _upload(name, page, _own_folder(folder_name))
-    _google('POST', f'{FILES}/{made["id"]}/permissions?sendNotificationEmail=false', {'role': role, 'type': 'anyone'})
+    if role:
+        _google('POST', f'{FILES}/{made["id"]}/permissions?sendNotificationEmail=false', {'role': role, 'type': 'anyone'})
     return {'id': made['id'], 'url': made.get('webViewLink') or f'https://docs.google.com/document/d/{made["id"]}/edit'}
 
 

@@ -85,6 +85,24 @@ def _blog_state(folder):
     return "draft" if os.path.exists(os.path.join(folder, "blog", "post.md")) else "none"
 
 
+def _lesson_state(folder):
+    """An English lesson's report (transcribe/lesson.py): none | making | waiting | ready | error. Read from its files only."""
+    d = os.path.join(folder, "lesson")
+    try:
+        with open(os.path.join(d, "state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    rep, vo = os.path.exists(os.path.join(d, "report.json")), os.path.exists(os.path.join(d, "voice.json"))
+    if rep and (vo or (st.get("voice") or {}).get("state") in ("error", "off")):
+        return "ready"
+    if (st.get("claude") or {}).get("state") == "error" and not rep:
+        return "error"
+    if "waiting" in ((st.get("voice") or {}).get("state"), (st.get("claude") or {}).get("state")):
+        return "waiting"
+    return "making" if st.get("startedAt") else "none"
+
+
 def sessions(limit=60):
     out = []
     base = os.path.join(DIR, "sessions")
@@ -107,7 +125,8 @@ def sessions(limit=60):
         out.append({"id": m["id"], "title": m.get("title", ""), "created": m.get("created", 0),
                     "duration": size / 32000, "status": status, "done": m.get("done_chunks", 0),
                     "total": m.get("total_chunks", 0), "auto": bool(m.get("auto")), "failed": len(m.get("failed_chunks") or []),
-                    "blog": _blog_state(os.path.join(base, sid)) if m.get("purpose") == "blog" else ""})
+                    "blog": _blog_state(os.path.join(base, sid)) if m.get("purpose") == "blog" else "",
+                    "lesson": _lesson_state(os.path.join(base, sid)) if m.get("purpose") == "lesson" else ""})
     out.sort(key=lambda x: x["created"], reverse=True)
     return out if limit is None else out[:limit]
 

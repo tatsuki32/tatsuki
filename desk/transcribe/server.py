@@ -31,6 +31,10 @@ Desk のサーバー(4747)が起動時に立ち上げる(desk/transcribe_desk.py
   - モード 'blog' は録り方は Mic only と同じ(meta の mode は 'mic'、purpose: 'blog')。メモの欄に写真(説明つき)も入る(notes.py)。
   - 議事録は作らない。「Write blog post」で Claude が Tany Blog の記事の下書き(blog/post.md)を作り、押したときだけ管理画面の下書き・予約枠へ。
 
+英会話のレッスン(2026-12-18、lesson.py):
+  - モード 'lesson' は録り方は Meeting と同じ(meta の mode は 'meeting'、purpose: 'lesson'、Them の名前は Teacher、言語は英語)。
+  - 議事録は作らない。文字になると見回り(lesson_pass)が自動で学びのレポートを作る:Claude が文字起こしから、Gemini が自分のマイクの音から。
+
 文の記録と議事録(2026-11-21、docs.py):
   - kind 'text': 貼り付け・Word・PDF・テキスト・Google Docs のリンクから。本文は text.txt、会議の日は met。
   - 「Make minutes」を押したときだけ、文(録音なら文字起こし)を Claude に送って minutes.json にする。
@@ -61,6 +65,7 @@ import auto  # noqa: E402  this folder: records a meeting on the calendar by its
 import docs  # noqa: E402  this folder: text out of files, Google Docs, minutes
 import notes  # noqa: E402  this folder: notes and links added while recording
 import blogpost  # noqa: E402  this folder: a Blog recording becomes a Tany Blog post
+import lesson  # noqa: E402  this folder: an English lesson becomes a learning report
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, 'public')
@@ -255,6 +260,8 @@ def public_meta(meta):
     meta['speakers'] = speakers_of(meta)
     if meta.get('purpose') == 'blog':
         meta['blog'] = blogpost.summary(sdir(sid))
+    if meta.get('purpose') == 'lesson':
+        meta['lesson'] = lesson.summary(sdir(sid))
     if meta['mode'] == 'inperson':
         meta['people'] = people_of(meta)
     if meta['mode'] == 'meeting':
@@ -319,8 +326,10 @@ def create_session(title, language, source, status, mode='mic', voice='mac', peo
     meta = {'id': sid, 'title': title, 'language': language, 'source': source, 'status': status,
             'created': now, 'last_chunk': now, 'done_chunks': 0, 'total_chunks': 0, 'failed_chunks': [],
             'error': None, 'mode': mode if mode in MODES else 'mic'}
-    if purpose == 'blog':
-        meta['purpose'] = 'blog'
+    if purpose in ('blog', 'lesson'):
+        meta['purpose'] = purpose
+    if purpose == 'lesson':
+        meta['speakers'] = {'me': 'Me', 'them': 'Teacher'}
     if meta['mode'] == 'inperson':
         meta['people'] = people if people in PEOPLE else 2
     if meta['mode'] == 'meeting':
@@ -461,6 +470,46 @@ def start_blog(sid, ask=''):
             blog_jobs.pop(sid, None)
     threading.Thread(target=run, daemon=True).start()
     return True
+
+
+lesson_jobs = {}  # sid -> start time of the lesson report being made
+
+
+def my_lines(sid):
+    """The owner's own lines with their mic time, for Gemini."""
+    return '\n'.join(f'[{format_time(s["start"])}] {s["text"]}' for s in assemble(sid) if s.get('spk', 'me') == 'me')
+
+
+def start_lesson(sid):
+    """Makes (or carries on with) the lesson report in the background. False when it is already running."""
+    with lock:
+        if sid in lesson_jobs:
+            return False
+        lesson_jobs[sid] = time.time()
+
+    def run():
+        try:
+            meta = load_meta(sid) or {}
+            lesson.run(sdir(sid), sid, meta.get('title', ''), met_of(meta), '\n'.join(transcript_lines(sid, True)),
+                       my_lines(sid), pcm_path(sid), FFMPEG, DATA)
+        except Exception as e:  # noqa: BLE001  one report failing never stops the server
+            print(f'[{sid[:8]}] lesson report failed: {type(e).__name__}: {e}', flush=True)
+            lesson._set(sdir(sid), running=None, claude={'state': 'error', 'error': 'Something went wrong. Press Make again'})
+        finally:
+            lesson_jobs.pop(sid, None)
+    threading.Thread(target=run, daemon=True).start()
+    return True
+
+
+def lesson_pass():
+    """Starts a report for each lesson whose text is ready and that still needs work (one at a time). Returns the id."""
+    if lesson_jobs:
+        return None
+    for m in list_sessions():
+        if m.get('purpose') == 'lesson' and m['status'] in ('done', 'partial') and lesson.needs_work(sdir(m['id'])):
+            start_lesson(m['id'])
+            return m['id']
+    return None
 
 
 def start_minutes(sid):
@@ -1126,6 +1175,10 @@ def keep_awake():
             finish_stale()
         except Exception as e:  # この見回りが落ちても、スリープ止めは続ける
             print(f'stopped-early check failed: {type(e).__name__}', flush=True)
+        try:
+            lesson_pass()
+        except Exception as e:  # noqa: BLE001
+            print(f'lesson check failed: {type(e).__name__}', flush=True)
         busy = any(m['status'] in ACTIVE or m['status'] == 'recording' for m in list_sessions())
         if busy and proc is None:
             proc = subprocess.Popen(['/usr/bin/caffeinate', '-i', '-s', '-w', str(os.getpid())])
@@ -1290,10 +1343,12 @@ class Handler(BaseHTTPRequestHandler):
             if method == 'POST':
                 data = self.body_json()
                 language = data.get('language') if data.get('language') in LANGUAGES else 'ja'
-                purpose = 'blog' if data.get('mode') == 'blog' else ''
-                mode = 'mic' if purpose else data.get('mode') if data.get('mode') in MODES else 'mic'
+                purpose = data.get('mode') if data.get('mode') in ('blog', 'lesson') else ''
+                mode = {'blog': 'mic', 'lesson': 'meeting'}.get(purpose) or (data.get('mode') if data.get('mode') in MODES else 'mic')
+                if purpose == 'lesson':
+                    language = 'en'  # an English lesson; what the owner says in Japanese is not the point
                 default = {'meeting': 'Meeting %Y-%m-%d %H:%M', 'inperson': 'Conversation %Y-%m-%d %H:%M'}
-                fmt = 'Blog %Y-%m-%d %H:%M' if purpose else default.get(mode, 'Recording %Y-%m-%d %H:%M')
+                fmt = {'blog': 'Blog %Y-%m-%d %H:%M', 'lesson': 'Lesson %Y-%m-%d %H:%M'}.get(purpose) or default.get(mode, 'Recording %Y-%m-%d %H:%M')
                 title = str(data.get('title') or '')[:200] or time.strftime(fmt)
                 voice = data.get('voice') if data.get('voice') in VOICES else 'mac'
                 people = data.get('people') if data.get('people') in PEOPLE else 2
@@ -1354,6 +1409,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body(200, f.read(), 'image/jpeg', {'Cache-Control': 'private, max-age=3600'})
         if action == 'blog':
             return self.handle_blog(method, sid, meta, rest[1:])
+        if action == 'lesson':
+            if meta.get('purpose') != 'lesson':
+                return self.fail(404, 'Not a lesson')
+            if method == 'GET':
+                return self.send_obj({**lesson.view(sdir(sid)), 'busy': sid in lesson_jobs})
+            if method == 'POST' and rest[1:] == ['again']:
+                if meta['status'] in ACTIVE or meta['status'] == 'recording':
+                    return self.fail(409, 'Wait until the text is ready')
+                if sid in lesson_jobs:
+                    return self.fail(409, 'The report is being made')
+                lesson.again(sdir(sid))
+                start_lesson(sid)
+                return self.send_obj({**lesson.view(sdir(sid)), 'busy': True})
+            return self.fail(404, 'Not found')
         if action == 'notes.txt' and method == 'GET':
             return self.send_body(200, notes.notes_text(sdir(sid)).encode('utf-8'), 'text/plain; charset=utf-8')
         if action == 'chunk' and method == 'POST':
