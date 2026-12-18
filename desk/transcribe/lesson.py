@@ -712,6 +712,12 @@ def put_doc(folder, title, day, code='en'):
 
 # ---------- Anki, through the Desk ----------
 
+def split_script(term):
+    """'hvala (хвала)' -> ('hvala', 'хвала'): the word in the other script that Claude writes after a Serbian word."""
+    m = re.fullmatch(r'\s*(.+?)\s*\(([^()]*[\u0400-\u04ff][^()]*)\)\s*', term or '')
+    return (m.group(1), m.group(2).strip()) if m else ((term or '').strip(), '')
+
+
 def to_anki(folder, sid, day, code='en'):
     """The new words and the words Gemini heard wrong, each once, into the Desk's cards (deck <Language>::Lessons::<day>)."""
     rep, vo = report(folder) or {}, voice(folder) or {}
@@ -725,6 +731,10 @@ def to_anki(folder, sid, day, code='en'):
             want.append((i['word'], {'lemma': i['word'], 'meaning_ja': '発音：' + i['tip'], 'ipa': i['us_ipa']}, ''))
     added, err = [], None
     for term, info, ctx in want:
+        term, other = split_script(term)  # "hvala (хвала)": the card is "hvala", the Cyrillic goes with the meaning
+        info['lemma'] = term
+        if other and info.get('meaning_ja'):
+            info['meaning_ja'] = f"{info['meaning_ja']}（{other}）"
         k = term.lower().strip()
         if not k or k in done:
             continue

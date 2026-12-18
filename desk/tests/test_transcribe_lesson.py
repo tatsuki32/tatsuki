@@ -185,6 +185,12 @@ class OtherLanguages(unittest.TestCase):
         self.assertIn('tone', lesson.report_system('vi'))
         self.assertIn('ĉ ĝ ĥ ĵ ŝ ŭ', lesson.report_system('eo'))
 
+    def test_split_script_keeps_the_latin_word(self):
+        self.assertEqual(lesson.split_script('hvala (хвала)'), ('hvala', 'хвала'))
+        self.assertEqual(lesson.split_script('student / studentkinja (студент / студенткиња)'), ('student / studentkinja', 'студент / студенткиња'))
+        self.assertEqual(lesson.split_script('habit stacking'), ('habit stacking', ''))
+        self.assertEqual(lesson.split_script('take off (a plane)'), ('take off (a plane)', ''))
+
     def test_serbian_run_sends_serbian_words_and_labels(self):
         folder = tempfile.mkdtemp(prefix='desk-lesson-sr-')
         data = tempfile.mkdtemp(prefix='desk-lesson-data-')
