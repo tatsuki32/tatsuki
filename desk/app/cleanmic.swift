@@ -72,10 +72,17 @@ func loopback(_ all: [Dev]) -> Dev? {
     return nil
 }
 
-/// The real mic: the default input unless it is a loopback or the iPhone.
-func micDevice(_ all: [Dev]) -> Dev? {
+/// Real mics a person can pick (no loopbacks, no iPhone).
+func micChoices(_ all: [Dev]) -> [Dev] {
     let bad = LOOPBACKS + ["iPhone"]
-    let ok = all.filter { d in d.ins > 0 && !bad.contains(where: { d.name.localizedCaseInsensitiveContains($0) }) }
+    return all.filter { d in d.ins > 0 && !bad.contains(where: { d.name.localizedCaseInsensitiveContains($0) }) }
+}
+
+/// The real mic: the one picked in the meter window, else the default input
+/// unless it is a loopback or the iPhone.
+func micDevice(_ all: [Dev]) -> Dev? {
+    let ok = micChoices(all)
+    if let want = UserDefaults.standard.string(forKey: "mic"), let d = ok.first(where: { $0.name == want }) { return d }
     if let d = ok.first(where: { $0.id == defaultInput() }) { return d }
     if let d = ok.first(where: { $0.name.localizedCaseInsensitiveContains("OpenComm") }) { return d }
     return ok.first(where: { $0.name.localizedCaseInsensitiveContains("MacBook") }) ?? ok.first
@@ -126,6 +133,7 @@ final class Gate {
     private var gain: Float = 1
     private var hold = 0
     var level: Float = -90             // for the meter
+    var voice = false                  // someone is talking (used by the meter too)
     func run(_ p: UnsafeMutablePointer<Float>, _ count: Int, _ rate: Double) {
         var sum: Float = 0
         for i in 0..<count { sum += p[i] * p[i] }
@@ -134,10 +142,11 @@ final class Gate {
         // Learn the floor: follow quiet parts quickly, loud parts very slowly.
         floorDb += (db < floorDb ? 0.2 : 0.003) * (db - floorDb)
         floorDb = min(max(floorDb, -75), -30)
-        guard on else { return }
         let open = db > floorDb + 9 || db > -32
         if open { hold = Int(rate * 0.25) } else { hold = max(0, hold - count) }
-        let target: Float = (open || hold > 0) ? 1 : 0.12   // about -18 dB, not silence
+        voice = open || hold > 0
+        guard on else { return }
+        let target: Float = voice ? 1 : 0.12   // about -18 dB, not silence
         let step: Float = target > gain ? 0.5 : 0.02
         for i in 0..<count { gain += (target - gain) * step / 32; p[i] *= gain }
     }
@@ -227,6 +236,95 @@ final class Denoiser {
     }
 }
 
+// MARK: - The meter: what the mic hears vs what the call hears
+//
+// Every 0.1 s: the level before cleaning (raw mic) and after (sent to the
+// call). The gate says if you were talking, so the room (between words) and
+// your voice get their own averages. Numbers only; audio is kept only while
+// "Record 5 s" runs, in memory, and is gone when the app quits.
+struct Tick { let before: Float, after: Float, voice: Bool }
+
+func dB(_ power: Float) -> Float { power > 0 ? max(-89, 10 * log10(power)) : -89 }  // -90 means "not heard yet"
+
+final class Meter {
+    private var lock = os_unfair_lock()
+    private var accIn: Float = 0, accOut: Float = 0, accN = 0, accVoice = 0
+    private(set) var before: Float = -90, after: Float = -90
+    // Averages in dB (the typical level), so the loud tail of a word does
+    // not pull the room up. -90 = not heard yet.
+    private var roomIn: Float = -90, roomOut: Float = -90, voiceIn: Float = -90, voiceOut: Float = -90
+    private(set) var ticks: [Tick] = []
+    // A/B recording
+    private var recRaw: [Float] = [], recClean: [Float] = [], recLimit = 0
+    private(set) var recRate: Double = 48000
+    var onRecorded: (([Float], [Float], Double) -> Void)?
+
+    func add(_ raw: UnsafePointer<Float>, _ clean: UnsafePointer<Float>, _ n: Int, voice: Bool, rate: Double) {
+        var a: Float = 0, b: Float = 0
+        vDSP_svesq(raw, 1, &a, vDSP_Length(n))
+        vDSP_svesq(clean, 1, &b, vDSP_Length(n))
+        var done: ([Float], [Float])?
+        os_unfair_lock_lock(&lock)
+        accIn += a; accOut += b; accN += n; if voice { accVoice += n }
+        if recLimit > 0 {
+            recRaw.append(contentsOf: UnsafeBufferPointer(start: raw, count: n))
+            recClean.append(contentsOf: UnsafeBufferPointer(start: clean, count: n))
+            recRate = rate
+            if recRaw.count >= recLimit { done = (recRaw, recClean); recLimit = 0; recRaw = []; recClean = [] }
+        }
+        if accN >= Int(rate / 10) {
+            let pi = accIn / Float(accN), po = accOut / Float(accN)
+            let v = accVoice * 2 > accN
+            before = dB(pi); after = dB(po)
+            func ema(_ old: Float, _ new: Float, _ k: Float) -> Float { old <= -90 ? new : old + k * (new - old) }
+            if v { voiceIn = ema(voiceIn, before, 0.15); voiceOut = ema(voiceOut, after, 0.15) }
+            else { roomIn = ema(roomIn, before, 0.1); roomOut = ema(roomOut, after, 0.1) }
+            ticks.append(Tick(before: before, after: after, voice: v))
+            if ticks.count > 300 { ticks.removeFirst(ticks.count - 300) }
+            accIn = 0; accOut = 0; accN = 0; accVoice = 0
+        }
+        os_unfair_lock_unlock(&lock)
+        if let d = done { let r = rate; DispatchQueue.main.async { self.onRecorded?(d.0, d.1, r) } }
+    }
+
+    /// (room before, room after, voice before, voice after) in dB; -90 = not heard yet.
+    func averages() -> (Float, Float, Float, Float) {
+        os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }
+        return (roomIn, roomOut, voiceIn, voiceOut)
+    }
+    func history() -> [Tick] { os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }; return ticks }
+    func record(seconds: Double, rate: Double) {
+        os_unfair_lock_lock(&lock); recRaw = []; recClean = []; recLimit = Int(rate * seconds); os_unfair_lock_unlock(&lock)
+    }
+    var recording: Bool { os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }; return recLimit > 0 }
+    func reset() {
+        os_unfair_lock_lock(&lock)
+        accIn = 0; accOut = 0; accN = 0; accVoice = 0; before = -90; after = -90
+        roomIn = -90; roomOut = -90; voiceIn = -90; voiceOut = -90; ticks = []; recLimit = 0
+        os_unfair_lock_unlock(&lock)
+    }
+}
+
+/// 16-bit mono WAV in memory, both clips with the same gain so the
+/// comparison is fair (the louder raw clip peaks at about -3 dB).
+func wavPair(_ a: [Float], _ b: [Float], rate: Double) -> (Data, Data) {
+    let peak = max(a.map(abs).max() ?? 0, b.map(abs).max() ?? 0, 1e-4)
+    let gain = 0.7 / peak
+    func wav(_ s: [Float]) -> Data {
+        var d = Data()
+        func u32(_ v: UInt32) { var x = v.littleEndian; d.append(Data(bytes: &x, count: 4)) }
+        func u16(_ v: UInt16) { var x = v.littleEndian; d.append(Data(bytes: &x, count: 2)) }
+        let bytes = UInt32(s.count * 2)
+        d.append("RIFF".data(using: .ascii)!); u32(36 + bytes); d.append("WAVEfmt ".data(using: .ascii)!)
+        u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate) * 2); u16(2); u16(16)
+        d.append("data".data(using: .ascii)!); u32(bytes)
+        var pcm = s.map { Int16(max(-1, min(1, $0 * gain)) * 32767).littleEndian }
+        d.append(Data(bytes: &pcm, count: pcm.count * 2))
+        return d
+    }
+    return (wav(a), wav(b))
+}
+
 // MARK: - The pipeline
 
 final class CleanMic {
@@ -243,6 +341,21 @@ final class CleanMic {
     var den: Denoiser?
     var strong = UserDefaults.standard.bool(forKey: "strong") { didSet { den?.strong = strong; UserDefaults.standard.set(strong, forKey: "strong") } }
     var denoiseOn = true { didSet { den?.on = denoiseOn } }
+    /// Send the raw mic instead of the cleaned one (to compare on a call).
+    var sendRaw = false
+    let meter = Meter()
+    private var raw = [Float]()
+    /// Which mic and virtual mic we started with. A device event only
+    /// restarts us when this changes (our own start fires events too, and
+    /// restarting on those made a loop every 2 s with Bluetooth headsets).
+    var startedKey = ""
+    func deviceKey(_ all: [Dev]) -> String { "\(micDevice(all)?.id ?? 0)>\(loopback(all)?.id ?? 0)" }
+    /// True when audio is still flowing and the devices are the same.
+    var healthy: Bool {
+        guard running, outEngine?.isRunning == true else { return false }
+        if !tone && session?.isRunning != true { return false }
+        return deviceKey(devices()) == startedKey
+    }
 
     init(tone: Bool) { self.tone = tone }
 
@@ -257,6 +370,7 @@ final class CleanMic {
         outName = out.name
         guard let mic = micDevice(all) else { problem = "No microphone found."; onChange?(); return }
         micName = tone ? "Test tone" : mic.name
+        startedKey = deviceKey(all)
 
         // 1) Input: the mic, cleaned in process().
         rate = 48000
@@ -321,15 +435,21 @@ final class CleanMic {
 
     func process(_ p: UnsafeMutablePointer<Float>, _ n: Int) {
         if den == nil { let d = Denoiser(rate: rate); d.strong = strong; d.on = denoiseOn; den = d }
-        den?.run(p, n)
-        gate.run(p, n, rate)
-        ring.push(p, n, maxKeep: Int(rate * 0.12))
+        if raw.count < n { raw = [Float](repeating: 0, count: n) }
+        raw.withUnsafeMutableBufferPointer { r in
+            memcpy(r.baseAddress!, p, n * 4)
+            den?.run(p, n)
+            gate.run(p, n, rate)
+            meter.add(r.baseAddress!, p, n, voice: gate.voice, rate: rate)
+            ring.push(sendRaw ? r.baseAddress! : p, n, maxKeep: Int(rate * 0.12))
+        }
     }
 
     func stop() {
         session?.stopRunning(); session = nil
         outEngine?.stop(); outEngine = nil
         ring.clear()
+        meter.reset()
         den = nil
         running = false
         onChange?()
@@ -350,6 +470,334 @@ final class Catcher: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     }
 }
 
+// MARK: - The live meter window
+//
+// Desk's look: charcoal, light text, gold only for the main button and the
+// "after" line. Text sizes 12/14/16/20/28, spacing 4/8/16/24.
+enum C {
+    static let bg = NSColor(srgbRed: 0x1c/255, green: 0x1d/255, blue: 0x21/255, alpha: 1)
+    static let surface = NSColor(srgbRed: 0x26/255, green: 0x28/255, blue: 0x2d/255, alpha: 1)
+    static let surface2 = NSColor(srgbRed: 0x30/255, green: 0x32/255, blue: 0x3a/255, alpha: 1)
+    static let ink = NSColor(srgbRed: 0xf2/255, green: 0xf2/255, blue: 0xf4/255, alpha: 1)
+    static let muted = NSColor(srgbRed: 0xa0/255, green: 0xa1/255, blue: 0xaa/255, alpha: 1)
+    static let gold = NSColor(srgbRed: 0xd9/255, green: 0xb3/255, blue: 0x5b/255, alpha: 1)
+    static let before = NSColor(srgbRed: 0x8a/255, green: 0x8c/255, blue: 0x96/255, alpha: 1)
+}
+let LOW: Float = -80, HIGH: Float = 0
+func frac(_ db: Float) -> CGFloat { CGFloat(max(0, min(1, (db - LOW) / (HIGH - LOW)))) }
+
+/// One level bar with a tick for the room level.
+final class BarView: NSView {
+    var level: Float = -90, room: Float = -90, color = C.before
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 16) }
+    override func draw(_ r: NSRect) {
+        let b = bounds
+        C.surface2.setFill(); NSBezierPath(roundedRect: b, xRadius: 4, yRadius: 4).fill()
+        color.setFill()
+        NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: b.width * frac(level), height: b.height), xRadius: 4, yRadius: 4).fill()
+        if room > -90 {
+            C.ink.setFill(); NSRect(x: b.width * frac(room) - 1, y: 0, width: 2, height: b.height).fill()
+        }
+    }
+}
+
+/// The last 30 seconds: before (gray) and after (gold); talking is shaded.
+final class GraphView: NSView {
+    var ticks: [Tick] = []
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 140) }
+    override func draw(_ r: NSRect) {
+        let b = bounds
+        C.surface.setFill(); NSBezierPath(roundedRect: b, xRadius: 8, yRadius: 8).fill()
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: C.muted]
+        for db in stride(from: -80, through: 0, by: 20) {
+            let y = b.height * frac(Float(db))
+            C.surface2.setFill(); NSRect(x: 0, y: y, width: b.width, height: 1).fill()
+            if db > -80 { ("\(db) dB" as NSString).draw(at: NSPoint(x: 4, y: y - 15), withAttributes: attrs) }
+        }
+        guard ticks.count > 1 else {
+            ("Waiting for sound…" as NSString).draw(at: NSPoint(x: 16, y: b.height / 2), withAttributes: attrs); return
+        }
+        let step = b.width / 299
+        let x0 = b.width - CGFloat(ticks.count - 1) * step
+        NSColor(white: 1, alpha: 0.06).setFill()
+        for (i, t) in ticks.enumerated() where t.voice { NSRect(x: x0 + CGFloat(i) * step - step / 2, y: 0, width: step + 0.5, height: b.height).fill() }
+        func line(_ v: (Tick) -> Float, _ c: NSColor) {
+            let p = NSBezierPath(); p.lineWidth = 2
+            for (i, t) in ticks.enumerated() {
+                let pt = NSPoint(x: x0 + CGFloat(i) * step, y: b.height * frac(v(t)))
+                i == 0 ? p.move(to: pt) : p.line(to: pt)
+            }
+            c.setStroke(); p.stroke()
+        }
+        line({ $0.before }, C.before)
+        line({ $0.after }, C.gold)
+    }
+}
+
+func label(_ s: String, _ size: CGFloat = 14, bold: Bool = false, color: NSColor = C.ink) -> NSTextField {
+    let l = NSTextField(labelWithString: s)
+    l.font = bold ? .boldSystemFont(ofSize: size) : .systemFont(ofSize: size)
+    l.textColor = color
+    l.lineBreakMode = .byWordWrapping
+    l.maximumNumberOfLines = 0
+    return l
+}
+
+final class MeterWindow: NSObject, NSWindowDelegate {
+    let mic: CleanMic
+    let win: NSWindow
+    var timer: Timer?
+    let micPop = NSPopUpButton()
+    let barBefore = BarView(), barAfter = BarView()
+    let numBefore = label("–", 14), numAfter = label("–", 14)
+    let graph = GraphView()
+    var cells: [[NSTextField]] = []
+    let removed = label("–", 28, bold: true)
+    let removedNote = label("Talk for a few seconds, then stay quiet for a few seconds.", 12, color: C.muted)
+    let sendSeg = NSSegmentedControl(labels: ["Cleaned", "Raw mic"], trackingMode: .selectOne, target: nil, action: nil)
+    let denBox = NSButton(checkboxWithTitle: "Remove steady noise", target: nil, action: nil)
+    let strongBox = NSButton(checkboxWithTitle: "Strong", target: nil, action: nil)
+    let gateBox = NSButton(checkboxWithTitle: "Lower the room between words", target: nil, action: nil)
+    let recBtn = NSButton(title: "Record 5 s", target: nil, action: nil)
+    let playA = NSButton(title: "Play before", target: nil, action: nil)
+    let playB = NSButton(title: "Play after", target: nil, action: nil)
+    let recNote = label("Say a sentence with the noise around you. Kept in memory only.", 12, color: C.muted)
+    var clips: (Data, Data)?
+    var player: AVAudioPlayer?
+    let results = label("", 12, color: C.muted)
+    var onChange: (() -> Void)?
+
+    init(_ m: CleanMic) {
+        mic = m
+        win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        super.init()
+        win.title = "Clean Mic · Live meter"
+        win.appearance = NSAppearance(named: .darkAqua)
+        win.backgroundColor = C.bg
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+        win.minSize = NSSize(width: 420, height: 600)
+        build()
+        mic.meter.onRecorded = { [weak self] a, b, rate in
+            guard let self = self else { return }
+            self.clips = wavPair(a, b, rate: rate)
+            self.recBtn.isEnabled = true; self.playA.isEnabled = true; self.playB.isEnabled = true
+            self.recNote.stringValue = "Recorded. Play before, then after. Same volume for both."
+        }
+    }
+
+    func show() {
+        refreshControls()
+        win.center()
+        NSApp.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
+    }
+    func windowWillClose(_ n: Notification) { timer?.invalidate(); timer = nil; player?.stop() }
+
+    private func section(_ title: String) -> NSTextField { label(title, 16, bold: true) }
+
+    private func build() {
+        let stack = NSStackView()
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 16
+        stack.edgeInsets = NSEdgeInsets(top: 24, left: 24, bottom: 24, right: 24)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        // Mic
+        micPop.target = self; micPop.action = #selector(pickMic)
+        let micRow = NSStackView(views: [label("Mic", 14, color: C.muted), micPop])
+        micRow.spacing = 8
+        stack.addArrangedSubview(micRow)
+
+        // Bars
+        for (name, bar, num, color) in [("Before · what the mic hears", barBefore, numBefore, C.before), ("After · what the call hears", barAfter, numAfter, C.gold)] {
+            bar.color = color
+            let head = NSStackView(views: [label(name, 14), NSView(), num]); head.spacing = 8
+            let col = NSStackView(views: [head, bar]); col.orientation = .vertical; col.alignment = .leading; col.spacing = 4
+            stack.addArrangedSubview(col)
+            head.widthAnchor.constraint(equalTo: col.widthAnchor).isActive = true
+            bar.widthAnchor.constraint(equalTo: col.widthAnchor).isActive = true
+            col.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -48).isActive = true
+        }
+        let tickNote: NSTextField = label("The white tick is the room between your words.", 12, color: C.muted)
+        stack.addArrangedSubview(tickNote)
+
+        // Graph
+        stack.addArrangedSubview(graph)
+        graph.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -48).isActive = true
+        stack.addArrangedSubview(label("Last 30 seconds. Gray = before, gold = after. Lighter band = you were talking.", 12, color: C.muted))
+
+        // Numbers
+        stack.addArrangedSubview(section("How much it removes"))
+        let big = NSStackView(views: [removed, label("of room noise removed", 14, color: C.muted)])
+        big.spacing = 8; big.alignment = .lastBaseline
+        stack.addArrangedSubview(big)
+        stack.addArrangedSubview(removedNote)
+        let rows = ["", "Room noise (between words)", "Your voice", "Voice over room"]
+        var gridRows: [[NSView]] = []
+        for (i, name) in rows.enumerated() {
+            let r = i == 0 ? [label("", 12), label("Before", 12, color: C.muted), label("After", 12, color: C.muted), label("Change", 12, color: C.muted)]
+                           : [label(name, 14), label("–", 14), label("–", 14), label("–", 14)]
+            cells.append(r); gridRows.append(r)
+        }
+        let grid = NSGridView(views: gridRows)
+        grid.rowSpacing = 8; grid.columnSpacing = 16
+        for c in 1..<4 { grid.column(at: c).xPlacement = .trailing; grid.column(at: c).width = 72 }
+        stack.addArrangedSubview(grid)
+        stack.addArrangedSubview(label("Levels are digital (dBFS), not a sound meter in dB SPL. Compare mics by the numbers in the same place.", 12, color: C.muted))
+
+        // Controls
+        stack.addArrangedSubview(section("Settings"))
+        sendSeg.target = self; sendSeg.action = #selector(sendPick)
+        let sendRow = NSStackView(views: [label("The call hears", 14, color: C.muted), sendSeg]); sendRow.spacing = 8
+        stack.addArrangedSubview(sendRow)
+        for (b, sel) in [(denBox, #selector(denToggle)), (strongBox, #selector(strongToggle)), (gateBox, #selector(gateToggle))] {
+            b.target = self; b.action = sel
+        }
+        let boxes = NSStackView(views: [denBox, strongBox, gateBox]); boxes.spacing = 16
+        stack.addArrangedSubview(boxes)
+
+        // A/B
+        stack.addArrangedSubview(section("Hear the difference"))
+        recBtn.target = self; recBtn.action = #selector(record)
+        recBtn.bezelColor = C.gold; recBtn.keyEquivalent = "\r"
+        playA.target = self; playA.action = #selector(playBefore); playA.isEnabled = false
+        playB.target = self; playB.action = #selector(playAfter); playB.isEnabled = false
+        let ab = NSStackView(views: [recBtn, playA, playB]); ab.spacing = 8
+        stack.addArrangedSubview(ab)
+        stack.addArrangedSubview(recNote)
+
+        // Results per mic
+        stack.addArrangedSubview(section("Compare mics"))
+        let save = NSButton(title: "Save result for this mic", target: self, action: #selector(saveResult))
+        let clear = NSButton(title: "Clear", target: self, action: #selector(clearResults))
+        let rrow = NSStackView(views: [save, clear]); rrow.spacing = 8
+        stack.addArrangedSubview(rrow)
+        stack.addArrangedSubview(results)
+        for case let t as NSTextField in stack.arrangedSubviews where t.maximumNumberOfLines == 0 {
+            t.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -48).isActive = true
+        }
+
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true; scroll.drawsBackground = false
+        let doc = FlippedView()
+        doc.translatesAutoresizingMaskIntoConstraints = false
+        doc.addSubview(stack)
+        scroll.documentView = doc
+        win.contentView = scroll
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: doc.topAnchor), stack.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: doc.trailingAnchor), stack.bottomAnchor.constraint(equalTo: doc.bottomAnchor),
+            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+        ])
+        showResults()
+    }
+
+    func refreshControls() {
+        micPop.removeAllItems()
+        micPop.addItem(withTitle: "Automatic (System Settings input)")
+        let want = UserDefaults.standard.string(forKey: "mic")
+        for d in micChoices(devices()) { micPop.addItem(withTitle: d.name) }
+        if let w = want, micPop.item(withTitle: w) != nil { micPop.selectItem(withTitle: w) } else { micPop.selectItem(at: 0) }
+        sendSeg.selectedSegment = mic.sendRaw ? 1 : 0
+        denBox.state = mic.denoiseOn ? .on : .off
+        strongBox.state = mic.strong ? .on : .off
+        strongBox.isEnabled = mic.denoiseOn
+        gateBox.state = mic.gate.on ? .on : .off
+    }
+
+    private func f(_ v: Float) -> String { v <= -90 ? "–" : String(format: "%.0f dB", v) }
+    private func change(_ v: Float) -> String { String(format: "%+.0f dB", v) }
+
+    func tick() {
+        let m = mic.meter
+        barBefore.level = m.before; barAfter.level = m.after
+        let (ri, ro, vi, vo) = m.averages()
+        barBefore.room = ri; barAfter.room = ro
+        numBefore.stringValue = mic.running ? f(m.before) : "off"; numAfter.stringValue = mic.running ? f(m.after) : "off"
+        barBefore.needsDisplay = true; barAfter.needsDisplay = true
+        graph.ticks = m.history(); graph.needsDisplay = true
+        func set(_ row: Int, _ a: Float, _ b: Float, _ c: String) { cells[row][1].stringValue = f(a); cells[row][2].stringValue = f(b); cells[row][3].stringValue = c }
+        set(1, ri, ro, ri > -90 && ro > -90 ? change(ro - ri) : "–")
+        set(2, vi, vo, vi > -90 && vo > -90 ? change(vo - vi) : "–")
+        if ri > -90 && vi > -90 && ro > -90 && vo > -90 {
+            let a = vi - ri, b = vo - ro
+            cells[3][1].stringValue = String(format: "%.0f dB", a); cells[3][2].stringValue = String(format: "%.0f dB", b); cells[3][3].stringValue = change(b - a)
+        } else { for c in 1...3 { cells[3][c].stringValue = "–" } }
+        if ri > -90 && ro > -90 {
+            let cut = ri - ro
+            let kept = vi > -90 && vo > -90 ? vo - vi : 0
+            removed.stringValue = String(format: "%.0f dB", max(0, cut))
+            var note = cut >= 10 ? String(format: "Room noise is about %.0f× quieter for the call.", pow(10, cut / 20)) : "Little steady noise to remove right now."
+            if vi > -90 && vo > -90 { note += String(format: " Your voice changed by %+.0f dB.", kept) }
+            if mic.sendRaw { note += " The call hears the raw mic now." }
+            removedNote.stringValue = note
+        } else {
+            removed.stringValue = "–"
+            removedNote.stringValue = mic.running ? "Talk for a few seconds, then stay quiet for a few seconds." : "Clean Mic is off. Turn it on from the menu bar."
+        }
+    }
+
+    @objc func pickMic() {
+        if micPop.indexOfSelectedItem == 0 { UserDefaults.standard.removeObject(forKey: "mic") }
+        else { UserDefaults.standard.set(micPop.titleOfSelectedItem, forKey: "mic") }
+        mic.start()
+        onChange?()
+    }
+    @objc func sendPick() { mic.sendRaw = sendSeg.selectedSegment == 1; onChange?() }
+    @objc func denToggle() { mic.denoiseOn = denBox.state == .on; mic.meter.reset(); refreshControls(); onChange?() }
+    @objc func strongToggle() { mic.strong = strongBox.state == .on; mic.meter.reset(); onChange?() }
+    @objc func gateToggle() { mic.gate.on = gateBox.state == .on; mic.meter.reset(); onChange?() }
+    @objc func record() {
+        guard mic.running else { recNote.stringValue = "Turn Clean Mic on first."; return }
+        player?.stop()
+        mic.meter.record(seconds: 5, rate: mic.rate)
+        recBtn.isEnabled = false; playA.isEnabled = false; playB.isEnabled = false
+        recNote.stringValue = "Recording… talk now."
+    }
+    private func play(_ d: Data?) {
+        guard let d = d else { return }
+        player?.stop()
+        player = try? AVAudioPlayer(data: d)
+        player?.play()
+    }
+    @objc func playBefore() { play(clips?.0) }
+    @objc func playAfter() { play(clips?.1) }
+
+    private var saved: [[String: Any]] {
+        get { UserDefaults.standard.array(forKey: "results") as? [[String: Any]] ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "results") }
+    }
+    @objc func saveResult() {
+        let (ri, ro, vi, vo) = mic.meter.averages()
+        guard ri > -90, ro > -90 else { results.stringValue = "Talk and stay quiet for a few seconds first."; return }
+        var s = saved
+        s.insert(["mic": mic.micName, "ri": ri, "ro": ro, "vi": vi, "vo": vo, "at": Date().timeIntervalSince1970,
+                  "strong": mic.strong, "den": mic.denoiseOn, "gate": mic.gate.on], at: 0)
+        saved = Array(s.prefix(12))
+        showResults()
+    }
+    @objc func clearResults() { saved = []; showResults() }
+    func showResults() {
+        let s = saved
+        guard !s.isEmpty else { results.stringValue = "Save one result per mic in the same place (e.g. the café), then switch the mic and save again."; return }
+        let df = DateFormatter(); df.dateFormat = "MMM d, HH:mm"
+        results.stringValue = s.map { r in
+            let ri = r["ri"] as? Float ?? -90, ro = r["ro"] as? Float ?? -90, vi = r["vi"] as? Float ?? -90, vo = r["vo"] as? Float ?? -90
+            let when = df.string(from: Date(timeIntervalSince1970: r["at"] as? Double ?? 0))
+            let mode = (r["den"] as? Bool ?? true) ? ((r["strong"] as? Bool ?? false) ? "strong" : "normal") : "no denoise"
+            let voice = vi > -90 && vo > -90 ? String(format: " · voice over room %.0f → %.0f dB", vi - ri, vo - ro) : ""
+            return String(format: "%@ · %@ · %@\n   room %.0f → %.0f dB (−%.0f dB)", r["mic"] as? String ?? "?", when, mode, ri, ro, ri - ro) + voice
+        }.joined(separator: "\n")
+    }
+}
+
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+    override func draw(_ r: NSRect) { C.bg.setFill(); r.fill() }
+}
+
 // MARK: - Menu bar
 
 final class App: NSObject, NSApplicationDelegate {
@@ -358,6 +806,7 @@ final class App: NSObject, NSApplicationDelegate {
     let mic: CleanMic
     var meterTimer: Timer?
     var restartWork: DispatchWorkItem?
+    lazy var meterWin: MeterWindow = { let w = MeterWindow(mic); w.onChange = { [weak self] in self?.redraw() }; return w }()
 
     init(tone: Bool) { mic = CleanMic(tone: tone) }
 
@@ -376,6 +825,21 @@ final class App: NSObject, NSApplicationDelegate {
         var addr2 = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr2, DispatchQueue.main) { [weak self] _, _ in self?.restartSoon() }
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in self?.restartSoon() }
+        if CommandLine.arguments.contains("--meter") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.meterWin.show() } }
+        // Test aid: --snapshot <file.png> saves the meter window after 15 s (SNAP_SECONDS) and quits.
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            let path = CommandLine.arguments[i + 1]
+            let wait = Double(ProcessInfo.processInfo.environment["SNAP_SECONDS"] ?? "") ?? 15
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                if let v = self.meterWin.win.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                    v.cacheDisplay(in: v.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                }
+                let (ri, ro, vi, vo) = self.mic.meter.averages()
+                print(String(format: "room %.1f -> %.1f, voice %.1f -> %.1f", ri, ro, vi, vo))
+                self.mic.stop(); exit(0)
+            }
+        }
         meterTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.redraw() }
         redraw()
     }
@@ -383,7 +847,11 @@ final class App: NSObject, NSApplicationDelegate {
     func restartSoon() {
         guard mic.running || !mic.problem.isEmpty else { return }
         restartWork?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.mic.start() }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            if self.mic.healthy { return }
+            self.mic.start()
+        }
         restartWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
     }
@@ -403,6 +871,8 @@ final class App: NSObject, NSApplicationDelegate {
             line(mic.problem.isEmpty ? "Off" : mic.problem)
         }
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Live meter…", action: #selector(openMeter), keyEquivalent: "m").target = self
+        if mic.sendRaw { line("Sending the raw mic (compare mode)") }
         menu.addItem(withTitle: mic.running ? "Turn off" : "Turn on", action: #selector(toggle), keyEquivalent: "").target = self
         let d = menu.addItem(withTitle: "Remove steady noise (engines, fans)", action: #selector(denToggle), keyEquivalent: "")
         d.target = self; d.state = mic.denoiseOn ? .on : .off
@@ -415,20 +885,11 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @objc func toggle() { mic.running ? mic.stop() : mic.start() }
+    @objc func openMeter() { meterWin.show() }
     @objc func denToggle() { mic.denoiseOn.toggle(); redraw() }
     @objc func strongToggle() { mic.strong.toggle(); redraw() }
     @objc func gateToggle() { mic.gate.on.toggle(); redraw() }
     @objc func quit() { mic.stop(); NSApp.terminate(nil) }
-}
-
-extension AVCaptureDevice.MicrophoneMode {
-    var label: String {
-        switch self {
-        case .voiceIsolation: return "Voice Isolation"
-        case .wideSpectrum: return "Wide Spectrum"
-        default: return "Standard"
-        }
-    }
 }
 
 let args = CommandLine.arguments
