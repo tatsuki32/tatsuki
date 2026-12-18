@@ -15,3 +15,5 @@ security add-generic-password -U -s tatsuki-desk-claude -a oauth -w
 echo
 python3 claude_max.py status
 python3 claude_max.py test
+# the running Desk loaded its modules before this; start it again so every Claude call goes through Max
+launchctl kickstart -k "gui/$(id -u)/com.tatsuki.desk.server" && echo "Desk restarted: Claude now runs on Max."
