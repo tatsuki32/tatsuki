@@ -7,9 +7,13 @@ moment this module also saves a note draft of it. The note is a trailer (予告�
 the blog; the cover is cut to note's 1280x670. One draft per post, ever (desk/data/blog/admin/note.json keeps
 slug -> note id). `trailer <slug>` rewrites an existing note (draft or published) to the trailer form.
 
-When the blog post goes live, the owner gets a Mac notification and a Telegram message with the note editor's link,
-so publishing on note is one press of 投稿する. Desk does not press it: note has no public API for publishing, and
-note's own scheduled posting (予約投稿) needs note premium. (2026-12-11)
+When the blog post is live, Desk publishes the trailer on note itself (Tatsuki's decision, 2026-12-19: "君が送って")
+and then tells the owner once on the Mac and Telegram, with the note link. `watch` (4747 only, every 30 minutes)
+compares the live blog posts from START on with note.json, so a post published any way (the admin page, or
+`blog.py deploy` from the Mac) gets its note: draft if missing, then publish. Before publishing it checks that the
+blog page answers 200 and that the note text is a trailer (short, with the blog link). note's publishing call is
+not public (note_post.publish); when it fails, the note stays a draft, the reason goes to note.json and the owner
+is told once. BLOGADMIN_NOTE=0 stops all of it.
 
 A failure here never stops the blog post: it is written to note.json as `error` and the blog goes on.
 
@@ -17,6 +21,7 @@ A failure here never stops the blog post: it is written to note.json as `error` 
   python3 desk/blog_note.py trailer <slug>    rewrite that post's note to the trailer form (saved as a draft
                                               revision; a published note changes only when 更新する is pressed)
   python3 desk/blog_note.py link <slug> <note key>   remember a draft made by hand
+  python3 desk/blog_note.py sweep             do now what watch does (make and publish the missing notes)
   python3 desk/blog_note.py status
 """
 import html
@@ -30,6 +35,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blog  # noqa: E402
 
 STATE = os.path.join(blog.DATA, "admin", "note.json")
+START = "2026-12-11"  # posts before this came from note (or were moved from it) and get no trailer
+EVERY = 1800
 EDIT = "https://editor.note.com/notes/{key}/edit/"
 
 
@@ -256,26 +263,22 @@ def ensure(slug, np=None):
         return None
 
 
-def message(slug, title):
-    rec = _load().get(slug) or {}
-    url = f"{blog.BASE}/blog/{slug}/"
-    if rec.get("key"):
-        return f"ブログに「{title}」を公開しました。\n{url}\n\nnote の下書きもできています。開いて「公開に進む」→「投稿する」を押してください。\n{rec['edit']}"
-    return f"ブログに「{title}」を公開しました。\n{url}\n\nnote の下書きは作れませんでした（{rec.get('error') or '理由不明'}）。"
-
-
-def published(slug, title, mac=None, tg=None):
-    """Tells the owner once that the blog post is live and the note draft waits. Never raises."""
-    s = _load()
-    rec = s.setdefault(slug, {})
-    if rec.get("told"):
+def _live(url):
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "tatsuki-desk"}), timeout=20) as r:
+            return r.status == 200
+    except (urllib.error.URLError, OSError):
         return False
-    text = message(slug, title)
+
+
+def _tell(text, mac=None, tg=None):
     try:
         if mac is None:
             import notify
             mac = notify.show_mac
-        mac({"title": "Tany Blog: published", "body": "note の下書きを公開してください" if rec.get("key") else title, "tier": "now"})
+        mac({"title": "note", "body": text.split("\n")[0][:120], "tier": "now"})
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -285,10 +288,85 @@ def published(slug, title, mac=None, tg=None):
         tg(text)
     except Exception:  # noqa: BLE001
         pass
+
+
+def is_trailer(htmlbody, url):
+    """The last check before anything goes public on note: short, and points to the blog post."""
+    plain = re.sub(r"<[^>]+>", "", htmlbody or "")
+    return url in (htmlbody or "") and "続きはブログで" in plain and len(plain) < TEASER_MAX * 4
+
+
+def publish(slug, title="", np=None, mac=None, tg=None, live=None):
+    """Publishes the post's note trailer (making the draft first if there is none). Once per post. Returns the note
+    URL, or None when it could not (the reason is in note.json; the owner is told once)."""
+    if os.environ.get("BLOGADMIN_NOTE", "1") == "0":
+        return None
+    rec = _load().get(slug) or {}
+    if rec.get("posted"):
+        return rec["posted"]
+    if np is None:
+        import note_post as np  # noqa: N813
+    url = f"{blog.BASE}/blog/{slug}/"
+    title = title or slug
+    try:
+        if not (live or _live)(url):
+            raise RuntimeError("the blog page does not answer yet")
+        if not rec.get("key"):
+            rec = make(slug, np=np)
+        elif not rec.get("trailer") and rec.get("at", 0) < 1797670000000:
+            rec = trailer(slug, np=np)  # made before 2026-12-19 as the whole post
+        d = np.note_info(rec["key"], draft=True)
+        body = (d.get("note_draft") or {}).get("body") or d.get("body") or ""
+        if d.get("status") != "published" and not is_trailer(body, url):
+            raise RuntimeError("the note text is not a trailer; not published")
+        link = d.get("status") == "published" and f"https://note.com/{np.me()['urlname']}/n/{rec['key']}" or np.publish(rec["key"])
+    except Exception as e:  # noqa: BLE001 - the blog goes on whatever note does
+        reason = str(e)[:300]
+        s = _load()
+        r = s.setdefault(slug, {})
+        first = r.get("error") != reason
+        r["error"] = reason
+        _save(s)
+        if first:
+            _tell(f"note に「{title}」を出せませんでした（{reason}）。下書きのまま残っています。", mac, tg)
+        print(f"blog_note: {slug}: {reason}", flush=True)
+        return None
     s = _load()
-    s.setdefault(slug, {})["told"] = int(time.time() * 1000)
+    r = s.setdefault(slug, {})
+    r.update(posted=link, postedAt=int(time.time() * 1000), told=int(time.time() * 1000))
+    r.pop("error", None)
     _save(s)
-    return True
+    _tell(f"note に予告編を投稿しました：「{title}」\n{link}\n全文のブログ → {url}", mac, tg)
+    return link
+
+
+def published(slug, title, mac=None, tg=None):
+    """Called by blog_admin right after the blog post went live: the note trailer goes out now."""
+    return publish(slug, title, mac=mac, tg=tg)
+
+
+def pending():
+    """Live blog posts from START on whose note is not out yet."""
+    s = _load()
+    return [p for p in blog.posts() if str(p.get("date", "")) >= START and not (s.get(p["slug"]) or {}).get("posted")]
+
+
+def sweep(np=None, mac=None, tg=None, live=None):
+    return {p["slug"]: publish(p["slug"], p.get("title") or "", np=np, mac=mac, tg=tg, live=live) for p in pending()}
+
+
+def watch():
+    time.sleep(240)
+    last = {}
+    while True:
+        try:
+            for slug, link in sweep().items():
+                if link != last.get(slug):
+                    print("blog_note:", slug, link, flush=True)
+                last[slug] = link
+        except Exception as e:  # noqa: BLE001
+            print("blog_note:", e, flush=True)
+        time.sleep(EVERY)
 
 
 if __name__ == "__main__":
@@ -302,6 +380,8 @@ if __name__ == "__main__":
         s[a[1]] = {"id": 0, "key": a[2], "edit": EDIT.format(key=a[2]), "at": int(time.time() * 1000)}
         _save(s)
         print(json.dumps(s[a[1]], ensure_ascii=False))
+    elif a[:1] == ["sweep"]:
+        print(json.dumps(sweep(), ensure_ascii=False, indent=1))
     elif a[:1] == ["status"]:
         print(json.dumps(_load(), ensure_ascii=False, indent=1))
     else:

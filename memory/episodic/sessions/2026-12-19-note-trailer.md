@@ -11,3 +11,8 @@
 - `trailer <slug>`：前に作った note を同じ id に下書き保存で書き直す。id が 0 のものは note に聞く。
 - 既存3本を書き直した（下書き2本は反映済み、公開中の1本は下書きの版だけ）。
 - 試験：`python3 -m unittest desk.tests.test_blog_note`。
+
+## 2回目：note の投稿も Desk が
+- 本人の指示「投稿ボタンは君が送って」。`note_post.publish`（`PUT /api/v1/text_notes/<id>`、全部の欄＋`status: published`）を足し、休みの話とノイキャンの話を予告編で公開。外から3本とも「続きはブログで」と表紙を確認。
+- `blog_note.watch`（4747、30分ごと）：2026-12-11 以降の公開済み記事で `posted` のないものを、下書き→確かめ→投稿→通知。
+- 投稿の前の確かめ：ブログのページが 200、note の文が予告編（短い・リンクあり）。

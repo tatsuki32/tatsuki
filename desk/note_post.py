@@ -262,6 +262,46 @@ def save_draft(title, markdown, cover=None, pictures=(), note_id=None):
     return {"id": int(note_id), "key": key, "editUrl": f"https://editor.note.com/notes/{key}/edit/", "cover": covered}
 
 
+# ---------- publishing ----------
+
+def note_info(key, draft=False):
+    """note's own record of one article (status, id, body, name...)."""
+    _, v = _req("GET", f"{API}/v3/notes/{key}" + ("?draft=true&draft_reedit=false" if draft else ""))
+    return v.get("data") or {}
+
+
+def publish(key, hashtags=()):
+    """Publishes (or, for a published note, updates) the note with its saved draft text, free, no paywall. This is
+    the call note's own 投稿する / 更新する button makes: PUT /v1/text_notes/<id> with the whole article and
+    status "published". Returns the public URL after note says it is published, else raises."""
+    d = note_info(key, draft=True)
+    nid = d.get("id")
+    body = (d.get("note_draft") or {}).get("body") or d.get("body") or ""
+    name = (d.get("note_draft") or {}).get("name") or d.get("name") or ""
+    if not nid or not body.strip() or not name.strip():
+        raise NoteError("note did not give the draft to publish")
+    plain = re.sub(r"<[^>]+>", "", body)
+    keys = re.findall(r'<img[^>]+src="[^"]*/img/([^"/.]+)\.[a-z]+', body)
+    tags = [t if t.startswith("#") else "#" + t for t in hashtags if t and not re.search(r"[\s.]", t)][:10]
+    payload = {
+        "status": "published", "name": name[:100], "body": body, "free_body": body, "pay_body": "",
+        "separator": None, "price": 0, "body_length": len(html.unescape(plain)), "hashtags": tags,
+        "image_keys": keys, "index": False, "is_lead_form": False, "disable_comment": False,
+        "circle_permissions": [], "discount_campaigns": [], "exclude_from_creator_top": False,
+        "is_refund": False, "limited": False, "magazine_ids": [], "magazine_keys": [],
+        "lead_form": {"is_active": False, "consent_url": ""},
+        "line_add_friend": {"is_active": False, "keyword": "", "add_friend_url": ""},
+        "line_add_friend_access_token": "", "send_notifications_flag": True,
+        "slug": d.get("slug") or f"slug-{key}",
+    }
+    _req("PUT", f"{API}/v1/text_notes/{int(nid)}", payload, editor=True)
+    after = note_info(key)
+    if after.get("status") != "published":
+        raise NoteError(f"note did not publish it (status: {after.get('status') or 'unknown'})")
+    m = me()
+    return f"https://note.com/{m['urlname']}/n/{key}"
+
+
 def connect():
     print("1. Sign in to note in your browser (Chrome).")
     print("2. Open the developer tools (Option+Command+I) > Application > Cookies > https://note.com")

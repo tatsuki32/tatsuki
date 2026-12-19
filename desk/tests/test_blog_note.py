@@ -40,6 +40,14 @@ class FakeNote:
         self.eyecatch.append(nid)
         return True
 
+    def note_info(self, key, draft=False):
+        body = "".join(b["body"] for _, u, b in self.reqs if b and "draft_save" in u)
+        return {"id": 99, "status": getattr(self, "status", "draft"), "body": body}
+
+    def publish(self, key, hashtags=()):
+        self.published = key
+        return f"https://note.com/me/n/{key}"
+
 
 def write_post(slug="mui-ne"):
     os.makedirs(os.path.join(blog.POSTS, slug, "img"), exist_ok=True)
@@ -106,13 +114,39 @@ class T(unittest.TestCase):
         self.assertIsNone(blog_note.ensure("mui-ne", np=Bad()))
         self.assertIn("signed out", blog_note._load()["mui-ne"]["error"])
 
-    def test_published_once(self):
-        blog_note.make("mui-ne", np=FakeNote())
-        mac, tg = [], []
-        self.assertTrue(blog_note.published("mui-ne", "ムイネ", mac=mac.append, tg=tg.append))
-        self.assertIn("https://editor.note.com/notes/nabc/edit/", tg[0])
-        self.assertFalse(blog_note.published("mui-ne", "ムイネ", mac=mac.append, tg=tg.append))
+    def test_publish_once(self):
+        np, mac, tg = FakeNote(), [], []
+        link = blog_note.publish("mui-ne", "ムイネ", np=np, mac=mac.append, tg=tg.append, live=lambda u: True)
+        self.assertEqual(link, "https://note.com/me/n/nabc")
+        self.assertEqual(np.published, "nabc")
+        self.assertIn("https://note.com/me/n/nabc", tg[0])
+        np2 = FakeNote()
+        self.assertEqual(blog_note.publish("mui-ne", "ムイネ", np=np2, mac=mac.append, tg=tg.append, live=lambda u: True), link)
+        self.assertEqual(np2.reqs, [])  # never twice
         self.assertEqual(len(tg), 1)
+
+    def test_not_live_not_published(self):
+        np, tg = FakeNote(), []
+        self.assertIsNone(blog_note.publish("mui-ne", "ムイネ", np=np, mac=lambda n: None, tg=tg.append, live=lambda u: False))
+        self.assertFalse(hasattr(np, "published"))
+        self.assertIn("answer", blog_note._load()["mui-ne"]["error"])
+        blog_note.publish("mui-ne", "ムイネ", np=np, mac=lambda n: None, tg=tg.append, live=lambda u: False)
+        self.assertEqual(len(tg), 1)  # told once per reason
+
+    def test_never_publishes_the_whole_post(self):
+        class Whole(FakeNote):
+            def note_info(self, key, draft=False):
+                return {"id": 99, "status": "draft", "body": "<p>" + "あ" * 9000 + "</p>"}
+        np = Whole()
+        self.assertIsNone(blog_note.publish("mui-ne", "ムイネ", np=np, mac=lambda n: None, tg=lambda t: None, live=lambda u: True))
+        self.assertFalse(hasattr(np, "published"))
+
+    def test_off_switch(self):
+        os.environ["BLOGADMIN_NOTE"] = "0"
+        try:
+            self.assertIsNone(blog_note.publish("mui-ne", np=FakeNote(), live=lambda u: True))
+        finally:
+            del os.environ["BLOGADMIN_NOTE"]
 
 
 if __name__ == "__main__":
