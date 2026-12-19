@@ -96,3 +96,31 @@ class DraftPreview(unittest.TestCase):
                            env=env, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("preview", r.stderr + r.stdout)
+
+
+class Photos(unittest.TestCase):
+    def test_book_pages_split_by_day_and_nine(self):
+        a = {"photos": [{"date": "2026-01-01"}] * 11 + [{"date": "2026-01-02"}] * 2}
+        self.assertEqual([len(p) for p in blog._book_pages(a)], [9, 2, 2])
+
+    def test_screenshots_and_others_photos_stay_out(self):
+        import os, struct, tempfile
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "trip", "img"))
+
+        def png(name, w, h):
+            with open(os.path.join(root, "trip", "img", name), "wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\0" * 9)
+        png("1.png", 400, 300)   # a photo
+        png("2.png", 400, 900)   # a phone screenshot
+        png("3.png", 400, 300)   # someone else's photo
+        old = blog.POSTS
+        blog.POSTS = root
+        try:
+            p = {"slug": "trip", "title": "旅", "date": "2026-01-05", "when": "2024年5月", "place": "ベトナム・フエ", "_genres": [],
+                 "body": '![海](img/1.png)\n\n![](img/2.png)\n\n![橋](img/3.png "写真：だれか")\n\n![](https://example.com/x.jpg)'}
+            got = blog.blog_photos([p])
+        finally:
+            blog.POSTS = old
+        self.assertEqual([x["src"] for x in got], ["/blog/trip/img/1.png"])
+        self.assertEqual((got[0]["year"], got[0]["country"]), ("2024", "ベトナム"))

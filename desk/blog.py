@@ -8,7 +8,8 @@ It never deploys by itself: `deploy` runs `npx wrangler deploy` only when the pe
 
   python3 desk/blog.py import-note <note key> <slug>   one note article -> posts/<slug>.md and its pictures
   python3 desk/blog.py new <slug> [題]                 a new post to write (a draft until "draft:" is removed)
-  python3 desk/blog.py build                           all posts -> public/blog/
+  python3 desk/blog.py album <id> [写真のフォルダ] [題]   a new photo book (albums/<id>/, a draft until "draft" is removed)
+  python3 desk/blog.py build                           all posts -> public/blog/ (and /blog/photos/, /blog/albums/)
   python3 desk/blog.py status
   python3 desk/blog.py deploy                          (asks nothing: run it only after the person said yes)
 
@@ -579,7 +580,7 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
         langs = dict(_HOMES)
     nav = (f'<nav><a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("nav_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a class="hide-s" href="/blog/chat/">{e(T("nav_consult"))}</a>{lang_picker(langs)}</nav>')
     menu = (f'<details class="burger"><summary aria-label="Menu"><span></span><span></span><span></span></summary><nav aria-label="Menu">'
-            f'<a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("menu_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a href="/blog/works/">{e(T("menu_works"))}</a><a href="/blog/free/">{e(T("menu_free"))}</a>'
+            f'<a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("menu_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a href="/blog/photos/">{e(T("menu_photos"))}</a><a href="/blog/works/">{e(T("menu_works"))}</a><a href="/blog/free/">{e(T("menu_free"))}</a>'
             f'<a href="/blog/letter/">{e(T("menu_letter"))}</a><a href="/blog/chat/">{e(T("menu_consult"))}</a>{family_links()}<a href="#top" data-up>{e(T("menu_up"))}</a></nav></details>')
     alt_links = ""
     if alts and len(alts) > 1:
@@ -870,6 +871,7 @@ def isles():
 <a data-isle="about" href="/blog/about/"><b>たつきの家</b><small>プロフィール</small></a>
 <a data-isle="chat" href="/blog/chat/"><b>相談の島</b><small>旅の無料相談</small></a>
 <a data-isle="letter" href="/blog/letter/"><b>メルマガ</b><small>週に1回の手紙</small></a>
+<a data-isle="photos" href="/blog/photos/"><b>写真の島</b><small>写真とフォトブック</small></a>
 <a data-isle="works" href="/blog/works/"><b>アジト</b><small>作ったもの</small></a>
 <a data-isle="free" href="/blog/free/"><b>道具箱</b><small>無料の資料・道具</small></a>
 <a data-isle="made" href="https://tany.im/"><b>会社</b><small>Tany</small></a>
@@ -1224,6 +1226,301 @@ def _company_list(all_posts):
             f.write(src)
 
 
+# ---------- photos and photo books (2026-12-19) ----------
+# /blog/photos/: every photo of his own in the posts and the photo books, filtered by year, genre and place; a tap
+# opens it large, swipe to the next, a link to the post, save and share. /blog/albums/: photo books he picks by hand.
+# One folder per book: albums/<id>/ with the photos and album.json (title, date, place, kind, note, cover, draft,
+# photos: [{file, date, place, cap}]). Without a photos list every picture in the folder is used, in the order taken.
+ALBUMS = os.path.join(DATA, "albums")      # not in the public repo
+ALBUM_KINDS = {"travel": "旅", "daily": "日常", "event": "イベント", "people": "人", "food": "ごはん", "nature": "自然"}
+PER_PAGE = 9
+PHOTO_EXT = (".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp")
+WEEK_JA = "月火水木金土日"
+
+
+def _year_of(p):
+    m = re.search(r"(20\d\d)", p.get("when") or "")
+    return m.group(1) if m else p["date"][:4]
+
+
+def _country(place):
+    return re.split(r"[・、,，（(　 /]", place or "")[0].strip()
+
+
+def _size(path):
+    """(width, height) of a JPEG or PNG, read from its header; (0, 0) when unknown."""
+    with open(path, "rb") as f:
+        d = f.read(512 * 1024)
+    if d[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", d[16:24])
+    i = 2
+    while d[:2] == b"\xff\xd8" and i < len(d) - 9:
+        if d[i] != 0xFF:
+            break
+        m, n = d[i + 1], struct.unpack(">H", d[i + 2:i + 4])[0]
+        if m in (0xC0, 0xC1, 0xC2):
+            h, w = struct.unpack(">HH", d[i + 5:i + 9])
+            return w, h
+        i += 2 + n
+    return 0, 0
+
+
+def _screenshot(path):
+    """A phone screenshot (very tall) or a cut-out strip (very wide) is not a photo: the gallery leaves it out."""
+    w, h = _size(path)
+    return bool(w and h) and (h / w > 1.85 or w / h > 2.6)
+
+
+PHOTOS_HIDE = os.path.join(DATA, "photos-hide.json")  # ["<slug>/img/3.jpg", "<slug>"...]: kept out of the gallery by hand
+
+
+def blog_photos(all_posts):
+    """Every photo of his own in the posts, newest post first. A picture credited to someone else (a third part in
+    ![cap](src "credit"), or the cover named by image_credit) is not his and stays out."""
+    out = []
+    hide = set(json.load(open(PHOTOS_HIDE, encoding="utf-8"))) if os.path.exists(PHOTOS_HIDE) else set()
+    for p in all_posts:
+        seen = set()
+        if p["slug"] in hide or p.get("gallery", "").lower() in ("no", "false"):
+            continue
+        for m in re.finditer(r'^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$', p["body"], flags=re.M):
+            cap, src, credit = m.group(1).strip(), m.group(2), m.group(3)
+            if credit or src.startswith("http") or src in seen or (p.get("image_credit") and src == p.get("image")):
+                continue
+            path = os.path.join(POSTS, p["slug"], src)
+            if not os.path.exists(path) or f"{p['slug']}/{src}" in hide or _screenshot(path):
+                continue
+            seen.add(src)
+            out.append({"src": f"/blog/{p['slug']}/{src}", "cap": cap, "href": f"/blog/{p['slug']}/", "from": p["title"],
+                        "kind": "post", "year": _year_of(p), "place": p.get("place", ""), "country": _country(p.get("place")),
+                        "genres": [g for g in (p.get("_genres") or []) if g in GENRE_NAME]})
+    return out
+
+
+def _taken(path):
+    """When a photo was taken (YYYY-MM-DD), from its own data; the file date when it has none."""
+    r = subprocess.run(["sips", "-g", "creation", path], capture_output=True, text=True)
+    m = re.search(r"creation:\s*(\d{4})[:\-](\d\d)[:\-](\d\d)(?:\s+(\d\d:\d\d:\d\d))?", r.stdout or "")
+    if m:
+        return f"{m.group(1)}-{m.group(2)}-{m.group(3)}", m.group(4) or ""
+    t = datetime.fromtimestamp(os.path.getmtime(path))
+    return f"{t:%Y-%m-%d}", f"{t:%H:%M:%S}"
+
+
+def _web(src, out, size):
+    """A photo -> an upright JPEG at most `size` px, with no location or other data. Done once; redone when the photo changes."""
+    if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(src):
+        return True
+    from blog_admin import _TURN, _orientation  # the same turning as the admin page's photos
+    with open(src, "rb") as f:
+        turn = _TURN.get(_orientation(f.read(256 * 1024)), [])
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp = out + ".tmp.jpg"  # next to the result: sips cannot always write to the system's temp folder
+    r = subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", str(size), *turn, src, "--out", tmp], capture_output=True, text=True)
+    if r.returncode or not os.path.exists(tmp):
+        print(f"  skipped {src}: could not read it")
+        return False
+    data = strip_meta(open(tmp, "rb").read())
+    os.remove(tmp)
+    if data[:2] != b"\xff\xd8":
+        return False
+    with open(out, "wb") as f:
+        f.write(data)
+    return True
+
+
+def albums():
+    """The photo books, newest first. Each photo gets a big (1600 px) and a small (640 px) copy in <book>/.web/."""
+    out = []
+    if not os.path.isdir(ALBUMS):
+        return out
+    for aid in sorted(os.listdir(ALBUMS)):
+        d = os.path.join(ALBUMS, aid)
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", aid) or not os.path.isdir(d):
+            continue
+        meta = {}
+        if os.path.exists(os.path.join(d, "album.json")):
+            meta = json.load(open(os.path.join(d, "album.json"), encoding="utf-8"))
+        if meta.get("hide") or (meta.get("draft") and not os.environ.get("BLOG_DRAFTS")):
+            continue
+        listed = meta.get("photos") or [{"file": n} for n in os.listdir(d) if n.lower().endswith(PHOTO_EXT) and not n.startswith(".")]
+        photos = []
+        for ph in listed:
+            src = os.path.join(d, ph.get("file", ""))
+            if not ph.get("file") or not os.path.isfile(src):
+                continue
+            day, clock = _taken(src)
+            base = re.sub(r"[^A-Za-z0-9_-]", "-", os.path.splitext(ph["file"])[0])
+            big, small = os.path.join(d, ".web", base + ".jpg"), os.path.join(d, ".web", base + "-s.jpg")
+            if not (_web(src, big, 1600) and _web(src, small, 640)):
+                continue
+            photos.append({"file": ph["file"], "web": base, "date": ph.get("date") or day, "clock": clock,
+                           "place": ph.get("place") or meta.get("place", ""), "cap": ph.get("cap", "")})
+        if not meta.get("photos"):
+            photos.sort(key=lambda x: (x["date"], x["clock"], x["file"]))
+        if not photos:
+            continue
+        days = sorted({x["date"] for x in photos})
+        cover = next((x for x in photos if x["file"] == meta.get("cover")), photos[0])
+        out.append({"id": aid, "dir": d, "title": meta.get("title") or aid, "note": meta.get("note", ""),
+                    "place": meta.get("place", ""), "kind": meta.get("kind", ""), "photos": photos, "cover": cover,
+                    "start": meta.get("date") or days[0], "end": days[-1], "year": (meta.get("date") or days[0])[:4]})
+    out.sort(key=lambda a: a["start"], reverse=True)
+    return out
+
+
+def _js(v):
+    return json.dumps(v, ensure_ascii=False).replace("</", "<\\/")
+
+
+def _dot(d):
+    return d.replace("-", ".")
+
+
+def _day_ja(d):
+    try:
+        return f"{_dot(d)}（{WEEK_JA[date.fromisoformat(d).weekday()]}）"
+    except ValueError:
+        return _dot(d)
+
+
+def _span(a):
+    return _dot(a["start"]) if a["start"] == a["end"] else f"{_dot(a['start'])} – {_dot(a['end'])[5 if a['start'][:4] == a['end'][:4] else 0:]}"
+
+
+def album_photos(books):
+    out = []
+    for a in books:
+        for x in a["photos"]:
+            out.append({"src": f"/blog/albums/{a['id']}/{x['web']}.jpg", "small": f"/blog/albums/{a['id']}/{x['web']}-s.jpg",
+                        "cap": x["cap"], "href": f"/blog/albums/{a['id']}/", "from": a["title"], "kind": "album",
+                        "year": x["date"][:4], "place": x["place"], "country": _country(x["place"]),
+                        "genres": [], "date": x["date"]})
+    return out
+
+
+def _chips(name, label, counts, names=None):
+    if not counts:
+        return ""
+    b = f'<div class="ph-chips" role="group" aria-label="{e(label)}" data-f="{name}"><span class="ph-lab">{e(label)}</span><button type="button" aria-pressed="true" data-v="">すべて</button>'
+    for k, n in counts:
+        b += f'<button type="button" aria-pressed="false" data-v="{e(k)}">{e((names or {}).get(k, k))} <small>{n}</small></button>'
+    return b + "</div>"
+
+
+def _count(vals):
+    c = {}
+    for v in vals:
+        if v:
+            c[v] = c.get(v, 0) + 1
+    return sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def photos_page(items, books):
+    years = sorted(_count(x["year"] for x in items), reverse=True)
+    genres = _count(g for x in items for g in x["genres"])
+    places = _count(x["country"] for x in items)[:12]
+    cells = []
+    for i, x in enumerate(items):
+        cells.append(f'<li data-year="{e(x["year"])}" data-place="{e(x["country"])}" data-genre="{e(" ".join(x["genres"]))}" data-kind="{x["kind"]}">'
+                     f'<a href="{e(x["src"])}" data-lb="{i}"><img src="{e(x.get("small") or x["src"])}" alt="{e(x["cap"] or x["from"])}" loading="lazy" decoding="async"></a></li>')
+    data = [{"src": x["src"], "cap": x["cap"], "href": x["href"], "from": x["from"], "kind": x["kind"],
+             "meta": " · ".join(v for v in (x["place"], _dot(x["date"]) if x.get("date") and x["kind"] == "album" else x["year"]) if v)} for x in items]
+    shelf = f'<p class="ph-books"><a class="btn-ink" href="/blog/albums/">フォトブックを開く（{len(books)}冊）</a></p>' if books else ""
+    main = f"""<main class="wrap"><header class="article-head"><h1 class="art-h1">写真</h1>
+<p class="lead">記事に載せた写真と、フォトブックの写真を全部ここに並べています。年や場所で絞って、押すと大きく見られます。気になった写真から、その記事にも飛べます。</p></header>
+{shelf}
+<section class="ph-filter" aria-label="写真を絞る">{_chips("year", "年", years)}{_chips("place", "場所", places)}{_chips("genre", "ジャンル", genres, GENRE_NAME)}</section>
+<p class="ph-count" aria-live="polite"><b id="ph-n">{len(items)}</b> 枚</p>
+<ul class="ph-grid" id="ph-grid">{"".join(cells)}</ul>
+<script id="ph-data" type="application/json">{_js(data)}</script>
+</main>"""
+    return shell("写真", main, desc=f"三橋龍起が旅とノマド生活で撮った写真 {len(items)} 枚。年・場所・ジャンルで見られます。", url="/blog/photos/", scripts=("deco.js", "ui.js", "photos.js"))
+
+
+def _book_pages(a):
+    """Pages of at most 9 photos; a new day starts a new page, so each page carries one date and place."""
+    pages, cur = [], []
+    for x in a["photos"]:
+        if cur and (x["date"] != cur[0]["date"] or len(cur) == PER_PAGE):
+            pages.append(cur)
+            cur = []
+        cur.append(x)
+    if cur:
+        pages.append(cur)
+    return pages
+
+
+def album_page(a, i0):
+    """One photo book: a cover, then pages to swipe like paper, then the last page."""
+    pages = _book_pages(a)
+    lb, n, html_pages = [], 0, []
+    for k, pg in enumerate(pages, 1):
+        places = _count(x["place"] for x in pg)
+        where = places[0][0] if places else ""
+        cells = ""
+        for x in pg:
+            lb.append({"src": f"/blog/albums/{a['id']}/{x['web']}.jpg", "cap": x["cap"], "href": "", "from": a["title"], "kind": "album",
+                       "meta": " · ".join(v for v in (x["place"], _day_ja(x["date"])) if v)})
+            cap = f'<figcaption>{e(x["cap"])}</figcaption>' if x["cap"] else ""
+            cells += f'<figure><a href="{x["web"]}.jpg" data-lb="{n}"><img src="{x["web"]}-s.jpg" alt="{e(x["cap"] or a["title"])}" loading="eager" decoding="async"></a>{cap}</figure>'
+            n += 1
+        html_pages.append(f'<section class="bk-page" aria-label="{k}ページ"><header class="bk-date"><b>{e(_day_ja(pg[0]["date"]))}</b><span>{e(where)}</span></header>'
+                          f'<div class="bk-photos n{len(pg)}">{cells}</div><footer class="bk-no">{k}</footer></section>')
+    kind = ALBUM_KINDS.get(a["kind"], "")
+    cover = (f'<section class="bk-page bk-cover" aria-label="表紙"><img src="{a["cover"]["web"]}.jpg" alt="" decoding="async">'
+             f'<div class="bk-title"><p>{e(kind)}{" · " if kind else ""}{e(_span(a))}</p><h1>{e(a["title"])}</h1>'
+             f'<p>{e(a["place"])}{" · " if a["place"] else ""}{len(a["photos"])}枚</p></div></section>')
+    note = f'<p class="bk-note">{e(a["note"])}</p>' if a["note"] else ""
+    end = (f'<section class="bk-page bk-end" aria-label="おわり"><div><p class="bk-fin">おわり</p>{note}'
+           f'<p><a class="btn-ink" href="/blog/albums/">ほかのアルバム</a></p><p><a href="/blog/photos/">写真の一覧へ</a></p></div></section>')
+    main = f"""<main class="wrap book-wrap">
+<div class="book" id="book" tabindex="0" aria-roledescription="フォトブック" aria-label="{e(a['title'])}">
+<div class="bk-pages" id="bk-pages">{cover}{"".join(html_pages)}{end}</div></div>
+<nav class="bk-nav" aria-label="ページ"><button type="button" data-bk="-1" aria-label="前のページ">‹</button><span id="bk-at">表紙</span><button type="button" data-bk="1" aria-label="次のページ">›</button></nav>
+<p class="bk-hint">左右にスワイプしてめくります。写真を押すと大きく見られます。</p>
+<script id="ph-data" type="application/json">{_js(lb)}</script>
+</main>"""
+    return shell(a["title"], main, desc=f"{a['title']}（{_span(a)}{'、' + a['place'] if a['place'] else ''}）。三橋龍起のフォトブック、{len(a['photos'])}枚。",
+                 url=f"/blog/albums/{a['id']}/", image=f"{BASE}/blog/albums/{a['id']}/{a['cover']['web']}.jpg", body_class="bookbody",
+                 scripts=("deco.js", "ui.js", "photos.js"))
+
+
+def albums_page(books):
+    years = sorted(_count(a["year"] for a in books), reverse=True)
+    kinds = _count(a["kind"] for a in books)
+    cards = "".join(
+        f'<li data-year="{e(a["year"])}" data-kind="{e(a["kind"])}"><a class="shelf-book" href="/blog/albums/{a["id"]}/">'
+        f'<span class="sb-cover"><img src="/blog/albums/{a["id"]}/{a["cover"]["web"]}-s.jpg" alt="" loading="lazy" decoding="async"></span>'
+        f'<span class="sb-body"><small>{e(ALBUM_KINDS.get(a["kind"], ""))}{" · " if a["kind"] in ALBUM_KINDS else ""}{e(_span(a))}</small><b>{e(a["title"])}</b>'
+        f'<small>{e(a["place"])}{" · " if a["place"] else ""}{len(a["photos"])}枚</small></span></a></li>' for a in books)
+    main = f"""<main class="wrap"><header class="article-head"><h1 class="art-h1">フォトブック</h1>
+<p class="lead">撮った写真から選んだものを、1冊ずつアルバムにしています。日付と場所ごとにページが分かれていて、スワイプでめくれます。</p></header>
+<section class="ph-filter" aria-label="アルバムを絞る">{_chips("year", "年", years)}{_chips("kind", "種類", kinds, ALBUM_KINDS)}</section>
+<ul class="shelf" id="ph-grid">{cards or "<li class='shelf-empty'>最初の1冊を準備中です。</li>"}</ul>
+<p><a href="/blog/photos/">写真の一覧へ</a></p>
+</main>"""
+    return shell("フォトブック", main, desc="三橋龍起が旅と日常の写真から選んだフォトブック。年と種類で見られます。", url="/blog/albums/", scripts=("deco.js", "ui.js", "photos.js"))
+
+
+def build_photos(all_posts):
+    """Writes /blog/photos/ and /blog/albums/ (after the posts, whose pictures are already copied). Returns their URLs."""
+    books = albums()
+    for a in books:
+        dst = os.path.join(OUT, "albums", a["id"])
+        os.makedirs(dst, exist_ok=True)
+        for x in a["photos"]:
+            for suf in ("", "-s"):
+                shutil.copy2(os.path.join(a["dir"], ".web", x["web"] + suf + ".jpg"), os.path.join(dst, x["web"] + suf + ".jpg"))
+        _write(f"albums/{a['id']}/index.html", album_page(a, 0))
+    items = album_photos(books) + blog_photos(all_posts)
+    _write("photos/index.html", photos_page(items, books))
+    _write("albums/index.html", albums_page(books))
+    today = f"{date.today():%Y-%m-%d}"
+    return [("/blog/photos/", today), ("/blog/albums/", today)] + [(f"/blog/albums/{a['id']}/", a["end"]) for a in books], len(items), len(books)
+
+
+
 def build():
     if not os.path.isdir(PUBLIC):
         raise SystemExit(f"No site folder at {PUBLIC}")
@@ -1294,6 +1591,7 @@ def build():
     _write("free/index.html", free_page({p["slug"] for p in all_posts}))
     _write("chat/index.html", chat_page())
     _write("chat/thanks/index.html", chat_thanks())
+    photo_urls, n_photos, n_books = build_photos(all_posts)
     lang_urls = []
     for lang, ps in trans.items():
         set_lang(lang)
@@ -1311,14 +1609,14 @@ def build():
     urls += [(f"/blog/tags/{tag_slug(t)}/", today) for t, _ in counts]
     urls += [(f"/blog/genre/{g}/", today) for g, _ in idx["genres"]]
     urls += [(f"/blog/year/{y}/", today) for y, _ in idx["years"]]
-    _sitemap(urls + lang_urls)
+    _sitemap(urls + photo_urls + lang_urls)
     _company_list(all_posts)
     try:  # tany.im's own pages in the other languages show the new posts too
         import tany_i18n
         tany_i18n.build(quiet=True)
     except Exception as ex:
         print(f"tany.im languages skipped: {ex}")
-    print(f"built {len(all_posts)} posts, {len(idx['genres'])} genres ({', '.join(f'{GENRE_NAME[g]} {n}' for g, n in idx['genres'])}), {len(counts)} tags, languages: {', '.join(f'{l}({len(ps)})' for l, ps in trans.items()) or 'ja only'} -> {OUT}")
+    print(f"built {len(all_posts)} posts, {n_photos} photos, {n_books} photo books, {len(idx['genres'])} genres ({', '.join(f'{GENRE_NAME[g]} {n}' for g, n in idx['genres'])}), {len(counts)} tags, languages: {', '.join(f'{l}({len(ps)})' for l, ps in trans.items()) or 'ja only'} -> {OUT}")
     for p in all_posts:
         print(f"  {p['slug']}: [{', '.join(GENRE_NAME[g] for g in p['_genres'])}] {', '.join(tags_of[p['slug']])}")
 
@@ -1380,6 +1678,25 @@ def new_post(slug, title=""):
     print("書けたら draft: yes の行を消して、python3 desk/blog.py build で http://localhost:4765/blog/ に出ます。")
 
 
+def new_album(aid, src="", title=""):
+    """A new photo book: albums/<aid>/ with the photos copied from `src` (a folder, optional) and an album.json to
+    fill in. It stays a draft (only the preview site shows it) until "draft" is removed."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", aid):
+        raise SystemExit("アルバムの名前は英小文字・数字・- だけ（例: 2026-12-hcmc）")
+    d = os.path.join(ALBUMS, aid)
+    os.makedirs(d, exist_ok=True)
+    n = 0
+    if src:
+        for name in sorted(os.listdir(src)):
+            if name.lower().endswith(PHOTO_EXT) and not name.startswith("."):
+                shutil.copy2(os.path.join(src, name), os.path.join(d, name))
+                n += 1
+    path = os.path.join(d, "album.json")
+    if not os.path.exists(path):
+        json.dump({"title": title or aid, "place": "", "kind": "travel", "note": "", "cover": "", "draft": True}, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"{d}: 写真 {n} 枚。album.json に題・場所・種類（{', '.join(ALBUM_KINDS)}）を書いて、出すときは draft を消します。")
+
+
 def status():
     for p in posts():
         print(p.get("date"), p["slug"], read_min(p["body"]), "min", "|", ", ".join(auto_tags(p)))
@@ -1391,12 +1708,14 @@ def deploy():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("import-note", "new", "build", "status", "deploy"):
+    if not a or a[0] not in ("import-note", "new", "album", "build", "status", "deploy"):
         print(__doc__)
         sys.exit(1)
     if a[0] == "import-note":
         import_note(a[1], a[2], force="--force" in a)
     elif a[0] == "new":
         new_post(a[1], " ".join(a[2:]))
+    elif a[0] == "album":
+        new_album(a[1], a[2] if len(a) > 2 else "", " ".join(a[3:]))
     else:
         {"build": build, "status": status, "deploy": deploy}[a[0]]()
