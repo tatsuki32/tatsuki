@@ -14,6 +14,7 @@ what it shows. Every month becomes a photo book whose pages are the days.
     .web/<id>.jpg, <id>-s.jpg        the copies on the site: upright, no location or other data (1600 / 640 px)
 
   python3 desk/blog_gallery.py status        how many photos, how many still without words
+  python3 desk/blog_gallery.py orient [n]    Claude says which way is up for photos not checked yet ("rotate" in photos.json)
   python3 desk/blog_gallery.py describe [n]  Claude looks at up to n photos with no words yet (default 40) and writes
                                              a short title and one or two lines on what is in them
   python3 desk/blog.py build                 builds the pages with the rest of the blog (deploy only when he asks)
@@ -124,20 +125,80 @@ def scan(make_copies=True):
                 day, clock = blog._taken(path)
                 m.update({"date": day, "time": clock[:5]})
                 meta[rel], changed = m, True
-            pid = photo_id(rel)
+            turn = int(m.get("rotate") or 0) % 360
+            pid = photo_id(rel) + (f"r{turn}" if turn else "")
             big, small = os.path.join(WEB, pid + ".jpg"), os.path.join(WEB, pid + "-s.jpg")
-            if make_copies and not (blog._web(path, big, 1600) and blog._web(path, small, 640)):
+            if make_copies and not (_copy(path, big, 1600, turn) and _copy(path, small, 640, turn)):
                 continue
             if blog._screenshot(big if os.path.exists(big) else path):
                 continue
             place = m.get("place") or folder_place(rel) or date_place(m["date"], places)
             out.append({"rel": rel, "id": pid, "path": path, "big": big, "small": small, "date": m["date"], "time": m.get("time", ""),
                         "place": place, "country": blog._country(place), "title": m.get("title", ""), "cap": m.get("cap", ""),
-                        "scene": m.get("scene", ""), "by": m.get("by", ""), "hint": m.get("hint", "")})
+                        "scene": m.get("scene", ""), "by": m.get("by", ""), "hint": m.get("hint", ""), "rotate": m.get("rotate")})
     if changed:
         _save_meta(meta)
     out.sort(key=lambda x: (x["date"], x["time"], x["rel"]))
     return out
+
+
+def _copy(src, out, size, turn):
+    """The web copy, turned `turn` degrees clockwise when the camera was held sideways (photos.json "rotate")."""
+    if not blog._web(src, out, size):
+        return False
+    if turn and not os.path.exists(out + ".turned"):
+        r = subprocess.run(["sips", "-r", str(turn), out], capture_output=True, text=True)
+        if r.returncode:
+            return False
+        open(out + ".turned", "w").close()
+    return True
+
+
+# ---------- which way is up (the small camera writes no orientation) ----------
+
+TURN_SYSTEM = """You look at one photo from a small toy camera that writes no orientation, so some photos are sideways or upside down.
+Say how many degrees the picture must be turned clockwise so that it looks upright (sky up, people standing, text readable).
+The camera prints an orange date in a corner of its own frame: ignore it, it says nothing about which way is up."""
+TURN_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["turn"],
+               "properties": {"turn": {"type": "integer", "enum": [0, 90, 180, 270]}}}
+
+
+def _call(system, schema, b64, text, max_tokens=2000):
+    body = {"model": MODEL, "max_tokens": max_tokens, "system": system,
+            "output_config": {"format": {"type": "json_schema", "schema": schema}},
+            "messages": [{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b64}},
+                {"type": "text", "text": text}]}]}
+    req = urllib.request.Request("https://api.anthropic.com/v1/messages", method="POST", data=json.dumps(body).encode(),
+                                 headers={"x-api-key": "max", "anthropic-version": "2023-06-01", "content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        res = json.loads(r.read())
+    return json.loads(next((b.get("text") for b in res.get("content", []) if b.get("type") == "text"), ""))
+
+
+def orient(n=400):
+    """Claude decides once per photo which way is up; a turned photo loses Claude's words so they are written again."""
+    meta, done = _load(META, {}), 0
+    for p in scan():
+        m = meta.get(p["rel"]) or {}
+        if "rotate" in m or done >= n:
+            continue
+        with open(p["small"], "rb") as f:
+            b64 = base64.b64encode(f.read()).decode()
+        try:
+            turn = int(_call(TURN_SYSTEM, TURN_SCHEMA, b64, "Which way is up?").get("turn", 0))
+        except Exception as err:  # noqa: BLE001
+            print(f"  {p['rel']}: {err}")
+            continue
+        m["rotate"] = turn
+        if turn and m.get("by") != "me":
+            for k in ("title", "cap", "scene", "by"):
+                m.pop(k, None)
+        meta[p["rel"]] = m
+        _save_meta(meta)
+        done += 1
+        print(f"  {p['rel']}: {turn}")
+    print(f"{done} photos checked.")
 
 
 # ---------- the words on each photo (Claude looks at it) ----------
@@ -149,6 +210,7 @@ Write in Japanese, in his casual spoken voice (〜だね、〜じゃん、めち
 - cap: one or two short sentences on what is in the picture and what kind of place it looks like. Say only what you can
   see, plus the date/place you were given. Do not invent names of shops, streets or people, or what he felt.
 - scene: 2 to 8 characters for the kind of place (例: 屋台街, 海辺, 山道, カフェ, 駅, 市場, 宿).
+The date and place are shown right next to your words, so do not start with them or repeat them; talk about the picture.
 If the photo is too dark or blurred to tell, say that plainly in cap."""
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["title", "cap", "scene"],
@@ -322,6 +384,8 @@ def build(out_dir):
 def main(argv):
     if not argv or argv[0] == "status":
         status()
+    elif argv[0] == "orient":
+        orient(int(argv[1]) if len(argv) > 1 else 400)
     elif argv[0] == "describe":
         describe(int(argv[1]) if len(argv) > 1 else 40)
     else:
