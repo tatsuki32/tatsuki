@@ -118,12 +118,22 @@ def _paths(slug):
     return os.path.join(blog.POSTS, slug + ".md"), os.path.join(blog.POSTS, slug)
 
 
+def _memo_credit(memo):
+    """The cover's credit rides in the draft's private memo as an "image_credit: ..." line, because the
+    Worker keeps only its own meta keys."""
+    m = re.search(r"^image_credit: (.+)$", memo or "", re.M)
+    return m.group(1).strip() if m else ""
+
+
 def _front(d, slot):
     m = d.get("meta") or {}
     day = datetime.fromtimestamp(slot / 1000, JST)
     lines = ["---", f"title: {d['title'].strip()}", f"slug: {d['slug']}", f"date: {day:%Y-%m-%d}", f"updated: {day:%Y-%m-%d}"]
     for k in ("place", "when", "cost", "days", "lead", "image"):
         lines.append(f"{k}: {(m.get(k) or '').strip()}")
+    credit = (m.get("image_credit") or "").strip() or _memo_credit(d.get("memo"))
+    if credit and (m.get("image") or "").strip():  # a free photo's author and license (2026-12-19)
+        lines.append(f"image_credit: {credit}")
     lines += [f"publish_at: {day.isoformat(timespec='minutes')}", f"admin: {d['id']}", "---"]
     return "\n".join(lines) + "\n"
 
@@ -468,10 +478,13 @@ def draft(md_path, photo_dir="", into=""):
     p = blog.read_post(md_path)
     body = p.pop("body")
     meta = {k: p.get(k, "") for k in ("place", "when", "cost", "days", "lead")}
+    memo = p.get("memo", "")
+    if p.get("image_credit"):
+        memo = (memo + "\n" if memo else "") + "image_credit: " + p["image_credit"]
     if into:
         r, did = {"slug": p.get("slug")}, into
     else:
-        r = api("POST", "drafts", {"title": p.get("title", ""), "slug": p.get("slug", ""), "body": "", "memo": p.get("memo", ""), "meta": meta})
+        r = api("POST", "drafts", {"title": p.get("title", ""), "slug": p.get("slug", ""), "body": "", "memo": memo, "meta": meta})
         did = r["id"]
     folder = photo_dir or os.path.join(os.path.dirname(os.path.abspath(md_path)), "img")
     names = {}

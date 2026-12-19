@@ -33,6 +33,17 @@ class Render(unittest.TestCase):
         self.assertNotIn("javascript:", body)
         self.assertIn("&lt;b&gt;", body)
 
+    def test_links_to_posts_not_yet_published_stay_text(self):
+        blog.LIVE = {"live-post"}
+        try:
+            out = blog._inline("[later](/blog/later-post/) [en](/blog/en/later-post/) [live](/blog/live-post/) [tag](/blog/tags/x/)", {})
+        finally:
+            blog.LIVE = None
+        self.assertIn('href="/blog/tags/x/"', out)
+        self.assertNotIn('href="/blog/later-post/"', out)
+        self.assertNotIn('href="/blog/en/later-post/"', out)
+        self.assertIn('href="/blog/live-post/"', out)
+
     def test_tags_from_words_and_hashtags(self):
         p = {"title": "ワーホリの話", "body": "お金 お金 お金。#農場"}
         tags = blog.auto_tags(p)

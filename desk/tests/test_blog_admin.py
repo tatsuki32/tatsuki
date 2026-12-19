@@ -118,3 +118,12 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MemoCredit(unittest.TestCase):
+    def test_cover_credit_comes_back_from_the_memo(self):
+        from desk import blog_admin as ba
+        front = ba._front({"title": "t", "slug": "s", "id": "x", "memo": "note\nimage_credit: Photo by A, CC BY 4.0", "meta": {"image": "img/a.jpg"}}, 1798000000000)
+        self.assertIn("image_credit: Photo by A, CC BY 4.0\n", front)
+        self.assertNotIn("image_credit", ba._front({"title": "t", "slug": "s", "id": "x", "memo": "", "meta": {}}, 1798000000000))
+

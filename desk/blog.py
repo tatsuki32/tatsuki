@@ -468,6 +468,13 @@ def read_min(md):
 
 # ---------- Markdown -> HTML ----------
 
+# the posts on the site in this build. A link to /blog/<slug>/ that is not one of them (a draft, or a post queued
+# for a later slot in the admin page) stays plain text until it is published, so no post points at a missing
+# page (2026-12-19). None outside a build: links are left alone.
+LIVE = None
+PAGES = {"about", "albums", "chat", "free", "letter", "photos", "posts", "works", "genre", "tags", "year", "assets", "admin", "feed.xml"}
+
+
 def _inline(s, notes):
     e = html.escape(s, quote=False)
     e = re.sub(r"\[\^(\d+)\]", lambda m: f'<sup><a href="#s{m.group(1)}">[{m.group(1)}]</a></sup>' if m.group(1) in notes else "", e)
@@ -475,6 +482,9 @@ def _inline(s, notes):
     def link(m):
         text, url = m.group(1), html.unescape(m.group(2)).strip()
         if not re.match(r"^(https?://|/|#|mailto:)", url):
+            return text
+        own = re.match(r"^/blog/(?:[a-z]{2}/)?([a-z0-9-]+)/?(?:#.*)?$", url)
+        if own and LIVE is not None and own.group(1) not in LIVE and own.group(1) not in PAGES:
             return text
         ext = url.startswith("http") and not url.startswith(BASE)
         rel = ' target="_blank" rel="noopener"' if ext else ""
@@ -1486,6 +1496,8 @@ def build():
     if os.environ.get("BLOG_DRAFTS") and not os.environ.get("DESK_TANY_SITE"):
         raise SystemExit("BLOG_DRAFTS=1 builds a preview: set DESK_TANY_SITE to a preview folder, not the real site")
     all_posts = posts()
+    global LIVE
+    LIVE = {p["slug"] for p in all_posts}
     for p in all_posts:
         if not p.get("title") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.get("date", "")):
             raise SystemExit(f"{p['slug']}: needs title and date")
