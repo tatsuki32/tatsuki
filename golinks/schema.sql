@@ -34,4 +34,5 @@ CREATE TABLE IF NOT EXISTS queue (
   creation TEXT NOT NULL DEFAULT '' -- a video Meta is still preparing (status 'processing')
 );
 -- added 2026-11-15 to an existing table: ALTER TABLE queue ADD COLUMN creation TEXT NOT NULL DEFAULT '';
+-- added 2026-12-19 (X: the reply with the link): ALTER TABLE queue ADD COLUMN reply TEXT NOT NULL DEFAULT ''; ALTER TABLE queue ADD COLUMN reply_link TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS queue_due ON queue (status, at);

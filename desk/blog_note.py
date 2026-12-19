@@ -341,8 +341,14 @@ def publish(slug, title="", np=None, mac=None, tg=None, live=None):
 
 
 def published(slug, title, mac=None, tg=None):
-    """Called by blog_admin right after the blog post went live: the note trailer goes out now."""
-    return publish(slug, title, mac=mac, tg=tg)
+    """Called by blog_admin right after the blog post went live: the note trailer and the X set go out now."""
+    link = publish(slug, title, mac=mac, tg=tg)
+    try:
+        import blog_x
+        blog_x.post(slug, title, mac=mac, tg=tg)
+    except Exception as e:  # noqa: BLE001
+        print("blog_x:", e, flush=True)
+    return link
 
 
 def pending():
@@ -366,6 +372,11 @@ def watch():
                 last[slug] = link
         except Exception as e:  # noqa: BLE001
             print("blog_note:", e, flush=True)
+        try:
+            import blog_x  # X: the set of two for each new post (desk/blog_x.py)
+            blog_x.sweep()
+        except Exception as e:  # noqa: BLE001
+            print("blog_x:", e, flush=True)
         time.sleep(EVERY)
 
 

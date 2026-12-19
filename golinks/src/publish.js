@@ -103,18 +103,20 @@ export async function add(env, rec) {
   if (acc.provider === "instagram" && !media.length) return { error: "Instagram needs a picture" };
   if (["x", "linkedin"].includes(acc.provider) && kind === "story") return { error: "No stories there" };
   const text = String(rec.text || "").slice(0, 10000);
+  // X only: a second post sent as a reply to the first (the link goes there, so the first post stays link-free)
+  const reply = acc.provider === "x" ? String(rec.reply || "").slice(0, 2000) : "";
   const at = Number(rec.at) > 0 ? Number(rec.at) : Date.now();
   const id = `q-${rid(8)}`;
   await env.DB.prepare(
-    "INSERT INTO queue (id, account, kind, text, media, at, status, tries, created, post, target) VALUES (?, ?, ?, ?, ?, ?, 'waiting', 0, ?, ?, ?)"
-  ).bind(id, acc.id, kind, text, JSON.stringify(media), at, Date.now(), String(rec.post || "").slice(0, 40), String(rec.target || "").slice(0, 40)).run();
+    "INSERT INTO queue (id, account, kind, text, media, at, status, tries, created, post, target, reply) VALUES (?, ?, ?, ?, ?, ?, 'waiting', 0, ?, ?, ?, ?)"
+  ).bind(id, acc.id, kind, text, JSON.stringify(media), at, Date.now(), String(rec.post || "").slice(0, 40), String(rec.target || "").slice(0, 40), reply).run();
   return { id, at };
 }
 
 export async function list(env, url) {
   const since = Date.now() - 30 * 86400000;
   const rows = (await env.DB.prepare(
-    "SELECT id, account, kind, text, media, at, status, tries, link, error, created, post, target, done, creation FROM queue WHERE created > ? ORDER BY at DESC LIMIT 300"
+    "SELECT id, account, kind, text, media, at, status, tries, link, error, created, post, target, done, creation, reply, reply_link FROM queue WHERE created > ? ORDER BY at DESC LIMIT 300"
   ).bind(since).all()).results;
   return { items: rows.map((r) => ({ ...r, media: JSON.parse(r.media || "[]") })) };
 }
@@ -313,8 +315,16 @@ async function x(env, item) {
   }
   const v = await xCall(env, "POST", "https://api.x.com/2/tweets", ids.length ? { text: item.text, media: { media_ids: ids } } : { text: item.text });
   if (!v.data) throw new Error("X said no" + (v.title ? `: ${v.title}${v.detail ? " — " + v.detail : ""}` : ""));
-  const me = item.account.split(":")[1];
-  return { id: v.data.id, link: `https://x.com/i/web/status/${v.data.id}` || `https://x.com/${me}` };
+  const link = `https://x.com/i/web/status/${v.data.id}`;
+  if (!item.reply) return { id: v.data.id, link };
+  // the first post is out: a failed reply never sends the first post again, it is only reported
+  try {
+    const r = await xCall(env, "POST", "https://api.x.com/2/tweets", { text: item.reply, reply: { in_reply_to_tweet_id: v.data.id } });
+    if (!r.data) throw new Error(r.title ? `${r.title}${r.detail ? " — " + r.detail : ""}` : "no answer");
+    return { id: v.data.id, link, replyLink: `https://x.com/i/web/status/${r.data.id}` };
+  } catch (e) {
+    return { id: v.data.id, link, replyError: `The reply did not go out: ${e.message}` };
+  }
 }
 
 const PUBLISH = { instagram, threads, facebook, linkedin, x };
@@ -336,8 +346,9 @@ export async function send(env, id) {
       return { ok: true, processing: true };
     }
     const r = await PUBLISH[acc.provider](env, item, token);
-    await env.DB.prepare("UPDATE queue SET status = 'posted', link = ?, error = '', done = ? WHERE id = ?").bind(r.link || "", Date.now(), id).run();
-    return { ok: true, link: r.link || "" };
+    await env.DB.prepare("UPDATE queue SET status = 'posted', link = ?, error = ?, done = ?, reply_link = ? WHERE id = ?")
+      .bind(r.link || "", r.replyError || "", Date.now(), r.replyLink || "", id).run();
+    return { ok: true, link: r.link || "", replyLink: r.replyLink || "", replyError: r.replyError || "" };
   } catch (e) {
     // one more try at the next run, then it stops and waits for the person
     const again = row.tries < 2;
