@@ -111,7 +111,7 @@ import golinks
 import youtube
 import instagram_dm  # Instagram DMs in Replies (read and sent through go.tany.im)
 import showcase
-import campus  # 地球キャンパス通信: issues on this Mac, readers only in the tany.im Worker
+import campus  # the newsletter 三橋龍起のSNSでは言えないこと: issues on this Mac, readers only in the tany.im Worker
 import book  # Bookings: the rules behind tany.im/book; the page itself runs in the Worker (desk/data/tany/site/book.js)
 import forms  # Forms on tany.im: made here, answered on tany.im, answers pulled back every 5 minutes (desk/forms.py)
 import screentime_sync
@@ -2445,6 +2445,7 @@ if __name__ == "__main__":
         except Exception as e:  # never stop the server for it
             print("once failed:", e, flush=True)
         threading.Thread(target=notify.watch, daemon=True).start()
+        threading.Thread(target=campus.watch, daemon=True).start()  # Campus Letter: the welcome and day-2 letters on tany.im stay current
         threading.Thread(target=study_notify.watch, daemon=True).start()  # Study Focus: a notification at each break and focus
         threading.Thread(target=music.watch, daemon=True).start()  # Study Focus: one song of the day from the next country
         threading.Thread(target=learnvid.watch, daemon=True).start()  # Learn videos: summaries cut off by a restart, or waiting while Gemini was busy

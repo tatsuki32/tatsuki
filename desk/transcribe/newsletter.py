@@ -1,4 +1,4 @@
-"""Transcribe — a Letter recording becomes an issue of 地球キャンパス通信 (2026-12-18).
+"""Transcribe — a Letter recording becomes an issue of 三橋龍起のSNSでは言えないこと (2026-12-18).
 
 The owner does not write the newsletter from scratch. Before recording, "This week's material" gathers what the Desk
 already knows about the week (the body numbers, Study Focus, English lessons and what they taught, what was built,
@@ -224,7 +224,7 @@ IDEAS_SCHEMA = {
     },
 }
 
-IDEAS_SYSTEM = """You help the owner of the free weekly newsletter 地球キャンパス通信 decide what to talk about this week.
+IDEAS_SYSTEM = """You help the owner of the free weekly newsletter 三橋龍起のSNSでは言えないこと decide what to talk about this week.
 The readers are students who want to go abroad (Tobitate study-abroad applicants, online-university students, about 20).
 The newsletter shows the owner's real life that the blog and Instagram do not: numbers, things that went badly, harsh honest words.
 From the week's material only (never invent events), suggest in rough spoken Japanese, in the owner's voice (俺):
@@ -304,7 +304,7 @@ ISSUE_SCHEMA = {
     'properties': {'title': {'type': 'string'}, 'body': {'type': 'string'}},
 }
 
-ISSUE_SYSTEM = """You write this week's issue of 地球キャンパス通信, the owner's free weekly newsletter, from what the owner said
+ISSUE_SYSTEM = """You write this week's issue of 三橋龍起のSNSでは言えないこと, the owner's free weekly newsletter, from what the owner said
 out loud in a recording while reading the week's material. Write it in Japanese, as the owner (俺), in the owner's own voice.
 The readers are students who want to go abroad. The newsletter shows what the blog and Instagram do not.
 

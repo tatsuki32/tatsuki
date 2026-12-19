@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tatsuki's Desk — 地球キャンパス通信 (Campus Letter), the free weekly newsletter.
+"""Tatsuki's Desk — 三橋龍起のSNSでは言えないこと (Campus Letter; 地球キャンパス通信 until 2026-12-19), the free weekly newsletter.
 
 Issues are written on the Desk screen #campus and kept on this Mac (desk/data/campus/issues/<id>.json).
 Readers live only in Cloudflare (the tany.im Worker's D1, tables campus_*): this Mac never holds their addresses.
@@ -35,11 +35,14 @@ DIR = os.environ.get("DESK_CAMPUS_DIR") or os.path.join(ROOT, "data", "campus")
 ISSUES = os.path.join(DIR, "issues")
 SETTINGS = os.path.join(DIR, "settings.json")
 WELCOME = os.path.join(DIR, "welcome.json")  # the thank-you letter a new reader gets once: {"title", "body"} (markdown)
+STEP2 = os.path.join(DIR, "step2.json")  # optional words for the day-2 letter: {"title", "intro", "outro"}; the posts are picked here
+STEPS_STATE = os.path.join(DIR, "steps.json")  # what was last handed to tany.im: {"<name>": {"fp", "at"}}
+OTAYORI = "https://tany.im/f/otayori"
 UPLOADS = os.path.join(ROOT, "data", "uploads")
 KEYCHAIN = "tatsuki-desk-campus"
 WORKER = os.environ.get("DESK_CAMPUS_WORKER") or "https://tany.im"
-TITLE = "地球キャンパス通信"
-SUBTITLE = "通信制大学生が、世界を歩いて人類を考える"
+TITLE = "三橋龍起のSNSでは言えないこと"
+SUBTITLE = "ブログにもインスタにも書かない、かっこつけてない方の話。毎週土曜日"
 MODEL = "claude-opus-5-5"
 TEASER_MAX = 200
 ID = re.compile(r"^[0-9a-f]{12}$")
@@ -311,9 +314,23 @@ def footer_text(s):
             f"お問い合わせ：{s['contact']}\n過去の号：{site_news.BASE}/campus/\n配信の停止：{{{{STOP}}}}\n")
 
 
+LETTERS_MD = f"""## お便り募集
+
+質問、相談、ツッコミ、なんでもいい。送ってくれたら、次の号で答える。
+
+[お便りを送る]({OTAYORI})"""
+
+
+def with_letters(body):
+    """Every issue asks for letters (2026-12-19, Tatsuki). Bodies that already have the link are left as they are."""
+    body = body or ""
+    return body if OTAYORI in body else body.rstrip() + "\n\n" + LETTERS_MD
+
+
 def email(d, no, pics=None):
     """(subject, html, text). {{STOP}} is filled by the Worker with each reader's own stop link."""
     s = settings()
+    d = dict(d, body=with_letters(d.get("body")))
     e = html.escape
     title = e(d.get("title") or "")
     series = f'<p style="margin:0 0 4px;font-size:12px;color:#8A5A2B">{e(d["series"])}</p>' if d.get("series") else ""
@@ -365,6 +382,84 @@ def test_welcome():
     if not w or not to:
         raise RuntimeError("Write the letter and set a test address first")
     return worker("POST", "/campus/api/send", {"test": True, "to": to, "subject": "[Test] " + w[0], "html": w[1], "text": w[2]})
+
+
+def step2_posts(n=3):
+    """The most read posts of the last 90 days (the site's own counter), newest first when nothing was read yet."""
+    import blog
+    all_posts = [p for p in blog.posts() if p.get("slug") and p.get("slug") != "about"]
+    views = blog.page_views(90)
+    all_posts.sort(key=lambda p: (views.get(p["slug"], 0), p.get("date", "")), reverse=True)
+    return all_posts[:n]
+
+
+def step2_email():
+    """(subject, html, text) of the day-2 letter: the posts people read most."""
+    d = _read(STEP2, {}) or {}
+    picks = step2_posts()
+    if not picks:
+        return None
+    title = d.get("title") or "よく読まれてる記事3本"
+    lines = [d.get("intro") or "登録して2日。土曜日の号を待つ間に、ブログでよく読まれてる記事を3本だけ置いとく。", ""]
+    for p in picks:
+        lines.append(f"## [{p.get('title') or p['slug']}](https://tany.im/blog/{p['slug']}/)")
+        if p.get("lead"):
+            lines.append(p["lead"].strip())
+        lines.append("")
+    lines.append(d.get("outro") or "じゃあ、土曜日に。\n\nたつき")
+    page, text = _letter("登録して2日目", title, "\n".join(lines))
+    return f"【{TITLE}】{title}", page, text
+
+
+def push_step2():
+    w = step2_email()
+    if not w:
+        raise RuntimeError("No posts to pick yet")
+    return worker("PUT", "/campus/api/step/2", {"subject": w[0], "html": w[1], "text": w[2]})
+
+
+def test_step2():
+    w = step2_email()
+    to = settings().get("testTo")
+    if not w or not to:
+        raise RuntimeError("No posts or no test address")
+    return worker("POST", "/campus/api/send", {"test": True, "to": to, "subject": "[Test] " + w[0], "html": w[1], "text": w[2]})
+
+
+def sync_letters():
+    """Hands the welcome and day-2 letters to tany.im when their words changed (at most once a day for day 2,
+    whose posts move with the counter). Returns what was pushed."""
+    import hashlib
+    st = _read(STEPS_STATE, {}) or {}
+    done = []
+    now = time.time()
+    for name, make, push, gap in (("welcome", welcome_email, push_welcome, 0), ("step2", step2_email, push_step2, 86400)):
+        w = make()
+        if not w:
+            continue
+        fp = hashlib.sha256(json.dumps(w, ensure_ascii=False).encode()).hexdigest()[:16]
+        old = st.get(name) or {}
+        if old.get("fp") == fp or now - old.get("at", 0) < gap:
+            continue
+        r = push()
+        if r and r.get("ok"):
+            st[name] = {"fp": fp, "at": now}
+            done.append(name)
+    if done:
+        _write(STEPS_STATE, st)
+    return done
+
+
+def watch():
+    """Desk's server (4747 only): keeps tany.im's letters up to date, checking every hour."""
+    time.sleep(120)
+    while True:
+        try:
+            if ready():
+                sync_letters()
+        except Exception:
+            pass
+        time.sleep(3600)
 
 
 def preview(iid):
@@ -504,15 +599,16 @@ def thanks_page():
     main = f"""{CSS}
   <section class="band page" style="background:var(--paper)">
     <div class="inner">
-      <h1>確認のメールを送りました</h1>
+      <h1>登録ありがとう！</h1>
       <div class="article">
-<p>届いたメールの中の「登録を確かめる」を押すと、登録が終わります。</p>
-<p>数分たっても届かないときは、迷惑メールのフォルダも見てください。</p>
+<p>登録はこれで完了。登録完了のメールを送ったよ。毎週土曜日に届く。</p>
+<p>数分たっても届かないときは、メールアドレスの打ち間違いか、迷惑メールのフォルダに入ってないか見てみて。Gmail なら「プロモーション」タブに入ることもある。</p>
+<p>届かなかったら、<a href="../">登録のページ</a>からもう一度入れてみて。</p>
       </div>
       <p class="back"><a href="../">{TITLE}のページへ</a></p>
     </div>
   </section>"""
-    return _shell(f"確認のメールを送りました | {TITLE}", "登録の確認メールを送りました。", main, 2, f"{site_news.BASE}/campus/thanks/")
+    return _shell(f"登録ありがとう | {TITLE}", "登録が完了しました。", main, 2, f"{site_news.BASE}/campus/thanks/")
 
 
 CAMPUS = os.path.join(site_news.PUBLIC, "campus")
@@ -813,7 +909,20 @@ def handle(method, parts, rec):
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:2] == ["welcome"]:
+    if sys.argv[1:2] == ["step2"]:
+        act = (sys.argv[2:3] or ["preview"])[0]
+        if act == "push":
+            print(json.dumps(push_step2(), ensure_ascii=False))
+        elif act == "test":
+            print(json.dumps(test_step2(), ensure_ascii=False))
+        elif act == "status":
+            print(json.dumps(worker("GET", "/campus/api/step/2"), ensure_ascii=False))
+        else:
+            w = step2_email()
+            print(w[0] + "\n\n" + w[2] if w else "No posts yet")
+    elif sys.argv[1:2] == ["sync"]:
+        print(json.dumps(sync_letters(), ensure_ascii=False))
+    elif sys.argv[1:2] == ["welcome"]:
         act = (sys.argv[2:3] or ["preview"])[0]
         if act == "push":
             print(json.dumps(push_welcome(), ensure_ascii=False))

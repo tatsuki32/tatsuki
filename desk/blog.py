@@ -972,7 +972,7 @@ def list_page(h1, ps, idx, *, url, desc, src, crumb, **here):
 
 def letter_page():
     main = f"""<main class="wrap"><article class="narrow">
-<header class="article-head"><h1 class="art-h1">メルマガ「地球キャンパス通信」</h1>
+<header class="article-head"><h1 class="art-h1">メルマガ「三橋龍起のSNSでは言えないこと」</h1>
 <p class="lead">週に1回、世界のどこかから手紙を送ります。無料です。</p></header>
 <div class="body">
 <h2>届くもの</h2>
@@ -983,7 +983,7 @@ def letter_page():
 {letter("blog-letter", "手紙を受け取る", "週に1回。いつでも止められます。")}
 <p>これまでの号は <a href="{BASE}/campus/">tany.im/campus</a> で読めます。</p>
 </article></main>"""
-    return shell("メルマガ", main, desc="週に1回の無料のメルマガ「地球キャンパス通信」。新しい記事と、ブログに書かない話。", url="/blog/letter/")
+    return shell("メルマガ", main, desc="週に1回の無料のメルマガ「三橋龍起のSNSでは言えないこと」。新しい記事と、ブログに書かない話。", url="/blog/letter/")
 
 
 WORK_STATES = {"open": "開業中", "sleep": "休眠中", "closed": "閉じた", "done": "終わった", "handed": "引き継いだ"}

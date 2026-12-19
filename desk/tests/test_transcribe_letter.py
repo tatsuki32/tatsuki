@@ -102,7 +102,7 @@ class Issue(unittest.TestCase):
     def test_preview_is_the_readers_paper(self):
         newsletter.write(self.folder, 'Letter', '[00:00:01] 本題の話。')
         page = newsletter.preview(self.folder, 'f' * 32)
-        self.assertIn('地球キャンパス通信', page)
+        self.assertIn('三橋龍起のSNSでは言えないこと', page)
         self.assertIn('下書き', page)
 
 

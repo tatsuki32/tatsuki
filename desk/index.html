@@ -3032,7 +3032,7 @@ if(LOCALAPI) VIEWS.push({id:"claudeusage",e:"🧮",label:"Claude Usage",g:"write
 if(LOCALAPI) VIEWS.push({id:"utilities",e:"🧰",label:"Small Utilities",g:"write"}); // QR, character count, is.gd and PDF compression (desk/utilities.py)
 if(LOCALAPI) VIEWS.push({id:"post",e:"📣",label:"Post Studio",g:"write"});
 if(LOCALAPI) VIEWS.push({id:"queue",e:"🗓️",label:"tafer",g:"write"}); // tafer: the Buffer-like queue: what goes out where and when, empty routine times, drag to move (desk/posts.py schedule)
-if(LOCALAPI) VIEWS.push({id:"campus",e:"✉️",label:"Campus Letter",g:"write"}); // the free newsletter 地球キャンパス通信: written here, readers only on tany.im (desk/campus.py) // photos and a memo become drafts for each social account; nothing is posted from Desk (desk/posts.py)
+if(LOCALAPI) VIEWS.push({id:"campus",e:"✉️",label:"Campus Letter",g:"write"}); // the free newsletter 三橋龍起のSNSでは言えないこと: written here, readers only on tany.im (desk/campus.py) // photos and a memo become drafts for each social account; nothing is posted from Desk (desk/posts.py)
 if(LOCALAPI) VIEWS.push({id:"forms",e:"📋",label:"Forms",g:"write"}); // forms on tany.im instead of Google Forms: made here, answered on tany.im, answers back every 5 minutes (desk/forms.py)
 if(LOCALAPI) VIEWS.push({id:"transcribe",e:"🎙️",label:"Transcribe",g:"write"}); // long recordings to text on this Mac (desk/transcribe/, its own server on 8791)
 if(LOCALAPI) VIEWS.push({id:"minutes",e:"📝",label:"Minutes",g:"write"}); // made from Transcribe recordings; linked to Calendar events (desk/minutes.py) // long recordings to text on this Mac (desk/transcribe/, its own server on 8791)
@@ -10420,7 +10420,7 @@ async function wireForm(t){
     $("#tFormOpen").onclick=()=>{$("#modal").innerHTML="";location.hash=`forms/${m[1]}/r/${m[2]}`};
   }catch(e){if($("#tFormBlock"))el.innerHTML=`<p class="due">📋 Form answer · not on this Mac any more</p>`}
 }
-/* ---------- Campus Letter (#campus): 地球キャンパス通信. desk/campus.py keeps the issues; readers are only on tany.im ---------- */
+/* ---------- Campus Letter (#campus): 三橋龍起のSNSでは言えないこと. desk/campus.py keeps the issues; readers are only on tany.im ---------- */
 const cp=()=>S.cp||(S.cp={data:null,loading:false,cur:null,doc:null,mode:"write",pv:"mail",err:"",saving:false,savedAt:0,dirty:false,tidy:null,busy:"",confirm:null,settings:false,lists:false,msg:""});
 const cpPost=(path,body)=>fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}).then(async r=>{let v={};try{v=await r.json()}catch(e){}if(!r.ok)throw new Error(v.error||("Error "+r.status));return v});
 const cpPut=(path,body)=>fetch(path,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}).then(async r=>{let v={};try{v=await r.json()}catch(e){}if(!r.ok)throw new Error(v.error||("Error "+r.status));return v});
@@ -10495,7 +10495,7 @@ function cpPreview(){
   const tabs=`<div class="mtabs" role="tablist" aria-label="Preview">${[["mail","Email"],["web","tany.im teaser"]].map(([k,l])=>`<button role="tab" class="mtab" data-cppv="${k}" aria-selected="${c.pv===k}">${l}</button>`).join("")}</div>`;
   if(c.pv==="mail")return tabs+`<iframe class="cpframe" title="Email preview" src="/api/campus/issues/${encodeURIComponent(d.id)}/preview?v=${d.updatedAt||0}"></iframe>`;
   const t=(d.teaser||"").trim()||String(d.body||"").replace(/!\[[^\]]*\]\([^)]*\)/g,"").replace(/[#>*_`]/g,"").replace(/\s+/g," ").slice(0,200);
-  return tabs+`<div class="cpweb"><p class="meta">地球キャンパス通信 #${d.no||c.data?.nextNo||1}${d.series?`　${esc(d.series)}`:""}</p><h1>${esc(d.title||"Untitled")}</h1><p>${esc(t)}</p><div class="cta"><b>この号の続きは、メールで読めます</b><br>メールアドレス ［無料で登録する］</div></div>`;
+  return tabs+`<div class="cpweb"><p class="meta">三橋龍起のSNSでは言えないこと #${d.no||c.data?.nextNo||1}${d.series?`　${esc(d.series)}`:""}</p><h1>${esc(d.title||"Untitled")}</h1><p>${esc(t)}</p><div class="cta"><b>この号の続きは、メールで読めます</b><br>メールアドレス ［無料で登録する］</div></div>`;
 }
 /* ---------- Bookings (#book): the rules and the list behind tany.im/book. The page runs in the tany.im Worker; desk/book.py carries the rules there and the bookings back ---------- */
 const bkg=()=>S.bkg||(S.bkg={data:null,loading:false,tab:"upcoming",err:"",msg:"",busy:"",rules:null,cals:null,paint:null,newLink:{note:"",expires:"",windows:[]},made:null,poll:null});
@@ -10677,7 +10677,7 @@ function cpView(){
   const c=cp();
   if(!c.data)return `<div class="money" id="cpView"><h1>Campus Letter</h1><p class="sub">${c.err?esc(c.err):"Loading…"}</p></div>`;
   const d=c.doc,rd=c.data.ready||{};
-  const main=!d?`<section class="cpmain"><div class="cpbox"><h3>地球キャンパス通信</h3><p>${esc(c.data.subtitle)}. Start your first issue.</p><div class="row"><button class="btn primary" id="cpNew2">New issue</button></div></div>${cpBoxes()}</section>`
+  const main=!d?`<section class="cpmain"><div class="cpbox"><h3>三橋龍起のSNSでは言えないこと</h3><p>${esc(c.data.subtitle)}. Start your first issue.</p><div class="row"><button class="btn primary" id="cpNew2">New issue</button></div></div>${cpBoxes()}</section>`
     :`<section class="cpmain"><div class="cpbar"><button class="btn sm cpmobile" id="cpLists">Issues</button>
       <div class="mtabs cpx" role="tablist" aria-label="Mode">${[["write","Write"],["preview","Preview"]].map(([k,l])=>`<button role="tab" class="mtab" data-cpmode="${k}" aria-selected="${c.mode===k}">${l}</button>`).join("")}</div>
       <span class="sp"></span>
@@ -13303,7 +13303,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   log:"Claude's daily work report Claude Log 日報",timelog:"time tracking 時間",tools:"all tools as cards ツール",
   lifeos:"Life OS small tools ライフOS",gear:"belongings list, export 持ち物",usage:"which parts of Desk you use 使い方",
   utilities:"QR code, character count, URL shortener, PDF compression 小さな道具 QR 文字数 短縮 PDF圧縮",
-  post:"drafts for social posts from photos and a memo 投稿 SNS",forms:"forms on tany.im instead of Google Forms: questions, publish, answers, summary, CSV フォーム アンケート 申し込み survey questionnaire",book:"booking page tany.im/book: open hours, purposes, private links, upcoming bookings, copy open times, Google Calendar and Meet 予約 空き時間 日程調整 Today Slots",campus:"write and send the free newsletter 地球キャンパス通信 メルマガ newsletter readers signup page",transcribe:"record and transcribe long audio 録音 文字起こし",
+  post:"drafts for social posts from photos and a memo 投稿 SNS",forms:"forms on tany.im instead of Google Forms: questions, publish, answers, summary, CSV フォーム アンケート 申し込み survey questionnaire",book:"booking page tany.im/book: open hours, purposes, private links, upcoming bookings, copy open times, Google Calendar and Meet 予約 空き時間 日程調整 Today Slots",campus:"write and send the free newsletter 三橋龍起のSNSでは言えないこと メルマガ newsletter readers signup page",transcribe:"record and transcribe long audio 録音 文字起こし",
   bank:"bank accounts to share and copy 口座",accounts:"list of sites where you have accounts, how you sign in アカウント ログイン",
   showcase:"portfolio site and PR photos ポートフォリオ",claudeusage:"Claude token usage and scheduled jobs 使用量",insights:"every number on one screen: followers, site and blog views, posts, income, hours, sleep, words, Claude, against the 2027 plan インサイト 数字 一覧 フォロワー 分析",footprint:"CO2 footprint from screen time, AI, meals, spending and trips, compared with cows and sheep 環境負荷 二酸化炭素 CO2",
 };
