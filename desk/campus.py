@@ -122,7 +122,7 @@ def count(text):
 
 def summary(d):
     n, mins = count(d.get("body"))
-    return {k: d.get(k) for k in ("id", "title", "status", "no", "series", "updatedAt", "createdAt", "sentAt", "sentCount", "testAt", "url")} | {"chars": n, "minutes": mins}
+    return {k: d.get(k) for k in ("id", "title", "status", "no", "series", "updatedAt", "createdAt", "sentAt", "sentCount", "testAt", "url", "sendAt", "pushedAt")} | {"chars": n, "minutes": mins}
 
 
 def view():
@@ -196,6 +196,8 @@ def remove(iid):
             return 404, {"error": "not found"}
         if d.get("status") == "sent":
             return 409, {"error": "A sent issue stays"}
+        if d.get("status") == "scheduled":
+            return 409, {"error": "Take it back first: it is waiting to go out on Saturday"}
         d["deleted"] = True
         d["updatedAt"] = int(time.time() * 1000)
         _write(_path(iid), d)
@@ -495,9 +497,10 @@ def watch():
         try:
             if ready():
                 sync_letters()
+                settle()
         except Exception:
             pass
-        time.sleep(3600)
+        time.sleep(1200)
 
 
 def preview(iid):
@@ -819,28 +822,45 @@ def send_test(iid):
     return 200, {"ok": True, "to": s["testTo"], "result": r}
 
 
+JST = timezone(timedelta(hours=9))
+SEND_AT = (5, 8)  # Saturday (weekday 5) 8:00 in Japan time: every issue goes out then (2026-12-19, Tatsuki)
+
+
+def next_slot(now=None):
+    """The next Saturday 8:00 JST, as ms. Less than 15 minutes away counts as missed: then the week after."""
+    now = now or datetime.now(JST)
+    day = now.replace(hour=SEND_AT[1], minute=0, second=0, microsecond=0) + timedelta(days=(SEND_AT[0] - now.weekday()) % 7)
+    if day - now < timedelta(minutes=15):
+        day += timedelta(days=7)
+    return int(day.timestamp() * 1000)
+
+
+def slot_label(ms):
+    return datetime.fromtimestamp(ms / 1000, JST).strftime("%a %b %-d, 8:00 JST")
+
+
 def send(iid, expect):
-    """Publishes the teaser page, then asks the Worker to send. expect = the reader count the person confirmed."""
+    """Since 2026-12-19 this does not send: it puts the issue on tany.im's queue for the next Saturday 8:00 JST
+    (pressing again with new words replaces the waiting copy; the time stays). The page and photos go up now,
+    because the mail's photos point at them; the issue joins the list on tany.im/campus/ after it goes out (watch)."""
     d = get(iid)
     if not d:
         return 404, {"error": "not found"}
+    if d.get("status") == "sent":
+        return 409, {"error": "This issue was already sent"}
     rd = ready()
     if not rd["send"]:
         return 400, {"error": "Not ready to send: " + ", ".join(rd["need"])}
     if not (d.get("title") or "").strip() or not (d.get("body") or "").strip():
         return 400, {"error": "Write a title and some text first"}
-    st = stats(force=True)
-    if st.get("error"):
-        return 502, {"error": st["error"]}
-    if d.get("status") != "sent" and int(expect or -1) != int(st.get("active") or 0):
-        return 409, {"error": "The reader count changed. Check it again", "stats": st}
     with _lock:
         d = get(iid)
-        if d.get("status") != "sent":
-            d["no"] = d.get("no") or next_no()
-            d["status"] = "sent"
-            d["sentAt"] = int(time.time() * 1000)
-            _write(_path(iid), d)
+        d["no"] = d.get("no") or next_no()
+        if d.get("status") != "scheduled" or not d.get("sendAt") or d["sendAt"] < time.time() * 1000:
+            d["sendAt"] = next_slot()
+        d["status"] = "scheduled"
+        d["scheduledAt"] = int(time.time() * 1000)
+        _write(_path(iid), d)
     err = publish_issue(d)
     if err:
         return 502, {"error": "The page on tany.im did not go up: " + err, "issue": d}
@@ -848,17 +868,55 @@ def send(iid, expect):
     names = {src: base + name for src, _, name in photos(d)}
     subj, page, text = email(d, d["no"], pics=lambda src: names.get(src))
     try:
-        r = worker("POST", "/campus/api/send", {"no": d["no"], "subject": subj, "html": page, "text": text}, timeout=120)
+        worker("PUT", "/campus/api/schedule", {"no": d["no"], "subject": subj, "html": page, "text": text, "at": d["sendAt"]}, timeout=60)
     except RuntimeError as e:
         return 502, {"error": str(e), "issue": d}
     with _lock:
         d = get(iid)
-        d["sentCount"] = int(r.get("sent") or 0) + int(r.get("before") or 0)
-        d["pending"] = int(r.get("pending") or 0)
         d["url"] = base
+        d["pushedAt"] = d.get("updatedAt")  # the words tany.im is holding
         _write(_path(iid), d)
-    stats(force=True)
-    return 200, {"issue": d, "result": r}
+    return 200, {"issue": d, "when": slot_label(d["sendAt"])}
+
+
+def unschedule(iid):
+    """Takes a waiting issue back to a draft. Its number stays."""
+    d = get(iid)
+    if not d or d.get("status") != "scheduled":
+        return 400, {"error": "Not waiting to be sent"}
+    try:
+        worker("DELETE", f"/campus/api/schedule/{d['no']}")
+    except RuntimeError as e:
+        return 502, {"error": str(e)}
+    with _lock:
+        d = get(iid)
+        d["status"] = "draft"
+        d.pop("sendAt", None)
+        _write(_path(iid), d)
+    return 200, {"issue": d}
+
+
+def settle():
+    """Waiting issues whose Saturday has passed and that tany.im has sent become 'sent', and join the list on tany.im."""
+    waiting = [d for d in _all() if d.get("status") == "scheduled" and (d.get("sendAt") or 0) <= time.time() * 1000]
+    if not waiting:
+        return []
+    r = worker("GET", "/campus/api/schedule")
+    sent = {x["no"]: x["sent"] for x in r.get("sent") or []}
+    done = []
+    for d in waiting:
+        if d.get("no") in sent:
+            with _lock:
+                d = get(d["id"])
+                d["status"] = "sent"
+                d["sentAt"] = d.get("sendAt")
+                d["sentCount"] = sent[d["no"]]
+                _write(_path(d["id"]), d)
+            done.append(d)
+    if done:
+        publish_issue(done[-1])
+        stats(force=True)
+    return [d["no"] for d in done]
 
 
 # ---------- Tidy up (Claude) ----------
@@ -942,6 +1000,8 @@ def handle(method, parts, rec):
             return send_test(iid)
         if method == "POST" and parts[2:] == ["send"]:
             return send(iid, rec.get("expect"))
+        if method == "POST" and parts[2:] == ["unschedule"]:
+            return unschedule(iid)
     return 404, {"error": "not found"}
 
 

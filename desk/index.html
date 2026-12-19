@@ -1164,7 +1164,8 @@ button.hname:hover{color:var(--ink)}
 .fmitem .t{font-size:var(--t3);font-weight:700;display:block}.fmitem .m{font-size:var(--t1);color:var(--muted);display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:4px;align-items:center}
 .fmresp{display:block;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid var(--line);padding:var(--s2) 0;cursor:pointer;color:var(--ink);font-size:var(--t2);line-height:1.5}
 .fmresp:first-child{border-top:0}.fmresp .m{color:var(--muted);font-size:var(--t1)}
-/* Campus Letter (#campus): a quiet place to write the newsletter. Only Send to readers is gold. */
+/* Campus Letter (#campus): a quiet place to write the newsletter. Only Schedule for Saturday is gold. */
+.cpwhen{font-size:12px;color:var(--muted);align-self:center}
 .cp{display:grid;grid-template-columns:232px minmax(0,1fr);gap:var(--s4);align-items:start}
 .cplist{position:sticky;top:var(--s4);display:grid;gap:var(--s2);max-height:calc(100vh - 48px);overflow-y:auto}
 .cpstat{font-size:var(--t1);color:var(--muted);line-height:1.6}
@@ -10473,7 +10474,7 @@ function cpStats(){
 }
 function cpListHtml(){
   const c=cp(),list=c.data?.issues||[],drafts=list.filter(x=>x.status!=="sent"),sent=list.filter(x=>x.status==="sent");
-  const item=x=>`<button class="cpitem" data-cpopen="${esc(x.id)}" aria-current="${x.id===c.cur}"><span class="t">${esc(x.title||"Untitled")}</span><span class="m">${x.status==="sent"?`#${x.no} · ${x.sentCount||0} sent`:`${(x.chars||0).toLocaleString("en-US")} characters`}</span></button>`;
+  const item=x=>`<button class="cpitem" data-cpopen="${esc(x.id)}" aria-current="${x.id===c.cur}"><span class="t">${esc(x.title||"Untitled")}</span><span class="m">${x.status==="sent"?`#${x.no} · ${x.sentCount||0} sent`:x.status==="scheduled"?`#${x.no} · ${cpWhen(x.sendAt)}`:`${(x.chars||0).toLocaleString("en-US")} characters`}</span></button>`;
   return `<aside class="cplist" aria-label="Issues">${cpStats()}<button class="btn" id="cpNew">New issue</button>
     <p class="cpgroup">Drafts</p>${drafts.map(item).join("")||`<p class="cpstat">No drafts</p>`}
     ${sent.length?`<p class="cpgroup">Sent</p>${sent.map(item).join("")}`:""}
@@ -10669,10 +10670,12 @@ function cpBoxes(){
     h+=`<div class="cpbox"><h3>Tidied version</h3>${t.notes?.length?`<ul>${t.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}<pre>${esc(t.body)}</pre><p><b>Teaser</b></p><pre>${esc(t.teaser)}</pre>
       <div class="row"><button class="btn" id="cpTidyUse">Use this</button><button class="btn" id="cpTidyTeaser">Use only the teaser</button><button class="btn" id="cpTidyNo">Keep mine</button></div></div>`}
   if(c.confirm){
-    h+=`<div class="cpbox"><h3>Send #${d.no||c.data?.nextNo} to ${c.confirm.active} readers?</h3><p>The teaser goes up on tany.im/campus/ first, then the email goes out. A sent issue can't be edited or unsent.${c.confirm.active>(st?.daily||100)?` Resend's free plan sends ${st?.daily||100} a day, so the rest go out tomorrow.`:""}</p>
-      <div class="row"><button class="btn primary" id="cpSendGo" ${c.busy?"disabled":""}>${c.busy==="send"?"Sending…":"Send now"}</button><button class="btn" id="cpSendNo">Cancel</button></div></div>`}
+    const again=d.status==="scheduled";
+    h+=`<div class="cpbox"><h3>${again?`Put these words in #${d.no}?`:`Send #${d.no||c.data?.nextNo} on Saturday at 8:00 (Japan time)?`}</h3><p>${again?`It still goes out ${esc(cpWhen(d.sendAt))} to the readers then.`:`It waits on tany.im and goes out to the readers (${c.confirm.active} now) on the next Saturday at 8:00 JST, even if this Mac is closed.`} Until then you can still change the words (press Schedule again) or take it back. The page with its photos goes up on tany.im now; the issue joins the list there after it goes out.${c.confirm.active>(st?.daily||100)?` Resend's free plan sends ${st?.daily||100} a day, so the rest go out the next day.`:""}</p>
+      <div class="row"><button class="btn primary" id="cpSendGo" ${c.busy?"disabled":""}>${c.busy==="send"?"Scheduling…":again?"Update":"Schedule"}</button><button class="btn" id="cpSendNo">Cancel</button></div></div>`}
   return h;
 }
+function cpWhen(ms){return ms?new Date(ms).toLocaleString("en-US",{timeZone:"Asia/Tokyo",weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" JST":""}
 function cpView(){
   const c=cp();
   if(!c.data)return `<div class="money" id="cpView"><h1>Campus Letter</h1><p class="sub">${c.err?esc(c.err):"Loading…"}</p></div>`;
@@ -10684,7 +10687,9 @@ function cpView(){
       <button class="btn sm" id="cpFocus" title="Focus (⌘.)">${document.body.classList.contains("cpfocus")?"Exit focus":"Focus"}</button>
       ${d.status!=="sent"?`<button class="btn sm cpx" id="cpTidy" ${c.busy?"disabled":""}>${c.busy==="tidy"?"Tidying…":"Tidy up"}</button>
       <button class="btn sm cpx" id="cpTest" ${c.busy||!rd.test?"disabled":""} title="${rd.test?"":"Connect sending and add a test address first"}">${c.busy==="test"?"Sending…":"Send test"}</button>
-      <button class="btn sm primary cpx" id="cpSend" ${c.busy||!rd.send?"disabled":""}>Send to readers</button>
+      ${d.status==="scheduled"?`<span class="cpwhen">Goes out ${esc(cpWhen(d.sendAt))}${d.pushedAt&&d.updatedAt>d.pushedAt?" · changed since":""}</span>
+      <button class="btn sm${d.pushedAt&&d.updatedAt>d.pushedAt?" primary":""} cpx" id="cpSend" ${c.busy||!rd.send?"disabled":""}>Put new words in</button>
+      <button class="btn sm cpx" id="cpUnsched" ${c.busy?"disabled":""}>Take back</button>`:`<button class="btn sm primary cpx" id="cpSend" ${c.busy||!rd.send?"disabled":""}>Schedule for Saturday</button>`}
       <button class="btn sm cpx" id="cpDel" ${c.busy?"disabled":""}>Delete</button>`:`<a class="btn sm cpx" href="${esc(d.url||"https://tany.im/campus/")}" target="_blank" rel="noopener">On tany.im ↗</a>`}
     </div>${cpBoxes()}${c.mode==="preview"?cpPreview():cpEditor()}<div class="cpfoot" id="cpFoot"></div></section>`;
   return `<div class="cp${c.lists?" lists":""}" id="cpView" data-noauto>${cpListHtml()}${main}</div>`;
@@ -10732,8 +10737,10 @@ function wireCp(){
   $("#cpSendNo")&&($("#cpSendNo").onclick=()=>{c.confirm=null;cpDraw()});
   $("#cpSendGo")&&($("#cpSendGo").onclick=async()=>{c.busy="send";cpDraw();
     try{const v=await cpPost(`/api/campus/issues/${d.id}/send`,{expect:c.confirm.active});c.doc=v.issue;c.confirm=null;
-      c.msg=`Sent #${v.issue.no} to ${v.result.sent} readers.${v.result.pending?` ${v.result.pending} more go out tomorrow (daily limit).`:""}`;await cpLoad(d.id)}
+      c.msg=`#${v.issue.no} goes out ${cpWhen(v.issue.sendAt)}. You can still change it until then.`;await cpLoad(d.id)}
     catch(e){c.confirm=null;c.msg=e.message}c.busy="";cpDraw()});
+  $("#cpUnsched")&&($("#cpUnsched").onclick=async()=>{if(!await askYes("Take this issue back? It won't go out on Saturday."))return;c.busy="send";cpDraw();
+    try{const v=await cpPost(`/api/campus/issues/${d.id}/unschedule`);c.doc=v.issue;c.msg="Taken back. It's a draft again.";await cpLoad(d.id)}catch(e){c.msg=e.message}c.busy="";cpDraw()});
   $("#cpDel")&&($("#cpDel").onclick=async()=>{if(!await askYes("Delete this draft?"))return;try{await cpPost(`/api/campus/issues/${d.id}/remove`);c.doc=null;c.cur=null;await cpLoad()}catch(e){toast(e.message)}});
   $("#cpsClose")&&($("#cpsClose").onclick=()=>{c.settings=false;cpDraw()});
   $("#cpsSave")&&($("#cpsSave").onclick=async()=>{try{c.data.settings=await cpPut("/api/campus/settings",{fromName:$("#cpsName").value,address:$("#cpsAddr").value,contact:$("#cpsContact").value,testTo:$("#cpsTest").value});c.settings=false;c.msg="Settings saved";await cpLoad()}catch(e){c.msg=e.message;cpDraw()}});
