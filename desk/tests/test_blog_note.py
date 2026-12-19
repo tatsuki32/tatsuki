@@ -64,22 +64,40 @@ class T(unittest.TestCase):
     def test_text(self):
         t = blog_note.note_text("本文[^1]。\n\n#a #b\n\n[^1]: 題 | https://e.x | 確認", "https://tany.im/blog/x/")
         self.assertIn("https://tany.im/blog/x/", t.splitlines()[0])
-        self.assertIn("本文［1］。", t)
+        self.assertIn("本文。", t)
         self.assertNotIn("#a", t)
-        self.assertIn("- ［1］題 https://e.x", t)
+        self.assertNotIn("https://e.x", t)  # footnotes stay on the blog
+        self.assertIn("出典1件", t)
+
+    def test_trailer_is_short(self):
+        body = "はじめ。\n\n" + "\n\n".join(f"## 見出し{i}\n\n" + "あ" * 300 for i in range(10))
+        t = blog_note.note_text(body, "https://tany.im/blog/x/")
+        self.assertIn("見出し0", t)
+        self.assertNotIn("あ" * 300 + "\n\n## 見出し2", t)
+        self.assertLess(len(t), 2200)
+        self.assertIn("- 見出し8", t)  # the rest is listed, not given
+        self.assertTrue(t.rstrip().endswith("https://tany.im/blog/x/"))
 
     def test_make_once(self):
         np = FakeNote()
         r = blog_note.make("mui-ne", np=np)
         self.assertEqual(r["key"], "nabc")
-        self.assertEqual(np.uploads, ["a.jpg", "b.jpg"])
+        self.assertEqual(np.uploads, ["a.jpg"])  # the trailer never ends on a photo
         saved = np.reqs[-1][2]["body"]
-        self.assertIn("<figcaption>看板</figcaption>", saved)
+        self.assertIn("<figcaption>海</figcaption>", saved)
         self.assertLess(saved.index("海"), saved.index("見出し"))  # photos stay where they were
-        self.assertIn("出典", saved)
+        self.assertIn("続きはブログで", saved)
         np2 = FakeNote()
         blog_note.make("mui-ne", np=np2)
         self.assertEqual(np2.reqs, [])  # never a second draft
+
+    def test_trailer_rewrites_same_note(self):
+        blog_note.make("mui-ne", np=FakeNote())
+        np = FakeNote()
+        r = blog_note.trailer("mui-ne", np=np)
+        self.assertEqual(r["id"], 99)
+        self.assertTrue(any("draft_save?id=99" in u for _, u, _ in np.reqs))
+        self.assertFalse(any(u.endswith("text_notes?user_id=7") for _, u, _ in np.reqs))  # no new note
 
     def test_ensure_never_raises(self):
         class Bad(FakeNote):

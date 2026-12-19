@@ -2,9 +2,10 @@
 """Tatsuki's Desk — a Tany Blog post goes to note on the same day.
 
 When a post is queued in tany.im/blog/admin, the Mac makes it ready (blog_admin, 2 hours before its slot). At that
-moment this module also saves the post as a note draft: the same text with the photos in place, the footnotes as a
-"出典" list, a line on top that points to the blog, and the cover cut to note's 1280x670. One draft per post, ever
-(desk/data/blog/admin/note.json keeps slug -> note id).
+moment this module also saves a note draft of it. The note is a trailer (予告編, 2026-12-19): the opening of the post
+(up to TEASER_MAX characters and TEASER_PICS photos), the headings the rest covers, and the link to the full post on
+the blog; the cover is cut to note's 1280x670. One draft per post, ever (desk/data/blog/admin/note.json keeps
+slug -> note id). `trailer <slug>` rewrites an existing note (draft or published) to the trailer form.
 
 When the blog post goes live, the owner gets a Mac notification and a Telegram message with the note editor's link,
 so publishing on note is one press of 投稿する. Desk does not press it: note has no public API for publishing, and
@@ -13,6 +14,8 @@ note's own scheduled posting (予約投稿) needs note premium. (2026-12-11)
 A failure here never stops the blog post: it is written to note.json as `error` and the blog goes on.
 
   python3 desk/blog_note.py make <slug>       make the note draft of a post now (once; again with --force)
+  python3 desk/blog_note.py trailer <slug>    rewrite that post's note to the trailer form (saved as a draft
+                                              revision; a published note changes only when 更新する is pressed)
   python3 desk/blog_note.py link <slug> <note key>   remember a draft made by hand
   python3 desk/blog_note.py status
 """
@@ -46,20 +49,62 @@ def _save(s):
     os.replace(tmp, STATE)
 
 
-def note_text(body, url):
-    """The blog's Markdown as note will take it: footnotes become a 出典 list, a hashtag-only line goes, and the
-    first line points to the blog post."""
-    defs = re.findall(r"^\[\^(\d+)\]:\s*(.+)$", body, re.M)
+TEASER_MAX = 1200  # characters of the post's own words on note; the rest is on the blog
+TEASER_PICS = 2     # photos on note at most
+
+
+def _plain_len(md):
+    t = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", md)
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)
+    return len(re.sub(r"[#>*_`\-\s]", "", t))
+
+
+def note_text(body, url, title=""):
+    """The note version is a trailer (予告編), not the whole post (Tatsuki's decision, 2026-12-19): the opening of
+    the post in its own words, at most TEASER_MAX characters and TEASER_PICS photos, then what the rest covers and
+    the link to the full post on the blog. Footnotes and hashtag lines never go to note."""
+    defs = re.findall(r"^\[\^(\d+)\]:", body, re.M)
     body = re.sub(r"^\[\^\d+\]:.*$\n?", "", body, flags=re.M)
-    body = re.sub(r"\[\^(\d+)\]", r"［\1］", body)
+    body = re.sub(r"\[\^(\d+)\]", "", body)
     body = re.sub(r"^#\S+(\s+#\S+)*\s*$", "", body, flags=re.M)
-    out = f"写真多め・出典つきの元の記事はブログにも置いています → {url}\n\n" + body.strip() + "\n"
+    pics_all = len(re.findall(r"^!\[[^\]]*\]\(img/[^)]+\)\s*$", body, re.M))
+    paras = [p.strip() for p in re.split(r"\n\s*\n", body.strip()) if p.strip()]
+    keep, used, pics, rest = [], 0, 0, []
+    stop = False
+    for p in paras:
+        is_pic = bool(re.match(r"^!\[[^\]]*\]\(img/[^)]+\)\s*$", p))
+        is_head = p.startswith("## ")
+        if stop:
+            if is_head:
+                rest.append(p[3:].strip())
+            continue
+        if is_pic:
+            if pics < TEASER_PICS:
+                keep.append(p)
+                pics += 1
+            continue
+        n = _plain_len(p)
+        heads_kept = sum(1 for k in keep if k.startswith("## "))
+        # the opening, plus the first section only when the opening is short; never past TEASER_MAX
+        if (is_head and (heads_kept >= 1 or used >= 400)) or (used and used + n > TEASER_MAX):
+            stop = True
+            if is_head:
+                rest.append(p[3:].strip())
+            continue
+        keep.append(p)
+        used += n
+    while keep and (keep[-1].startswith("## ") or keep[-1].startswith("!")):
+        keep.pop()  # never end the trailer on a bare heading or picture
+    out = f"この記事は予告編です。全文はブログに置いています → {url}\n\n" + "\n\n".join(keep) + "\n\n"
+    out += "---\n\n## 続きはブログで\n\n"
+    if rest:
+        out += "この先で書いてること：\n\n" + "\n".join(f"- {h}" for h in rest[:8]) + "\n\n"
+    extra = []
+    if pics_all > pics:
+        extra.append(f"写真{pics_all}枚")
     if defs:
-        rows = []
-        for n, d in defs:
-            parts = [x.strip() for x in d.split("|")]
-            rows.append(f"- ［{n}］{parts[0]}" + (f" {parts[1]}" if len(parts) > 1 else ""))
-        out += "\n## 出典\n\n" + "\n".join(rows) + "\n"
+        extra.append(f"出典{len(defs)}件")
+    out += ("・".join(extra) + "つきの" if extra else "") + f"全文はこちら → {url}\n"
     return out
 
 
@@ -115,19 +160,14 @@ def _cover_sips(src, dst):
     return dst if os.path.exists(dst) else None
 
 
-def make(slug, force=False, np=None):
-    """Saves the post as a note draft once. Returns the record {id, key, edit, at} (or the old one)."""
-    s = _load()
-    if s.get(slug, {}).get("key") and not force:
-        return s[slug]
-    if np is None:
-        import note_post as np  # noqa: N813
+def _body(slug, np):
+    """(post, img folder, note HTML) of the trailer, photos uploaded to note."""
     md = os.path.join(blog.POSTS, slug + ".md")
     folder = os.path.join(blog.POSTS, slug, "img")
     p = blog.read_post(md)
     url = f"{blog.BASE}/blog/{slug}/"
     parts = []
-    for b in blocks(note_text(p["body"], url)):
+    for b in blocks(note_text(p["body"], url, p.get("title") or "")):
         if b[0] == "md":
             parts.append(np.to_html(b[1]))
             continue
@@ -136,7 +176,44 @@ def make(slug, force=False, np=None):
             continue
         u = np.upload_image(path)
         parts.append(np._tag("figure", f'<img src="{html.escape(u, quote=True)}" alt=""><figcaption>{html.escape(b[1])}</figcaption>'))
-    body = "".join(parts)
+    return p, folder, "".join(parts)
+
+
+def trailer(slug, np=None):
+    """Rewrites the note already made for this post into the trailer form, on the same note. It is saved as a
+    draft revision: a draft stays a draft, and a published note shows the new text only after 更新する is pressed
+    on note (Desk never publishes)."""
+    if np is None:
+        import note_post as np  # noqa: N813
+    s = _load()
+    rec = s.get(slug) or {}
+    if not rec.get("key"):
+        raise RuntimeError(f"no note for {slug}")
+    nid = rec.get("id")
+    if not nid:
+        _, v = np._req("GET", f"{np.API}/v3/notes/{rec['key']}")
+        nid = (v.get("data") or {}).get("id")
+        if not nid:
+            raise RuntimeError("note did not say the id of " + rec["key"])
+    p, _, body = _body(slug, np)
+    title = (p.get("title") or slug).strip()[:100]
+    plain = re.sub(r"<[^>]+>", "", body)
+    np._req("POST", f"{np.API}/v1/text_notes/draft_save?id={int(nid)}&is_temp_saved=true",
+            {"body": body, "body_length": len(plain), "name": title, "index": False, "is_lead_form": False}, editor=True)
+    s = _load()
+    s.setdefault(slug, {}).update(id=int(nid), trailer=int(time.time() * 1000))
+    _save(s)
+    return s[slug]
+
+
+def make(slug, force=False, np=None):
+    """Saves the post as a note draft once. Returns the record {id, key, edit, at} (or the old one)."""
+    s = _load()
+    if s.get(slug, {}).get("key") and not force:
+        return s[slug]
+    if np is None:
+        import note_post as np  # noqa: N813
+    p, folder, body = _body(slug, np)
     title = (p.get("title") or slug).strip()[:100]
     me = np.me()
     _, v = np._req("POST", f"{np.API}/v1/text_notes?user_id={me['id']}",
@@ -218,6 +295,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["make"] and len(a) >= 2:
         print(json.dumps(make(a[1], force="--force" in a), ensure_ascii=False))
+    elif a[:1] == ["trailer"] and len(a) == 2:
+        print(json.dumps(trailer(a[1]), ensure_ascii=False))
     elif a[:1] == ["link"] and len(a) == 3:
         s = _load()
         s[a[1]] = {"id": 0, "key": a[2], "edit": EDIT.format(key=a[2]), "at": int(time.time() * 1000)}
