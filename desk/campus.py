@@ -204,11 +204,23 @@ def remove(iid):
 
 # ---------- markdown -> HTML (email and preview) ----------
 
+# ---------- the look of the mails (2026-12-19, Tatsuki: like a paper book, green and quiet, easy to read) ----------
+INK = "#2B2A26"        # the words
+SOFT = "#6B675E"       # small notes
+GREEN = "#3F6B4A"      # headings, links, the masthead
+LINE = "#DDD6C6"       # rules
+PAPER = "#FBF8F1"      # the page
+DESK = "#EEF1E4"       # around the page: pale sage
+BOOK = "'Hiragino Mincho ProN','Hiragino Mincho Pro','Yu Mincho','YuMincho','Noto Serif JP','Noto Serif CJK JP',serif"
+SANS = "-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans JP',sans-serif"
+ART = f"{site_news.BASE}/campus/mail/hills.gif"  # desk/campus_art/make.py draws it
+
+
 def _inline(s, pics):
     s = html.escape(s, quote=True)
     s = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)", lambda m: _img(m.group(2), m.group(1), pics), s)
-    s = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2" style="color:#8A5A2B">\1</a>', s)
-    s = re.sub(r"(?<![\"'>=])(https?://[^\s<]+)", r'<a href="\1" style="color:#8A5A2B">\1</a>', s)
+    s = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2" style="color:' + GREEN + r';text-decoration:underline">\1</a>', s)
+    s = re.sub(r"(?<![\"'>=])(https?://[^\s<]+)", r'<a href="\1" style="color:' + GREEN + r';text-decoration:underline;word-break:break-all">\1</a>', s)
     s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])", r"<em>\1</em>", s)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
@@ -220,25 +232,25 @@ def _img(src, alt, pics):
     u = pics(src) if pics else src
     if not u:
         return ""
-    return f'<img src="{html.escape(u)}" alt="{alt}" style="display:block;width:100%;max-width:600px;height:auto;border-radius:8px;margin:16px 0">'
+    return f'<img src="{html.escape(u)}" alt="{alt}" style="display:block;width:100%;max-width:600px;height:auto;border-radius:2px;margin:24px 0">'
 
 
 def to_html(text, pics=None):
     """The issue's words as plain, email-safe HTML: ## headings, paragraphs, - lists, 1. lists, > quotes, --- rules,
     **bold**, *italic*, [links](https://), ![photos](/uploads/...). pics maps a photo's local path to its address."""
     out, block, kind = [], [], None
-    P = 'style="margin:0 0 16px;line-height:1.9"'
+    P = 'style="margin:0 0 24px;line-height:2.05"'
 
     def flush():
         nonlocal block, kind
         if not block:
             return
         if kind == "ul":
-            out.append('<ul style="margin:0 0 16px;padding-left:24px;line-height:1.9">' + "".join(f"<li>{_inline(x, pics)}</li>" for x in block) + "</ul>")
+            out.append('<ul style="margin:0 0 24px;padding-left:24px;line-height:2.05">' + "".join(f"<li>{_inline(x, pics)}</li>" for x in block) + "</ul>")
         elif kind == "ol":
-            out.append('<ol style="margin:0 0 16px;padding-left:24px;line-height:1.9">' + "".join(f"<li>{_inline(x, pics)}</li>" for x in block) + "</ol>")
+            out.append('<ol style="margin:0 0 24px;padding-left:24px;line-height:2.05">' + "".join(f"<li>{_inline(x, pics)}</li>" for x in block) + "</ol>")
         elif kind == "quote":
-            out.append('<blockquote style="margin:0 0 16px;padding:4px 16px;border-left:3px solid #C9A46A;color:#55524a;line-height:1.9">'
+            out.append('<blockquote style="margin:0 0 24px;padding:4px 16px;border-left:2px solid #93B387;color:#55524a;line-height:2.05">'
                        + "<br>".join(_inline(x, pics) for x in block) + "</blockquote>")
         else:
             out.append(f"<p {P}>" + "<br>".join(_inline(x, pics) for x in block) + "</p>")
@@ -249,12 +261,12 @@ def to_html(text, pics=None):
         h = re.match(r"^(#{1,4})\s+(.+)$", line)
         if h:
             flush()
-            size = {1: 22, 2: 20, 3: 18, 4: 16}[len(h.group(1))]
-            out.append(f'<h{min(len(h.group(1)) + 1, 4)} style="font-size:{size}px;margin:32px 0 12px;line-height:1.5">{_inline(h.group(2), pics)}</h{min(len(h.group(1)) + 1, 4)}>')
+            size = {1: 22, 2: 20, 3: 18, 4: 17}[len(h.group(1))]
+            out.append(f'<h{min(len(h.group(1)) + 1, 4)} style="font-size:{size}px;font-weight:700;color:{GREEN};margin:40px 0 16px;line-height:1.6">{_inline(h.group(2), pics)}</h{min(len(h.group(1)) + 1, 4)}>')
             continue
         if re.fullmatch(r"\s*(-{3,}|\*{3,})\s*", line):
             flush()
-            out.append('<hr style="border:0;border-top:1px solid #ddd8cc;margin:24px 0">')
+            out.append(f'<p style="margin:32px 0;text-align:center;color:#93B387;letter-spacing:12px">・・・</p>')
             continue
         if not line.strip():
             flush()
@@ -300,13 +312,13 @@ def subject(d, no=None):
 
 def footer_html(s):
     e = html.escape
-    contact = f'<a href="mailto:{e(s["contact"])}" style="color:#8A5A2B">{e(s["contact"])}</a>' if s["contact"] else ""
-    return ('<hr style="border:0;border-top:1px solid #ddd8cc;margin:32px 0 16px">'
-            '<p style="margin:0 0 8px;font-size:12px;color:#77736a;line-height:1.7">'
+    contact = f'<a href="mailto:{e(s["contact"])}" style="color:{GREEN}">{e(s["contact"])}</a>' if s["contact"] else ""
+    return (f'<div style="border-top:1px solid {LINE};margin:40px 0 16px"></div>'
+            f'<p style="margin:0 0 8px;font-family:{SANS};font-size:12px;color:{SOFT};line-height:1.8">'
             f'このメールは「{TITLE}」に登録した方にお送りしています。<br>'
             f'発行：{e(s["fromName"])}<br>{e(s["address"])}<br>お問い合わせ：{contact}<br>'
-            f'過去の号：<a href="{site_news.BASE}/campus/" style="color:#8A5A2B">{site_news.BASE}/campus/</a></p>'
-            '<p style="margin:0;font-size:12px;color:#77736a">配信の停止：<a href="{{STOP}}" style="color:#8A5A2B">ここを押すと止まります</a></p>')
+            f'過去の号：<a href="{site_news.BASE}/campus/" style="color:{GREEN}">{site_news.BASE}/campus/</a></p>'
+            f'<p style="margin:0;font-family:{SANS};font-size:12px;color:{SOFT}">配信の停止：<a href="{{{{STOP}}}}" style="color:{GREEN}">ここを押すと止まります</a></p>')
 
 
 def footer_text(s):
@@ -327,20 +339,53 @@ def with_letters(body):
     return body if OTAYORI in body else body.rstrip() + "\n\n" + LETTERS_MD
 
 
+def where_now():
+    """The newest blog post with a photo and a place: shown at the end of every mail as 「最近いた場所」."""
+    try:
+        import blog
+        for p in blog.posts():
+            if p.get("image") and p.get("place") and p.get("slug"):
+                img = p["image"] if p["image"].startswith("http") else f"{site_news.BASE}/blog/{p['slug']}/{p['image'].lstrip('/')}"
+                return {"place": p["place"], "img": img, "url": f"{site_news.BASE}/blog/{p['slug']}/", "title": p.get("title") or ""}
+    except Exception:
+        pass
+    return None
+
+
+def where_html(w):
+    if not w:
+        return ""
+    e = html.escape
+    return (f'<div style="margin:40px 0 0"><p style="margin:0 0 8px;font-family:{SANS};font-size:12px;letter-spacing:.12em;color:{GREEN}">最近いた場所</p>'
+            f'<a href="{e(w["url"])}" style="text-decoration:none;color:{INK}"><img src="{e(w["img"])}" alt="{e(w["place"])}" width="520" '
+            f'style="display:block;width:100%;max-width:520px;height:auto;border-radius:2px;margin:0 0 8px">'
+            f'<span style="font-size:14px;line-height:1.8;color:{SOFT}">{e(w["place"])}</span></a></div>')
+
+
+def paper(masthead, title, body_html, s, series=""):
+    """One page of the newsletter: the green hills on top, then the words like a page of a book."""
+    e = html.escape
+    sr = f'<p style="margin:0 0 8px;font-family:{SANS};font-size:12px;letter-spacing:.08em;color:{GREEN}">{e(series)}</p>' if series else ""
+    return (f'<div style="background:{DESK};padding:24px 8px">'
+            f'<div style="max-width:600px;margin:0 auto;background:{PAPER};border:1px solid {LINE}">'
+            f'<img src="{ART}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0">'
+            f'<div style="padding:32px 28px 32px;font-family:{BOOK};font-size:17px;color:{INK};letter-spacing:.02em">'
+            f'<p style="margin:0 0 24px;font-family:{SANS};font-size:12px;letter-spacing:.12em;color:{GREEN}">{e(masthead)}</p>'
+            f'{sr}<h1 style="font-size:26px;font-weight:700;line-height:1.6;margin:0 0 32px;color:{INK}">{e(title)}</h1>'
+            f'{body_html}{where_html(where_now())}{footer_html(s)}</div></div></div>')
+
+
+def _doc(title, body):
+    return (f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<meta name="color-scheme" content="light"><title>{html.escape(title)}</title></head><body style="margin:0;background:{DESK}">{body}</body></html>')
+
+
 def email(d, no, pics=None):
     """(subject, html, text). {{STOP}} is filled by the Worker with each reader's own stop link."""
     s = settings()
     d = dict(d, body=with_letters(d.get("body")))
-    e = html.escape
-    title = e(d.get("title") or "")
-    series = f'<p style="margin:0 0 4px;font-size:12px;color:#8A5A2B">{e(d["series"])}</p>' if d.get("series") else ""
-    body = (f'<div style="background:#F6F5F0;padding:24px 12px"><div style="max-width:600px;margin:0 auto;background:#fff;'
-            f'border-radius:12px;padding:32px 24px;font-family:-apple-system,BlinkMacSystemFont,\'Hiragino Sans\',\'Noto Sans JP\',sans-serif;'
-            f'font-size:16px;color:#1B1B18">'
-            f'<p style="margin:0 0 24px;font-size:12px;color:#77736a">{TITLE} #{no}　{SUBTITLE}</p>'
-            f'{series}<h1 style="font-size:24px;line-height:1.5;margin:0 0 24px">{title}</h1>'
-            f'{to_html(d.get("body"), pics)}{footer_html(s)}</div></div>')
-    page = f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title></head><body style="margin:0">{body}</body></html>'
+    body = paper(f"{TITLE}　#{no}", d.get("title") or "", to_html(d.get("body"), pics), s, d.get("series") or "")
+    page = _doc(d.get("title") or "", body)
     text = f"{TITLE} #{no}\n\n{d.get('title') or ''}\n\n{to_text(d.get('body'))}{footer_text(s)}"
     return subject(d, no), page, text
 
@@ -348,14 +393,7 @@ def email(d, no, pics=None):
 def _letter(head, title, body_md):
     """The same paper as an issue, for letters that are not numbered issues."""
     s = settings()
-    e = html.escape
-    body = (f'<div style="background:#F6F5F0;padding:24px 12px"><div style="max-width:600px;margin:0 auto;background:#fff;'
-            f'border-radius:12px;padding:32px 24px;font-family:-apple-system,BlinkMacSystemFont,\'Hiragino Sans\',\'Noto Sans JP\',sans-serif;'
-            f'font-size:16px;color:#1B1B18">'
-            f'<p style="margin:0 0 24px;font-size:12px;color:#77736a">{TITLE}　{e(head)}</p>'
-            f'<h1 style="font-size:24px;line-height:1.5;margin:0 0 24px">{e(title)}</h1>'
-            f'{to_html(body_md)}{footer_html(s)}</div></div>')
-    page = f'<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)}</title></head><body style="margin:0">{body}</body></html>'
+    page = _doc(title, paper(f"{TITLE}　{head}", title, to_html(body_md), s))
     return page, f"{TITLE}\n\n{title}\n\n{to_text(body_md)}{footer_text(s)}"
 
 
