@@ -16,3 +16,7 @@
 - 本人の指示「投稿ボタンは君が送って」。`note_post.publish`（`PUT /api/v1/text_notes/<id>`、全部の欄＋`status: published`）を足し、休みの話とノイキャンの話を予告編で公開。外から3本とも「続きはブログで」と表紙を確認。
 - `blog_note.watch`（4747、30分ごと）：2026-12-11 以降の公開済み記事で `posted` のないものを、下書き→確かめ→投稿→通知。
 - 投稿の前の確かめ：ブログのページが 200、note の文が予告編（短い・リンクあり）。
+
+## 3回目：X の2本セット・再起動のハマりどころ
+- `desk/blog_x.py`：1本目は Claude、2本目は返信で短縮リンク。go.tany.im の D1 に `reply`・`reply_link` を足し、Worker を公開。
+- ハマりどころ：Mac の checkout で直接 `server.py` をコミットすると、`pull.sh` は変化に気づかずサーバーを再起動しない。直接コミットしたあとは `launchctl kickstart -k gui/$(id -u)/com.tatsuki.desk.server` を自分で走らせる。
