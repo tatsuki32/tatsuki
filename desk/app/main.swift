@@ -93,8 +93,7 @@ final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegat
         guard let u = urls.first, u.scheme == "tatsukidesk", u.host == "go" else { return }
         let hash = String(u.path.drop(while: { $0 == "/" }))
         guard hash.range(of: "^[A-Za-z0-9/_.:=&?-]*$", options: .regularExpression) != nil else { return }
-        if window != nil { window.makeKeyAndOrderFront(nil) }
-        NSApp.activate(ignoringOtherApps: true)
+        showWindow()
         if web != nil, isDesk(web.url), !web.isLoading, web.url?.scheme == "http" {
             let js = "location.hash=" + (String(data: try! JSONSerialization.data(withJSONObject: [hash]), encoding: .utf8)!.dropFirst().dropLast())
             web.evaluateJavaScript(js, completionHandler: nil)
@@ -109,8 +108,17 @@ final class DeskController: NSObject, NSApplicationDelegate, WKNavigationDelegat
         return pendingHash.isEmpty ? deskURL : URL(string: deskURL.absoluteString.components(separatedBy: "#")[0] + "#" + pendingHash) ?? deskURL
     }
 
+    /// clicking the app (Dock, Desktop alias, Finder) always brings the window back, also when it was
+    /// minimized to the Dock: makeKeyAndOrderFront alone leaves a minimized window where it is (2026-12-19)
+    func showWindow() {
+        guard let w = window else { return }
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { window.makeKeyAndOrderFront(nil) }
+        showWindow()
         return true
     }
 
