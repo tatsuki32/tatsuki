@@ -9,7 +9,7 @@ It never deploys by itself: `deploy` runs `npx wrangler deploy` only when the pe
   python3 desk/blog.py import-note <note key> <slug>   one note article -> posts/<slug>.md and its pictures
   python3 desk/blog.py new <slug> [題]                 a new post to write (a draft until "draft:" is removed)
   python3 desk/blog.py album <id> [写真のフォルダ] [題]   a new photo book (albums/<id>/, a draft until "draft" is removed)
-  python3 desk/blog.py build                           all posts -> public/blog/ (and /blog/photos/, /blog/albums/)
+  python3 desk/blog.py build                           all posts -> public/blog/ (and /blog/photos/, /blog/albums/; photos: desk/blog_gallery.py)
   python3 desk/blog.py status
   python3 desk/blog.py deploy                          (asks nothing: run it only after the person said yes)
 
@@ -1227,20 +1227,16 @@ def _company_list(all_posts):
 
 
 # ---------- photos and photo books (2026-12-19) ----------
-# /blog/photos/: every photo of his own in the posts and the photo books, filtered by year, genre and place; a tap
-# opens it large, swipe to the next, a link to the post, save and share. /blog/albums/: photo books he picks by hand.
+# /blog/photos/: his photo record (desk/blog_gallery.py; not the posts' pictures since 2026-12-19). /blog/albums/: a book
+# per month from that record, and photo books he puts together by hand.
 # One folder per book: albums/<id>/ with the photos and album.json (title, date, place, kind, note, cover, draft,
 # photos: [{file, date, place, cap}]). Without a photos list every picture in the folder is used, in the order taken.
 ALBUMS = os.path.join(DATA, "albums")      # not in the public repo
 ALBUM_KINDS = {"travel": "旅", "daily": "日常", "event": "イベント", "people": "人", "food": "ごはん", "nature": "自然"}
-PER_PAGE = 9
+PER_PAGE = 5  # the most photos on one album page
 PHOTO_EXT = (".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp")
 WEEK_JA = "月火水木金土日"
-
-
-def _year_of(p):
-    m = re.search(r"(20\d\d)", p.get("when") or "")
-    return m.group(1) if m else p["date"][:4]
+MONTH_EN = ("JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER")
 
 
 def _country(place):
@@ -1269,32 +1265,6 @@ def _screenshot(path):
     """A phone screenshot (very tall) or a cut-out strip (very wide) is not a photo: the gallery leaves it out."""
     w, h = _size(path)
     return bool(w and h) and (h / w > 1.85 or w / h > 2.6)
-
-
-PHOTOS_HIDE = os.path.join(DATA, "photos-hide.json")  # ["<slug>/img/3.jpg", "<slug>"...]: kept out of the gallery by hand
-
-
-def blog_photos(all_posts):
-    """Every photo of his own in the posts, newest post first. A picture credited to someone else (a third part in
-    ![cap](src "credit"), or the cover named by image_credit) is not his and stays out."""
-    out = []
-    hide = set(json.load(open(PHOTOS_HIDE, encoding="utf-8"))) if os.path.exists(PHOTOS_HIDE) else set()
-    for p in all_posts:
-        seen = set()
-        if p["slug"] in hide or p.get("gallery", "").lower() in ("no", "false"):
-            continue
-        for m in re.finditer(r'^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$', p["body"], flags=re.M):
-            cap, src, credit = m.group(1).strip(), m.group(2), m.group(3)
-            if credit or src.startswith("http") or src in seen or (p.get("image_credit") and src == p.get("image")):
-                continue
-            path = os.path.join(POSTS, p["slug"], src)
-            if not os.path.exists(path) or f"{p['slug']}/{src}" in hide or _screenshot(path):
-                continue
-            seen.add(src)
-            out.append({"src": f"/blog/{p['slug']}/{src}", "cap": cap, "href": f"/blog/{p['slug']}/", "from": p["title"],
-                        "kind": "post", "year": _year_of(p), "place": p.get("place", ""), "country": _country(p.get("place")),
-                        "genres": [g for g in (p.get("_genres") or []) if g in GENRE_NAME]})
-    return out
 
 
 def _taken(path):
@@ -1388,26 +1358,6 @@ def _span(a):
     return _dot(a["start"]) if a["start"] == a["end"] else f"{_dot(a['start'])} – {_dot(a['end'])[5 if a['start'][:4] == a['end'][:4] else 0:]}"
 
 
-def album_photos(books):
-    out = []
-    for a in books:
-        for x in a["photos"]:
-            out.append({"src": f"/blog/albums/{a['id']}/{x['web']}.jpg", "small": f"/blog/albums/{a['id']}/{x['web']}-s.jpg",
-                        "cap": x["cap"], "href": f"/blog/albums/{a['id']}/", "from": a["title"], "kind": "album",
-                        "year": x["date"][:4], "place": x["place"], "country": _country(x["place"]),
-                        "genres": [], "date": x["date"]})
-    return out
-
-
-def _chips(name, label, counts, names=None):
-    if not counts:
-        return ""
-    b = f'<div class="ph-chips" role="group" aria-label="{e(label)}" data-f="{name}"><span class="ph-lab">{e(label)}</span><button type="button" aria-pressed="true" data-v="">すべて</button>'
-    for k, n in counts:
-        b += f'<button type="button" aria-pressed="false" data-v="{e(k)}">{e((names or {}).get(k, k))} <small>{n}</small></button>'
-    return b + "</div>"
-
-
 def _count(vals):
     c = {}
     for v in vals:
@@ -1416,38 +1366,22 @@ def _count(vals):
     return sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))
 
 
-def photos_page(items, books):
-    years = sorted(_count(x["year"] for x in items), reverse=True)
-    genres = _count(g for x in items for g in x["genres"])
-    places = _count(x["country"] for x in items)[:12]
-    cells = []
-    for i, x in enumerate(items):
-        cells.append(f'<li data-year="{e(x["year"])}" data-place="{e(x["country"])}" data-genre="{e(" ".join(x["genres"]))}" data-kind="{x["kind"]}">'
-                     f'<a href="{e(x["src"])}" data-lb="{i}"><img src="{e(x.get("small") or x["src"])}" alt="{e(x["cap"] or x["from"])}" loading="lazy" decoding="async"></a></li>')
-    data = [{"src": x["src"], "cap": x["cap"], "href": x["href"], "from": x["from"], "kind": x["kind"],
-             "meta": " · ".join(v for v in (x["place"], _dot(x["date"]) if x.get("date") and x["kind"] == "album" else x["year"]) if v)} for x in items]
-    shelf = f'<p class="ph-books"><a class="btn-ink" href="/blog/albums/">フォトブックを開く（{len(books)}冊）</a></p>' if books else ""
-    main = f"""<main class="wrap"><header class="article-head"><h1 class="art-h1">写真</h1>
-<p class="lead">記事に載せた写真と、フォトブックの写真を全部ここに並べています。年や場所で絞って、押すと大きく見られます。気になった写真から、その記事にも飛べます。</p></header>
-{shelf}
-<section class="ph-filter" aria-label="写真を絞る">{_chips("year", "年", years)}{_chips("place", "場所", places)}{_chips("genre", "ジャンル", genres, GENRE_NAME)}</section>
-<p class="ph-count" aria-live="polite"><b id="ph-n">{len(items)}</b> 枚</p>
-<ul class="ph-grid" id="ph-grid">{"".join(cells)}</ul>
-<script id="ph-data" type="application/json">{_js(data)}</script>
-</main>"""
-    return shell("写真", main, desc=f"三橋龍起が旅とノマド生活で撮った写真 {len(items)} 枚。年・場所・ジャンルで見られます。", url="/blog/photos/", scripts=("deco.js", "ui.js", "photos.js"))
-
-
 def _book_pages(a):
-    """Pages of at most 9 photos; a new day starts a new page, so each page carries one date and place."""
-    pages, cur = [], []
+    """Pages like an old photo album: one day per page run, 1 to 5 photos a page (a day of 6 or more is shared out
+    evenly, about 4 a page: 6 → 3+3, 9 → 3+3+3, 11 → 4+4+3), so every page can have a laid-out design."""
+    days, pages = [], []
     for x in a["photos"]:
-        if cur and (x["date"] != cur[0]["date"] or len(cur) == PER_PAGE):
-            pages.append(cur)
-            cur = []
-        cur.append(x)
-    if cur:
-        pages.append(cur)
+        if days and days[-1][0]["date"] == x["date"]:
+            days[-1].append(x)
+        else:
+            days.append([x])
+    for d in days:
+        k = 1 if len(d) <= PER_PAGE else -(-len(d) // 4)
+        base, extra, i = len(d) // k, len(d) % k, 0
+        for j in range(k):
+            n = base + (1 if j < extra else 0)
+            pages.append(d[i:i + n])
+            i += n
     return pages
 
 
@@ -1460,25 +1394,35 @@ def album_page(a, i0):
         where = places[0][0] if places else ""
         cells = ""
         for x in pg:
-            lb.append({"src": f"/blog/albums/{a['id']}/{x['web']}.jpg", "cap": x["cap"], "href": "", "from": a["title"], "kind": "album",
-                       "meta": " · ".join(v for v in (x["place"], _day_ja(x["date"])) if v)})
-            cap = f'<figcaption>{e(x["cap"])}</figcaption>' if x["cap"] else ""
-            cells += f'<figure><a href="{x["web"]}.jpg" data-lb="{n}"><img src="{x["web"]}-s.jpg" alt="{e(x["cap"] or a["title"])}" loading="eager" decoding="async"></a>{cap}</figure>'
+            import blog_gallery as G
+            lb.append({"src": f"/blog/albums/{a['id']}/{x['web']}.jpg", "title": x.get("title", ""), "cap": x["cap"], "href": "", "from": a["title"],
+                       "kind": "album", "when": G.day_ja(x["date"], x.get("clock", "")[:5]), "place": x["place"],
+                       "flag": G.flag(_country(x["place"])), "stamp": G.stamp(x["date"])})
+            words = x.get("title") or x["cap"]
+            cap = f'<figcaption>{e(words)}</figcaption>' if words else ""
+            cells += (f'<figure><a href="{x["web"]}.jpg" data-lb="{n}"><img src="{x["web"]}-s.jpg" alt="{e(words or a["title"])}" loading="eager" decoding="async">'
+                      f'<span class="stamp" aria-hidden="true">{e(G.stamp(x["date"]))}</span></a>{cap}</figure>')
             n += 1
-        html_pages.append(f'<section class="bk-page" aria-label="{k}ページ"><header class="bk-date"><b>{e(_day_ja(pg[0]["date"]))}</b><span>{e(where)}</span></header>'
-                          f'<div class="bk-photos n{len(pg)}">{cells}</div><footer class="bk-no">{k}</footer></section>')
+        html_pages.append(f'<section class="bk-page" data-p="{k}" aria-label="{k}ページ"><header class="bk-date"><b>{e(_day_ja(pg[0]["date"]))}</b><span>{e(where)}</span></header>'
+                          f'<div class="bk-photos n{len(pg)} v{k % 2}">{cells}</div><footer class="bk-no">{k}</footer></section>')
     kind = ALBUM_KINDS.get(a["kind"], "")
-    cover = (f'<section class="bk-page bk-cover" aria-label="表紙"><img src="{a["cover"]["web"]}.jpg" alt="" decoding="async">'
-             f'<div class="bk-title"><p>{e(kind)}{" · " if kind else ""}{e(_span(a))}</p><h1>{e(a["title"])}</h1>'
-             f'<p>{e(a["place"])}{" · " if a["place"] else ""}{len(a["photos"])}枚</p></div></section>')
+    if a["kind"] == "month":
+        y, m = a["id"].split("-")
+        cover = (f'<section class="bk-page bk-cover bk-month" aria-label="表紙"><img src="{a["cover"]["web"]}.jpg" alt="" decoding="async">'
+                 f'<div class="bk-title"><p class="bk-mn">{int(m)}<small>月</small></p><p class="bk-yr">{y} · {e(MONTH_EN[int(m) - 1])}</p>'
+                 f'<p>{e(a.get("flags", ""))} {e(a["place"])}</p><p>{len(_book_pages(a))}日分 · {len(a["photos"])}枚</p></div></section>')
+    else:
+        cover = (f'<section class="bk-page bk-cover" aria-label="表紙"><img src="{a["cover"]["web"]}.jpg" alt="" decoding="async">'
+                 f'<div class="bk-title"><p>{e(kind)}{" · " if kind else ""}{e(_span(a))}</p><h1>{e(a["title"])}</h1>'
+                 f'<p>{e(a["place"])}{" · " if a["place"] else ""}{len(a["photos"])}枚</p></div></section>')
     note = f'<p class="bk-note">{e(a["note"])}</p>' if a["note"] else ""
     end = (f'<section class="bk-page bk-end" aria-label="おわり"><div><p class="bk-fin">おわり</p>{note}'
-           f'<p><a class="btn-ink" href="/blog/albums/">ほかのアルバム</a></p><p><a href="/blog/photos/">写真の一覧へ</a></p></div></section>')
+           f'<p><a class="btn-ink" href="/blog/albums/">ほかの本</a></p><p><a href="/blog/photos/">旅の記録へ</a></p></div></section>')
     main = f"""<main class="wrap book-wrap">
 <div class="book" id="book" tabindex="0" aria-roledescription="フォトブック" aria-label="{e(a['title'])}">
 <div class="bk-pages" id="bk-pages">{cover}{"".join(html_pages)}{end}</div></div>
 <nav class="bk-nav" aria-label="ページ"><button type="button" data-bk="-1" aria-label="前のページ">‹</button><span id="bk-at">表紙</span><button type="button" data-bk="1" aria-label="次のページ">›</button></nav>
-<p class="bk-hint">左右にスワイプしてめくります。写真を押すと大きく見られます。</p>
+<p class="bk-hint">スワイプでめくる。写真を押すと、いつ・どこで撮ったかが出るよ。</p>
 <script id="ph-data" type="application/json">{_js(lb)}</script>
 </main>"""
     return shell(a["title"], main, desc=f"{a['title']}（{_span(a)}{'、' + a['place'] if a['place'] else ''}）。三橋龍起のフォトブック、{len(a['photos'])}枚。",
@@ -1487,38 +1431,53 @@ def album_page(a, i0):
 
 
 def albums_page(books):
-    years = sorted(_count(a["year"] for a in books), reverse=True)
-    kinds = _count(a["kind"] for a in books)
-    cards = "".join(
-        f'<li data-year="{e(a["year"])}" data-kind="{e(a["kind"])}"><a class="shelf-book" href="/blog/albums/{a["id"]}/">'
-        f'<span class="sb-cover"><img src="/blog/albums/{a["id"]}/{a["cover"]["web"]}-s.jpg" alt="" loading="lazy" decoding="async"></span>'
-        f'<span class="sb-body"><small>{e(ALBUM_KINDS.get(a["kind"], ""))}{" · " if a["kind"] in ALBUM_KINDS else ""}{e(_span(a))}</small><b>{e(a["title"])}</b>'
-        f'<small>{e(a["place"])}{" · " if a["place"] else ""}{len(a["photos"])}枚</small></span></a></li>' for a in books)
-    main = f"""<main class="wrap"><header class="article-head"><h1 class="art-h1">フォトブック</h1>
-<p class="lead">撮った写真から選んだものを、1冊ずつアルバムにしています。日付と場所ごとにページが分かれていて、スワイプでめくれます。</p></header>
-<section class="ph-filter" aria-label="アルバムを絞る">{_chips("year", "年", years)}{_chips("kind", "種類", kinds, ALBUM_KINDS)}</section>
-<ul class="shelf" id="ph-grid">{cards or "<li class='shelf-empty'>最初の1冊を準備中です。</li>"}</ul>
-<p><a href="/blog/photos/">写真の一覧へ</a></p>
+    """The shelf: one row per year, newest first. Month books from the photo record, and the hand-made albums."""
+    import blog_gallery as G
+    rows = {}
+    for a in books:
+        rows.setdefault(a["year"], []).append(a)
+    shelves = ""
+    for y in sorted(rows, reverse=True):
+        cards = ""
+        for a in rows[y]:
+            if a["kind"] == "month":
+                m = int(a["id"][5:])
+                label = f'<span class="sb-mn">{m}<small>月</small></span>'
+                sub = f'{e(a.get("flags", ""))} {e(a["place"])}'
+            else:
+                label = f'<b>{e(a["title"])}</b>'
+                sub = f'{e(ALBUM_KINDS.get(a["kind"], ""))} · {e(_span(a))}'
+            cards += (f'<li><a class="shelf-book" href="/blog/albums/{a["id"]}/"><span class="sb-cover">'
+                      f'<img src="/blog/albums/{a["id"]}/{a["cover"]["web"]}-s.jpg" alt="" loading="lazy" decoding="async">{label}</span>'
+                      f'<span class="sb-body"><small>{sub}</small><small>{len(a["photos"])}枚</small></span></a></li>')
+        shelves += f'<section class="shelf-row"><h2 class="shelf-y">{y}</h2><ul class="shelf">{cards}</ul></section>'
+    main = f"""<main class="wrap rec"><header class="rec-head"><p class="rec-kick">PHOTO BOOKS</p><h1 class="art-h1">本で見る</h1>
+<p class="lead">ひと月がまるごと1冊。ページをめくると、1日ずつ、いつ・どこにいたかが出てくる。</p>
+<nav class="rec-tabs" aria-label="見かた"><a href="/blog/photos/">ならべて見る</a><a aria-current="page" href="/blog/albums/">本で見る</a></nav></header>
+{shelves or "<p class='shelf-empty'>最初の1冊を準備中。</p>"}
 </main>"""
-    return shell("フォトブック", main, desc="三橋龍起が旅と日常の写真から選んだフォトブック。年と種類で見られます。", url="/blog/albums/", scripts=("deco.js", "ui.js", "photos.js"))
+    return shell("本で見る", main, desc="三橋龍起の旅の写真を、ひと月ずつ1冊の本にした棚。", url="/blog/albums/", scripts=("deco.js", "ui.js", "photos.js"))
 
 
 def build_photos(all_posts):
-    """Writes /blog/photos/ and /blog/albums/ (after the posts, whose pictures are already copied). Returns their URLs."""
-    books = albums()
-    for a in books:
+    """Writes /blog/photos/ (his photo record: the photos he puts in data/blog/gallery/, not the posts' pictures,
+    2026-12-19) and /blog/albums/ (a book per month, plus the hand-made albums). Returns their URLs."""
+    import blog_gallery as G
+    photos, months = G.build(OUT)
+    hand = albums()
+    for a in hand:
         dst = os.path.join(OUT, "albums", a["id"])
         os.makedirs(dst, exist_ok=True)
         for x in a["photos"]:
             for suf in ("", "-s"):
                 shutil.copy2(os.path.join(a["dir"], ".web", x["web"] + suf + ".jpg"), os.path.join(dst, x["web"] + suf + ".jpg"))
+    books = sorted(months + hand, key=lambda a: a["start"], reverse=True)
+    for a in books:
         _write(f"albums/{a['id']}/index.html", album_page(a, 0))
-    items = album_photos(books) + blog_photos(all_posts)
-    _write("photos/index.html", photos_page(items, books))
+    _write("photos/index.html", G.photos_page(photos, months))
     _write("albums/index.html", albums_page(books))
     today = f"{date.today():%Y-%m-%d}"
-    return [("/blog/photos/", today), ("/blog/albums/", today)] + [(f"/blog/albums/{a['id']}/", a["end"]) for a in books], len(items), len(books)
-
+    return [("/blog/photos/", today), ("/blog/albums/", today)] + [(f"/blog/albums/{a['id']}/", a["end"]) for a in books], len(photos), len(books)
 
 
 def build():

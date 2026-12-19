@@ -99,28 +99,31 @@ class DraftPreview(unittest.TestCase):
 
 
 class Photos(unittest.TestCase):
-    def test_book_pages_split_by_day_and_nine(self):
+    def test_book_pages_split_by_day_about_four(self):
         a = {"photos": [{"date": "2026-01-01"}] * 11 + [{"date": "2026-01-02"}] * 2}
-        self.assertEqual([len(p) for p in blog._book_pages(a)], [9, 2, 2])
+        self.assertEqual([len(p) for p in blog._book_pages(a)], [4, 4, 3, 2])
+        self.assertEqual([len(p) for p in blog._book_pages({"photos": [{"date": "d"}] * 5})], [5])
+        self.assertEqual([len(p) for p in blog._book_pages({"photos": [{"date": "d"}] * 6})], [3, 3])
 
-    def test_screenshots_and_others_photos_stay_out(self):
-        import os, struct, tempfile
-        root = tempfile.mkdtemp()
-        os.makedirs(os.path.join(root, "trip", "img"))
+    def test_gallery_place_from_folder_or_date(self):
+        from desk import blog_gallery as G
+        self.assertEqual(G.folder_place("2025-11 マレーシア・ペナン島/DSC001.JPG"), "マレーシア・ペナン島")
+        self.assertEqual(G.folder_place("inbox/100MEDIA/DSC001.JPG"), "")
+        self.assertEqual(G.date_place("2025-11-10", [{"from": "2025-11-08", "to": "2025-11-12", "place": "ペナン"}]), "ペナン")
+        self.assertEqual(G.date_place("2025-11-13", [{"from": "2025-11-08", "to": "2025-11-12", "place": "ペナン"}]), "")
 
-        def png(name, w, h):
-            with open(os.path.join(root, "trip", "img", name), "wb") as f:
-                f.write(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\0" * 9)
-        png("1.png", 400, 300)   # a photo
-        png("2.png", 400, 900)   # a phone screenshot
-        png("3.png", 400, 300)   # someone else's photo
-        old = blog.POSTS
-        blog.POSTS = root
-        try:
-            p = {"slug": "trip", "title": "旅", "date": "2026-01-05", "when": "2024年5月", "place": "ベトナム・フエ", "_genres": [],
-                 "body": '![海](img/1.png)\n\n![](img/2.png)\n\n![橋](img/3.png "写真：だれか")\n\n![](https://example.com/x.jpg)'}
-            got = blog.blog_photos([p])
-        finally:
-            blog.POSTS = old
-        self.assertEqual([x["src"] for x in got], ["/blog/trip/img/1.png"])
-        self.assertEqual((got[0]["year"], got[0]["country"]), ("2024", "ベトナム"))
+    def test_gallery_words(self):
+        from desk import blog_gallery as G
+        self.assertEqual(G.stamp("2025-11-03"), "'25 11 3")
+        self.assertEqual(G.day_ja("2025-11-10", "14:32"), "2025年11月10日（月） 14:32")
+        self.assertEqual(G.flag("マレーシア"), "\U0001F1F2\U0001F1FE")
+        self.assertEqual(G.flag("どこか"), "")
+
+    def test_month_books(self):
+        from desk import blog_gallery as G
+        ps = [{"rel": f"a/{i}.jpg", "id": f"x{i}", "date": d, "time": "", "place": pl, "country": pl.split("・")[0], "cap": "", "title": "",
+               "big": "", "small": ""} for i, (d, pl) in enumerate([("2025-11-02", "マレーシア・ペナン島"), ("2025-11-20", "タイ"), ("2025-12-01", "タイ")])]
+        books = G.month_books(ps)
+        self.assertEqual([b["id"] for b in books], ["2025-12", "2025-11"])
+        self.assertEqual(books[1]["title"], "2025年11月")
+        self.assertEqual(len(books[1]["photos"]), 2)
