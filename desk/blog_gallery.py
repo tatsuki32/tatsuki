@@ -133,7 +133,7 @@ def scan(make_copies=True):
             place = m.get("place") or folder_place(rel) or date_place(m["date"], places)
             out.append({"rel": rel, "id": pid, "path": path, "big": big, "small": small, "date": m["date"], "time": m.get("time", ""),
                         "place": place, "country": blog._country(place), "title": m.get("title", ""), "cap": m.get("cap", ""),
-                        "scene": m.get("scene", ""), "by": m.get("by", "")})
+                        "scene": m.get("scene", ""), "by": m.get("by", ""), "hint": m.get("hint", "")})
     if changed:
         _save_meta(meta)
     out.sort(key=lambda x: (x["date"], x["time"], x["rel"]))
@@ -143,7 +143,7 @@ def scan(make_copies=True):
 # ---------- the words on each photo (Claude looks at it) ----------
 
 SYSTEM = """You write the short caption under one photo in Tatsuki's travel photo record on his blog.
-You get the photo, the date and time it was taken, and the place if he wrote it.
+You get the photo, the date and time it was taken, the place if he wrote it, and sometimes his own short note.
 Write in Japanese, in his casual spoken voice (〜だね、〜じゃん、めちゃくちゃ are fine; no です・ます, no AI phrases).
 - title: what this is, 4 to 16 characters (例: 夜の屋台街, 朝の港, 宿の窓から).
 - cap: one or two short sentences on what is in the picture and what kind of place it looks like. Say only what you can
@@ -160,6 +160,8 @@ def _ask(photo):
         b64 = base64.b64encode(f.read()).decode()
     when = f"{photo['date']} {photo['time']}".strip()
     text = f"Taken: {when}\nPlace: {photo['place'] or '(not written)'}"
+    if photo.get("hint"):
+        text += f"\nHis own note when sorting the photos: {photo['hint']}"
     body = {"model": MODEL, "max_tokens": 2000, "system": SYSTEM,
             "output_config": {"format": {"type": "json_schema", "schema": SCHEMA}},
             "messages": [{"role": "user", "content": [
