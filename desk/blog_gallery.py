@@ -15,6 +15,7 @@ what it shows. Every month becomes a photo book whose pages are the days.
 
   python3 desk/blog_gallery.py status        how many photos, how many still without words
   python3 desk/blog_gallery.py orient [n]    Claude says which way is up for photos not checked yet ("rotate" in photos.json)
+  python3 desk/blog_gallery.py tag [n]       Claude gives each photo 2-5 themes from THEMES and a few words (for the filters and search)
   python3 desk/blog_gallery.py describe [n]  Claude looks at up to n photos with no words yet (default 40) and writes
                                              a short title and one or two lines on what is in them
   python3 desk/blog.py build                 builds the pages with the rest of the blog (deploy only when he asks)
@@ -27,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from datetime import date
 
@@ -137,7 +139,9 @@ def scan(make_copies=True):
             out.append({"rel": rel, "id": pid, "path": path, "big": big, "small": small, "date": m["date"], "time": m.get("time", ""),
                         "place": place, "country": blog._country(place), "title": m.get("title", ""), "cap": m.get("cap", ""),
                         "scene": m.get("scene", ""), "by": m.get("by", ""), "hint": m.get("hint", ""), "rotate": m.get("rotate"),
-                        "pick": m.get("pick", ""), "memo": (m.get("memo") or "")[:MEMO_MAX], "people": m.get("people", "")})
+                        "pick": m.get("pick", ""), "memo": (m.get("memo") or "")[:MEMO_MAX], "people": m.get("people", ""),
+                        "city": m.get("city") or city_of(place, blog._country(place)),
+                        "themes": [t for t in (m.get("themes") or []) if t in THEME_LABEL], "words": m.get("words") or []})
     if changed:
         _save_meta(meta)
     out.sort(key=lambda x: (x["date"], x["time"], x["rel"]))
@@ -238,6 +242,98 @@ def people_check(n=400):
         done += 1
         print(f"  {p['rel']}: {m['people']} {got.get('who', '')}")
     print(f"{done} photos checked.")
+
+
+# ---------- themes and words on each photo (2026-12-20: find photos by what is in them) ----------
+# A fixed list of themes, so the same kind of photo always gets the same name and the chips stay few. Claude picks 2-5
+# themes and up to 4 free words (バインミー, ヤシの木 ...). Search on the page also reads the other words of each theme,
+# so 「自然」 finds 植物 and 森 too. "tagBy": "me" in photos.json keeps Claude off a photo's themes.
+THEMES = [  # id, label, other words search should know
+    ("landscape", "景色", "風景 眺め 絶景 けしき scenery view landscape"),
+    ("sea", "海", "うみ 海辺 波 sea ocean"),
+    ("beach", "ビーチ", "砂浜 浜辺 beach sand"),
+    ("mountain", "山", "やま 高原 丘 mountain hill"),
+    ("sky", "空", "そら 雲 sky cloud"),
+    ("sunset", "夕日", "夕焼け 朝日 日の出 日没 sunset sunrise"),
+    ("night", "夜", "よる 夜景 night"),
+    ("water", "川・湖", "川 湖 池 滝 river lake"),
+    ("nature", "自然", "しぜん nature 自然"),
+    ("plants", "植物", "草 葉っぱ 緑 ヤシ plants green"),
+    ("flowers", "花", "はな flower"),
+    ("forest", "木・森", "木 森 林 tree forest"),
+    ("animals", "動物", "犬 猫 鳥 牛 animal dog cat"),
+    ("street", "街並み", "まち 街 町 通り street city town"),
+    ("alley", "路地", "小道 裏道 alley"),
+    ("building", "建物", "建築 ビル 家 building architecture"),
+    ("temple", "寺・教会", "寺 お寺 教会 神社 temple church"),
+    ("market", "市場", "マーケット いちば market"),
+    ("stall", "屋台", "露店 ストリートフード stall"),
+    ("food", "食べ物", "ご飯 料理 ごはん 食事 グルメ food meal"),
+    ("drink", "飲み物", "コーヒー ドリンク ジュース ビール drink coffee"),
+    ("cafe", "カフェ", "喫茶 cafe"),
+    ("shop", "お店", "店 ショップ shop store"),
+    ("stay", "宿", "ホテル ホステル ゲストハウス hotel hostel"),
+    ("room", "部屋", "室内 インテリア room interior"),
+    ("vehicle", "乗り物", "車 ボート 船 vehicle boat"),
+    ("motorbike", "バイク", "スクーター motorbike scooter"),
+    ("transit", "バス・電車", "バス 電車 駅 列車 bus train station"),
+    ("road", "道", "道路 みち road"),
+    ("moving", "移動中", "車窓 窓から 旅の途中 window"),
+    ("sign", "看板・文字", "看板 文字 標識 sign"),
+    ("life", "暮らし", "日常 生活 人々 daily life"),
+    ("art", "アート", "壁画 絵 オブジェ art mural"),
+    ("light", "光と影", "光 影 逆光 light shadow"),
+    ("color", "色", "カラフル 鮮やか colorful"),
+    ("emo", "エモい", "エモ ノスタルジー 懐かしい しみじみ nostalgic"),
+    ("quiet", "静か", "しずか 落ち着く のんびり calm quiet"),
+    ("lively", "にぎやか", "活気 人混み lively busy"),
+    ("work", "仕事", "パソコン 作業 ノマド laptop work"),
+    ("funny", "おもしろ", "変 ネタ 笑える funny"),
+]
+THEME_IDS = [t[0] for t in THEMES]
+THEME_LABEL = {t[0]: t[1] for t in THEMES}
+
+TAG_SYSTEM = """You sort one travel photo from a small toy camera into themes so it can be found later.
+- themes: 2 to 5 ids from the list, the ones that fit best (what is in the picture and its mood). The camera prints an
+  orange date in a corner: ignore it.
+- words: up to 4 short Japanese words for concrete things you can see that the themes do not say
+  (例: バインミー, ヤシの木, 漁船, 噴水). No names of shops, streets or people. No words that just repeat a theme.
+Themes: """ + ", ".join(f"{i} ({l})" for i, l, _ in THEMES)
+TAG_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["themes", "words"],
+              "properties": {"themes": {"type": "array", "items": {"type": "string", "enum": THEME_IDS}},
+                             "words": {"type": "array", "items": {"type": "string"}}}}
+
+
+def city_of(place, country):
+    """The town in a place like 「ベトナム・ムイネー行きのバス」 → ムイネー. Empty when the place says no town."""
+    rest = place[len(country):].lstrip("・ ") if country and place.startswith(country) else place.split("・", 1)[-1] if "・" in place else ""
+    rest = re.split(r"行き|へ向かう|に向かう|から|への", rest)[0].strip("・ ")
+    return rest
+
+
+def tag(n=400):
+    """Claude gives each photo its themes and a few words. Photos already done are skipped."""
+    done = 0
+    for p in scan():
+        m = (_load(META, {}).get(p["rel"]) or {})
+        if m.get("themes") is not None or m.get("tagBy") == "me" or done >= n:
+            continue
+        with open(p["small"], "rb") as f:
+            b64 = base64.b64encode(f.read()).decode()
+        try:
+            got = _call(TAG_SYSTEM, TAG_SCHEMA, b64, f"Place: {p['place'] or '(not written)'}. Which themes?")
+        except Exception as err:  # noqa: BLE001
+            print(f"  {p['rel']}: {err}")
+            continue
+        with _LOCK:
+            meta = _load(META, {})  # read again: he may have swiped in Desk meanwhile
+            m = meta.setdefault(p["rel"], {})
+            m["themes"] = [t for t in dict.fromkeys(got.get("themes") or []) if t in THEME_LABEL][:5]
+            m["words"] = [re.sub(r"\s+", "", str(w))[:12] for w in (got.get("words") or []) if str(w).strip()][:4]
+            _save_meta(meta)
+        done += 1
+        print(f"  {p['rel']}: {' '.join(THEME_LABEL[t] for t in m['themes'])} / {' '.join(m['words'])}")
+    print(f"{done} photos got themes.")
 
 
 # ---------- the words on each photo (Claude looks at it) ----------
@@ -343,67 +439,158 @@ def month_books(photos):
     return books
 
 
-def lb_item(p, href):
+def norm(text):
+    """What search compares: same width, lower case, katakana as hiragana (so 「にゃちゃん」 finds ニャチャン)."""
+    import unicodedata
+    t = unicodedata.normalize("NFKC", str(text or "")).lower()
+    return "".join(chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in t)
+
+
+def search_text(p):
+    syn = {t[0]: t[2] for t in THEMES}
+    bits = [p["place"], p["city"], p["country"], p["memo"], " ".join(p["words"]), f"{int(p['date'][:4])}年{int(p['date'][5:7])}月"]
+    bits += [THEME_LABEL[t] + " " + syn[t] for t in p["themes"]]
+    return norm(" ".join(b for b in bits if b))
+
+
+def related(photos):
+    """Up to 6 photos close to each one: shared themes count most, then the same town, then the same month."""
+    out = {}
+    for p in photos:
+        th, scored = set(p["themes"]), []
+        for q in photos:
+            if q is p:
+                continue
+            sc = 3 * len(th & set(q["themes"])) + (2 if p["city"] and q["city"] == p["city"] else 0) + (1 if q["date"][:7] == p["date"][:7] else 0)
+            if sc >= 4:
+                scored.append((sc, q["date"] + q["time"], q["id"]))
+        out[p["id"]] = [x[2] for x in sorted(scored, reverse=True)[:6]]
+    return out
+
+
+def lb_item(p, href, rel=()):
     return {"src": f"/blog/albums/{p['date'][:7]}/{p['id']}.jpg", "title": "", "cap": p["memo"],  # only his own memo
             "when": day_ja(p["date"], p["time"]), "place": p["place"], "flag": flag(p["country"]), "stamp": stamp(p["date"]),
-            "href": href, "from": "この日のページを開く", "kind": "month"}
+            "href": href, "from": "この月を1枚ずつ見る", "kind": "month", "id": p["id"],
+            "themes": [[t, THEME_LABEL[t]] for t in p["themes"]], "rel": list(rel)}
+
+
+def _cell(p, i, e):
+    return (f'<li data-year="{p["date"][:4]}" data-month="{p["date"][5:7]}" data-place="{e(p["country"])}" data-city="{e(p["city"])}" '
+            f'data-theme="{" ".join(p["themes"])}" data-q="{e(search_text(p))}" data-t="{p["date"]}{p["time"]}">'
+            f'<a href="/blog/albums/{p["date"][:7]}/{p["id"]}.jpg" data-lb="{i}"><img src="/blog/albums/{p["date"][:7]}/{p["id"]}-s.jpg" '
+            f'alt="{e(alt_of(p))}" loading="lazy" decoding="async"></a></li>')
+
+
+def alt_of(p):
+    th = "・".join(THEME_LABEL[t] for t in p["themes"][:3])
+    return " ".join(x for x in (p["memo"], p["city"] or p["country"], day_ja(p["date"]), th) if x)
 
 
 def photos_page(photos, books):
     e = blog.e
+    title = "フォトギャラリー"
     if not photos:
-        main = """<main class="wrap"><header class="rec-head"><p class="rec-kick">PHOTO RECORD</p><h1 class="art-h1">旅の記録</h1>
+        main = f"""<main class="wrap"><header class="rec-head"><p class="rec-kick">PHOTO GALLERY</p><h1 class="art-h1">{title}</h1>
 <p class="lead">小さなカメラで撮った、そのままの毎日を置いていく場所。いま写真を準備中。</p></header></main>"""
-        return blog.shell("旅の記録", main, desc="三橋龍起の旅の写真の記録。", url="/blog/photos/", scripts=("deco.js", "ui.js", "photos.js"))
-    page_of = {}
-    for b in books:
-        for k, pg in enumerate(blog._book_pages(b), 1):
-            for x in pg:
-                page_of[x["web"]] = (b["id"], k)
-    data, sections, i = [], [], 0
-    months = {}
-    for p in reversed(photos):  # newest month first, inside a month in the order taken
+        return blog.shell(title, main, desc="三橋龍起の旅の写真。", url="/blog/photos/", scripts=("deco.js", "ui.js", "photos.js"))
+    rel = related(photos)
+    order = list(reversed(photos))  # newest first
+    index = {p["id"]: i for i, p in enumerate(order)}
+    data = [lb_item(p, f"/blog/photos/{p['date'][:7]}/#{p['id']}", [index[x] for x in rel[p["id"]]]) for p in order]
+    months, sections = {}, []
+    for p in order:
         months.setdefault(p["date"][:7], []).append(p)
-    for ym in months:
-        months[ym].reverse()
     for ym, ps in months.items():
         b = next(x for x in books if x["id"] == ym)
-        cells = ""
-        for p in ps:
-            bid, k = page_of.get(p["id"], (ym, 1))
-            data.append(lb_item(p, f"/blog/albums/{bid}/#p{k}"))
-            cells += (f'<li data-year="{p["date"][:4]}" data-month="{p["date"][5:7]}" data-place="{e(p["country"])}">'
-                      f'<a href="/blog/albums/{ym}/{p["id"]}.jpg" data-lb="{i}"><img src="/blog/albums/{ym}/{p["id"]}-s.jpg" '
-                      f'alt="{e(p["title"] or p["cap"] or day_ja(p["date"]))}" loading="lazy" decoding="async"></a></li>')
-            i += 1
+        cells = "".join(_cell(p, index[p["id"]], e) for p in ps)
         y, m = ym.split("-")
         sections.append(f'<section class="rec-month" data-ym="{ym}"><header class="rec-mh"><h2><span class="rec-m">{int(m)}</span>'
                         f'<span class="rec-y">月 · {y}</span></h2><p>{b["flags"]} {e(b["place"])}<small>{len(ps)}枚</small></p>'
-                        f'<a class="rec-open" href="/blog/albums/{ym}/#full">本で開く</a></header><ul class="rec-grid">{cells}</ul></section>')
+                        f'<span class="rec-links"><a class="rec-open" href="/blog/photos/{ym}/">1枚ずつ見る</a>'
+                        f'<a class="rec-open" href="/blog/albums/{ym}/#full">本で開く</a></span></header><ul class="rec-grid">{cells}</ul></section>')
     years = sorted(blog._count(p["date"][:4] for p in photos), reverse=True)
     places = blog._count(p["country"] for p in photos)
+    cities = blog._count(p["city"] for p in photos if p["city"])
+    themes = blog._count(t for p in photos for t in p["themes"])
     first = photos[0]["date"][:4]
-    countries = len([c for c, _ in places])
-    def chips(name, label, items, fmt):
-        b = f'<div class="ph-chips" role="group" aria-label="{label}" data-f="{name}"><span class="ph-lab">{label}</span><button type="button" aria-pressed="true" data-v="">すべて <small></small></button>'
+    countries = len(places)
+
+    def chips(name, label, items, fmt, extra=""):
+        b = (f'<div class="ph-chips{extra}" role="group" aria-label="{label}" data-f="{name}"><span class="ph-lab">{label}</span>'
+             f'<button type="button" aria-pressed="true" data-v="">すべて <small></small></button>')
         for k, n in items:
             b += f'<button type="button" aria-pressed="false" data-v="{e(k)}">{fmt(k)} <small>{n}</small></button>'
         return b + "</div>"
-    month_chips = chips("month", "月", [(f"{k:02d}", 0) for k in range(1, 13)], lambda k: f"{int(k)}月")
-    filt = (chips("year", "年", years, lambda k: f"{k}年") + month_chips +
-            chips("place", "国", places, lambda k: f"{flag(k)} {e(k)}".strip()))
-    main = f"""<main class="wrap rec"><header class="rec-head"><p class="rec-kick">PHOTO RECORD</p><h1 class="art-h1">旅の記録</h1>
-<p class="lead">小さなカメラで撮った、そのままの毎日。押すと、いつ・どこで撮ったかが出てくる。月ごとに1冊の本にもなってる。</p>
-<p class="rec-sum">{first}年から <b>{len(photos):,}</b>枚 · <b>{countries}</b>か国</p>
+    filt = (chips("year", "年", years, lambda k: f"{k}年") +
+            chips("month", "月", [(f"{k:02d}", 0) for k in range(1, 13)], lambda k: f"{int(k)}月") +
+            chips("place", "国", places, lambda k: f"{flag(k)} {e(k)}".strip()) +
+            chips("city", "街", cities, e) +
+            chips("theme", "テーマ", themes, lambda k: e(THEME_LABEL.get(k, k)), " ph-themes"))
+    cam = '<a href="/blog/elecom-toy-camera/">撮ってるカメラの話</a>' if "elecom-toy-camera" in (getattr(sys.modules.get("__main__"), "LIVE", None) or blog.LIVE or set()) else ""
+    main = f"""<main class="wrap rec"><header class="rec-head"><p class="rec-kick">PHOTO GALLERY</p><h1 class="art-h1">{title}</h1>
+<p class="lead">小さなカメラで撮った、そのままの毎日。押すと、いつ・どこで撮ったかが出てくる。月ごとに1冊の本にもなってる。{cam}</p>
+<p class="rec-sum">{first}年から <b>{len(photos):,}</b>枚 · <b>{countries}</b>か国 · <b>{len(cities)}</b>の街</p>
 <nav class="rec-tabs" aria-label="見かた"><a aria-current="page" href="/blog/photos/">ならべて見る</a><a href="/blog/albums/">本で見る</a></nav></header>
-<section class="ph-filter" aria-label="写真を絞る">{filt}</section>
-<p class="ph-count" aria-live="polite"><b id="ph-n">{len(photos)}</b> 枚 <button type="button" class="ph-clear" hidden>絞り込みを外す</button></p>
+<section class="ph-filter" aria-label="写真を絞る">
+<div class="ph-search"><input id="ph-q" type="search" placeholder="さがす：海、夜、バインミー、ダラット…" aria-label="写真をさがす" enterkeyhint="search">
+<div class="order" role="group" aria-label="並べ方"><button type="button" aria-pressed="true" data-sort="new">新しい順</button><button type="button" aria-pressed="false" data-sort="old">古い順</button></div></div>
+{filt}</section>
+<p class="ph-count" aria-live="polite"><b id="ph-n">{len(photos)}</b> 枚 <button type="button" class="ph-clear" hidden>絞り込みを外す</button>
+<a class="ph-monthlink" hidden href="#">この月を1枚ずつ見る →</a></p>
 <div id="ph-grid" class="rec-list">{"".join(sections)}</div>
 <p class="rec-none" hidden>この組み合わせの写真はまだないよ。</p>
 <script id="ph-data" type="application/json">{blog._js(data)}</script>
 </main>"""
-    return blog.shell("旅の記録", main, desc=f"三橋龍起が小さなカメラで撮った旅の写真の記録。{first}年から{len(photos)}枚、{countries}か国。",
+    return blog.shell(title, main, desc=f"三橋龍起が小さなカメラで撮った旅の写真。{first}年から{len(photos)}枚、{countries}か国・{len(cities)}の街。",
                       url="/blog/photos/", scripts=("deco.js", "ui.js", "photos.js"))
+
+
+def month_page(ym, ps, book):
+    """/blog/photos/<YYYY-MM>/: the month from top to bottom, one big photo per row, by day. Made to send to family."""
+    e = blog.e
+    y, m = ym.split("-")
+    title = f"{int(y)}年{int(m)}月の写真"
+    data, rows, day = [], "", ""
+    for i, p in enumerate(ps):  # oldest first, like a diary
+        data.append(lb_item(p, ""))
+        if p["date"] != day:
+            day = p["date"]
+            where = "、".join(dict.fromkeys(q["city"] or q["country"] for q in ps if q["date"] == day and (q["city"] or q["country"])))
+            rows += f'<h2 class="mo-day">{e(day_ja(day))}<small>{flag(p["country"])} {e(where)}</small></h2>'
+        cap = f'<figcaption>{e(p["memo"])}</figcaption>' if p["memo"] else ""
+        rows += (f'<figure class="mo-ph" id="{p["id"]}"><a href="/blog/albums/{ym}/{p["id"]}.jpg" data-lb="{i}">'
+                 f'<img src="/blog/albums/{ym}/{p["id"]}.jpg" alt="{e(alt_of(p))}" loading="lazy" decoding="async" width="1600" height="1200"></a>'
+                 f'<span class="mo-when">{e(p["time"])} · {e(p["city"] or p["place"])}</span>{cap}</figure>')
+    places = "、".join(dict.fromkeys(p["city"] or p["country"] for p in ps if p["city"] or p["country"]))
+    share = ('<div class="mo-share"><button type="button" class="btn-ink mo-send" data-title="' + e(title) + '">この月を送る</button>'
+             '<a class="mo-line" target="_blank" rel="noopener" href="https://social-plugins.line.me/lineit/share?url=' +
+             urllib.parse.quote(f"{blog.BASE}/blog/photos/{ym}/", safe="") + '">LINEで送る</a></div>')
+    main = f"""<main class="wrap mo"><p class="crumb"><a href="/blog/photos/">フォトギャラリー</a> › {int(y)}年{int(m)}月</p>
+<header class="rec-head"><p class="rec-kick">{int(y)} · {int(m)}</p><h1 class="art-h1">{title}</h1>
+<p class="lead">{book["flags"]} {e(places)} · {len(ps)}枚。上から順に、撮った順。</p>{share}
+<nav class="rec-tabs" aria-label="見かた"><a href="/blog/photos/">ならべて見る</a><a href="/blog/albums/{ym}/#full">本で見る</a></nav></header>
+<div class="mo-list">{rows}</div>
+{share}
+<script id="ph-data" type="application/json">{blog._js(data)}</script>
+</main>"""
+    cover = ps[len(ps) // 2]
+    return blog.shell(title, main, desc=f"三橋龍起の{int(y)}年{int(m)}月の写真。{places}で撮った{len(ps)}枚。",
+                      url=f"/blog/photos/{ym}/", image=f"{blog.BASE}/blog/albums/{ym}/{cover['id']}.jpg",
+                      scripts=("deco.js", "ui.js", "photos.js"))
+
+
+def home_strip(photos, n=8):
+    """The newest photos for the blog's top page, next to the posts."""
+    e = blog.e
+    if not photos:
+        return ""
+    ps = list(reversed(photos))[:n]
+    cells = "".join(f'<li><a href="/blog/photos/{p["date"][:7]}/#{p["id"]}"><img src="/blog/albums/{p["date"][:7]}/{p["id"]}-s.jpg" '
+                    f'alt="{e(alt_of(p))}" loading="lazy" decoding="async"></a></li>' for p in ps)
+    return (f'<section class="home-ph" aria-label="フォトギャラリー"><div class="sec-row"><h2 class="sec-h">フォトギャラリー</h2></div>'
+            f'<ul class="home-ph-grid">{cells}</ul><p class="more"><a class="btn-ink" href="/blog/photos/">写真を全部見る（{len(photos)}枚）</a> '
+            f'<a href="/blog/albums/">本で見る</a></p></section>')
 
 
 def build(out_dir):
@@ -588,6 +775,8 @@ def main(argv):
         orient(int(argv[1]) if len(argv) > 1 else 400)
     elif argv[0] == "people":
         people_check(int(argv[1]) if len(argv) > 1 else 400)
+    elif argv[0] == "tag":
+        tag(int(argv[1]) if len(argv) > 1 else 400)
     elif argv[0] == "remind":
         print(remind_tick(notify=False))
     elif argv[0] == "describe":

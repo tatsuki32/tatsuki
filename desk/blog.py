@@ -937,10 +937,19 @@ def home(all_posts, idx):
 {order_row("新着")}
 <ul class="list cap" id="list" data-cap="3">{"".join(item(p) for p in all_posts)}</ul>
 <p class="more"><a class="btn-ink" href="/blog/posts/">記事の一覧を開く（{len(all_posts)}本）</a></p>
+{home_photos()}
 {isles()}
 {letter("blog-home", text="新しい記事と、ブログに書かない話を手紙で届けます。")}
 </main>"""
     return shell(TITLE, main, desc=HOME_DESC, url="/blog/", scripts=("world.js", "deco.js", "ui.js"), alts=dict(_HOMES), head_extra=site_ld())
+
+
+def home_photos():
+    """The newest photos he picked, on the top page (2026-12-20: the blog is posts and photos)."""
+    if _L != "ja":
+        return ""
+    import blog_gallery as G
+    return G.home_strip([p for p in G.scan(make_copies=False) if p["pick"] == "yes"])
 
 
 HOME_DESC = ("三橋龍起（みつはし たつき / Tatsuki Mitsuhashi）のブログ。海外に出たい学生へ。"
@@ -1433,7 +1442,7 @@ def album_page(a, i0):
                  f'<p>{e(a["place"])}{" · " if a["place"] else ""}{len(a["photos"])}枚</p></div></section>')
     note = f'<p class="bk-note">{e(a["note"])}</p>' if a["note"] else ""
     end = (f'<section class="bk-page bk-end" aria-label="おわり"><div><p class="bk-fin">おわり</p>{note}'
-           f'<p><a class="btn-ink" href="/blog/albums/">ほかの本</a></p><p><a href="/blog/photos/">旅の記録へ</a></p></div></section>')
+           f'<p><a class="btn-ink" href="/blog/albums/">ほかの本</a></p><p><a href="/blog/photos/">フォトギャラリーへ</a></p></div></section>')
     main = f"""<main class="wrap book-wrap">
 <div class="book" id="book" tabindex="0" aria-roledescription="フォトブック" aria-label="{e(a['title'])}">
 <div class="bk-pages" id="bk-pages">{cover}{"".join(html_pages)}{end}</div></div>
@@ -1492,9 +1501,20 @@ def build_photos(all_posts):
     for a in books:
         _write(f"albums/{a['id']}/index.html", album_page(a, 0))
     _write("photos/index.html", G.photos_page(photos, months))
+    by_month = {}
+    for p in photos:
+        by_month.setdefault(p["date"][:7], []).append(p)
+    keep = set(by_month)
+    pdir = os.path.join(OUT, "photos")
+    for d in os.listdir(pdir) if os.path.isdir(pdir) else []:  # a month with no photo left must not stay up
+        if re.fullmatch(r"\d{4}-\d{2}", d) and d not in keep:
+            shutil.rmtree(os.path.join(pdir, d))
+    for ym, ps in by_month.items():
+        _write(f"photos/{ym}/index.html", G.month_page(ym, ps, next(b for b in months if b["id"] == ym)))
     _write("albums/index.html", albums_page(books))
     today = f"{date.today():%Y-%m-%d}"
-    return [("/blog/photos/", today), ("/blog/albums/", today)] + [(f"/blog/albums/{a['id']}/", a["end"]) for a in books], len(photos), len(books)
+    return ([("/blog/photos/", today), ("/blog/albums/", today)] + [(f"/blog/albums/{a['id']}/", a["end"]) for a in books] +
+            [(f"/blog/photos/{ym}/", ps[-1]["date"]) for ym, ps in by_month.items()], len(photos), len(books))
 
 
 def build():

@@ -179,3 +179,15 @@ class PhotoPicker(unittest.TestCase):
         self.assertEqual(G.remind_plan(12, False, t, 0, wed), ("retitle", "Pick blog photos: 12 waiting"))
         self.assertEqual(G.remind_plan(0, False, t, 0, wed), ("close", None))
         self.assertEqual(G.remind_plan(0, False, None, 0, mon), (None, None))
+
+    def test_city_search_related(self):
+        from desk import blog_gallery as G
+        self.assertEqual(G.city_of("ベトナム・ムイネー行きのバス", "ベトナム"), "ムイネー")
+        self.assertEqual(G.city_of("ベトナム・ダラット", "ベトナム"), "ダラット")
+        self.assertEqual(G.norm("ニャチャン ＡＢ"), "にゃちゃん ab")
+        a = {"id": "a", "themes": ["sea", "sky"], "city": "X", "date": "2026-12-01", "time": "10:00"}
+        b = {"id": "b", "themes": ["sea", "sky"], "city": "Y", "date": "2026-11-01", "time": "10:00"}
+        c = {"id": "c", "themes": ["food"], "city": "Y", "date": "2026-11-01", "time": "11:00"}
+        r = G.related([a, b, c])
+        self.assertEqual(r["a"], ["b"])
+        self.assertEqual(r["c"], [])  # same town and month alone (2 + 1) is not close enough
