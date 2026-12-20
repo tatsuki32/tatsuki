@@ -94,6 +94,30 @@ class Summary(unittest.TestCase):
                 self.assertEqual(s["tries"], i + 1)
             self.assertEqual(learnvid.summarize("abcdefghijk")["summary"]["state"], "error")
 
+    def test_free_limit_waits_an_hour(self):
+        learnvid._write([])
+        learnvid.add({"url": URL})
+        with mock.patch.object(learnvid, "_ask_gemini", side_effect=learnvid.QuotaError("limit")):
+            s = learnvid.summarize("abcdefghijk")["summary"]
+        self.assertEqual(s["state"], "waiting")
+        self.assertGreater(s["nextAt"] - s["at"], learnvid.RETRY_MS)
+        self.assertGreater(learnvid.QUOTA_RETRIES, learnvid.RETRIES)
+
+    def test_403_tries_every_model(self):
+        import io
+        import urllib.error
+        calls = []
+
+        def deny(req, timeout=None):
+            calls.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 403, "no", {}, io.BytesIO(b'{"error":{"message":"The caller does not have permission"}}'))
+        with mock.patch.object(learnvid, "FAKE", False), mock.patch.object(learnvid, "_key", return_value="k"), \
+                mock.patch.object(learnvid.urllib.request, "urlopen", side_effect=deny):
+            with self.assertRaises(learnvid.LearnError) as cm:
+                learnvid._ask_gemini(URL)
+        self.assertEqual(len(calls), len(learnvid.MODELS))
+        self.assertNotIsInstance(cm.exception, learnvid.BusyError)
+
     def test_error_is_kept(self):
         with mock.patch.object(learnvid, "_ask_gemini", side_effect=learnvid.LearnError("Gemini key is not set.")):
             s = learnvid.summarize("abcdefghijk")["summary"]

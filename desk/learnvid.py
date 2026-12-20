@@ -32,6 +32,8 @@ KEYCHAIN = ("tatsuki-desk-gemini", "api")
 MODELS = ("gemini-flash-latest", "gemini-3.5-flash", "gemini-flash-lite-latest")  # the first that answers; the aliases follow Google's current Flash
 RETRY_MS = 10 * 60 * 1000  # Gemini busy: try again this much later
 RETRIES = 12  # about two hours of tries
+QUOTA_MS = 60 * 60 * 1000  # free limit used up: try again this much later
+QUOTA_RETRIES = 26  # about a day of hourly tries (the free limit resets once a day)
 API = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 DESK = os.environ.get("LEARNVID_DESK") or "http://127.0.0.1:4747"
 TIMEOUT = 300
@@ -49,6 +51,12 @@ class LearnError(Exception):
 
 class BusyError(LearnError):
     """Gemini is busy (503 etc.): worth trying again later by itself."""
+    wait = None  # ms until the next try; None = RETRY_MS
+
+
+class QuotaError(BusyError):
+    """The free daily limit is used up (429): try again in an hour, for about a day."""
+    wait = QUOTA_MS
 
 
 def video_id(url):
@@ -249,6 +257,7 @@ def _ask_gemini(url):
                              "mediaResolution": "MEDIA_RESOLUTION_LOW", "temperature": 0.3, "maxOutputTokens": 16384},
     }).encode()
     last = "Gemini did not answer."
+    denied = ""
     for model in MODELS:
         req = urllib.request.Request(API % model, data=body, method="POST",
                                      headers={"Content-Type": "application/json", "x-goog-api-key": key})
@@ -265,9 +274,12 @@ def _ask_gemini(url):
                 last = "Gemini is busy or unavailable right now (%d). Try again later." % e.code
                 continue  # try the next model
             if e.code == 429:
-                raise LearnError("Gemini's free limit is used up for now. Try again later.")
+                raise QuotaError("Gemini's free limit is used up for now. The Desk tries again every hour.")
             if e.code in (400, 403) and ("private" in msg.lower() or "unavailable" in msg.lower()):
                 raise LearnError("Gemini can only read public videos.")
+            if e.code == 403:
+                denied = "Google does not let Gemini read this video (403 with every model; often the owner limits it). Watch it, or try another video."
+                continue  # another model may be allowed to read it
             raise LearnError("Gemini said no (%d). %s" % (e.code, msg[:160]))
         except (urllib.error.URLError, TimeoutError, OSError):
             raise LearnError("Could not reach Gemini. Check the internet connection.")
@@ -277,6 +289,8 @@ def _ask_gemini(url):
         except (KeyError, IndexError, TypeError, ValueError):
             reason = ((data.get("candidates") or [{}])[0] or {}).get("finishReason") or (data.get("promptFeedback") or {}).get("blockReason")
             raise LearnError("Gemini's answer could not be read%s." % (" (%s)" % reason if reason else ""))
+    if denied:
+        raise LearnError(denied)
     raise BusyError(last)
 
 
@@ -319,9 +333,9 @@ def summarize(vid):
             raise LearnError("Gemini's answer was empty.")
     except BusyError as e:
         tries = ((row.get("summary") or {}).get("tries") or 0) + 1
-        if tries < RETRIES:
+        if tries < (QUOTA_RETRIES if isinstance(e, QuotaError) else RETRIES):
             return _update(vid, lambda r: r.update({"summary": {"state": "waiting", "error": str(e), "tries": tries,
-                                                                  "nextAt": _now() + RETRY_MS, "at": _now()}}))
+                                                                  "nextAt": _now() + (e.wait or RETRY_MS), "at": _now()}}))
         return _update(vid, lambda r: r.update({"summary": {"state": "error", "error": str(e), "at": _now()}}))
     except LearnError as e:
         return _update(vid, lambda r: r.update({"summary": {"state": "error", "error": str(e), "at": _now()}}))
