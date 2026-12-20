@@ -588,7 +588,7 @@ def shell(title, main, *, desc="", url="/blog/", image="", kind="website", body_
     posts_u = "/blog/posts/" if _L == "ja" else hu
     if langs is None:  # a page with no translation: the other languages go to their home pages
         langs = dict(_HOMES)
-    nav = (f'<nav><a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("nav_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a class="hide-s" href="/blog/chat/">{e(T("nav_consult"))}</a>{lang_picker(langs)}</nav>')
+    nav = (f'<nav><a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("nav_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a href="/blog/photos/">{e(T("nav_photos"))}</a><a class="hide-s" href="/blog/chat/">{e(T("nav_consult"))}</a>{lang_picker(langs)}</nav>')
     menu = (f'<details class="burger"><summary aria-label="Menu"><span></span><span></span><span></span></summary><nav aria-label="Menu">'
             f'<a href="{hu}">{e(T("nav_top"))}</a><a href="{posts_u}">{e(T("menu_posts"))}</a><a href="/blog/about/">{e(T("nav_about"))}</a><a href="/blog/photos/">{e(T("menu_photos"))}</a><a href="/blog/works/">{e(T("menu_works"))}</a><a href="/blog/free/">{e(T("menu_free"))}</a>'
             f'<a href="/blog/letter/">{e(T("menu_letter"))}</a><a href="/blog/chat/">{e(T("menu_consult"))}</a>{family_links()}<a href="#top" data-up>{e(T("menu_up"))}</a></nav></details>')
