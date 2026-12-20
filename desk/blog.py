@@ -1681,7 +1681,10 @@ def status():
 
 
 def deploy():
-    subprocess.run(["npx", "wrangler", "deploy"], cwd=SITE, check=True)
+    # The Desk server (launchd) has a short PATH without /usr/local/bin: find npx and node the same way blog_admin does
+    npx = shutil.which("npx") or ("/usr/local/bin/npx" if os.path.exists("/usr/local/bin/npx") else "/opt/homebrew/bin/npx")
+    env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(npx), "/usr/local/bin", "/opt/homebrew/bin", os.environ.get("PATH", "/usr/bin:/bin")])}
+    subprocess.run([npx, "--yes", "wrangler", "deploy"], cwd=SITE, env=env, check=True)
 
 
 if __name__ == "__main__":
