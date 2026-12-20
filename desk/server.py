@@ -36,6 +36,7 @@ import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import study_time  # study minutes from screen time (desk/study_time.py)
 import home_summary  # the numbers for Home's summary tiles (desk/home_summary.py)
 import netspeed
+import rakuten_aff  # Rakuten Affiliate (ROOM too) on the Money screen, read weekly by desk-rakuten-weekly (desk/rakuten_aff.py)
 import poststats  # Post Stats: the numbers and new comments of the person's own posts, once a night (desk/poststats.py)
 import reel_desk  # Reel Kit: tafer's Edit screen, short videos made step by step in ~/Reels (desk/reel.py)
 def gallery():  # Tany Blog's photo record (desk/blog_gallery.py), loaded when first used
@@ -1448,6 +1449,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, site_sync.view(q.get("period", ["7"])[0], q.get("from", [None])[0], q.get("to", [None])[0]))
         if path == "/api/site/home":
             return self.send(200, site_sync.home_line() or {})
+        if path == "/api/rakuten":
+            return self.send(200, rakuten_aff.view(parse_qs(urlsplit(self.path).query).get("month", [None])[0]))
+        if path == "/api/rakuten/home":
+            return self.send(200, rakuten_aff.home())
         if path == "/api/poststats":
             return self.send(200, poststats.view(parse_qs(urlsplit(self.path).query).get("period", ["1"])[0]))
         if path == "/api/poststats/home":

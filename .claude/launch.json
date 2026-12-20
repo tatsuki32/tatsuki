@@ -395,6 +395,15 @@
         "cd desk && BLOG_GALLERY_DIR=/tmp/claude/gallery-test DESK_PORT=${PORT:-4761} exec python3 server.py"
       ],
       "port": 4761
+    },
+    {
+      "name": "desk-rakuten-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "cd desk && RAKUTEN_DIR=/tmp/claude/desk-rakuten-test DESK_PORT=${PORT:-4760} exec python3 server.py"
+      ],
+      "port": 4760
     }
   ]
 }

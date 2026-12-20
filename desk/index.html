@@ -6918,7 +6918,7 @@ const notesHere=()=>""; // notes pinned to a page ended with the memos; the view
 function home(){
   const d=new Date();const h=d.getHours();const greet=h<11?"Good morning":h<18?"Good afternoon":"Good evening";
   const tools=S.tools.filter(t=>!t.deleted), daily=tools.filter(t=>t.group==="Daily").sort((a,b)=>(a.order??99)-(b.order??99));
-  const cards={focus:focusHomeCard(),pc:LOCALAPI?`<a class="sub pcline" id="pcLine" href="#pc">${pcLineText()}</a>`:"",site:LOCALAPI?siteHomeLine():"",poststats:LOCALAPI?pstHomeLine():"",book:bkgHomeLine(),footprint:LOCALAPI?fpHomeLine():"",glance:glHomeLine(),body:homeBodyStrip(),
+  const cards={focus:focusHomeCard(),pc:LOCALAPI?`<a class="sub pcline" id="pcLine" href="#pc">${pcLineText()}</a>`:"",site:LOCALAPI?siteHomeLine():"",poststats:LOCALAPI?pstHomeLine():"",rakuten:LOCALAPI?rakHomeLine():"",book:bkgHomeLine(),footprint:LOCALAPI?fpHomeLine():"",glance:glHomeLine(),body:homeBodyStrip(),
     today:`<div class="duo">${todayEvents()}${habitStrip()||`<section class="card"><div class="dhead"><h2><span class="e">🌱</span>Today's habits</h2><a class="more" href="#habits">Add →</a></div><div class="empty">Add things you want to keep up in Habits.</div></section>`}</div>`,
     heritage:heritageCard(),ideas:ideasCard(),claude:ccCard(),inflow:inflow(),notes:notesHere("home"),
     tools:daily.length?`<section><div class="section-title"><span class="e">☀️</span>Daily tools<a href="#tools">All tools →</a></div><div class="tiles mini">${daily.map(tile).join("")}</div></section>`:`<p class="sub" style="margin:0"><a href="#tools" class="more">Open tools →</a></p>`};
@@ -12429,6 +12429,32 @@ function moneyIncomeCard(d){
   const body=g.needed==null?`<p class="due">Set a monthly budget first. Then this shows the income each month needs.</p>`:`<div class="mbigs"><div class="mbig"><span class="sub">Income needed a month</span><b>${mround(g.needed)}</b><span class="due">USD = budget ${mround(g.budget)}${g.saving?` + saving ${mround(g.saving)}`:""}${g.invest?` + investing ${mround(g.invest)}`:""}</span></div><div class="mbig"><span class="sub">Came in ${esc(d.label)}</span><b>${mround(d.analysis.income||0)}</b></div></div>`;
   return mpanel("Income goal","Your own numbers. This is not investment advice",body+`<form class="mform mform0" id="mPlan"><label>Set aside to invest each month (USD)<input type="number" min="0" step="any" inputmode="decimal" id="mInvest" value="${inv==null?"":esc(inv)}"></label><button class="btn sm" type="submit">Save</button></form>`);
 }
+// Rakuten Affiliate (ROOM too). Read every Monday by desk-rakuten-weekly (desk/rakuten_aff.py). Yen, kept apart from the Wise USD totals.
+S.rak=null;S.rakAt=0;S.rakHome=null;
+const RAK_VIA={"楽天ROOM":"Rakuten ROOM","スマホ":"Phone","タブレット":"Tablet"},RAK_ST={pending:"Pending",confirmed:"Confirmed",void:"Cancelled"};
+const ryen=n=>"¥"+esc(Math.round(Number(n||0)).toLocaleString("en-US"));
+async function rakLoad(){if(!LOCALAPI||Date.now()-S.rakAt<60000)return;S.rakAt=Date.now();try{const v=await api("GET","/api/rakuten"),same=JSON.stringify(v)===JSON.stringify(S.rak);S.rak=v;if(!same&&viewId()==="money")render()}catch(e){}}
+function rakShare(o){return Object.entries(o||{}).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${esc(RAK_VIA[k]||k)} ${esc(v)}%`).join(" · ")}
+function moneyRakutenCard(){
+  if(!LOCALAPI)return "";rakLoad();const r=S.rak;if(!r)return "";
+  const when=r.lastRead?new Date(r.lastRead).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+  const sub=r.lastRead?`Read every Monday. Last read ${esc(when)}`:"Read every Monday at 6:00. Not read yet";
+  const err=r.error?`<p class="due">Could not read Rakuten last time (${esc(r.error)}). Sign in to Rakuten Affiliate in Chrome; the numbers below are from before.</p>`:"";
+  const n=r.now,b=r.before,big=(l,v,s)=>`<div class="mbig"><span class="sub">${l}</span><b>${v}</b>${s?`<span class="due">${s}</span>`:""}</div>`;
+  const bigs=`<div class="mbigs">${big("Clicks this month",esc(n.clicks))}${big("Sales",esc(n.sales),n.cvr==null?"":`${esc(n.cvr)}% of clicks`)}${big("Earnings",ryen(n.pending+n.confirmed),n.pending?`${ryen(n.pending)} not confirmed yet`:"")}</div>`;
+  const last=`<p class="due">Last month: ${esc(b.clicks)} clicks · ${esc(b.sales)} sales · ${ryen(b.pending+b.confirmed)}${b.confirmed?` (${ryen(b.confirmed)} confirmed)`:""}</p>`;
+  const via=r.by&&(r.by.via||r.by.device)?`<p class="due">${r.by.via?`Came through: ${rakShare(r.by.via)}`:""}${r.by.via&&r.by.device?" · ":""}${r.by.device?`Device: ${rakShare(r.by.device)}`:""}</p>`:"";
+  const row=o=>`<div class="mrow"><span class="wt">${esc(o.item.length>60?o.item.slice(0,60)+"…":o.item)}</span><span class="amt">${ryen(o.reward)}</span><span class="due">${esc(o.at.slice(0,16))} · ${esc(o.shop)} · price ${ryen(o.price)} · ${RAK_ST[o.status]||esc(o.status)}${o.via?` · ${esc(RAK_VIA[o.via]||o.via)}`:""}</span></div>`;
+  const list=r.orders.length?`<div><h3>What sold (this month and last)</h3>${r.orders.map(row).join("")}</div>`:`<p class="due">Nothing sold this month or last month.</p>`;
+  const paid=r.paid.length?`<p class="due">Paid as Rakuten Cash: ${ryen(r.paidTotal)} in total. ${r.paid.slice(0,3).map(p=>`${esc(monthJa(p.month))} ${ryen(p.amount)}${p.date?` on ${esc(mjaDate(p.date))}`:""}`).join(" · ")}</p>`:"";
+  return mpanel("Rakuten Affiliate",sub,err+bigs+last+via+list+paid+`<p class="due">Confirmed about 2 months after the sale, paid as Rakuten Cash around the 10th. Rakuten does not say who bought.</p>`);
+}
+async function rakHomeLoad(){if(!LOCALAPI)return;try{S.rakHome=await api("GET","/api/rakuten/home");const el=$("#rakLine");if(el){const t=document.createElement("div");t.innerHTML=rakHomeLine();el.outerHTML=t.innerHTML||'<span id="rakLine"></span>'}}catch(e){}}
+const rakHomeLine=()=>{const h=S.rakHome;if(!LOCALAPI||!h)return `<span id="rakLine"></span>`;
+  if(h.error)return `<a class="sub pcline" id="rakLine" href="#money">Rakuten: could not read last Monday. Sign in to Rakuten Affiliate in Chrome</a>`;
+  if(!h.sales)return `<span id="rakLine"></span>`;
+  return `<a class="sub pcline" id="rakLine" href="#money">Rakuten: ${h.sales} ${h.sales===1?"sale":"sales"} in the last 7 days · ${ryen(h.reward)}${h.pending?" (not confirmed yet)":""}</a>`};
+if(LOCALAPI){setTimeout(rakHomeLoad,1500);setInterval(()=>{if(viewId()==="home"&&!document.hidden)rakHomeLoad()},60*60000)}
 function moneyOverview(d){
   const z=d.analysis,u=z.usual,r=z.runway,y=z.yesterday,st=d.state||{},k=d.kinds;
   const talk=z.isMonth?(z.isCurrent?(z.sameTime==null?`So far this month: ${musd(z.soFar)} USD.`:`So far this month: ${musd(z.soFar)} USD. By this point in a usual month: ${musd(z.sameTime)} USD.`):`Spending in ${esc(z.scope)} was ${musd(z.soFar)} USD. The same number of days in the month before: ${musd(z.lastSame)} USD.`):z.before?`Spending in ${esc(z.scope)} is ${musd(z.soFar)} USD. The previous period of the same length: ${musd(z.lastSame)} USD.`:`Spending in ${esc(z.scope)} is ${musd(z.soFar)} USD, ${musd(z.perMonth)} USD a month on average.`;
@@ -12445,7 +12471,7 @@ function moneyOverview(d){
   const h=d.ahead,aheadRow=i=>{const parts=[i.paidUsd?`Paid ${musd(i.paidUsd)}`:i.paid?`Paid ${esc(i.paid.value)} ${esc(i.paid.currency)}`:"",i.dueUsd?`Still to pay ${musd(i.dueUsd)}`:i.due?`Still to pay ${esc(i.due.value)} ${esc(i.due.currency)}`:"",i.estimate!=null?`Local costs estimate ${mround(i.low)}–${mround(i.high)} (from ${i.basedOn} days in ${esc(i.currency)})`:i.end&&i.currency?"No local costs estimate":""].filter(Boolean).join(" · ");return `<div class="mrow"><span class="wt">${i.url?`<a class="ext" href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)} ↗</a>`:esc(i.title)}</span><span class="due mfull">${esc(mjaDate(i.date))}${i.end&&i.end!==i.date?`–${esc(mjaDate(i.end))}`:""} · ${esc(i.kindName)}${i.place?` · ${esc(i.place)}`:""}${parts?` · ${parts}`:""}</span><button class="btn sm" data-mhide="${esc(i.id)}">Delete</button></div>`};
   const coming=mpanel("Upcoming spending",h.at?`Checked ${esc(h.at)}. From the calendar and booking emails`:"From the calendar and booking emails",h.items.length?`${h.total?`<p class="wt">About ${mround(h.total)} USD to come${h.runwayAfter!=null?`. Counting it, you could live about ${esc(h.runwayAfter)} months with no income`:""}</p>`:""}${h.unknown?`<p class="due">${h.unknown} amounts could not be converted to USD and are not in the total.</p>`:""}<div>${h.items.slice(0,S.moneyAheadAll?99:3).map(aheadRow).join("")}</div>${h.items.length>3&&!S.moneyAheadAll?`<button class="btn sm" id="mAheadAll">See the other ${h.items.length-3}</button>`:""}`:`<p class="due">None found yet.</p>`);
   const tip=d.tip?`<section class="card mact"><span class="sub">Today's tip</span><p class="wt">${esc(d.tip.title)}</p><p class="mread">${esc(d.tip.body)}</p><p class="due"><a class="ext" href="${esc(d.tip.url)}" target="_blank" rel="noopener">${esc(d.tip.source)} (${esc(d.tip.year)}) ↗</a></p></section>`:"";
-  return `${moneySortCard(d)}${moneyMonthCard(d)}${moneyWalletCard(d)}${moneyStaysCard(d)}${moneyIncomeCard(d)}${main}${dayline}${act}${coming}${tip}<details class="card mmore"><summary>Show more</summary><div class="mmorein">${next}${seen}${balance}${sure}</div></details>`;
+  return `${moneySortCard(d)}${moneyMonthCard(d)}${moneyWalletCard(d)}${moneyStaysCard(d)}${moneyIncomeCard(d)}${moneyRakutenCard()}${main}${dayline}${act}${coming}${tip}<details class="card mmore"><summary>Show more</summary><div class="mmorein">${next}${seen}${balance}${sure}</div></details>`;
 }
 function moneyCharts(d){
   const z=d.analysis,ms=z.months,bandShort=m=>mMon(m);
@@ -15243,7 +15269,7 @@ async function rdSay(text,lang){
    Seconds are added only while the window is showing and something was touched in the last two minutes.
    The arrangement is two lists of screen ids and an order of card ids; every screen and card is drawn whatever they say. ---------- */
 S.layout=window.LAYOUT||null;
-const HOMECARDS=[["focus","Focus"],["pc","PC status line"],["site","Site line"],["poststats","Post Stats line"],["book","Bookings line"],["footprint","Footprint line"],["glance","Glance line"],["body","Body summary"],["heritage","Daily World Heritage"],["ideas","This week's ideas"],["claude","Ask Claude"],["wins","Today's wins"],["inflow","Incoming"],["notes","Home notes"],["tools","Daily tools"]];
+const HOMECARDS=[["focus","Focus"],["pc","PC status line"],["site","Site line"],["poststats","Post Stats line"],["rakuten","Rakuten line"],["book","Bookings line"],["footprint","Footprint line"],["glance","Glance line"],["body","Body summary"],["heritage","Daily World Heritage"],["ideas","This week's ideas"],["claude","Ask Claude"],["wins","Today's wins"],["inflow","Incoming"],["notes","Home notes"],["tools","Daily tools"]];
 function homeOrder(){
   const all=HOMECARDS.map(c=>c[0]), out=(S.layout?.home||[]).filter((id,i,xs)=>all.includes(id)&&xs.indexOf(id)===i);
   all.forEach((id,k)=>{if(out.includes(id))return;const prev=all.slice(0,k).filter(x=>out.includes(x)).pop();out.splice(prev?out.indexOf(prev)+1:0,0,id)});
