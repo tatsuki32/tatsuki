@@ -619,7 +619,7 @@ def front_allowed(host):
     return bool(site) and any(_match(site, r.get("front", [])) for r in rules)
 
 
-RATION = {"start": 0, "told": 0}
+RATION = {"start": 0, "told": 0, "toldOpen": 0}
 _pat_cache = {}
 
 
@@ -667,8 +667,26 @@ def ration_blocked(h, record=True, now=None):
     return False
 
 
+def ration_status(now=None):
+    """Where the SNS timer is, for the menu bar: phase off (no rule) | closed (outside the hours) |
+    open (free to start a window) | use (window running) | rest (break), and when that phase ends."""
+    r = POLICY.get("ration") or CFG.get("ration") or {}
+    if not r:
+        return {"phase": "off", "until": None}
+    now = now or time.time()
+    if not _in_hours(r.get("hours", ["00:00", "00:00"]), now):
+        return {"phase": "closed", "until": None, "opens": r.get("hours", ["", ""])[0]}
+    use, rest = int(r.get("use", 300)), int(r.get("rest", 600))
+    since = now - RATION["start"]
+    if since < use:
+        return {"phase": "use", "until": RATION["start"] + use}
+    if since < use + rest:
+        return {"phase": "rest", "until": RATION["start"] + use + rest}
+    return {"phase": "open", "until": None}
+
+
 def ration_tick(now=None):
-    """Tell once when the window closes (with a sound)."""
+    """Tell once when the window closes (with a sound), and once when the break is over."""
     r = POLICY.get("ration") or {}
     if not r or not RATION["start"]:
         return
@@ -677,6 +695,10 @@ def ration_tick(now=None):
     if use <= now - RATION["start"] < use + rest and RATION["told"] != RATION["start"]:
         RATION["told"] = RATION["start"]
         notify("SNS time is up. Open again in %d min." % (rest // 60), sound="Glass")
+    if now - RATION["start"] >= use + rest and RATION.get("toldOpen") != RATION["start"]:
+        RATION["toldOpen"] = RATION["start"]
+        if now - RATION["start"] < use + rest + 120:
+            notify("SNS break is over. You can open it again.")
 
 
 def host_blocked(host, record=True, front=True):
@@ -924,6 +946,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/state":
             with LOCK:
                 return self._send(200, public_state())
+        if self.path == "/api/ration":  # the SNS timer for the menu bar (small, read only)
+            with LOCK:
+                return self._send(200, ration_status())
         if self.path == "/api/apps":
             return self._send(200, {"apps": installed_apps()})
         self._send(404, {"error": "not found"})

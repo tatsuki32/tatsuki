@@ -13,6 +13,7 @@ let titleSteps: [(event: Int, task: Int)] = [(18, 16), (12, 10), (10, -1), (0, -
 let menuTitleMax = 48      // characters of a title in the list
 let redrawSeconds = 15.0
 let fetchSeconds = 60.0
+let snsURL = URL(string: "http://127.0.0.1:47800/api/ration")!   // FocusBlock's SNS timer (5 min use, then a break)
 
 // no proxy: while websites are blocked the system proxy points at FocusBlock itself
 let session: URLSession = {
@@ -62,16 +63,19 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var deskOff = false
     var step = 0               // index into titleSteps
     var lastGrow = Date()
+    var snsPhase = ""          // use | rest (shown) — anything else hides the SNS part
+    var snsUntil = 0.0         // ms when that phase ends
 
     func applicationDidFinishLaunching(_ n: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu(); menu.delegate = self; menu.autoenablesItems = false
         item.menu = menu
         draw()
-        fetch()
+        fetch(); fetchSNS()
         Timer.scheduledTimer(withTimeInterval: fetchSeconds, repeats: true) { _ in self.fetch() }
         Timer.scheduledTimer(withTimeInterval: redrawSeconds, repeats: true) { _ in
             if self.step > 0 && Date().timeIntervalSince(self.lastGrow) > 180 { self.step = 0; self.lastGrow = Date() }
+            self.fetchSNS()
             self.draw()
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
@@ -91,6 +95,19 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let obj = ok ? (data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) : nil
             DispatchQueue.main.async {
                 if let o = obj { self.read(o); self.loaded = true; self.deskOff = false } else { self.deskOff = true }
+                self.draw()
+            }
+        }.resume()
+    }
+
+    /// FocusBlock runs as root on its own port; when it is off, the SNS part simply goes away
+    func fetchSNS() {
+        session.dataTask(with: snsURL) { data, resp, _ in
+            let ok = (resp as? HTTPURLResponse)?.statusCode == 200
+            let o = ok ? (data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) : nil
+            DispatchQueue.main.async {
+                self.snsPhase = o?["phase"] as? String ?? ""
+                self.snsUntil = ((o?["until"] as? NSNumber)?.doubleValue ?? 0) * 1000
                 self.draw()
             }
         }.resume()
@@ -148,6 +165,13 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
             out.append(NSAttributedString(attachment: a)); add(" ", plain)
         }
         let n = titleSteps[step], ev = nextEvent(), tk = due.first ?? plan.first
+        // SNS timer first, so it is the part that stays when the line is shortened
+        if (snsPhase == "use" || snsPhase == "rest") && snsUntil > now {
+            icon(snsPhase == "use" ? "hourglass" : "cup.and.saucer")
+            add(snsPhase == "use" ? "SNS " + span(snsUntil - now) + " left" : "SNS break " + span(snsUntil - now) + " left", strong)
+            if ev != nil || tk != nil { add("    ", plain) }
+            else { return out }
+        }
         if ev == nil && tk == nil {
             add(loaded ? "Nothing next" : (deskOff ? "Desk is off" : "…"), soft); return out
         }
@@ -185,7 +209,7 @@ final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: the list
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        fetch()
+        fetch(); fetchSNS()
         menu.removeAllItems()
         if deskOff && !loaded {
             menu.addItem(withTitle: "Desk is off. Open it to start the server.", action: nil, keyEquivalent: "").isEnabled = false
