@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wait a moment</title>
+<style>
+:root{--bg:#1c1d21;--surface:#26282d;--ink:#f2f2f4;--muted:#a0a1aa;--gold:#d4a84b}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);
+  font:16px -apple-system,"Hiragino Sans",sans-serif}
+main{width:min(420px,92vw);text-align:center}
+h1{font-size:28px;font-weight:700;margin:0 0 8px}
+p{color:var(--muted);margin:0 0 24px;font-size:14px}
+.n{font-size:56px;font-weight:700;margin:16px 0 24px;font-variant-numeric:tabular-nums}
+button{display:block;width:100%;border:0;border-radius:8px;padding:16px;font-size:16px;font-weight:700;cursor:pointer;margin:0 0 8px}
+#quit{background:var(--gold);color:#1c1d21}
+#desk{background:var(--surface);color:var(--ink)}
+#open{background:transparent;color:var(--muted);font-weight:400;font-size:14px}
+#open:disabled{opacity:.4;cursor:default}
+</style></head>
+<body><main>
+<h1 id="site">…</h1>
+<p id="why"></p>
+<div class="n" id="n"></div>
+<button id="quit">Close this tab</button>
+<button id="desk">Back to the Desk</button>
+<button id="open" disabled>Open anyway</button>
+</main><script src="wait.js"></script></body></html>

@@ -1,3 +1,4 @@
+importScripts("pause.js");
 // Tatsuki's Desk — time on the page in front of you. Counts while Chrome is in front and you are active, or the tab is
 // playing sound. Sends only to this Mac's Desk, and keeps what it could not send until the Desk is back.
 const ENDPOINT = "http://localhost:4747/api/web/time";
