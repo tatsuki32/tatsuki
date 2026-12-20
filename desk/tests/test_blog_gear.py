@@ -18,6 +18,8 @@ class GearTest(unittest.TestCase):
         label, url = blog_gear.buy_link({"id": "x1"}, LINKS)
         self.assertEqual(label, "楽天で見る")
         self.assertTrue(url.startswith("https://hb.afl.rakuten.co.jp/hgc/aaaa.bbbb.cccc.dddd/?pc=https%3A%2F%2Fitem.rakuten.co.jp"))
+        tagged = blog_gear.rakuten({"hgc": "aaaa.bbbb.cccc.dddd", "rtlink": "_RTLink1"}, "https://item.rakuten.co.jp/x/y/")
+        self.assertEqual(tagged, "https://hb.afl.rakuten.co.jp/hgc/aaaa.bbbb.cccc.dddd/_RTLink1?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fx%2Fy%2F&link_type=text&ut=" + blog_gear.RAKUTEN_UT)
         self.assertIn("search.rakuten.co.jp", blog_gear.buy_link({"id": "x2"}, LINKS)[1])
         self.assertEqual(blog_gear.buy_link({"id": "x3"}, LINKS)[1], "https://example.com/")
         self.assertEqual(blog_gear.buy_link({"id": "x4"}, LINKS), (None, None))

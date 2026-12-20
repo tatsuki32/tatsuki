@@ -17,7 +17,7 @@ words, so rebuilding an old volume after the Desk list has changed gives the sam
   python3 desk/blog_gear.py translate <slug>   the 7 translations (Claude Sonnet), once the volume is final
                                               (draft: yes removed). Run it again after changing the Japanese post.
 
-Rakuten links use the person's affiliate id (links.json "hgc"): hb.afl.rakuten.co.jp/hgc/<id>/?pc=<url>.
+Rakuten links use the person's affiliate id (links.json "hgc") and tracking ID ("rtlink"): hb.afl.rakuten.co.jp/hgc/<id>/<rtlink>?pc=<url>.
 A photo that is not the person's own (links.json item "img" + "credit") goes in with its own credit line.
 Nothing is sent anywhere; publishing stays with `python3 desk/blog.py deploy`, run only when asked.
 """
@@ -81,8 +81,15 @@ def snapshot(month):
     print("froze", month, len(items), "items")
 
 
+RAKUTEN_UT = "eyJwYWdlIjoidXJsIiwidHlwZSI6InRleHQiLCJjb2wiOjF9"  # Rakuten's own "URL link, text" setting
+
+
 def rakuten(links, url):
+    """links.json "rtlink" (a tracking ID like _RTLink123) gives the exact link Rakuten's link maker writes for it,
+    so the report can tell blog sales apart (desk/rakuten_aff.py)."""
     q = urllib.parse.quote(url, safe="")
+    if links.get("rtlink"):
+        return f"https://hb.afl.rakuten.co.jp/hgc/{links['hgc']}/{links['rtlink']}?pc={q}&link_type=text&ut={RAKUTEN_UT}"
     return f"https://hb.afl.rakuten.co.jp/hgc/{links['hgc']}/?pc={q}&m={q}"
 
 
