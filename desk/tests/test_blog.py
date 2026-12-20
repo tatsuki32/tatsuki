@@ -163,3 +163,19 @@ class PhotoPicker(unittest.TestCase):
         from desk import blog_gallery as G
         self.assertIsNone(G.desk_photo("../photos.json"))
         self.assertIsNone(G.desk_photo("abc.jpg"))
+
+    def test_remind_plan(self):
+        from datetime import datetime
+        from desk import blog_gallery as G
+        mon = datetime(2026, 12, 21, 9, 0)  # Monday
+        wed = datetime(2026, 12, 23, 9, 0)  # rest day
+        self.assertEqual(G.remind_plan(40, False, None, 0, mon), ("add", "Pick blog photos: 40 waiting"))
+        self.assertEqual(G.remind_plan(40, False, None, 0, wed), (None, None))
+        self.assertEqual(G.remind_plan(40, False, None, 0, mon.replace(hour=20)), (None, None))
+        self.assertEqual(G.remind_plan(40, False, None, mon.timestamp() - 86400, mon), (None, None))  # asked yesterday
+        self.assertEqual(G.remind_plan(40, False, None, mon.timestamp() - 4 * 86400, mon)[0], "add")
+        self.assertEqual(G.remind_plan(0, True, None, 0, mon), ("add", "Publish the photos you picked"))
+        t = {"title": "Pick blog photos: 40 waiting"}
+        self.assertEqual(G.remind_plan(12, False, t, 0, wed), ("retitle", "Pick blog photos: 12 waiting"))
+        self.assertEqual(G.remind_plan(0, False, t, 0, wed), ("close", None))
+        self.assertEqual(G.remind_plan(0, False, None, 0, mon), (None, None))

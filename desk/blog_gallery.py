@@ -513,6 +513,74 @@ def desk_publish():
     return 200, {"publish": dict(PUB)}
 
 
+# ---------- the reminder: photos waiting for him → one Desk task, now and then (2026-12-20) ----------
+# He picks on the Desk, not on the phone. When Claude has put photos in and they wait for his swipe (or picked ones wait
+# for Publish), one task "Pick blog photos" sits in Today (and the menu bar and the morning Telegram) with a Mac
+# notification. At most once every REMIND_DAYS days, only on work days (Mon, Tue, Thu, Fri: picking is editing, and
+# rest days are Wed, Sat, Sun). When nothing waits, the task closes by itself.
+
+REMIND = os.path.join(GALLERY, ".remind.json")
+REMIND_DAYS = 3
+WORK_DAYS = (0, 1, 3, 4)  # Monday=0
+
+
+def waiting_now():
+    """(photos waiting for a swipe, picked-or-memo changes not on the blog yet)."""
+    v = desk_view()
+    return sum(1 for p in v["photos"] if p["pick"] == ""), bool(v["changed"])
+
+
+def remind_plan(waiting, changed, open_task, last_at, now):
+    """What to do: ("add", title) / ("retitle", title) / ("close", None) / (None, None). Pure, for the tests."""
+    if not waiting and not changed:
+        return ("close", None) if open_task else (None, None)
+    title = f"Pick blog photos: {waiting} waiting" if waiting else "Publish the photos you picked"
+    if open_task:
+        return ("retitle", title) if open_task.get("title") != title else (None, None)
+    if now.weekday() not in WORK_DAYS or not (8 <= now.hour < 15):
+        return (None, None)
+    if last_at and (now.timestamp() - last_at) < REMIND_DAYS * 86400:
+        return (None, None)
+    return ("add", title)
+
+
+def remind_tick(now=None, notify=True):
+    from datetime import datetime
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from lifeos.lib import tasks  # noqa: E402
+    now = now or datetime.now()
+    waiting, changed = waiting_now()
+    st = _load(REMIND, {})
+    open_task = next((t for t in tasks.open_tasks() if t.get("source") == "gallery"), None)
+    act, title = remind_plan(waiting, changed, open_task, st.get("at", 0), now)
+    if act == "close":
+        tasks.done(open_task["id"])
+    elif act == "retitle":
+        tasks.update(open_task["id"], title=title)
+    elif act == "add":
+        noon = int(now.replace(hour=12, minute=0, second=0, microsecond=0).timestamp() * 1000)
+        tasks.add(title, due=noon, source="gallery", source_ref="pick",
+                  note="Desk → Photo Picker (http://localhost:4747/#gallery): swipe right to put a photo on the blog, "
+                       "left to leave it out, then Publish. This closes by itself when nothing waits.")
+        with open(REMIND, "w", encoding="utf-8") as f:
+            json.dump({"at": now.timestamp()}, f)
+        if notify:
+            import notify as mac  # noqa: E402
+            mac.show_mac({"title": title, "body": "Open Photo Picker on the Desk", "tier": "now"}, sound=False)
+    return act
+
+
+def watch():
+    """Server thread (4747 only): every 30 minutes."""
+    time.sleep(120)
+    while True:
+        try:
+            remind_tick()
+        except Exception:  # noqa: BLE001 — a missed reminder is fine; try again next time
+            pass
+        time.sleep(1800)
+
+
 def main(argv):
     if not argv or argv[0] == "status":
         status()
@@ -520,6 +588,8 @@ def main(argv):
         orient(int(argv[1]) if len(argv) > 1 else 400)
     elif argv[0] == "people":
         people_check(int(argv[1]) if len(argv) > 1 else 400)
+    elif argv[0] == "remind":
+        print(remind_tick(notify=False))
     elif argv[0] == "describe":
         describe(int(argv[1]) if len(argv) > 1 else 40)
     else:

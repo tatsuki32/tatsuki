@@ -2480,6 +2480,7 @@ if __name__ == "__main__":
         threading.Thread(target=learnvid.watch, daemon=True).start()  # Learn videos: summaries cut off by a restart, or waiting while Gemini was busy
         threading.Thread(target=blog_admin.blog_note.watch, daemon=True).start()  # note: the trailer of each new blog post, published by Desk (desk/blog_note.py)
         threading.Thread(target=blog_admin.watch, daemon=True).start()  # Tany Blog: queued posts from tany.im/blog/admin, translated and published at their slot
+        threading.Thread(target=lambda: gallery().watch(), daemon=True).start()  # Photo Picker: a task when photos wait for his swipe
         threading.Thread(target=bedtime.watch, daemon=True).start()  # after 21:30, while the Mac is in use: time for bed
         threading.Thread(target=glance.watch, daemon=True).start()  # camera + screen every 15 minutes, once turned on in the Desk
         threading.Thread(target=checkin.watch, args=(load, save, LOCK), daemon=True).start()  # in-progress timers: ask every 10 minutes
