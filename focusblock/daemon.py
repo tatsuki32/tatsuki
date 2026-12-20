@@ -48,6 +48,9 @@ DEFAULT_CONFIG = {
     "web": {"mode": "block", "list": ["youtube.com", "x.com", "twitter.com", "instagram.com",
                                       "tiktok.com", "facebook.com", "reddit.com", "netflix.com"]},
     "schedules": [],
+    # While the front browser tab is one of "front", these hosts pass even if a schedule blocks them
+    # (Native Camp's Daily Topics play YouTube inside the lesson page). Read from Tab Watch's log.
+    "frontAllow": [{"front": ["nativecamp.net"], "hosts": ["youtube.com", "youtu.be", "youtube-nocookie.com"]}],
     "session": None,
     "skips": {},
     "saved_proxies": None,
@@ -296,7 +299,7 @@ def active_state(now=None):
     # appsGlobal/webGlobal: use the main lists. appsExtra/webExtra: a schedule's own
     # block lists (appList/siteList), which leave the main lists alone.
     st = {"apps": False, "web": False, "end": None, "sources": [],
-          "appsGlobal": False, "webGlobal": False, "appsExtra": [], "webExtra": []}
+          "appsGlobal": False, "webGlobal": False, "appsExtra": [], "webExtra": [], "webLocked": []}
     sess = CFG.get("session")
     if sess and sess.get("end", 0) > now:
         st["appsGlobal"] |= bool(sess.get("apps"))
@@ -306,7 +309,8 @@ def active_state(now=None):
         if not sch.get("enabled", True):
             continue
         win = schedule_window(sch, now)
-        if not win or CFG.get("skips", {}).get(sch.get("id"), 0) >= win[1]:
+        locked = bool(sch.get("locked"))
+        if not win or (not locked and CFG.get("skips", {}).get(sch.get("id"), 0) >= win[1]):
             continue
         if sch.get("apps"):
             if sch.get("appList"):
@@ -316,6 +320,8 @@ def active_state(now=None):
         if sch.get("web"):
             if sch.get("siteList"):
                 st["webExtra"] += sch["siteList"]
+                if locked:
+                    st["webLocked"] += sch["siteList"]
             else:
                 st["webGlobal"] = True
         st["sources"].append({"type": "schedule", "id": sch.get("id"),
@@ -323,8 +329,8 @@ def active_state(now=None):
     if st["sources"]:
         st["end"] = max(s["end"] for s in st["sources"])
     st["passEnd"] = pass_end(now)
-    if st["passEnd"]:  # 5-minute pass: websites open, apps stay blocked
-        st["webGlobal"], st["webExtra"] = False, []
+    if st["passEnd"]:  # 5-minute pass: websites open, apps stay blocked (locked schedules stay on)
+        st["webGlobal"], st["webExtra"] = False, list(st["webLocked"])
     st["appsExtra"] = sorted(set(st["appsExtra"]))
     st["webExtra"] = sorted(set(st["webExtra"]))
     st["apps"] = st["appsGlobal"] or bool(st["appsExtra"])
@@ -532,7 +538,8 @@ def enforcer():
             if web_cfg["mode"] == "allow":
                 hosts += ALLOWLIST_EXTRA_HOSTS
             POLICY.update({"active": want_web, "global": want_global, "mode": web_cfg["mode"],
-                           "list": hosts, "extra": list(st["webExtra"])})
+                           "list": hosts, "extra": list(st["webExtra"]),
+                           "frontAllow": list(CFG.get("frontAllow") or [])})
             if want_web and (not proxy_on or time.time() - last_check > 15):
                 if not proxy_on or not proxy_still_applied():
                     apply_proxy()
@@ -557,24 +564,88 @@ background:#111;color:#eee"><div style="text-align:center"><h1>🔒 ブロック
 <p>%s は FocusBlock によってブロックされています。</p></div></body>"""
 
 
-def host_blocked(host):
+_front = {"at": 0, "site": None}
+FRONT_FRESH = 100  # Tab Watch writes one line a minute while a browser is in front
+
+
+def front_site():
+    """The front browser tab's site from Tab Watch (~/TatsukiDesk/desk/data/screentime/tabs/<day>.log),
+    or None when the log is older than FRONT_FRESH seconds. Cached for 3 seconds."""
+    now = time.time()
+    if now - _front["at"] < 3:
+        return _front["site"]
+    site = None
+    try:
+        user, _ = console_user()
+        if user and user != "root":
+            path = os.path.join(os.path.expanduser("~" + user), "TatsukiDesk", "desk", "data", "screentime",
+                                "tabs", time.strftime("%Y-%m-%d") + ".log")
+            if now - os.path.getmtime(path) < FRONT_FRESH:
+                with open(path, "rb") as f:
+                    f.seek(max(0, os.path.getsize(path) - 400))
+                    last = f.read().decode("utf-8", "replace").strip().splitlines()[-1].split()
+                site = last[-1].lower() if len(last) >= 2 else None
+    except Exception:
+        site = None
+    _front.update({"at": now, "site": site})
+    return site
+
+
+def _match(h, domains):
+    return any(h == d or h.endswith("." + d) for d in domains)
+
+
+def front_allowed(host):
+    """True when host is let through because of the front tab (see "frontAllow")."""
+    h = host.lower().strip("[]").rstrip(".")
+    rules = [r for r in POLICY.get("frontAllow", []) if _match(h, r.get("hosts", []))]
+    if not rules:
+        return False
+    site = front_site()
+    return bool(site) and any(_match(site, r.get("front", [])) for r in rules)
+
+
+def host_blocked(host, record=True, front=True):
     if not POLICY["active"]:
         return False
     h = host.lower().strip("[]").rstrip(".")
-    if any(h == d or h.endswith("." + d) for d in ALWAYS_ALLOWED_HOSTS):
+    if _match(h, ALWAYS_ALLOWED_HOSTS):
         return False
-    for d in POLICY.get("extra", []):
-        if h == d or h.endswith("." + d):
-            record_attempt("sites", d)
-            return True
-    if not POLICY.get("global", True):
+    hit = next((d for d in POLICY.get("extra", []) if _match(h, [d])), None)
+    if hit is None and POLICY.get("global", True):
+        g = next((d for d in POLICY["list"] if _match(h, [d])), None)
+        if POLICY["mode"] == "block":
+            hit = g
+        elif not g:
+            return not (front and front_allowed(h))
+    if not hit:
         return False
-    hit = next((d for d in POLICY["list"] if h == d or h.endswith("." + d)), None)
-    if POLICY["mode"] == "block":
-        if hit:
-            record_attempt("sites", hit)
-        return bool(hit)
-    return not hit
+    if front and front_allowed(h):
+        return False
+    if record:
+        record_attempt("sites", hit)
+    return True
+
+
+# Tunnels opened only because of the front tab. Closed as soon as that tab is no longer in front,
+# so a YouTube tab cannot keep a connection opened from inside Native Camp.
+FRONT_TUNNELS = set()
+
+
+async def front_watch():
+    while True:
+        await asyncio.sleep(5)
+        if not FRONT_TUNNELS:
+            continue
+        for item in list(FRONT_TUNNELS):
+            host, writers = item
+            if host_blocked(host, record=False):
+                FRONT_TUNNELS.discard(item)
+                for w in writers:
+                    try:
+                        w.close()
+                    except Exception:
+                        pass
 
 
 PIPE_IDLE = 15 * 60  # close a tunnel that has been silent this long (frees its sockets)
@@ -599,6 +670,7 @@ async def pipe(reader, writer):
 
 async def handle_proxy(reader, writer):
     w2 = None
+    track = None
     try:
         head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 30)
         lines = head.decode("latin-1").split("\r\n")
@@ -612,6 +684,9 @@ async def handle_proxy(reader, writer):
                 writer.close()
                 return
             r2, w2 = await asyncio.wait_for(asyncio.open_connection(host, int(port or 443)), 15)
+            if host_blocked(host, record=False, front=False):
+                track = (host, (writer, w2))
+                FRONT_TUNNELS.add(track)
             writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             await writer.drain()
         else:
@@ -635,6 +710,7 @@ async def handle_proxy(reader, writer):
         try:
             await asyncio.gather(pipe(reader, w2), pipe(r2, writer))
         finally:
+            FRONT_TUNNELS.discard(track)
             for w in (w2, writer):
                 try:
                     w.close()
@@ -660,6 +736,7 @@ def proxy_thread():
     server = loop.run_until_complete(asyncio.start_server(handle_proxy, "127.0.0.1", PROXY_PORT,
                                                           limit=1 << 16))
     log("proxy listening on 127.0.0.1:%d" % PROXY_PORT)
+    loop.create_task(front_watch())
     loop.run_until_complete(server.serve_forever())
 
 
@@ -713,7 +790,14 @@ def clean_settings(body):
             "appList": sorted({str(a).strip()[:80] for a in s.get("appList", []) or [] if str(a).strip()}),
             "siteList": sorted({normalize_domain(str(d)) for d in s.get("siteList", []) or []
                                 if normalize_domain(str(d))}),
+            "locked": bool(s.get("locked")),
         })
+    # A locked schedule cannot be changed, turned off or removed from the page or Desk:
+    # only `sudo .../apply-rules.sh` (the Mac password) changes it.
+    old_locked = {x["id"]: x for x in CFG.get("schedules", []) if x.get("locked")}
+    out["schedules"] = [old_locked.get(x["id"], x) for x in out["schedules"]]
+    have = {x["id"] for x in out["schedules"]}
+    out["schedules"] += [x for i, x in old_locked.items() if i not in have]
     return out
 
 
@@ -823,7 +907,8 @@ class Handler(BaseHTTPRequestHandler):
             # main lists, and leaves schedules with their own lists running.
             own = {x.get("id") for x in CFG.get("schedules", []) if x.get("appList") or x.get("siteList")}
             for src in active_state(now)["sources"]:
-                if src["type"] == "schedule" and not (body.get("scope") == "focus" and src["id"] in own):
+                locked = any(x.get("id") == src.get("id") and x.get("locked") for x in CFG.get("schedules", []))
+                if src["type"] == "schedule" and not locked and not (body.get("scope") == "focus" and src["id"] in own):
                     CFG["skips"][src["id"]] = src["end"]
             CFG["skips"] = {k: v for k, v in CFG["skips"].items() if v > now}
             save_config()
@@ -854,6 +939,7 @@ def main():
     ap.add_argument("--dev", action="store_true", help="run as a normal user: no proxy changes, no app quitting")
     ap.add_argument("--restore-proxy", action="store_true", help="restore the original proxy settings and exit")
     ap.add_argument("--reset-password", action="store_true", help="clear the password and any running session")
+    ap.add_argument("--apply-rules", metavar="JSON", help="put the schedules in this file into the config and exit")
     args = ap.parse_args()
     DEV = args.dev
     DATA_DIR = os.path.join(HERE, "dev-data") if DEV else ROOT_DATA_DIR
@@ -874,6 +960,26 @@ def main():
 
     if args.restore_proxy:
         restore_proxy()
+        return
+    if args.apply_rules:
+        with open(args.apply_rules) as f:
+            rules = json.load(f)
+        scheds = {x.get("id"): x for x in CFG.get("schedules", [])}
+        for s in rules.get("schedules", []):
+            scheds[s["id"]] = dict(scheds.get(s["id"], {}), **s)
+        for i in rules.get("lock", []):
+            if i in scheds:
+                scheds[i]["locked"] = True
+        CFG["schedules"] = list(scheds.values())
+        CFG["schedules"] = clean_settings({"apps": CFG["apps"], "web": CFG["web"],
+                                           "schedules": CFG["schedules"]})["schedules"]
+        if "frontAllow" in rules:
+            CFG["frontAllow"] = rules["frontAllow"]
+        CFG["skips"] = {}
+        save_config()
+        for s in CFG["schedules"]:
+            print("%-24s %s-%s locked=%s apps=%s sites=%d" % (s["name"], s["start"], s["end"], s.get("locked"),
+                                                            ",".join(s["appList"]), len(s["siteList"])))
         return
     if args.reset_password:
         CFG.update({"password": None, "session": None, "skips": {}})

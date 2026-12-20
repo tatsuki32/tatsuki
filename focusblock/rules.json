@@ -1,0 +1,19 @@
+{
+ "_note": "sudo bash focusblock/apply-rules.sh で入れる。locked のスケジュールは設定画面・Desk・パスワード・5分パスでは止まらない。",
+ "schedules": [
+  {"id": "043ae03f", "name": "All day: YouTube / X / Instagram", "days": [0,1,2,3,4,5,6],
+   "start": "00:00", "end": "00:00", "apps": true, "web": true, "enabled": true, "locked": true,
+   "appList": ["Brave Browser"],
+   "siteList": ["youtube.com", "youtu.be", "x.com", "twitter.com", "instagram.com",
+                "threads.com", "threads.net", "tiktok.com"]},
+  {"id": "deab2a33", "name": "Night 20:00-05:00: messages / SNS / mail", "days": [0,1,2,3,4,5,6],
+   "start": "20:00", "end": "05:00", "apps": true, "web": true, "enabled": true, "locked": true,
+   "appList": ["LINE", "WhatsApp", "Telegram", "Messenger", "Discord", "Mail", "Slack"],
+   "siteList": ["mail.google.com", "gmail.com", "whatsapp.com", "line.me", "messenger.com",
+                "facebook.com", "web.telegram.org", "discord.com", "slack.com", "linkedin.com",
+                "reddit.com", "x.com", "twitter.com", "instagram.com", "threads.com", "threads.net",
+                "tiktok.com", "youtube.com", "youtu.be"]}
+ ],
+ "lock": ["a867e86e"],
+ "frontAllow": [{"front": ["nativecamp.net"], "hosts": ["youtube.com", "youtu.be", "youtube-nocookie.com"]}]
+}

@@ -315,6 +315,12 @@ function renderSchedules() {
       days.appendChild(b);
     });
     el.querySelector("[data-act=del]").onclick = () => { draft.schedules.splice(i, 1); markDirty(); renderSchedules(); };
+    if (s.locked) {  // only `sudo focusblock/apply-rules.sh` changes a locked schedule
+      el.querySelectorAll("input,textarea,button").forEach((x) => { x.disabled = true; });
+      const note = document.createElement("p"); note.className = "muted";
+      note.textContent = "🔒 固定：この画面・パスワード・5分パスでは止まりません（変えるのは apply-rules.sh だけ）";
+      el.prepend(note);
+    }
     list.appendChild(el);
   });
 }
