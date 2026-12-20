@@ -201,8 +201,14 @@ def convert(lines, proj, names):
 FILES = re.compile(r"https?://(?:scrapbox\.io/files|gyazo\.com|i\.gyazo\.com)/\S+")
 
 
+def existing_titles():
+    """Titles in Rhizome Box, without the ones this import made (so a second run plans the same as the first)."""
+    mine = {r["new"].lower() for r in sent().values() if r.get("status") == "made"}
+    return [t["title"] for t in api("GET", "desk/import/titles")["titles"] if t["title"].lower() not in mine]
+
+
 def show(project=None):
-    existing = [t["title"] for t in api("GET", "desk/import/titles")["titles"]]
+    existing = existing_titles()
     pl, names = plan(existing)
     done = sent()
     have = set(t.lower() for t in existing)
@@ -263,7 +269,7 @@ def ms(x):
 def run(project):
     if project not in ORDER:
         sys.exit("Unknown project: " + project)
-    existing = [t["title"] for t in api("GET", "desk/import/titles")["titles"]]
+    existing = existing_titles()
     pl, names = plan(existing)
     if project not in pl:
         sys.exit(f"No export for {project} in {DIR}")
