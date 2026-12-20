@@ -186,23 +186,26 @@ def remove(vid):
 
 # ---------------------------------------------------------------- Gemini
 
+LANG = "en"  # 2026-12-20: summaries in English, harder words with (IPA, Japanese) the first time
 VERSION = 2  # 2026-12-05: the content itself (scenes with who, when, what, numbers; facts; lessons; background), not a short gist
 
-PROMPT = """あなたは、動画を見る前に「中身」を読めるようにする係です。この YouTube 動画を最後まで見て（音声と画面の両方）、日本語で書いてください。
-大事なのは、抽象的にまとめないことです。「テンポよく伝えている」「分かりやすく解説している」のような、動画の作り方の感想は書かず、動画の中で実際に語られた中身を書きます。
-歴史や解説なら、出てきた出来事・人名・年・場所・数字・原因と結果を、動画が言ったとおりに具体的に。
-物語・映画・童話・エンタメなら、登場人物・あらすじ（何が起きて、どうなったか）・構成（始まり・転換・山場・結末）・時代や社会の背景・伝えたいこと・何の比喩か。
-動画にないことは書かない。動画が間違っていそうな所は trust に書く。
+PROMPT = """You help someone read the content of a YouTube video before deciding to watch it. Watch the whole video (sound and picture) and write in English (American spelling).
+Do not summarize abstractly. Do not write impressions of how the video is made ("well-paced", "clearly explained"); write what is actually said and shown.
+For history or explainers: the events, names, years, places, numbers, causes and results, as the video says them.
+For stories, films, entertainment and vlogs: the people, what happened and how it ended, the structure, the background and the point.
+Do not add anything the video does not say. Put doubts about accuracy in trust.
 
-- overview：どんな動画で、いちばん言いたいことは何か。2〜3文。
-- sections：場面ごとの中身を、動画の順に5〜12個。t は始まりの秒数（整数）、title は短い見出し、detail はその場面で実際に語られた内容を3〜8文で具体的に（誰が・いつ・どこで・何をして・どうなったか・数字）。
-- facts：動画に出てきた具体的な事実やデータ、物語なら大事な出来事を、1つ1文で5〜15個。年・数字・固有名詞をそのまま入れる。
-- lessons：この動画から学べること・考えるきっかけになることを3〜5個。1つ1〜2文。一般論ではなく、この動画の中身に結びつけて。
-- background：理解に要る時代・社会・人物の背景。動画が触れた範囲で2〜5文。要らなければ空文字。
-- verdict：見る価値の一言。何が得られて、何は浅いか。1〜2文。
-- trust：内容の確かさ。誰が作ったか（大学・博物館・専門家・個人など分かる範囲で）、根拠や出典を示しているか、誇張・偏り・省略。分からないことは「分からない」と書く。1〜3文。
-- title・channel：動画の題とチャンネル名（画面の表記のまま）。
-- durationSec：動画の長さ（秒、整数）。
+Vocabulary help (the reader is a Japanese learner of English): for each word or phrase at about Eiken Grade Pre-1 or above (roughly CEFR B2 and harder; not everyday words), add the IPA and a short Japanese translation in parentheses right after it, the first time it appears only. Example: "a lingering (/ˈlɪŋɡərɪŋ/, なかなか消えない) doubt". Proper names get no parentheses.
+
+- overview: what the video is and its main point. 2-3 sentences.
+- sections: the content scene by scene, in order, 5-12 items. t is the start in whole seconds, title a short heading, detail 3-8 concrete sentences on what is actually said there (who, when, where, what, what happened, numbers).
+- facts: concrete facts or data from the video (for stories, the key events), one sentence each, 5-15 items. Keep years, numbers and names as they are.
+- lessons: 3-5 things to learn or think about, tied to this video, 1-2 sentences each.
+- background: the time, society or people needed to understand it, within what the video touches. 2-5 sentences, or an empty string.
+- verdict: is it worth watching, what you gain and what is shallow. 1-2 sentences.
+- trust: who made it (university, museum, expert, individual, as far as known), whether it shows sources, exaggeration, bias or gaps. Say "unknown" when unknown. 1-3 sentences.
+- title, channel: as shown on screen.
+- durationSec: the length in whole seconds.
 """
 
 SCHEMA = {
@@ -316,7 +319,7 @@ def _clean(ans, model):
             "facts": lines("facts", 20, 300), "lessons": lines("lessons", 6, 400), "background": _clip(ans.get("background"), 1500),
             "verdict": _clip(ans.get("verdict"), 400), "trust": _clip(ans.get("trust"), 600),
             "title": _clip(ans.get("title"), 200), "channel": _clip(ans.get("channel"), 120),
-            "durationSec": dur, "model": model, "at": _now()}
+            "durationSec": dur, "model": model, "lang": LANG, "at": _now()}
 
 
 def summarize(vid):
@@ -387,6 +390,11 @@ def watch():
         try:
             for vid in due():
                 kick(vid)
+        except Exception:
+            pass
+        try:
+            import learnvid_channels  # the chosen channels, every 3 days
+            learnvid_channels.tick()
         except Exception:
             pass
         time.sleep(60)

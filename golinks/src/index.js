@@ -8,6 +8,7 @@ import * as dm from "./dm.js";
 import * as insights from "./insights.js";
 import * as legal from "./legal.js";
 import * as publish from "./publish.js";
+import * as yt from "./yt.js";
 
 const ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"; // no l, o, 0, 1: easy to read out loud
 const BOTS = /bot|crawl|spider|slurp|preview|facebookexternalhit|meta-externalagent|facebot|twitterbot|linkedinbot|slackbot|telegrambot|whatsapp|discordbot|skypeuripreview|embedly|quora link|pinterest|vkshare|redditbot|applebot|google-inspectiontool|headless|curl|wget|python-requests|httpclient|okhttp|go-http/i;
@@ -92,6 +93,7 @@ async function api(request, env, url) {
     return json(r, r.error ? 400 : 200);
   }
   if (request.method === "GET" && path === "accounts") return json(await accounts.list(env));
+  if (request.method === "GET" && path === "yt/feed") { const r = await yt.feed(url.searchParams); return json(r, r.error ? 400 : 200); } // Desk Learn videos
   if (request.method === "GET" && path === "counts") return json(await counts(env)); // Desk Insights: follower counts only
   const dmm = path.match(/^dm\/(\d{5,30})(?:\/(send))?$/);
   if (dmm) {

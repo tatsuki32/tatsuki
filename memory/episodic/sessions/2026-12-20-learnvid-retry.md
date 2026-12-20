@@ -12,3 +12,7 @@
 
 ## 次の一手
 - 字幕を取るなら、Mac の外（Worker など）か字幕サービスを使う案を本人と決める。
+
+## 追記（同じ夜）
+- 要約を英語に（難しい語は IPA と日本語訳）。本物の1本で確認。
+- チャンネルの見張り `desk/learnvid_channels.py`：3日に1回、go.tany.im の `/api/yt/feed` で新着を取って Learn videos に足す。Worker の `golinks/src/yt.js` は書いて試験済みだが、deploy は本人の承認待ち（自動の判定が止めた）。deploy までは見張りは全部エラーになるだけ。
