@@ -20,3 +20,10 @@
 - エレコムの写真は Mac の「ピクチャ/ELECOM Camera」（日付_場所のフォルダと index.csv に現地時刻・場所・何を撮ったか）。trash の印・ピンボケ・画面の写真の22枚を外し、185枚を gallery へ。
 - 小さいカメラは向きを記録しないので、半分が横向きだった。`orient` で Claude が1枚ずつ判定（photos.json の `rotate`、写しの名前に r270 などが付く）。90 と出た4枚は実際は逆で 270 だった。
 - 説明は Claude が書き直し（日付と場所はくり返さない）。tany.im に公開済み（185枚、2026年11月・12月の2冊）。
+
+## 2026-12-20 朝：選んだ写真だけ出す
+- `photos.json` の `pick`（yes/no/空＝待ち）。ブログは yes だけ。人が主に写る写真は Claude が `people` で見て待ちへ（40枚）。
+- Desk の「Photo Picker」（`#gallery`）：スワイプ・← →・Z、同じ15分の写真の帯、メモ120字、Publish で build と deploy。
+- 本は `#full`・`#p3` で全画面（× で戻る、ページの左右を押してめくる）。写真の下の言葉は消し、ページは月と場所だけ。
+- ハマり：Desk の `S.gl` は Glance が使用中 → 部品は `phk`。server.py の write() では本文を `rec` で読み済みで、`self.body()` を2回呼ぶと止まる。
+- 次：スマホから選べる版（blog admin に足すか）。
