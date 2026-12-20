@@ -12447,7 +12447,18 @@ function moneyRakutenCard(){
   const row=o=>`<div class="mrow"><span class="wt">${esc(o.item.length>60?o.item.slice(0,60)+"…":o.item)}</span><span class="amt">${ryen(o.reward)}</span><span class="due">${esc(o.at.slice(0,16))} · ${esc(o.shop)} · price ${ryen(o.price)} · ${RAK_ST[o.status]||esc(o.status)}${o.via?` · ${esc(RAK_VIA[o.via]||o.via)}`:""}</span></div>`;
   const list=r.orders.length?`<div><h3>What sold (this month and last)</h3>${r.orders.map(row).join("")}</div>`:`<p class="due">Nothing sold this month or last month.</p>`;
   const paid=r.paid.length?`<p class="due">Paid as Rakuten Cash: ${ryen(r.paidTotal)} in total. ${r.paid.slice(0,3).map(p=>`${esc(monthJa(p.month))} ${ryen(p.amount)}${p.date?` on ${esc(mjaDate(p.date))}`:""}`).join(" · ")}</p>`:"";
-  return mpanel("Rakuten Affiliate",sub,err+bigs+last+via+list+paid+`<p class="due">Confirmed about 2 months after the sale, paid as Rakuten Cash around the 10th. Rakuten does not say who bought.</p>`);
+  return mpanel("Rakuten Affiliate",sub,err+bigs+last+via+list+paid+rakRoomPart()+`<p class="due">Confirmed about 2 months after the sale, paid as Rakuten Cash around the 10th. Rakuten does not say who bought.</p>`);
+}
+// Rakuten ROOM posts: likes per post and followers, read once a day from ROOM's public pages (desk/rakuten_room.py).
+S.rakRoom=null;S.rakRoomAt=0;
+async function rakRoomLoad(){if(!LOCALAPI||Date.now()-S.rakRoomAt<60000)return;S.rakRoomAt=Date.now();try{const v=await api("GET","/api/rakuten/room"),same=JSON.stringify(v)===JSON.stringify(S.rakRoom);S.rakRoom=v;if(!same&&viewId()==="money")render()}catch(e){}}
+function rakRoomPart(){
+  rakRoomLoad();const m=S.rakRoom;if(!m||(!m.posts&&!m.error))return "";
+  if(!m.posts)return `<p class="due">Could not read your ROOM yet (${esc(m.error)}).</p>`;
+  const fw=m.followersWeek==null?"":` (${m.followersWeek>=0?"+":""}${esc(m.followersWeek)} this week)`;
+  const row=p=>`<div class="mrow"><span class="wt"><a class="ext" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.text.split("\n")[0].slice(0,60)||p.item.slice(0,60))} ↗</a></span><span class="amt">${esc(p.likes)} likes</span><span class="due">${p.week==null?"":`+${esc(p.week)} this week · `}${p.price?ryen(p.price):""}</span></div>`;
+  const tip=m.short?`<p class="due">${esc(m.short)} of ${esc(m.posts)} posts are under 150 characters. Big ROOMs you follow write about 300.</p>`:"";
+  return `<div><h3>Your ROOM</h3><p class="due"><a class="ext" href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.posts)} posts ↗</a> · ${esc(m.followers)} followers${fw} · ${esc(m.likes)} likes in all${m.lastRead?` · read ${esc(mjaDate(m.lastRead))}`:""}</p>${m.top.map(row).join("")}${tip}${m.error?`<p class="due">Last read failed (${esc(m.error)}); numbers are from before.</p>`:""}</div>`;
 }
 async function rakHomeLoad(){if(!LOCALAPI)return;try{S.rakHome=await api("GET","/api/rakuten/home");const el=$("#rakLine");if(el){const t=document.createElement("div");t.innerHTML=rakHomeLine();el.outerHTML=t.innerHTML||'<span id="rakLine"></span>'}}catch(e){}}
 const rakHomeLine=()=>{const h=S.rakHome;if(!LOCALAPI||!h)return `<span id="rakLine"></span>`;

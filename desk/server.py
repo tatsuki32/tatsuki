@@ -36,6 +36,7 @@ import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import study_time  # study minutes from screen time (desk/study_time.py)
 import home_summary  # the numbers for Home's summary tiles (desk/home_summary.py)
 import netspeed
+import rakuten_room  # ROOM posts' likes and followers, read once a day (desk/rakuten_room.py)
 import rakuten_aff  # Rakuten Affiliate (ROOM too) on the Money screen, read weekly by desk-rakuten-weekly (desk/rakuten_aff.py)
 import poststats  # Post Stats: the numbers and new comments of the person's own posts, once a night (desk/poststats.py)
 import reel_desk  # Reel Kit: tafer's Edit screen, short videos made step by step in ~/Reels (desk/reel.py)
@@ -1451,6 +1452,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, site_sync.home_line() or {})
         if path == "/api/rakuten":
             return self.send(200, rakuten_aff.view(parse_qs(urlsplit(self.path).query).get("month", [None])[0]))
+        if path == "/api/rakuten/room":
+            return self.send(200, rakuten_room.view())
         if path == "/api/rakuten/home":
             return self.send(200, rakuten_aff.home())
         if path == "/api/poststats":
@@ -2522,6 +2525,7 @@ if __name__ == "__main__":
         threading.Thread(target=transcribe_desk.watch, daemon=True).start()  # the transcriber on 8791, kept running
         threading.Thread(target=claude_usage.watch, daemon=True).start()  # Claude usage counted again every 5 minutes
         threading.Thread(target=site_sync.watch, daemon=True).start()  # tany.im analytics pulled every 15 minutes
+        threading.Thread(target=rakuten_room.watch, daemon=True).start()  # Rakuten ROOM: likes per post and followers, once a day after 5:00
         threading.Thread(target=poststats.watch, daemon=True).start()  # Post Stats: once a night after 3:30
         threading.Thread(target=people.watch, daemon=True).start()  # People: the sheet's edits every 5 minutes, the sources once a month, a few titles checked online a day
         threading.Thread(target=deadlines.watch, daemon=True).start()  # Deadlines: retry what waits, notice events deleted in Google Calendar, every 30 minutes
