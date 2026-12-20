@@ -148,10 +148,43 @@ def scan(make_copies=True):
     return out
 
 
+FFMPEG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "omnivoice", "engine", "gsv", "bin", "ffmpeg")
+CLOCK_BOX = (0.18, 0.925, 0.135, 0.065)  # x, y, width, height of the "13:58:23" the camera burns in, as parts of the frame
+
+
+def mask_clock(path):
+    """Blocks out the time of day the camera prints in the bottom-left corner; the date stays (2026-12-20:
+    a public time and place says where he is at what hour). Done on the unturned copy, where the corner is fixed."""
+    r = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", path], capture_output=True, text=True)
+    nums = re.findall(r"pixel(?:Width|Height): (\d+)", r.stdout)
+    if len(nums) != 2 or not os.path.exists(FFMPEG):
+        return False
+    w, h = int(nums[0]), int(nums[1])
+    bx, by, bw, bh = (int(w * CLOCK_BOX[0]), int(h * CLOCK_BOX[1]), int(w * CLOCK_BOX[2]), int(h * CLOCK_BOX[3]))
+    tmp = path + ".mask.jpg"
+    f = (f"[0]split[a][b];[b]crop={bw}:{bh}:{bx}:{by},scale=6:2:flags=area,scale={bw}:{bh}:flags=neighbor[c];"
+         f"[a][c]overlay={bx}:{by}")
+    r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", path, "-filter_complex", f, "-q:v", "3", tmp], capture_output=True, text=True)
+    if r.returncode or not os.path.exists(tmp):
+        return False
+    os.replace(tmp, path)
+    return True
+
+
 def _copy(src, out, size, turn):
-    """The web copy, turned `turn` degrees clockwise when the camera was held sideways (photos.json "rotate")."""
+    """The web copy: the time of day blocked out, then turned `turn` degrees clockwise when the camera was held
+    sideways (photos.json "rotate")."""
+    fresh = not (os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(src))
     if not blog._web(src, out, size):
         return False
+    if fresh:
+        for mark in (".turned", ".masked"):
+            if os.path.exists(out + mark):
+                os.remove(out + mark)
+    if not os.path.exists(out + ".masked"):
+        if not mask_clock(out):
+            return False  # never put up a photo whose time could still be read
+        open(out + ".masked", "w").close()
     if turn and not os.path.exists(out + ".turned"):
         r = subprocess.run(["sips", "-r", str(turn), out], capture_output=True, text=True)
         if r.returncode:
@@ -437,7 +470,7 @@ def month_books(photos):
         pls = [x["place"] for x in ps if x["place"]]
         books.append({"id": ym, "dir": "", "title": f"{int(y)}年{int(m)}月", "note": "", "kind": "month",
                       "place": "、".join(countries[:3]) + (" ほか" if len(countries) > 3 else ""),
-                      "photos": [{"file": p["rel"], "web": p["id"], "date": p["date"], "clock": p["time"], "place": p["place"],
+                      "photos": [{"file": p["rel"], "web": p["id"], "date": p["date"], "clock": "", "place": p["place"],
                                   "cap": p["cap"], "title": p["title"], "memo": p["memo"], "src_big": p["big"], "src_small": p["small"]} for p in ps],
                       "cover": {"web": ps[len(ps) // 2]["id"]},
                       "start": ps[0]["date"], "end": ps[-1]["date"], "year": y, "flags": "".join(flag(c) for c in countries[:4]),
@@ -477,14 +510,14 @@ def related(photos):
 
 def lb_item(p, href, rel=()):
     return {"src": f"/blog/albums/{p['date'][:7]}/{p['id']}.jpg", "title": "", "cap": p["memo"],  # only his own memo
-            "when": day_ja(p["date"], p["time"]), "place": p["place"], "flag": flag(p["country"]), "stamp": stamp(p["date"]),
+            "when": day_ja(p["date"]), "place": p["place"], "flag": flag(p["country"]), "stamp": stamp(p["date"]),
             "href": href, "from": "この月を1枚ずつ見る", "kind": "month", "id": p["id"],
             "themes": [[t, THEME_LABEL[t]] for t in p["themes"]], "rel": list(rel)}
 
 
 def _cell(p, i, e):
     return (f'<li data-year="{p["date"][:4]}" data-month="{p["date"][5:7]}" data-place="{e(p["country"])}" data-city="{e(p["city"])}" '
-            f'data-theme="{" ".join(p["themes"])}" data-q="{e(search_text(p))}" data-t="{p["date"]}{p["time"]}">'
+            f'data-theme="{" ".join(p["themes"])}" data-q="{e(search_text(p))}" data-t="{p["date"]}">'
             f'<a href="/blog/albums/{p["date"][:7]}/{p["id"]}.jpg" data-lb="{i}"><img src="/blog/albums/{p["date"][:7]}/{p["id"]}-s.jpg" '
             f'alt="{e(alt_of(p))}" loading="lazy" decoding="async"></a></li>')
 
@@ -694,7 +727,7 @@ def month_page(ym, ps, book, all_months=()):
         cap = f'<figcaption>{e(p["memo"])}</figcaption>' if p["memo"] else ""
         rows += (f'<figure class="mo-ph" id="{p["id"]}" data-theme="{" ".join(p["themes"])}"><a href="/blog/albums/{ym}/{p["id"]}.jpg" data-lb="{i}">'
                  f'<img src="/blog/albums/{ym}/{p["id"]}.jpg" alt="{e(alt_of(p))}" loading="lazy" decoding="async" width="1600" height="1200"></a>'
-                 f'<span class="mo-when">{e(p["time"])} · {e(p["city"] or p["place"])}</span>{cap}</figure>')
+                 f'<span class="mo-when">{e(p["city"] or p["place"])}</span>{cap}</figure>')
     places = "、".join(dict.fromkeys(p["city"] or p["country"] for p in ps if p["city"] or p["country"]))
     idx = {p["id"]: i for i, p in enumerate(ps)}
     picks = "".join(f'<li><a href="#{p["id"]}" data-lb="{idx[p["id"]]}"><img src="/blog/albums/{ym}/{p["id"]}.jpg" alt="{e(alt_of(p))}" '

@@ -1417,7 +1417,7 @@ def album_page(a, i0):
             month = a["kind"] == "month"  # his photo record: no words but his own memo (2026-12-20)
             lb.append({"src": f"/blog/albums/{a['id']}/{x['web']}.jpg", "title": "" if month else x.get("title", ""),
                        "cap": x.get("memo", "") if month else x["cap"], "href": "", "from": a["title"],
-                       "kind": "album", "when": G.day_ja(x["date"], x.get("clock", "")[:5]), "place": x["place"],
+                       "kind": "album", "when": G.day_ja(x["date"]), "place": x["place"],
                        "flag": G.flag(_country(x["place"])), "stamp": G.stamp(x["date"])})
             words = "" if month else (x.get("title") or x["cap"])
             cap = f'<figcaption>{e(words)}</figcaption>' if words else ""
