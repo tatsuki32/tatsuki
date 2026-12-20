@@ -47,7 +47,8 @@ async function pRules() {
   let id = 1;
   for (const [key, n] of Object.entries(st.opens)) {
     if (n < PAUSE_AFTER) continue;
-    const rx = "^https?://([^/]*\\.)?" + key.replace(/\./g, "\\.") + "(/.*)?$";
+    if (!kindOf(key) || !/^[a-z0-9.-]+$/.test(key)) continue;  // only sites we pause, plain hostnames
+    const rx = "^https?://([^/]*\\.)?" + key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(/.*)?$";
     if (st.passes[key]) {
       rules.push({id: id++, priority: 2, action: {type: "allow"},
                   condition: {requestDomains: [key], resourceTypes: ["main_frame"]}});
@@ -92,7 +93,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     const st = await pState();
     let host = "";
     try { host = new URL(msg.url || "").hostname; } catch {}
-    const k = kindOf(siteOf(host)) || {key: siteOf(host)};
+    const k = kindOf(siteOf(host));
+    const fromWait = sender.id === chrome.runtime.id && sender.frameId === 0
+      && (sender.url || "").startsWith(chrome.runtime.getURL("wait.html"));
+    if (!k || !fromWait) { reply({key: siteOf(host), wait: WAIT_FIRST, opens: 0, quits: 0}); return; }
     if (msg.type === "pause-info") {
       st.opens[k.key] = (st.opens[k.key] || 0) + 1;
       if (sender.tab) lastSite[sender.tab.id] = k.key;
