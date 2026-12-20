@@ -160,6 +160,8 @@ def mask_clock(path):
     if len(nums) != 2 or not os.path.exists(FFMPEG):
         return False
     w, h = int(nums[0]), int(nums[1])
+    if not (w > h and abs(w / h - 4 / 3) < 0.02):  # not the camera's own landscape frame: the corner is unknown, so refuse
+        return False
     bx, by, bw, bh = (int(w * CLOCK_BOX[0]), int(h * CLOCK_BOX[1]), int(w * CLOCK_BOX[2]), int(h * CLOCK_BOX[3]))
     tmp = path + ".mask.jpg"
     f = (f"[0]split[a][b];[b]crop={bw}:{bh}:{bx}:{by},scale=6:2:flags=area,scale={bw}:{bh}:flags=neighbor[c];"
@@ -174,6 +176,8 @@ def mask_clock(path):
 def _copy(src, out, size, turn):
     """The web copy: the time of day blocked out, then turned `turn` degrees clockwise when the camera was held
     sideways (photos.json "rotate")."""
+    if os.path.exists(out) and not os.path.exists(out + ".masked"):  # an old copy may already be turned: start again from the photo
+        os.remove(out)
     fresh = not (os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(src))
     if not blog._web(src, out, size):
         return False
