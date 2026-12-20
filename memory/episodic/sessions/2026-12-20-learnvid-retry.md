@@ -16,3 +16,4 @@
 ## 追記（同じ夜）
 - 要約を英語に（難しい語は IPA と日本語訳）。本物の1本で確認。
 - チャンネルの見張り `desk/learnvid_channels.py`：3日に1回、go.tany.im の `/api/yt/feed` で新着を取って Learn videos に足す。Worker の `golinks/src/yt.js` は書いて試験済みだが、deploy は本人の承認待ち（自動の判定が止めた）。deploy までは見張りは全部エラーになるだけ。
+- go.tany.im を deploy（本人の承認）。14チャンネルの feed が読めた。@EasyRussian は名前違いで見つからず止めた。1回目の確認で12本入った（1回12本の上限）。Gemini の無料の上限に届いているので、要約は1時間ごとのやり直しで埋まる。
