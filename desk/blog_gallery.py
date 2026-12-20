@@ -635,7 +635,9 @@ def desk_view():
     live = _load(os.path.join(GALLERY, ".published.json"), {})
     on = {r["id"] for r in rows if r["pick"] == "yes"}
     memo = {r["id"]: r["memo"] for r in rows if r["pick"] == "yes"}
-    changed = on != set(live.get("ids", [])) or memo != live.get("memo", {})
+    meta_th = {photo_id(rel): (m.get("themes") or [], m.get("city") or "") for rel, m in meta.items()}
+    tags = {r["id"]: meta_th.get(r["id"], ([], ""))[0] for r in rows if r["pick"] == "yes"}
+    changed = on != set(live.get("ids", [])) or memo != live.get("memo", {}) or tags != live.get("themes")  # new themes also need a publish
     return {"photos": rows, "memoMax": MEMO_MAX, "publish": dict(PUB), "changed": changed, "publishedAt": live.get("at", "")}
 
 
@@ -681,7 +683,7 @@ def _publish():
                 raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1:][0] if (r.stderr or r.stdout).strip() else f"{step} failed")
         on = [p for p in scan(make_copies=False) if p["pick"] == "yes"]
         live = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "ids": [photo_id(p["rel"]) for p in on],
-                "memo": {photo_id(p["rel"]): p["memo"] for p in on}}
+                "memo": {photo_id(p["rel"]): p["memo"] for p in on}, "themes": {photo_id(p["rel"]): p["themes"] for p in on}}
         with open(os.path.join(GALLERY, ".published.json"), "w", encoding="utf-8") as f:
             json.dump(live, f, ensure_ascii=False)
         PUB.update(error="", count=len(on), at=live["at"])
