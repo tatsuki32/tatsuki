@@ -19,6 +19,7 @@ import hmac
 import json
 import os
 import plistlib
+import re
 import secrets
 import signal
 import subprocess
@@ -51,6 +52,9 @@ DEFAULT_CONFIG = {
     # While the front browser tab is one of "front", these hosts pass even if a schedule blocks them
     # (Native Camp's Daily Topics play YouTube inside the lesson page). Read from Tab Watch's log.
     "frontAllow": [{"front": ["nativecamp.net"], "hosts": ["youtube.com", "youtu.be", "youtube-nocookie.com"]}],
+    # Rationed sites: open only between hours[0] and hours[1]; each visit opens `use` seconds,
+    # then they stay shut for `rest` seconds. Only apply-rules.sh changes this.
+    "ration": None,
     "session": None,
     "skips": {},
     "saved_proxies": None,
@@ -299,7 +303,8 @@ def active_state(now=None):
     # appsGlobal/webGlobal: use the main lists. appsExtra/webExtra: a schedule's own
     # block lists (appList/siteList), which leave the main lists alone.
     st = {"apps": False, "web": False, "end": None, "sources": [],
-          "appsGlobal": False, "webGlobal": False, "appsExtra": [], "webExtra": [], "webLocked": []}
+          "appsGlobal": False, "webGlobal": False, "appsExtra": [], "webExtra": [], "webLocked": [],
+          "webPatterns": [], "patternsLocked": []}
     sess = CFG.get("session")
     if sess and sess.get("end", 0) > now:
         st["appsGlobal"] |= bool(sess.get("apps"))
@@ -322,6 +327,10 @@ def active_state(now=None):
                 st["webExtra"] += sch["siteList"]
                 if locked:
                     st["webLocked"] += sch["siteList"]
+            if sch.get("sitePatterns"):
+                st["webPatterns"] += sch["sitePatterns"]
+                if locked:
+                    st["patternsLocked"] += sch["sitePatterns"]
             else:
                 st["webGlobal"] = True
         st["sources"].append({"type": "schedule", "id": sch.get("id"),
@@ -331,10 +340,12 @@ def active_state(now=None):
     st["passEnd"] = pass_end(now)
     if st["passEnd"]:  # 5-minute pass: websites open, apps stay blocked (locked schedules stay on)
         st["webGlobal"], st["webExtra"] = False, list(st["webLocked"])
+        st["webPatterns"] = list(st["patternsLocked"])
     st["appsExtra"] = sorted(set(st["appsExtra"]))
     st["webExtra"] = sorted(set(st["webExtra"]))
     st["apps"] = st["appsGlobal"] or bool(st["appsExtra"])
-    st["web"] = st["webGlobal"] or bool(st["webExtra"])
+    st["webPatterns"] = sorted(set(st["webPatterns"]))
+    st["web"] = st["webGlobal"] or bool(st["webExtra"]) or bool(st["webPatterns"])
     st["active"] = st["apps"] or st["web"]
     return st
 
@@ -449,11 +460,13 @@ def console_user():
     return (out[0], out[1]) if len(out) == 2 else (None, None)
 
 
-def notify(text):
+def notify(text, sound=None):
     user, uid = console_user()
     if not user or user == "root":
         return
     script = 'display notification "%s" with title "FocusBlock"' % text.replace('"', "'")
+    if sound:
+        script += ' sound name "%s"' % sound
     subprocess.Popen(["launchctl", "asuser", uid, "sudo", "-u", user, "osascript", "-e", script],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -533,13 +546,14 @@ def enforcer():
                 apps_cfg = dict(CFG["apps"])
                 web_cfg = dict(CFG["web"])
             want_global = st["webGlobal"] and (web_cfg["mode"] == "allow" or bool(web_cfg["list"]))
-            want_web = want_global or bool(st["webExtra"])
+            want_web = want_global or bool(st["webExtra"]) or bool(st["webPatterns"]) or bool(CFG.get("ration"))
             hosts = list(web_cfg["list"])
             if web_cfg["mode"] == "allow":
                 hosts += ALLOWLIST_EXTRA_HOSTS
             POLICY.update({"active": want_web, "global": want_global, "mode": web_cfg["mode"],
                            "list": hosts, "extra": list(st["webExtra"]),
-                           "frontAllow": list(CFG.get("frontAllow") or [])})
+                           "frontAllow": list(CFG.get("frontAllow") or []),
+                           "patterns": list(st["webPatterns"]), "ration": CFG.get("ration")})
             if want_web and (not proxy_on or time.time() - last_check > 15):
                 if not proxy_on or not proxy_still_applied():
                     apply_proxy()
@@ -605,13 +619,83 @@ def front_allowed(host):
     return bool(site) and any(_match(site, r.get("front", [])) for r in rules)
 
 
+RATION = {"start": 0, "told": 0}
+_pat_cache = {}
+
+
+def _pattern_hit(h):
+    for p in POLICY.get("patterns", []):
+        rx = _pat_cache.get(p)
+        if rx is None:
+            try:
+                rx = _pat_cache[p] = re.compile(p)
+            except re.error:
+                continue
+        if rx.search(h):
+            return "pattern:" + p
+    return None
+
+
+def _in_hours(hours, now):
+    try:
+        a, b = parse_hm(hours[0]), parse_hm(hours[1])
+    except Exception:
+        return False
+    t = datetime.datetime.fromtimestamp(now).time()
+    return a <= t < b if a < b else (t >= a or t < b)
+
+
+def ration_blocked(h, record=True, now=None):
+    """None when h is not rationed. Otherwise True/False. A new visit (record=True) after the rest opens
+    a fresh `use` window; record=False only looks."""
+    r = POLICY.get("ration") or {}
+    if not r or not _match(h, r.get("hosts", [])) or _match(h, r.get("except", [])):
+        return None
+    now = now or time.time()
+    if not _in_hours(r.get("hours", ["00:00", "00:00"]), now):
+        return True
+    use, rest = int(r.get("use", 300)), int(r.get("rest", 600))
+    since = now - RATION["start"]
+    if since < use:
+        return False
+    if since < use + rest:
+        return True
+    if record:
+        RATION["start"] = now
+        log("ration: %d-minute window opened by %s" % (use // 60, h))
+        return False
+    return False
+
+
+def ration_tick(now=None):
+    """Tell once when the window closes (with a sound)."""
+    r = POLICY.get("ration") or {}
+    if not r or not RATION["start"]:
+        return
+    now = now or time.time()
+    use, rest = int(r.get("use", 300)), int(r.get("rest", 600))
+    if use <= now - RATION["start"] < use + rest and RATION["told"] != RATION["start"]:
+        RATION["told"] = RATION["start"]
+        notify("SNS time is up. Open again in %d min." % (rest // 60), sound="Glass")
+
+
 def host_blocked(host, record=True, front=True):
-    if not POLICY["active"]:
+    if not POLICY["active"] and not POLICY.get("ration"):
         return False
     h = host.lower().strip("[]").rstrip(".")
     if _match(h, ALWAYS_ALLOWED_HOSTS):
         return False
-    hit = next((d for d in POLICY.get("extra", []) if _match(h, [d])), None)
+    if POLICY["active"] and (_match(h, POLICY.get("extra", [])) or _pattern_hit(h)):
+        pass  # a schedule blocks it: fall through below
+    else:
+        rb = ration_blocked(h, record)
+        if rb is not None:
+            if rb and record:
+                record_attempt("sites", "ration")
+            return rb
+        if not POLICY["active"]:
+            return False
+    hit = next((d for d in POLICY.get("extra", []) if _match(h, [d])), None) or _pattern_hit(h)
     if hit is None and POLICY.get("global", True):
         g = next((d for d in POLICY["list"] if _match(h, [d])), None)
         if POLICY["mode"] == "block":
@@ -635,6 +719,10 @@ FRONT_TUNNELS = set()
 async def front_watch():
     while True:
         await asyncio.sleep(5)
+        try:
+            ration_tick()
+        except Exception as e:
+            log("ration tick error:", repr(e))
         if not FRONT_TUNNELS:
             continue
         for item in list(FRONT_TUNNELS):
@@ -684,7 +772,8 @@ async def handle_proxy(reader, writer):
                 writer.close()
                 return
             r2, w2 = await asyncio.wait_for(asyncio.open_connection(host, int(port or 443)), 15)
-            if host_blocked(host, record=False, front=False):
+            r = POLICY.get("ration") or {}
+            if host_blocked(host, record=False, front=False) or _match(host.lower(), r.get("hosts", [])):
                 track = (host, (writer, w2))
                 FRONT_TUNNELS.add(track)
             writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
@@ -756,6 +845,14 @@ def public_state():
     }
 
 
+def _valid_rx(p):
+    try:
+        re.compile(p)
+        return bool(p)
+    except re.error:
+        return False
+
+
 def clean_settings(body):
     apps = body.get("apps") or {}
     web = body.get("web") or {}
@@ -790,6 +887,7 @@ def clean_settings(body):
             "appList": sorted({str(a).strip()[:80] for a in s.get("appList", []) or [] if str(a).strip()}),
             "siteList": sorted({normalize_domain(str(d)) for d in s.get("siteList", []) or []
                                 if normalize_domain(str(d))}),
+            "sitePatterns": [p for p in (str(x)[:200] for x in s.get("sitePatterns", []) or []) if _valid_rx(p)],
             "locked": bool(s.get("locked")),
         })
     # A locked schedule cannot be changed, turned off or removed from the page or Desk:
@@ -975,11 +1073,18 @@ def main():
                                            "schedules": CFG["schedules"]})["schedules"]
         if "frontAllow" in rules:
             CFG["frontAllow"] = rules["frontAllow"]
+        if "ration" in rules:
+            CFG["ration"] = rules["ration"]
         CFG["skips"] = {}
         save_config()
         for s in CFG["schedules"]:
-            print("%-24s %s-%s locked=%s apps=%s sites=%d" % (s["name"], s["start"], s["end"], s.get("locked"),
-                                                            ",".join(s["appList"]), len(s["siteList"])))
+            print("%-24s %s-%s locked=%s apps=%s sites=%d patterns=%d" % (
+                s["name"], s["start"], s["end"], s.get("locked"), ",".join(s["appList"]), len(s["siteList"]),
+                len(s.get("sitePatterns", []))))
+        if CFG.get("ration"):
+            r = CFG["ration"]
+            print("ration %s-%s use %ds rest %ds: %s" % (r["hours"][0], r["hours"][1], r["use"], r["rest"],
+                                                         ", ".join(r["hosts"])))
         return
     if args.reset_password:
         CFG.update({"password": None, "session": None, "skips": {}})
