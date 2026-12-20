@@ -8387,7 +8387,7 @@ function lvWatch(){
 function lvState(v){
   const s=v.summary||{};
   if(s.state==="done")return (s.text||"").split("\n").find(x=>x.trim())||"";
-  if(s.state==="waiting")return "Gemini is busy. It will try again by itself.";
+  if(s.state==="waiting")return /free limit/i.test(s.error||"")?"Gemini's free daily limit is used up. It will try again by itself.":"Gemini is busy. It will try again by itself.";
   if(s.state==="error")return "Summary failed: "+(s.error||"");
   return "Gemini is writing the summary…";
 }
@@ -8418,7 +8418,7 @@ function lvDetail(){
   }else if(s.state==="error"){
     body=`<p class="lverr" role="status">${esc(s.error||"The summary could not be made.")}</p><button class="btn sm" data-lvagain="${esc(v.id)}">Try again</button>`;
   }else if(s.state==="waiting"){
-    body=`<p class="due" role="status">Gemini is busy right now. It will try again by itself${s.nextAt?` at ${new Date(s.nextAt).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}`:""}.</p><button class="btn sm" data-lvagain="${esc(v.id)}">Try now</button>`;
+    body=`<p class="due" role="status">${/free limit/i.test(s.error||"")?"Gemini's free daily limit is used up":"Gemini is busy right now"}. It will try again by itself${s.nextAt?` at ${new Date(s.nextAt).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}`:""}.</p><button class="btn sm" data-lvagain="${esc(v.id)}">Try now</button>`;
   }else body=`<p class="due" role="status">Gemini is watching the video and writing the summary. Usually under a few minutes.</p>`;
   const acts=[
     ready&&S.lv.play!==v.id?`<button class="btn primary" data-lvplay="${esc(v.id)}">Watch</button>`:"",
