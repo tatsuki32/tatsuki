@@ -645,6 +645,30 @@ def _in_hours(hours, now):
     return a <= t < b if a < b else (t >= a or t < b)
 
 
+def _ration_file():
+    return os.path.join(DATA_DIR, "ration.json")
+
+
+def ration_save():
+    """Keep the window's start on disk, so restarting FocusBlock does not hand out a fresh 5 minutes."""
+    try:
+        with open(_ration_file() + ".tmp", "w") as f:
+            json.dump({"start": RATION["start"]}, f)
+        os.replace(_ration_file() + ".tmp", _ration_file())
+    except OSError as e:
+        log("ration save error:", repr(e))
+
+
+def ration_load():
+    try:
+        with open(_ration_file()) as f:
+            start = float(json.load(f).get("start") or 0)
+    except (OSError, ValueError, AttributeError):
+        return
+    if 0 < start <= time.time():
+        RATION.update({"start": start, "told": start, "toldOpen": 0})
+
+
 def ration_blocked(h, record=True, now=None):
     """None when h is not rationed. Otherwise True/False. A new visit (record=True) after the rest opens
     a fresh `use` window; record=False only looks."""
@@ -662,6 +686,7 @@ def ration_blocked(h, record=True, now=None):
         return True
     if record:
         RATION["start"] = now
+        ration_save()
         log("ration: %d-minute window opened by %s" % (use // 60, h))
         return False
     return False
@@ -1128,6 +1153,7 @@ def main():
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
 
+    ration_load()
     threading.Thread(target=proxy_thread, daemon=True).start()
     threading.Thread(target=enforcer, daemon=True).start()
     ThreadingHTTPServer.allow_reuse_address = True
