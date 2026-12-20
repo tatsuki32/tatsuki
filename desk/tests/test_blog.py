@@ -180,6 +180,18 @@ class PhotoPicker(unittest.TestCase):
         self.assertEqual(G.remind_plan(0, False, t, 0, wed), ("close", None))
         self.assertEqual(G.remind_plan(0, False, None, 0, mon), (None, None))
 
+    def test_theme_covers_and_highlights(self):
+        import blog_gallery as G
+        ps = [{"id": f"p{i}", "date": f"2026-11-{i+1:02d}", "time": "10:00", "memo": "", "themes": th}
+              for i, th in enumerate([["sea", "sky"], ["sea"], ["street"], ["night", "street"], ["food"]])]
+        cov = G.theme_covers(ps)
+        self.assertEqual(cov[0][:2], ("sea", 2))
+        self.assertEqual(len({c[2]["id"] for c in cov}), len(cov))  # no two tiles share a cover
+        hl = G.highlights(ps, 3)
+        self.assertEqual(len(hl), 3)
+        self.assertEqual(hl, sorted(hl, key=lambda p: p["date"]))
+        self.assertIn("2026年12月", G.month_nav("2026-11", ["2026-11", "2026-12"]))
+
     def test_city_search_related(self):
         from desk import blog_gallery as G
         self.assertEqual(G.city_of("ベトナム・ムイネー行きのバス", "ベトナム"), "ムイネー")

@@ -291,6 +291,13 @@ THEMES = [  # id, label, other words search should know
     ("funny", "おもしろ", "変 ネタ 笑える funny"),
 ]
 THEME_IDS = [t[0] for t in THEMES]
+FAMILIES = [  # how the theme chips are grouped, so 40 names read as 5 short rows
+    ("自然", "landscape sea beach mountain sky sunset water nature plants flowers forest animals"),
+    ("街", "street alley building temple market shop sign art road"),
+    ("食", "stall food drink cafe"),
+    ("移動と宿", "vehicle motorbike transit moving stay room"),
+    ("空気", "life night light color emo quiet lively work funny"),
+]
 THEME_LABEL = {t[0]: t[1] for t in THEMES}
 
 TAG_SYSTEM = """You sort one travel photo from a small toy camera into themes so it can be found later.
@@ -487,6 +494,132 @@ def alt_of(p):
     return " ".join(x for x in (p["memo"], p["city"] or p["country"], day_ja(p["date"]), th) if x)
 
 
+CAMERA = ("elecom-toy-camera", "ELECOM CMR-DTC01")  # the article about the camera, and the short name in the link
+
+
+def camera_link():
+    """'使ったカメラ：ELECOM CMR-DTC01 →' once the article is live (a draft must not be linked)."""
+    live = getattr(sys.modules.get("__main__"), "LIVE", None) or blog.LIVE or set()
+    if CAMERA[0] not in live:
+        return ""
+    return f'<p class="ph-cam">使ったカメラ：<a href="/blog/{CAMERA[0]}/">{CAMERA[1]}</a></p>'
+
+
+def theme_covers(photos, limit=0):
+    """[(theme, count, cover photo)] most used first. The cover is the newest photo whose first theme is this one,
+    and two tiles do not share a cover when another photo can stand in (Google Photos' 'Things' tiles)."""
+    counts = blog._count(t for p in photos for t in p["themes"])
+    used, out = set(), []
+    for t, n in counts[:limit or None]:
+        cand = [p for p in reversed(photos) if t in p["themes"]]
+        cand.sort(key=lambda p: (p["themes"].index(t) if t in p["themes"] else 9))  # stable: newest stays first in each rank
+        cover = next((p for p in cand if p["id"] not in used), cand[0])
+        used.add(cover["id"])
+        out.append((t, n, cover))
+    return out
+
+
+def theme_tiles(photos, e, show=12, scope="all"):
+    """Big picture tiles for the themes, with the name and count on the photo; the rest open with one button."""
+    tiles = ""
+    for i, (t, n, p) in enumerate(theme_covers(photos)):
+        more = ' data-more hidden' if i >= show else ""
+        tiles += (f'<li{more}><button type="button" class="th-tile" data-theme-pick="{t}" aria-pressed="false">'
+                  f'<img src="/blog/albums/{p["date"][:7]}/{p["id"]}-s.jpg" alt="" loading="lazy" decoding="async">'
+                  f'<span class="th-name">{e(THEME_LABEL[t])}</span><span class="th-n">{n}</span></button></li>')
+    total = len(theme_covers(photos))
+    btn = (f'<button type="button" class="th-more" aria-expanded="false">テーマを全部見る（{total}）</button>' if total > show else "")
+    return f'<ul class="th-grid" data-scope="{scope}">{tiles}</ul>{btn}'
+
+
+def month_cards(books, photos, e):
+    """/blog/photos/months/: one card per month, a big cover and three small ones, to open or send."""
+    by = {}
+    for p in photos:
+        by.setdefault(p["date"][:7], []).append(p)
+    out = ""
+    for b in books:
+        ps = by.get(b["id"], [])
+        if not ps:
+            continue
+        y, m = b["id"].split("-")
+        picks = highlights(ps, 4)
+        imgs = "".join(f'<img src="/blog/albums/{b["id"]}/{p["id"]}-s.jpg" alt="" loading="lazy" decoding="async">' for p in picks)
+        th = "・".join(THEME_LABEL[t] for t, _ in blog._count(t for p in ps for t in p["themes"])[:3])
+        out += (f'<li class="mc"><a class="mc-pics" href="/blog/photos/{b["id"]}/" aria-label="{int(y)}年{int(m)}月の写真">{imgs}</a>'
+                f'<div class="mc-txt"><h2><a href="/blog/photos/{b["id"]}/"><span class="rec-m">{int(m)}</span><span class="rec-y">月 · {y}</span></a></h2>'
+                f'<p>{b["flags"]} {e(b["place"])} · {len(ps)}枚</p><p class="mc-th">{e(th)}</p>'
+                f'<p class="rec-links"><a class="rec-open" href="/blog/photos/{b["id"]}/">1枚ずつ見る</a>'
+                f'<a class="rec-open" href="/blog/albums/{b["id"]}/#full">本で開く</a></p></div></li>')
+    return out
+
+
+def highlights(ps, n=5):
+    """A few photos that show the month: one from each of its most used themes, spread over the days, memo first."""
+    counts = [t for t, _ in blog._count(t for p in ps for t in p["themes"])]
+    out, days = [], set()
+    for t in counts:
+        cand = [p for p in ps if p["themes"] and p["themes"][0] == t and p["id"] not in {x["id"] for x in out}]
+        cand.sort(key=lambda p: (p["date"] in days, not p["memo"]))
+        if cand:
+            out.append(cand[0]); days.add(cand[0]["date"])
+        if len(out) >= n:
+            break
+    for p in ps:  # a month with few themes still fills the row
+        if len(out) >= n:
+            break
+        if p not in out:
+            out.append(p)
+    return sorted(out, key=lambda p: p["date"] + p["time"])
+
+
+def month_nav(ym, all_months):
+    ms = sorted(all_months)
+    if ym not in ms:
+        return ""
+    i, out = ms.index(ym), ""
+    if i > 0:
+        y, m = ms[i - 1].split("-"); out += f'<a href="/blog/photos/{ms[i-1]}/">← {int(y)}年{int(m)}月</a>'
+    out += '<a href="/blog/photos/months/">月の一覧</a>'
+    if i < len(ms) - 1:
+        y, m = ms[i + 1].split("-"); out += f'<a href="/blog/photos/{ms[i+1]}/">{int(y)}年{int(m)}月 →</a>'
+    return f'<nav class="mo-nav" aria-label="ほかの月">{out}</nav>'
+
+
+def months_page(photos, books):
+    e = blog.e
+    title = "月ごとの写真"
+    main = f"""<main class="wrap rec"><p class="crumb"><a href="/blog/photos/">フォトギャラリー</a> › 月ごと</p>
+<header class="rec-head"><p class="rec-kick">MONTHS</p><h1 class="art-h1">{title}</h1>
+<p class="lead">ひと月ずつのページ。開くと、その月のピックアップとテーマ、撮った順の全部が並んでる。リンクをそのまま友達や家族に送れる。</p>
+{camera_link()}{tabs("months")}</header>
+<ul class="mc-list">{month_cards(books, photos, e)}</ul></main>"""
+    return blog.shell(title, main, desc=f"三橋龍起の旅の写真を月ごとに。{len(books)}か月分。", url="/blog/photos/months/",
+                      scripts=("deco.js", "ui.js", "photos.js"))
+
+
+CUR = ' aria-current="page"'
+
+
+def tabs(now):
+    items = [("all", "/blog/photos/", "ならべて見る"), ("months", "/blog/photos/months/", "月ごと"), ("books", "/blog/albums/", "本で見る")]
+    return ('<nav class="rec-tabs" aria-label="見かた">' +
+            "".join(f'<a href="{h}"{CUR if k == now else ""}>{t}</a>' for k, h, t in items) + "</nav>")
+
+
+def theme_chips(themes, e):
+    """All themes as chips, grouped by family; the same filter row the tiles press."""
+    n = dict(themes)
+    b = ('<div class="ph-chips ph-themes" role="group" aria-label="テーマ" data-f="theme"><span class="ph-lab">テーマ</span>'
+         '<button type="button" aria-pressed="true" data-v="">すべて <small></small></button>')
+    for fam, ids in FAMILIES:
+        got = [t for t in ids.split() if n.get(t)]
+        if got:
+            b += f'<span class="ph-fam">{fam}</span>' + "".join(
+                f'<button type="button" aria-pressed="false" data-v="{t}">{e(THEME_LABEL[t])} <small>{n[t]}</small></button>' for t in got)
+    return b + "</div>"
+
+
 def photos_page(photos, books):
     e = blog.e
     title = "フォトギャラリー"
@@ -526,12 +659,12 @@ def photos_page(photos, books):
             chips("month", "月", [(f"{k:02d}", 0) for k in range(1, 13)], lambda k: f"{int(k)}月") +
             chips("place", "国", places, lambda k: f"{flag(k)} {e(k)}".strip()) +
             chips("city", "街", cities, e) +
-            chips("theme", "テーマ", themes, lambda k: e(THEME_LABEL.get(k, k)), " ph-themes"))
-    cam = '<a href="/blog/elecom-toy-camera/">撮ってるカメラの話</a>' if "elecom-toy-camera" in (getattr(sys.modules.get("__main__"), "LIVE", None) or blog.LIVE or set()) else ""
+            theme_chips(themes, e))
     main = f"""<main class="wrap rec"><header class="rec-head"><p class="rec-kick">PHOTO GALLERY</p><h1 class="art-h1">{title}</h1>
-<p class="lead">小さなカメラで撮った、そのままの毎日。押すと、いつ・どこで撮ったかが出てくる。月ごとに1冊の本にもなってる。{cam}</p>
+<p class="lead">小さなカメラで撮った、そのままの毎日。押すと、いつ・どこで撮ったかが出てくる。月ごとに1冊の本にもなってる。</p>{camera_link()}
 <p class="rec-sum">{first}年から <b>{len(photos):,}</b>枚 · <b>{countries}</b>か国 · <b>{len(cities)}</b>の街</p>
-<nav class="rec-tabs" aria-label="見かた"><a aria-current="page" href="/blog/photos/">ならべて見る</a><a href="/blog/albums/">本で見る</a></nav></header>
+{tabs("all")}</header>
+<section class="th-sec" aria-label="テーマ"><h2 class="th-h">どんな写真を撮ってるか</h2>{theme_tiles(photos, e)}</section>
 <section class="ph-filter" aria-label="写真を絞る">
 <div class="ph-search"><input id="ph-q" type="search" placeholder="さがす：海、夜、バインミー、ダラット…" aria-label="写真をさがす" enterkeyhint="search">
 <div class="order" role="group" aria-label="並べ方"><button type="button" aria-pressed="true" data-sort="new">新しい順</button><button type="button" aria-pressed="false" data-sort="old">古い順</button></div></div>
@@ -546,7 +679,7 @@ def photos_page(photos, books):
                       url="/blog/photos/", scripts=("deco.js", "ui.js", "photos.js"))
 
 
-def month_page(ym, ps, book):
+def month_page(ym, ps, book, all_months=()):
     """/blog/photos/<YYYY-MM>/: the month from top to bottom, one big photo per row, by day. Made to send to family."""
     e = blog.e
     y, m = ym.split("-")
@@ -559,19 +692,27 @@ def month_page(ym, ps, book):
             where = "、".join(dict.fromkeys(q["city"] or q["country"] for q in ps if q["date"] == day and (q["city"] or q["country"])))
             rows += f'<h2 class="mo-day">{e(day_ja(day))}<small>{flag(p["country"])} {e(where)}</small></h2>'
         cap = f'<figcaption>{e(p["memo"])}</figcaption>' if p["memo"] else ""
-        rows += (f'<figure class="mo-ph" id="{p["id"]}"><a href="/blog/albums/{ym}/{p["id"]}.jpg" data-lb="{i}">'
+        rows += (f'<figure class="mo-ph" id="{p["id"]}" data-theme="{" ".join(p["themes"])}"><a href="/blog/albums/{ym}/{p["id"]}.jpg" data-lb="{i}">'
                  f'<img src="/blog/albums/{ym}/{p["id"]}.jpg" alt="{e(alt_of(p))}" loading="lazy" decoding="async" width="1600" height="1200"></a>'
                  f'<span class="mo-when">{e(p["time"])} · {e(p["city"] or p["place"])}</span>{cap}</figure>')
     places = "、".join(dict.fromkeys(p["city"] or p["country"] for p in ps if p["city"] or p["country"]))
+    idx = {p["id"]: i for i, p in enumerate(ps)}
+    picks = "".join(f'<li><a href="#{p["id"]}" data-lb="{idx[p["id"]]}"><img src="/blog/albums/{ym}/{p["id"]}.jpg" alt="{e(alt_of(p))}" '
+                    f'loading="lazy" decoding="async"></a></li>' for p in highlights(ps))
     share = ('<div class="mo-share"><button type="button" class="btn-ink mo-send" data-title="' + e(title) + '">この月を送る</button>'
              '<a class="mo-line" target="_blank" rel="noopener" href="https://social-plugins.line.me/lineit/share?url=' +
              urllib.parse.quote(f"{blog.BASE}/blog/photos/{ym}/", safe="") + '">LINEで送る</a></div>')
     main = f"""<main class="wrap mo"><p class="crumb"><a href="/blog/photos/">フォトギャラリー</a> › {int(y)}年{int(m)}月</p>
 <header class="rec-head"><p class="rec-kick">{int(y)} · {int(m)}</p><h1 class="art-h1">{title}</h1>
-<p class="lead">{book["flags"]} {e(places)} · {len(ps)}枚。上から順に、撮った順。</p>{share}
-<nav class="rec-tabs" aria-label="見かた"><a href="/blog/photos/">ならべて見る</a><a href="/blog/albums/{ym}/#full">本で見る</a></nav></header>
+<p class="lead">{book["flags"]} {e(places)} · {len(ps)}枚。</p>{camera_link()}{share}
+<nav class="rec-tabs" aria-label="見かた"><a href="/blog/photos/">ならべて見る</a><a href="/blog/photos/months/">月ごと</a><a href="/blog/albums/{ym}/#full">本で見る</a></nav></header>
+<section class="mo-pick" aria-label="ピックアップ"><div class="th-row"><h2 class="th-h">この月のピックアップ</h2><button type="button" class="mo-shuffle">ほかの写真にする</button></div>
+<ul class="pk-grid">{picks}</ul></section>
+<section class="th-sec" aria-label="テーマ"><h2 class="th-h">この月のテーマ</h2>{theme_tiles(ps, e, show=8, scope="month")}
+<p class="mo-filter" hidden><span></span> <button type="button" class="ph-clear">全部に戻す</button></p></section>
+<h2 class="th-h mo-all">撮った順に全部</h2>
 <div class="mo-list">{rows}</div>
-{share}
+{share}{month_nav(ym, all_months)}
 <script id="ph-data" type="application/json">{blog._js(data)}</script>
 </main>"""
     cover = ps[len(ps) // 2]

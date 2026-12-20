@@ -1501,6 +1501,7 @@ def build_photos(all_posts):
     for a in books:
         _write(f"albums/{a['id']}/index.html", album_page(a, 0))
     _write("photos/index.html", G.photos_page(photos, months))
+    _write("photos/months/index.html", G.months_page(photos, months))
     by_month = {}
     for p in photos:
         by_month.setdefault(p["date"][:7], []).append(p)
@@ -1510,10 +1511,10 @@ def build_photos(all_posts):
         if re.fullmatch(r"\d{4}-\d{2}", d) and d not in keep:
             shutil.rmtree(os.path.join(pdir, d))
     for ym, ps in by_month.items():
-        _write(f"photos/{ym}/index.html", G.month_page(ym, ps, next(b for b in months if b["id"] == ym)))
+        _write(f"photos/{ym}/index.html", G.month_page(ym, ps, next(b for b in months if b["id"] == ym), sorted(by_month)))
     _write("albums/index.html", albums_page(books))
     today = f"{date.today():%Y-%m-%d}"
-    return ([("/blog/photos/", today), ("/blog/albums/", today)] + [(f"/blog/albums/{a['id']}/", a["end"]) for a in books] +
+    return ([("/blog/photos/", today), ("/blog/photos/months/", today), ("/blog/albums/", today)] + [(f"/blog/albums/{a['id']}/", a["end"]) for a in books] +
             [(f"/blog/photos/{ym}/", ps[-1]["date"]) for ym, ps in by_month.items()], len(photos), len(books))
 
 
