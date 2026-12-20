@@ -90,3 +90,6 @@ CREATE TABLE IF NOT EXISTS uploads (
   upload TEXT NOT NULL DEFAULT '',
   created INTEGER NOT NULL
 );
+
+-- Pages the Scrapbox import door made (2026-12-21). Its undo deletes only these, and only while still at rev 1.
+CREATE TABLE IF NOT EXISTS imports (id TEXT PRIMARY KEY, at INTEGER NOT NULL);

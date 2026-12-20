@@ -151,22 +151,24 @@ async function deskNote(env, ctx, req, url) {
 /* Moving the Scrapbox pages in (2026-12-21). Its own key IMPORT_KEY (keychain tatsuki-desk-rhizomebox-import); without
    the secret the door is shut. Only the owner's notebook. It never changes a page that is there: a title already in
    use comes back as "taken" and nothing is written for it. Undo deletes only pages it is given that are still at
-   their first revision (not edited since), so it cannot reach a page the owner wrote or changed.
+   their first revision (not edited since) and that this door made (table imports), so it cannot reach a page the owner wrote or changed.
    GET  desk/import/titles          every title in the notebook (to plan renames)
    POST desk/import  {pages:[{title, lines, pub, created, updated}]}  at most 50 at a time
    POST desk/import/undo  {ids:[...]} */
 const importKeyOk = (req, env) => !!env.IMPORT_KEY && safeEq((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, ''), env.IMPORT_KEY);
 async function importDoor(env, req, api) {
+  // which pages this door made; undo can reach only these (an older database gets the table here)
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS imports (id TEXT PRIMARY KEY, at INTEGER NOT NULL)').run();
   if (api === 'desk/import/titles' && req.method === 'GET') {
-    const { results } = await env.DB.prepare("SELECT id, title, pub FROM pages WHERE deleted = 0 AND project = ''").all();
-    return json({ titles: results.map((r) => ({ id: r.id, title: r.title, pub: !!r.pub })) });
+    const { results } = await env.DB.prepare("SELECT title FROM pages WHERE deleted = 0 AND project = ''").all();
+    return json({ titles: results.map((r) => ({ title: r.title })) });
   }
   const body = await req.json().catch(() => ({}));
   if (api === 'desk/import/undo' && req.method === 'POST') {
     const ids = (Array.isArray(body.ids) ? body.ids : []).filter((x) => typeof x === 'string' && /^[0-9a-f]{24}$/.test(x)).slice(0, 200);
     const gone = [];
     for (const id of ids) {
-      const hit = await env.DB.prepare("SELECT id FROM pages WHERE id = ? AND rev = 1 AND deleted = 0 AND project = ''").bind(id).first();
+      const hit = await env.DB.prepare("SELECT p.id FROM pages p JOIN imports i ON i.id = p.id WHERE p.id = ? AND p.rev = 1 AND p.deleted = 0 AND p.project = ''").bind(id).first();
       if (!hit) continue;
       await env.DB.prepare('UPDATE pages SET deleted = 1, updated = ?, rev = rev + 1 WHERE id = ? AND rev = 1').bind(now(), id).run();
       gone.push(id);
@@ -195,6 +197,7 @@ async function importDoor(env, req, api) {
     stmts.push(env.DB.prepare(`INSERT INTO pages (id, title, lines, pub, pin, created, updated, rev, deleted, links, image, images, web, descr, css, project)
       VALUES (?, ?, ?, ?, 0, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, '')`)
       .bind(id, title, JSON.stringify(lines), p.pub ? 1 : 0, created, updated, JSON.stringify(d.links), d.image, JSON.stringify(d.images), JSON.stringify(d.web), d.descr, d.css));
+    stmts.push(env.DB.prepare('INSERT INTO imports (id, at) VALUES (?, ?)').bind(id, t0));
     out.push({ title, status: 'made', id, pub: !!p.pub });
   }
   if (stmts.length) await env.DB.batch(stmts);

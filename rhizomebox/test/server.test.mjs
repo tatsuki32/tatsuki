@@ -601,14 +601,17 @@ test('import door: own key, never touches a page that is there, undo only reache
   assert.equal(titles.titles.length, 3);
   // more than 50 at once is refused
   assert.equal((await imp(Array.from({ length: 51 }, (_, i) => ({ lines: ['p' + i] })))).status, 400);
-  // undo: an edited import and the owner's page stay
+  // undo: an edited import, the owner's own new page (also rev 1) and the owner's page stay
+  await t.call('PUT', '/_/api/page/abcdef123456abcdef123456', { body: { lines: ['Fresh', 'never edited'] }, cookie: tok, headers: t.W });
   const fa = pa.page;
   await t.call('PUT', '/_/api/page/' + a.id, { body: { lines: [...fa.lines, 'edited'], baseRev: fa.rev }, cookie: tok, headers: t.W });
-  const u = await (await t.call('POST', '/_/api/desk/import/undo', { body: { ids: [a.id, s.id, 'own000000001'] }, headers: H })).json();
+  const u = await (await t.call('POST', '/_/api/desk/import/undo', { body: { ids: [a.id, s.id, 'own000000001', 'abcdef123456abcdef123456'] }, headers: H })).json();
   assert.equal(u.deleted, 1);
   assert.equal((await t.call('GET', '/_/api/page/' + s.id, { cookie: tok })).status, 404);
   assert.equal((await t.call('GET', '/_/api/page/' + a.id, { cookie: tok })).status, 200);
   assert.equal((await t.call('GET', '/_/api/page/own000000001', { cookie: tok })).status, 200);
+  assert.equal((await t.call('GET', '/_/api/page/abcdef123456abcdef123456', { cookie: tok })).status, 200, 'not made by the import');
+  assert.equal(titles.titles[0].id, undefined, 'titles only');
   // without the secret the door is shut
   const t2 = makeEnv();
   assert.equal((await t2.call('POST', '/_/api/desk/import', { body: { pages: [{ lines: ['A'] }] }, headers: H })).status, 401);
