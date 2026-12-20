@@ -1405,22 +1405,28 @@ def album_page(a, i0):
         cells = ""
         for x in pg:
             import blog_gallery as G
-            lb.append({"src": f"/blog/albums/{a['id']}/{x['web']}.jpg", "title": x.get("title", ""), "cap": x["cap"], "href": "", "from": a["title"],
+            month = a["kind"] == "month"  # his photo record: no words but his own memo (2026-12-20)
+            lb.append({"src": f"/blog/albums/{a['id']}/{x['web']}.jpg", "title": "" if month else x.get("title", ""),
+                       "cap": x.get("memo", "") if month else x["cap"], "href": "", "from": a["title"],
                        "kind": "album", "when": G.day_ja(x["date"], x.get("clock", "")[:5]), "place": x["place"],
                        "flag": G.flag(_country(x["place"])), "stamp": G.stamp(x["date"])})
-            words = x.get("title") or x["cap"]
+            words = "" if month else (x.get("title") or x["cap"])
             cap = f'<figcaption>{e(words)}</figcaption>' if words else ""
-            cells += (f'<figure><a href="{x["web"]}.jpg" data-lb="{n}"><img src="{x["web"]}-s.jpg" alt="{e(words or a["title"])}" loading="eager" decoding="async">'
+            cells += (f'<figure><a href="{x["web"]}.jpg" data-lb="{n}"><img src="{x["web"]}-s.jpg" alt="{e(x.get("title") or a["title"])}" loading="eager" decoding="async">'
                       f'<span class="stamp" aria-hidden="true">{e(G.stamp(x["date"]))}</span></a>{cap}</figure>')
             n += 1
-        html_pages.append(f'<section class="bk-page" data-p="{k}" aria-label="{k}ページ"><header class="bk-date"><b>{e(_day_ja(pg[0]["date"]))}</b><span>{e(where)}</span></header>'
+        if a["kind"] == "month":  # only the month and the place on a page (2026-12-20)
+            head = f'<b>{int(a["id"][5:])}月</b><span>{e(G.flag(_country(where)))} {e(where)}</span>'
+        else:
+            head = f'<b>{e(_day_ja(pg[0]["date"]))}</b><span>{e(where)}</span>'
+        html_pages.append(f'<section class="bk-page" data-p="{k}" aria-label="{k}ページ"><header class="bk-date">{head}</header>'
                           f'<div class="bk-photos n{len(pg)} v{k % 2}">{cells}</div><footer class="bk-no">{k}</footer></section>')
     kind = ALBUM_KINDS.get(a["kind"], "")
     if a["kind"] == "month":
         y, m = a["id"].split("-")
         cover = (f'<section class="bk-page bk-cover bk-month" aria-label="表紙"><img src="{a["cover"]["web"]}.jpg" alt="" decoding="async">'
                  f'<div class="bk-title"><p class="bk-mn">{int(m)}<small>月</small></p><p class="bk-yr">{y} · {e(MONTH_EN[int(m) - 1])}</p>'
-                 f'<p>{e(a.get("flags", ""))} {e(a["place"])}</p><p>{len(_book_pages(a))}日分 · {len(a["photos"])}枚</p></div></section>')
+                 f'<p>{e(a.get("flags", ""))} {e(a["place"])}</p><p>{len({x["date"] for x in a["photos"]})}日分 · {len(a["photos"])}枚</p></div></section>')
     else:
         cover = (f'<section class="bk-page bk-cover" aria-label="表紙"><img src="{a["cover"]["web"]}.jpg" alt="" decoding="async">'
                  f'<div class="bk-title"><p>{e(kind)}{" · " if kind else ""}{e(_span(a))}</p><h1>{e(a["title"])}</h1>'
@@ -1431,8 +1437,9 @@ def album_page(a, i0):
     main = f"""<main class="wrap book-wrap">
 <div class="book" id="book" tabindex="0" aria-roledescription="フォトブック" aria-label="{e(a['title'])}">
 <div class="bk-pages" id="bk-pages">{cover}{"".join(html_pages)}{end}</div></div>
-<nav class="bk-nav" aria-label="ページ"><button type="button" data-bk="-1" aria-label="前のページ">‹</button><span id="bk-at">表紙</span><button type="button" data-bk="1" aria-label="次のページ">›</button></nav>
-<p class="bk-hint">スワイプでめくる。写真を押すと、いつ・どこで撮ったかが出るよ。</p>
+<nav class="bk-nav" aria-label="ページ"><button type="button" data-bk="-1" aria-label="前のページ">‹</button><span id="bk-at">表紙</span><button type="button" data-bk="1" aria-label="次のページ">›</button><button type="button" class="bk-fs" aria-label="全画面で読む">全画面</button></nav>
+<button type="button" class="bk-close" aria-label="閉じる">×</button>
+<p class="bk-hint">スワイプか、ページの右と左を押してめくる。写真を押すと大きくなるよ。</p>
 <script id="ph-data" type="application/json">{_js(lb)}</script>
 </main>"""
     return shell(a["title"], main, desc=f"{a['title']}（{_span(a)}{'、' + a['place'] if a['place'] else ''}）。三橋龍起のフォトブック、{len(a['photos'])}枚。",
@@ -1457,7 +1464,7 @@ def albums_page(books):
             else:
                 label = f'<b>{e(a["title"])}</b>'
                 sub = f'{e(ALBUM_KINDS.get(a["kind"], ""))} · {e(_span(a))}'
-            cards += (f'<li><a class="shelf-book" href="/blog/albums/{a["id"]}/"><span class="sb-cover">'
+            cards += (f'<li><a class="shelf-book" href="/blog/albums/{a["id"]}/#full"><span class="sb-cover">'
                       f'<img src="/blog/albums/{a["id"]}/{a["cover"]["web"]}-s.jpg" alt="" loading="lazy" decoding="async">{label}</span>'
                       f'<span class="sb-body"><small>{sub}</small><small>{len(a["photos"])}枚</small></span></a></li>')
         shelves += f'<section class="shelf-row"><h2 class="shelf-y">{y}</h2><ul class="shelf">{cards}</ul></section>'

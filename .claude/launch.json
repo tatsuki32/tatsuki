@@ -386,6 +386,15 @@
         "cd desk && POSTSTATS_DIR=/tmp/claude/desk-poststats-test DESK_PORT=${PORT:-4762} exec python3 server.py"
       ],
       "port": 4762
+    },
+    {
+      "name": "desk-gallery-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "cd desk && BLOG_GALLERY_DIR=/tmp/claude/gallery-test DESK_PORT=${PORT:-4761} exec python3 server.py"
+      ],
+      "port": 4761
     }
   ]
 }

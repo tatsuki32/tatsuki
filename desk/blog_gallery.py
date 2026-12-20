@@ -40,6 +40,7 @@ META = os.path.join(GALLERY, "photos.json")
 PLACES = os.path.join(GALLERY, "places.json")
 WEB = os.path.join(GALLERY, ".web")
 MODEL = "claude-sonnet-5-5"
+MEMO_MAX = 120  # his one-line memo under a photo; 120 characters is about 6 lines on an iPhone
 WEEK = "月火水木金土日"
 
 # country (as he writes it, the first part of a place) -> flag. Only for the flag on the chips; any other name works too.
@@ -135,7 +136,8 @@ def scan(make_copies=True):
             place = m.get("place") or folder_place(rel) or date_place(m["date"], places)
             out.append({"rel": rel, "id": pid, "path": path, "big": big, "small": small, "date": m["date"], "time": m.get("time", ""),
                         "place": place, "country": blog._country(place), "title": m.get("title", ""), "cap": m.get("cap", ""),
-                        "scene": m.get("scene", ""), "by": m.get("by", ""), "hint": m.get("hint", ""), "rotate": m.get("rotate")})
+                        "scene": m.get("scene", ""), "by": m.get("by", ""), "hint": m.get("hint", ""), "rotate": m.get("rotate"),
+                        "pick": m.get("pick", ""), "memo": (m.get("memo") or "")[:MEMO_MAX], "people": m.get("people", "")})
     if changed:
         _save_meta(meta)
     out.sort(key=lambda x: (x["date"], x["time"], x["rel"]))
@@ -198,6 +200,43 @@ def orient(n=400):
         _save_meta(meta)
         done += 1
         print(f"  {p['rel']}: {turn}")
+    print(f"{done} photos checked.")
+
+
+# ---------- who is in it (2026-12-20: photos with people wait for him to swipe them in) ----------
+
+PEOPLE_SYSTEM = """You look at one travel photo. Say whether a person is a subject of it.
+- subject: someone's face or body is a main part of the picture (a selfie, a friend posing or sitting at the table, a person close up, even from the side or back).
+- background: people are only small or far away, passers-by in a street, a crowd, riders on motorbikes in traffic.
+- none: no people (posters and statues are not people).
+who: a few English words on who is visible when it is subject (e.g. "two people selfie", "woman at table")."""
+PEOPLE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["people", "who"],
+                 "properties": {"people": {"type": "string", "enum": ["subject", "background", "none"]}, "who": {"type": "string"}}}
+
+
+def people_check(n=400):
+    """A photo with a person as its subject goes back to waiting (pick "") until he decides on it himself."""
+    meta, done = _load(META, {}), 0
+    for p in scan():
+        m = meta.get(p["rel"]) or {}
+        if m.get("people") or m.get("by") == "me" or done >= n:
+            continue
+        with open(p["small"], "rb") as f:
+            b64 = base64.b64encode(f.read()).decode()
+        try:
+            got = _call(PEOPLE_SYSTEM, PEOPLE_SCHEMA, b64, "Is a person a subject of this photo?")
+        except Exception as err:  # noqa: BLE001
+            print(f"  {p['rel']}: {err}")
+            continue
+        meta = _load(META, {})  # read again: he may have swiped in Desk meanwhile
+        m = meta.get(p["rel"]) or {}
+        m["people"] = got.get("people", "none")
+        if m["people"] == "subject" and not m.get("pickBy"):
+            m["pick"] = ""
+        meta[p["rel"]] = m
+        _save_meta(meta)
+        done += 1
+        print(f"  {p['rel']}: {m['people']} {got.get('who', '')}")
     print(f"{done} photos checked.")
 
 
@@ -296,7 +335,7 @@ def month_books(photos):
         books.append({"id": ym, "dir": "", "title": f"{int(y)}年{int(m)}月", "note": "", "kind": "month",
                       "place": "、".join(countries[:3]) + (" ほか" if len(countries) > 3 else ""),
                       "photos": [{"file": p["rel"], "web": p["id"], "date": p["date"], "clock": p["time"], "place": p["place"],
-                                  "cap": p["cap"], "title": p["title"], "src_big": p["big"], "src_small": p["small"]} for p in ps],
+                                  "cap": p["cap"], "title": p["title"], "memo": p["memo"], "src_big": p["big"], "src_small": p["small"]} for p in ps],
                       "cover": {"web": ps[len(ps) // 2]["id"]},
                       "start": ps[0]["date"], "end": ps[-1]["date"], "year": y, "flags": "".join(flag(c) for c in countries[:4]),
                       "places": sorted(set(pls))})
@@ -305,7 +344,7 @@ def month_books(photos):
 
 
 def lb_item(p, href):
-    return {"src": f"/blog/albums/{p['date'][:7]}/{p['id']}.jpg", "title": p["title"], "cap": p["cap"],
+    return {"src": f"/blog/albums/{p['date'][:7]}/{p['id']}.jpg", "title": "", "cap": p["memo"],  # only his own memo
             "when": day_ja(p["date"], p["time"]), "place": p["place"], "flag": flag(p["country"]), "stamp": stamp(p["date"]),
             "href": href, "from": "この日のページを開く", "kind": "month"}
 
@@ -340,7 +379,7 @@ def photos_page(photos, books):
         y, m = ym.split("-")
         sections.append(f'<section class="rec-month" data-ym="{ym}"><header class="rec-mh"><h2><span class="rec-m">{int(m)}</span>'
                         f'<span class="rec-y">月 · {y}</span></h2><p>{b["flags"]} {e(b["place"])}<small>{len(ps)}枚</small></p>'
-                        f'<a class="rec-open" href="/blog/albums/{ym}/">本で開く</a></header><ul class="rec-grid">{cells}</ul></section>')
+                        f'<a class="rec-open" href="/blog/albums/{ym}/#full">本で開く</a></header><ul class="rec-grid">{cells}</ul></section>')
     years = sorted(blog._count(p["date"][:4] for p in photos), reverse=True)
     places = blog._count(p["country"] for p in photos)
     first = photos[0]["date"][:4]
@@ -354,7 +393,7 @@ def photos_page(photos, books):
     filt = (chips("year", "年", years, lambda k: f"{k}年") + month_chips +
             chips("place", "国", places, lambda k: f"{flag(k)} {e(k)}".strip()))
     main = f"""<main class="wrap rec"><header class="rec-head"><p class="rec-kick">PHOTO RECORD</p><h1 class="art-h1">旅の記録</h1>
-<p class="lead">小さなカメラで撮った、そのままの毎日。押すと、いつ・どこで・どんな所かが出てくる。月ごとに1冊の本にもなってる。</p>
+<p class="lead">小さなカメラで撮った、そのままの毎日。押すと、いつ・どこで撮ったかが出てくる。月ごとに1冊の本にもなってる。</p>
 <p class="rec-sum">{first}年から <b>{len(photos):,}</b>枚 · <b>{countries}</b>か国</p>
 <nav class="rec-tabs" aria-label="見かた"><a aria-current="page" href="/blog/photos/">ならべて見る</a><a href="/blog/albums/">本で見る</a></nav></header>
 <section class="ph-filter" aria-label="写真を絞る">{filt}</section>
@@ -370,8 +409,15 @@ def photos_page(photos, books):
 def build(out_dir):
     """Copies the photos into /blog/albums/<YYYY-MM>/ and writes the record page and the month books.
     Returns (urls, number of photos, month books) so blog.build_photos can put them on the shelf and in the sitemap."""
-    photos = scan()
+    photos = [p for p in scan() if p["pick"] == "yes"]  # only the photos he swiped in (2026-12-20)
     books = month_books(photos)
+    keep = {b["id"]: {x["web"] + suf + ".jpg" for x in b["photos"] for suf in ("", "-s")} for b in books}
+    root = os.path.join(out_dir, "albums")
+    for ym in os.listdir(root) if os.path.isdir(root) else []:  # a photo he took out must not stay reachable by its address
+        if re.fullmatch(r"\d{4}-\d{2}", ym):
+            for name in os.listdir(os.path.join(root, ym)):
+                if name.endswith(".jpg") and name not in keep.get(ym, set()):
+                    os.remove(os.path.join(root, ym, name))
     for b in books:
         dst = os.path.join(out_dir, "albums", b["id"])
         os.makedirs(dst, exist_ok=True)
@@ -381,11 +427,99 @@ def build(out_dir):
     return photos, books
 
 
+# ---------- Desk: he swipes each photo in or out and writes a memo (#gallery, 2026-12-20) ----------
+
+import threading  # noqa: E402
+import time  # noqa: E402
+
+_LOCK = threading.Lock()
+PUB = {"running": False, "at": "", "error": "", "count": 0}
+
+
+def desk_view():
+    """Every photo with its state. Waiting ones first, oldest first, so similar shots come one after another."""
+    meta = _load(META, {})
+    rows = []
+    for p in scan(make_copies=False):
+        m = meta.get(p["rel"]) or {}
+        rows.append({"id": photo_id(p["rel"]), "img": p["id"], "date": p["date"], "time": p["time"], "place": p["place"],
+                     "flag": flag(p["country"]), "pick": p["pick"], "memo": p["memo"], "people": p["people"],
+                     "hint": p["hint"], "pickAt": m.get("pickAt", "")})
+    live = _load(os.path.join(GALLERY, ".published.json"), {})
+    on = {r["id"] for r in rows if r["pick"] == "yes"}
+    memo = {r["id"]: r["memo"] for r in rows if r["pick"] == "yes"}
+    changed = on != set(live.get("ids", [])) or memo != live.get("memo", {})
+    return {"photos": rows, "memoMax": MEMO_MAX, "publish": dict(PUB), "changed": changed, "publishedAt": live.get("at", "")}
+
+
+def desk_put(pid, rec):
+    """pick: yes / no / "" (back to waiting); memo: up to MEMO_MAX characters, empty shows nothing on the blog."""
+    with _LOCK:
+        meta = _load(META, {})
+        rel = next((r for r in meta if photo_id(r) == pid), None)
+        if rel is None:
+            for p in scan(make_copies=False):
+                if photo_id(p["rel"]) == pid:
+                    rel = p["rel"]
+            if rel is None:
+                return 404, {"error": "no such photo"}
+        m = meta.setdefault(rel, {})
+        if "pick" in rec:
+            if rec["pick"] not in ("yes", "no", ""):
+                return 400, {"error": "pick is yes, no or empty"}
+            m["pick"], m["pickBy"], m["pickAt"] = rec["pick"], "me", time.strftime("%Y-%m-%dT%H:%M:%S")
+        if "memo" in rec:
+            memo = re.sub(r"\s+", " ", str(rec["memo"] or "")).strip()
+            if len(memo) > MEMO_MAX:
+                return 400, {"error": f"memo is up to {MEMO_MAX} characters"}
+            m["memo"] = memo
+        _save_meta(meta)
+        return 200, {"ok": True, "pick": m.get("pick", ""), "memo": m.get("memo", "")}
+
+
+def desk_photo(name):
+    """The small or big web copy (no location in it). Only names made by scan()."""
+    if not re.fullmatch(r"[0-9a-f]{12}(r\d+)?(-s)?\.jpg", name):
+        return None
+    path = os.path.join(WEB, name)
+    return path if os.path.exists(path) else None
+
+
+def _publish():
+    root = os.path.dirname(os.path.abspath(__file__))
+    try:
+        for step in (() if os.environ.get("BLOG_GALLERY_DIR") else ("build", "deploy")):  # a test folder never goes on tany.im
+            r = subprocess.run([sys.executable, os.path.join(root, "blog.py"), step], capture_output=True, text=True, timeout=900)
+            if r.returncode:
+                raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1:][0] if (r.stderr or r.stdout).strip() else f"{step} failed")
+        on = [p for p in scan(make_copies=False) if p["pick"] == "yes"]
+        live = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "ids": [photo_id(p["rel"]) for p in on],
+                "memo": {photo_id(p["rel"]): p["memo"] for p in on}}
+        with open(os.path.join(GALLERY, ".published.json"), "w", encoding="utf-8") as f:
+            json.dump(live, f, ensure_ascii=False)
+        PUB.update(error="", count=len(on), at=live["at"])
+    except Exception as err:  # noqa: BLE001 — shown in Desk; the site stays as it was
+        PUB["error"] = str(err)[:200]
+    finally:
+        PUB["running"] = False
+
+
+def desk_publish():
+    """He pressed Publish: build the blog and put it on tany.im (the press is his yes)."""
+    if PUB["running"]:
+        return 200, {"publish": dict(PUB)}
+    PUB.update(running=True, error="")
+    threading.Thread(target=_publish, daemon=True).start()
+    return 200, {"publish": dict(PUB)}
+
+
 def main(argv):
     if not argv or argv[0] == "status":
         status()
     elif argv[0] == "orient":
         orient(int(argv[1]) if len(argv) > 1 else 400)
+    elif argv[0] == "people":
+        people_check(int(argv[1]) if len(argv) > 1 else 400)
     elif argv[0] == "describe":
         describe(int(argv[1]) if len(argv) > 1 else 40)
     else:

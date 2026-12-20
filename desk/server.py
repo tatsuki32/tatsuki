@@ -38,6 +38,11 @@ import home_summary  # the numbers for Home's summary tiles (desk/home_summary.p
 import netspeed
 import poststats  # Post Stats: the numbers and new comments of the person's own posts, once a night (desk/poststats.py)
 import reel_desk  # Reel Kit: tafer's Edit screen, short videos made step by step in ~/Reels (desk/reel.py)
+def gallery():  # Tany Blog's photo record (desk/blog_gallery.py), loaded when first used
+    import blog_gallery
+    return blog_gallery
+
+
 import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
@@ -1179,6 +1184,21 @@ class Handler(BaseHTTPRequestHandler):
             if not info:
                 return self.send(404, {"error": "no such file"})
             return self.range_file(*info)
+        if path == "/api/gallery":
+            return self.send(200, gallery().desk_view())
+        if path.startswith("/gallery-photos/"):
+            f = gallery().desk_photo(path.rsplit("/", 1)[1])
+            if not f:
+                return self.send(404, {"error": "no such file"})
+            with open(f, "rb") as fh:
+                data = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "max-age=86400")
+            self.end_headers()
+            return self.wfile.write(data)
         if path.startswith("/heritage-photos/"):
             return self.heritage_photo(path.rsplit("/", 1)[1])
         col, doc_id = self.route()
@@ -1917,6 +1937,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*aitatsuki.remove_file(rec.get("id")))
             code, out = aitatsuki.say(rec.get("text"), rec.get("lang"))
             return self.send(code, out, "audio/mp4") if code == 200 else self.send(code, out)
+        gp = re.match(r"^/api/gallery/(publish|[0-9a-f]{12})$", urlsplit(self.path).path)
+        if gp:  # his photo record: swipe each photo in or out, a memo, then publish (desk/blog_gallery.py)
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            if gp.group(1) == "publish" and method == "POST":
+                return self.send(*gallery().desk_publish())
+            if method == "PUT":
+                return self.send(*gallery().desk_put(gp.group(1), rec))
+            return self.send(405, {"error": "method"})
         rp = re.match(r"^/api/reel(?:/([A-Za-z0-9_-]{1,40})(?:/(run|open))?)?$", urlsplit(self.path).path)
         if rp:  # Reel Kit (tafer → Edit): make a reel, fix its captions, run one step at a time
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):

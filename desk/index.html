@@ -3025,6 +3025,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="money")+1,0,{id:"screentime
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"webhistory",e:"🌐",label:"Web History",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"netspeed",e:"📶",label:"Internet Speed",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="netspeed")+1,0,{id:"aitatsuki",e:"🗣️",label:"AI Tatsuki",g:"write"});
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="aitatsuki")+1,0,{id:"gallery",e:"📷",label:"Photo Picker",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"pc",e:"🖥️",label:"PC",g:"write"});
 if(LOCALAPI) VIEWS.push({id:"insights",e:"📊",label:"Insights",g:"in"}); // every number on one screen, against the 2027 plan (desk/insights.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="bodyhabits")+1,0,{id:"footprint",e:"🌍",label:"Footprint",g:"body"}); // rough daily CO2e from screens, AI, meals, spending and trips (desk/footprint.py)
@@ -6698,7 +6699,7 @@ const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make
 const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
-  notes:"make",aitatsuki:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
+  notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   insights:"look",wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
@@ -8062,6 +8063,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="footprint"){fpLoad();$("#view").innerHTML=searchResults()+fpView();wire();wireFp();return}
   if(viewId()==="aitatsuki"){aitLoad();$("#view").innerHTML=searchResults()+aitView();wire();wireAit();return}
   if(viewId()==="learnvids"){lvLoad();lvDraw();return}
+  if(viewId()==="gallery"){if($("#phkView")){renderNav();return}$("#view").innerHTML=searchResults()+PHK_CSS+`<div class="phk money"><h1>Photo Picker</h1><div id="phkView"><p class="phk-empty">Loading…</p></div></div>`;wire();phkLoad();return}
   if(viewId()==="netspeed"){nsLoad();$("#view").innerHTML=searchResults()+nsView();wire();wireNs();return}
   if(viewId()==="wifi"){wfLoad();if(!$("#wfView")||!document.activeElement?.closest?.(".wffield"))wfDraw();return} // a redraw from elsewhere never takes the password being typed
   if(viewId()==="transcribe"){trLoad();mnLoad();if(Date.now()-(S.traCheck||0)>60000){S.traCheck=Date.now();trAutoLoad(true)}$("#view").innerHTML=searchResults()+trView();wire();wireTr();return}
@@ -8475,6 +8477,73 @@ async function lvPlay(id,t){
   const v=lvVids().find(x=>x.id===id);
   if(v&&v.status!=="watched"){try{await api("PUT","/api/learnvids/"+encodeURIComponent(id),{status:"watched"});v.status="watched";const l=$("#lvList");if(l)l.innerHTML=lvList()}catch(e){}}
 }
+/* Photo Picker (2026-12-20): Claude puts his small-camera photos in data/blog/gallery; he swipes each one in (→) or out (←)
+   and can write a memo. Only "in" photos go on tany.im/blog/photos, and only after Publish. Similar shots sit side by side. */
+const PHK_CSS=`<style>
+.phk{max-width:760px;margin:0 auto}.phk-top{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;justify-content:space-between;margin-bottom:var(--s3)}
+.phk-tabs{display:flex;gap:var(--s1);flex-wrap:wrap}.phk-tabs button{font:inherit;font-size:var(--t1);padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer}
+.phk-tabs button[aria-pressed=true]{border-color:var(--accent);color:var(--ink);background:var(--accent-soft)}
+.phk-pub{font:inherit;font-size:var(--t2);font-weight:700;padding:8px 16px;border-radius:var(--r-s);border:0;background:var(--accent);color:var(--accent-ink);cursor:pointer}.phk-pub:disabled{opacity:.5;cursor:default}
+.phk-note{font-size:var(--t1);color:var(--muted);margin:0 0 var(--s3)}
+.phk-card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;touch-action:pan-y;user-select:none;transition:transform .18s}
+.phk-card.drag{transition:none}.phk-card img{display:block;width:100%;max-height:min(62vh,560px);object-fit:contain;background:#111;pointer-events:none}
+.phk-meta{display:flex;justify-content:space-between;gap:var(--s2);padding:var(--s2) var(--s3);font-size:var(--t2);color:var(--ink-2)}
+.phk-tag{position:absolute;top:var(--s2);left:var(--s2);font-size:var(--t1);padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff}
+.phk-yes,.phk-no{position:absolute;top:40%;font-size:var(--t5);font-weight:700;padding:4px 16px;border:3px solid;border-radius:var(--r-s);opacity:0;pointer-events:none}
+.phk-yes{left:var(--s4);color:var(--green);transform:rotate(-12deg)}.phk-no{right:var(--s4);color:var(--red);transform:rotate(12deg)}
+.phk-strip{display:flex;gap:var(--s1);overflow-x:auto;padding:var(--s2) 0}.phk-strip button{flex:0 0 64px;height:64px;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;cursor:pointer;background:none;position:relative}
+.phk-strip img{width:100%;height:100%;object-fit:cover}.phk-strip .on{border-color:var(--accent)}.phk-strip .y::after,.phk-strip .n::after{position:absolute;right:2px;bottom:2px;font-size:11px;font-weight:700;padding:0 4px;border-radius:4px;background:rgba(0,0,0,.7)}
+.phk-strip .y::after{content:"IN";color:var(--green)}.phk-strip .n::after{content:"OUT";color:var(--red)}
+.phk-memo{width:100%;box-sizing:border-box;font:inherit;font-size:var(--t3);background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--s2);resize:vertical;min-height:64px}
+.phk-cnt{font-size:var(--t1);color:var(--muted);margin:var(--s1) 0 var(--s3)}
+.phk-acts{display:flex;gap:var(--s2)}.phk-acts button{flex:1;font:inherit;font-size:var(--t3);font-weight:700;padding:12px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.phk-acts .phk-in{border-color:var(--green);color:var(--green)}.phk-acts .phk-out{border-color:var(--red);color:var(--red)}.phk-acts .phk-undo{flex:0 0 auto}
+.phk-empty{padding:var(--s5) var(--s3);text-align:center;color:var(--muted);background:var(--surface);border-radius:var(--r)}
+</style>`;
+S.phk={data:null,tab:"wait",i:0,undo:[],busy:false};
+async function phkLoad(){try{S.phk.data=await api("GET","/api/gallery");phkPaint();if(S.phk.data.publish.running)setTimeout(phkLoad,4000)}catch(e){if($("#phkView"))$("#phkView").innerHTML=`<p class="phk-empty">Desk could not read the photos.</p>`}}
+function phkList(){const ps=S.phk.data?.photos||[],t=S.phk.tab;return t==="all"?ps:ps.filter(p=>t==="wait"?!p.pick:t==="yes"?p.pick==="yes":p.pick==="no")}
+function phkNear(p){const all=S.phk.data.photos,mins=x=>{const[h,m]=(x.time||"0:0").split(":");return +h*60+ +m};
+  return all.filter(x=>x.date===p.date&&Math.abs(mins(x)-mins(p))<=15).slice(0,14)}
+function phkPaint(){const box=$("#phkView");if(!box||!S.phk.data)return;const d=S.phk.data,ps=d.photos,n=k=>ps.filter(p=>k==="wait"?!p.pick:k==="all"||p.pick===k).length;
+  const L=phkList();S.phk.i=Math.max(0,Math.min(S.phk.i,L.length-1));const p=L[S.phk.i],pub=d.publish;
+  const tabs=[["wait","Waiting"],["yes","On the blog"],["no","Left out"],["all","All"]].map(([k,l])=>`<button type="button" data-phktab="${k}" aria-pressed="${S.phk.tab===k}">${l} ${n(k)}</button>`).join("");
+  const pubLabel=pub.running?"Publishing…":d.changed?"Publish to the blog":"Blog is up to date";
+  let body;
+  if(!p)body=`<p class="phk-empty">${S.phk.tab==="wait"?"Nothing waiting. New photos show up here when Claude adds them.":"No photos here."}</p>`;
+  else{const near=phkNear(p);
+    body=`<div class="phk-card" id="phkCard"><img src="/gallery-photos/${p.img}.jpg" alt="">${p.people==="subject"?`<span class="phk-tag">A person is in this photo</span>`:""}<span class="phk-yes">IN</span><span class="phk-no">OUT</span>
+      <div class="phk-meta"><span>${esc(p.date)} ${esc(p.time)}</span><span>${esc(p.flag)} ${esc(p.place)}</span><span>${S.phk.i+1} / ${L.length}</span></div></div>
+      ${near.length>1?`<div class="phk-strip" aria-label="Taken around the same time">${near.map(x=>`<button type="button" data-phkgo="${x.id}" class="${x.id===p.id?"on ":""}${x.pick==="yes"?"y":x.pick==="no"?"n":""}" title="${esc(x.time)}"><img src="/gallery-photos/${x.img}-s.jpg" alt="" loading="lazy"></button>`).join("")}</div>`:`<div style="height:var(--s3)"></div>`}
+      <textarea class="phk-memo" id="phkMemo" maxlength="${d.memoMax}" placeholder="Memo (optional): a word on it, what it is, why you took it">${esc(p.memo)}</textarea>
+      <p class="phk-cnt"><span id="phkCnt">${p.memo.length}</span> / ${d.memoMax} · left empty, nothing shows on the blog</p>
+      <div class="phk-acts"><button type="button" class="phk-out" data-phkpick="no">← Leave out</button><button type="button" class="phk-undo" data-phkundo ${S.phk.undo.length?"":"disabled"}>Undo</button><button type="button" class="phk-in" data-phkpick="yes">Put on blog →</button></div>`}
+  box.innerHTML=`<div class="phk-top"><div class="phk-tabs">${tabs}</div><button type="button" class="phk-pub" data-phkpub ${pub.running||!d.changed?"disabled":""}>${pubLabel}</button></div>
+    <p class="phk-note">Swipe or press → to put a photo on the blog, ← to leave it out. Z undoes. ${pub.error?`<b style="color:var(--red)">Publish failed: ${esc(pub.error)}</b>`:d.publishedAt?`Last published ${esc(d.publishedAt.replace("T"," ").slice(0,16))}.`:""}</p>${body}`;
+  phkWireCard()}
+async function phkPick(v){const L=phkList(),p=L[S.phk.i];if(!p||S.phk.busy)return;S.phk.busy=true;
+  const memo=$("#phkMemo")?.value??p.memo;S.phk.undo.push({id:p.id,pick:p.pick,tab:S.phk.tab,i:S.phk.i});
+  try{await api("PUT","/api/gallery/"+p.id,{pick:v,memo});p.pick=v;p.memo=memo.trim();S.phk.data.changed=true;
+    if(S.phk.tab==="all"||S.phk.tab===v)S.phk.i++}catch(e){toast("Could not save");S.phk.undo.pop()}
+  S.phk.busy=false;phkPaint()}
+async function phkUndo(){const u=S.phk.undo.pop();if(!u)return;const p=S.phk.data.photos.find(x=>x.id===u.id);
+  try{await api("PUT","/api/gallery/"+u.id,{pick:u.pick});p.pick=u.pick;S.phk.tab=u.tab;S.phk.i=u.i}catch(e){toast("Could not undo")}phkPaint()}
+let phkMemoT=0;
+function phkWireCard(){const box=$("#phkView");
+  box.querySelectorAll("[data-phktab]").forEach(b=>b.onclick=()=>{S.phk.tab=b.dataset.phktab;S.phk.i=0;phkPaint()});
+  box.querySelectorAll("[data-phkpick]").forEach(b=>b.onclick=()=>phkPick(b.dataset.phkpick));
+  const u=box.querySelector("[data-phkundo]");if(u)u.onclick=phkUndo;
+  const pb=box.querySelector("[data-phkpub]");if(pb)pb.onclick=async()=>{try{S.phk.data.publish=(await api("POST","/api/gallery/publish",{})).publish;phkPaint();setTimeout(phkLoad,4000)}catch(e){toast("Could not start")}};
+  box.querySelectorAll("[data-phkgo]").forEach(b=>b.onclick=()=>{let L=phkList(),k=L.findIndex(x=>x.id===b.dataset.phkgo);if(k<0){S.phk.tab="all";L=phkList();k=L.findIndex(x=>x.id===b.dataset.phkgo)}S.phk.i=k;phkPaint()});
+  const m=$("#phkMemo");if(m)m.oninput=()=>{$("#phkCnt").textContent=m.value.length;clearTimeout(phkMemoT);const id=phkList()[S.phk.i]?.id;
+    phkMemoT=setTimeout(async()=>{try{await api("PUT","/api/gallery/"+id,{memo:m.value});const p=S.phk.data.photos.find(x=>x.id===id);if(p){p.memo=m.value.trim();if(p.pick==="yes")S.phk.data.changed=true}}catch(e){toast("Memo not saved")}},700)};
+  const c=$("#phkCard");if(!c)return;let x0=null,dx=0;
+  c.onpointerdown=e=>{x0=e.clientX;dx=0;c.classList.add("drag");c.setPointerCapture(e.pointerId)};
+  c.onpointermove=e=>{if(x0==null)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/25}deg)`;c.querySelector(".phk-yes").style.opacity=Math.max(0,dx/120);c.querySelector(".phk-no").style.opacity=Math.max(0,-dx/120)};
+  c.onpointerup=c.onpointercancel=()=>{if(x0==null)return;x0=null;c.classList.remove("drag");if(Math.abs(dx)>110)phkPick(dx>0?"yes":"no");else{c.style.transform="";c.querySelectorAll(".phk-yes,.phk-no").forEach(s=>s.style.opacity=0)}}}
+document.addEventListener("keydown",e=>{if(viewId()!=="gallery"||!$("#phkView")||e.metaKey||e.ctrlKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||""))return;
+  if(e.key==="ArrowRight"){e.preventDefault();phkPick("yes")}else if(e.key==="ArrowLeft"){e.preventDefault();phkPick("no")}else if(e.key==="z"||e.key==="Z"){e.preventDefault();phkUndo()}else return;e.stopImmediatePropagation()},true);
+
 /* Internet Speed: measured only when asked. Numbers and verdicts come from desk/netspeed.py; a run keeps going when the page moves on. */
 const NSWORD={ok:"Enough",tight:"Barely",short:"Not enough"};
 const nsMbps=v=>v>=100?String(Math.round(v)):Number(v).toFixed(1);
@@ -13306,7 +13375,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   poststats:"Post Stats: views, likes, comments and replies of my own posts on Instagram, Threads, note, the blog and short links, yesterday and the last 7 or 30 days 投稿 閲覧数 いいね コメント 反応 インサイト",followers:"Instagram followers, fans, who does not follow back, unfollowers, CSV, look up an ID インスタ フォロワー 管理 ファン 片思い",site:"tany.im company site visitors, inquiries, search, SEO, heat map アクセス解析 サイト 計測",
   screentime:"time spent in apps and sites スクリーンタイム",pc:"running apps, memory and CPU, close apps PC メモリ",
   reader:"read a book or pasted text with read-aloud, tap a word for its meaning and add it to Anki 読む 本 リーダー 読み上げ 洋書 epub",cards:"words on their way to Anki, Anki status, send to Anki, flashcards 暗記カード 単語 Anki アンキ 単語帳 復習",
-  learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
+  learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",gallery:"Photo Picker: swipe the small-camera photos in or out of the blog photo record, write a memo, publish 写真 選ぶ スワイプ ブログ 旅の記録 アルバム エレコム",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
   log:"Claude's daily work report Claude Log 日報",timelog:"time tracking 時間",tools:"all tools as cards ツール",
   lifeos:"Life OS small tools ライフOS",gear:"belongings list, export 持ち物",usage:"which parts of Desk you use 使い方",
   utilities:"QR code, character count, URL shortener, PDF compression 小さな道具 QR 文字数 短縮 PDF圧縮",

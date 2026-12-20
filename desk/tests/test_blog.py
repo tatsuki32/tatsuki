@@ -133,8 +133,33 @@ class Photos(unittest.TestCase):
     def test_month_books(self):
         from desk import blog_gallery as G
         ps = [{"rel": f"a/{i}.jpg", "id": f"x{i}", "date": d, "time": "", "place": pl, "country": pl.split("・")[0], "cap": "", "title": "",
-               "big": "", "small": ""} for i, (d, pl) in enumerate([("2025-11-02", "マレーシア・ペナン島"), ("2025-11-20", "タイ"), ("2025-12-01", "タイ")])]
+               "memo": "", "big": "", "small": ""} for i, (d, pl) in enumerate([("2025-11-02", "マレーシア・ペナン島"), ("2025-11-20", "タイ"), ("2025-12-01", "タイ")])]
         books = G.month_books(ps)
         self.assertEqual([b["id"] for b in books], ["2025-12", "2025-11"])
         self.assertEqual(books[1]["title"], "2025年11月")
         self.assertEqual(len(books[1]["photos"]), 2)
+
+
+class PhotoPicker(unittest.TestCase):
+    def test_pick_and_memo(self):
+        import json, os, tempfile
+        from desk import blog_gallery as G
+        with tempfile.TemporaryDirectory() as d:
+            old = G.META
+            G.META = os.path.join(d, "photos.json")
+            try:
+                with open(G.META, "w") as f:
+                    json.dump({"a/1.jpg": {"pick": ""}}, f)
+                pid = G.photo_id("a/1.jpg")
+                self.assertEqual(G.desk_put(pid, {"pick": "yes", "memo": "  朝の  港 "})[0], 200)
+                m = json.load(open(G.META))["a/1.jpg"]
+                self.assertEqual((m["pick"], m["memo"], m["pickBy"]), ("yes", "朝の 港", "me"))
+                self.assertEqual(G.desk_put(pid, {"memo": "あ" * (G.MEMO_MAX + 1)})[0], 400)
+                self.assertEqual(G.desk_put(pid, {"pick": "maybe"})[0], 400)
+            finally:
+                G.META = old
+
+    def test_photo_names_only_from_scan(self):
+        from desk import blog_gallery as G
+        self.assertIsNone(G.desk_photo("../photos.json"))
+        self.assertIsNone(G.desk_photo("abc.jpg"))
