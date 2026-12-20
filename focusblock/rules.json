@@ -80,7 +80,7 @@
   },
   {
    "id": "deab2a33",
-   "name": "Night 20:00-05:00: browsers / messages / mail",
+   "name": "Night 20:00-04:00: browsers / messages / mail",
    "days": [
     0,
     1,
@@ -91,7 +91,7 @@
     6
    ],
    "start": "20:00",
-   "end": "05:00",
+   "end": "04:00",
    "apps": true,
    "web": true,
    "enabled": true,
