@@ -8,6 +8,7 @@
 #   BACKUP_KEY   lets the Mac's Desk download a daily copy (macOS keychain item tatsuki-desk-rhizomebox)
 #   WORDS_KEY    lets the Desk write the "<Language> words" pages below their mark (keychain tatsuki-desk-rhizomebox-words)
 #   REFLECT_KEY  lets the Desk write "Reflection: ..." pages and the "Reflections" index below its mark (keychain tatsuki-desk-rhizomebox-reflect)
+#   IMPORT_KEY   lets desk/scrapbox_import.py move the Scrapbox pages in; delete it when the move is over (keychain tatsuki-desk-rhizomebox-import)
 name = "rhizomebox"
 main = "src/index.js"
 compatibility_date = "2026-11-01"

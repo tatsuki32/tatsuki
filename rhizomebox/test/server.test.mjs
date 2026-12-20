@@ -567,3 +567,49 @@ test('link only: a private page opens with its secret link, with its files, and 
   await t.call('PUT', '/_/api/page/ai0000000009', { body: { lines: ['AI note', 'x'] }, cookie: t.tok, headers: { ...t.W, 'X-RB-Project': 'ai' } });
   assert.equal((await vis('ai0000000009', 'link')).status, 400);
 });
+
+test('import door: own key, never touches a page that is there, undo only reaches untouched imports', async () => {
+  const IK = 'i'.repeat(40);
+  const t = makeEnv({ IMPORT_KEY: IK, NOTES_KEY: 'n'.repeat(40) });
+  const tok = await t.signIn();
+  const H = { ...t.W, Authorization: 'Bearer ' + IK };
+  const imp = (pages, headers = H) => t.call('POST', '/_/api/desk/import', { body: { pages }, headers });
+  // other keys, no key, no header are refused
+  assert.equal((await imp([{ lines: ['A', 'x'] }], { ...t.W, Authorization: 'Bearer ' + 'n'.repeat(40) })).status, 401);
+  assert.equal((await imp([{ lines: ['A', 'x'] }], { Authorization: 'Bearer ' + IK })).status, 403);
+  assert.equal((await t.call('GET', '/_/api/desk/import/titles', { headers: { Authorization: 'Bearer x' } })).status, 401);
+  // the owner's page stays as it is
+  await t.call('PUT', '/_/api/page/own000000001', { body: { lines: ['集中', 'mine'] }, cookie: tok, headers: t.W });
+  const r = await (await imp([
+    { lines: ['集中', 'from scrapbox'], pub: true },
+    { lines: ['集中（rutatsuki）', 'from scrapbox [集中]'], pub: true, created: 1600000000000, updated: 1650000000000 },
+    { lines: ['Secret', 'x'], pub: false },
+    { lines: ['secret', 'same title twice'] },
+    { lines: [''] },
+  ])).json();
+  assert.deepEqual(r.results.map((x) => x.status), ['taken', 'made', 'made', 'taken', 'bad']);
+  const own = await (await t.call('GET', '/_/api/page/own000000001', { cookie: tok })).json();
+  assert.deepEqual(own.page.lines, ['集中', 'mine']);
+  // public and private as asked; old dates kept
+  const [, a, s] = r.results;
+  const pa = await (await t.call('GET', '/_/api/page/' + a.id)).json();
+  assert.equal(pa.page.pub, true);
+  assert.deepEqual(pa.page.links, ['集中']);
+  assert.equal(t.env.DB.raw.prepare('SELECT created FROM pages WHERE id = ?').get(a.id).created, 1600000000000);
+  assert.equal((await t.call('GET', '/_/api/page/' + s.id)).status, 404, 'private for a visitor');
+  const titles = await (await t.call('GET', '/_/api/desk/import/titles', { headers: H })).json();
+  assert.equal(titles.titles.length, 3);
+  // more than 50 at once is refused
+  assert.equal((await imp(Array.from({ length: 51 }, (_, i) => ({ lines: ['p' + i] })))).status, 400);
+  // undo: an edited import and the owner's page stay
+  const fa = pa.page;
+  await t.call('PUT', '/_/api/page/' + a.id, { body: { lines: [...fa.lines, 'edited'], baseRev: fa.rev }, cookie: tok, headers: t.W });
+  const u = await (await t.call('POST', '/_/api/desk/import/undo', { body: { ids: [a.id, s.id, 'own000000001'] }, headers: H })).json();
+  assert.equal(u.deleted, 1);
+  assert.equal((await t.call('GET', '/_/api/page/' + s.id, { cookie: tok })).status, 404);
+  assert.equal((await t.call('GET', '/_/api/page/' + a.id, { cookie: tok })).status, 200);
+  assert.equal((await t.call('GET', '/_/api/page/own000000001', { cookie: tok })).status, 200);
+  // without the secret the door is shut
+  const t2 = makeEnv();
+  assert.equal((await t2.call('POST', '/_/api/desk/import', { body: { pages: [{ lines: ['A'] }] }, headers: H })).status, 401);
+});

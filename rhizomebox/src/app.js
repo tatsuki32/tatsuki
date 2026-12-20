@@ -148,6 +148,58 @@ async function deskNote(env, ctx, req, url) {
   }
   return json({ error: 'not_found' }, 404);
 }
+/* Moving the Scrapbox pages in (2026-12-21). Its own key IMPORT_KEY (keychain tatsuki-desk-rhizomebox-import); without
+   the secret the door is shut. Only the owner's notebook. It never changes a page that is there: a title already in
+   use comes back as "taken" and nothing is written for it. Undo deletes only pages it is given that are still at
+   their first revision (not edited since), so it cannot reach a page the owner wrote or changed.
+   GET  desk/import/titles          every title in the notebook (to plan renames)
+   POST desk/import  {pages:[{title, lines, pub, created, updated}]}  at most 50 at a time
+   POST desk/import/undo  {ids:[...]} */
+const importKeyOk = (req, env) => !!env.IMPORT_KEY && safeEq((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, ''), env.IMPORT_KEY);
+async function importDoor(env, req, api) {
+  if (api === 'desk/import/titles' && req.method === 'GET') {
+    const { results } = await env.DB.prepare("SELECT id, title, pub FROM pages WHERE deleted = 0 AND project = ''").all();
+    return json({ titles: results.map((r) => ({ id: r.id, title: r.title, pub: !!r.pub })) });
+  }
+  const body = await req.json().catch(() => ({}));
+  if (api === 'desk/import/undo' && req.method === 'POST') {
+    const ids = (Array.isArray(body.ids) ? body.ids : []).filter((x) => typeof x === 'string' && /^[0-9a-f]{24}$/.test(x)).slice(0, 200);
+    const gone = [];
+    for (const id of ids) {
+      const hit = await env.DB.prepare("SELECT id FROM pages WHERE id = ? AND rev = 1 AND deleted = 0 AND project = ''").bind(id).first();
+      if (!hit) continue;
+      await env.DB.prepare('UPDATE pages SET deleted = 1, updated = ?, rev = rev + 1 WHERE id = ? AND rev = 1').bind(now(), id).run();
+      gone.push(id);
+    }
+    return json({ ok: true, asked: ids.length, deleted: gone.length, ids: gone });
+  }
+  if (api !== 'desk/import' || req.method !== 'POST') return json({ error: 'not_found' }, 404);
+  const pages = Array.isArray(body.pages) ? body.pages : [];
+  if (!pages.length || pages.length > 50) return json({ error: 'pages' }, 400);
+  const out = [], stmts = [], seen = new Set();
+  const t0 = now();
+  for (const p of pages) {
+    const lines = Array.isArray(p.lines) ? p.lines.map(String) : null;
+    const title = lines && lines.length ? lines[0].trim() : '';
+    const bad = lines ? checkLines(lines) : 'lines';
+    if (bad) { out.push({ title, status: 'bad', error: bad }); continue; }
+    const key = title.toLowerCase();
+    const clash = seen.has(key) ? { id: '' } : await env.DB.prepare("SELECT id FROM pages WHERE title = ? COLLATE NOCASE AND deleted = 0 AND project = ''").bind(title).first();
+    if (clash) { out.push({ title, status: 'taken', id: clash.id }); continue; }
+    seen.add(key);
+    const ok = (x) => Number.isFinite(Number(x)) && Number(x) > 9e11 && Number(x) <= t0;  // a time in ms, not in the future
+    const created = ok(p.created) ? Number(p.created) : t0;
+    const updated = ok(p.updated) ? Math.max(Number(p.updated), created) : created;
+    const id = randHex(12);
+    const d = derive(lines);
+    stmts.push(env.DB.prepare(`INSERT INTO pages (id, title, lines, pub, pin, created, updated, rev, deleted, links, image, images, web, descr, css, project)
+      VALUES (?, ?, ?, ?, 0, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, '')`)
+      .bind(id, title, JSON.stringify(lines), p.pub ? 1 : 0, created, updated, JSON.stringify(d.links), d.image, JSON.stringify(d.images), JSON.stringify(d.web), d.descr, d.css));
+    out.push({ title, status: 'made', id, pub: !!p.pub });
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return json({ results: out });
+}
 const bearerOk = (req, env) => !!env.BACKUP_KEY && safeEq((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, ''), env.BACKUP_KEY);
 
 /* ---------- pages ---------- */
@@ -696,6 +748,10 @@ export async function handle(req, env, ctx, deps) {
     if (api === 'desk/reflection' && method === 'PUT') {
       if (!reflectKeyOk(req, env)) return json({ error: 'auth' }, 401);
       return saveReflection(env, ctx, await req.json().catch(() => ({})));
+    }
+    if (api.startsWith('desk/import')) {
+      if (!importKeyOk(req, env)) return json({ error: 'auth' }, 401);
+      return importDoor(env, req, api);
     }
     if (api === 'index' && method === 'GET') {
       const mark = owner && env.BACKUP_KEY && !(await knownDevice(req, env)) ? { 'Set-Cookie': await deviceCookie(env) } : {};
