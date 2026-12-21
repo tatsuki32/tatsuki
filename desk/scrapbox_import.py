@@ -19,9 +19,9 @@ Key:   keychain tatsuki-desk-rhizomebox-import (= the Worker's IMPORT_KEY, bash 
   python3 desk/scrapbox_import.py files <project>     move a public project's scrapbox.io/files to Rhizome Box
   python3 desk/scrapbox_import.py files-from <json>   the same for files read in the browser ({url: base64})
   python3 desk/scrapbox_import.py files-zip <zip>     the same for a zip of <scrapbox id>.<ext>
-  python3 desk/scrapbox_import.py clean [zip...]      copies of the moved JPEGs without place data (before relink)
+  python3 desk/scrapbox_import.py audit [zip...]      check files that were moved before the check for place data existed
   python3 desk/scrapbox_import.py relink              point the imported pages at the moved files
-  python3 desk/scrapbox_import.py drop-old            delete the copies that clean replaced
+  python3 desk/scrapbox_import.py drop-old            delete the copies that cleaning replaced
 """
 import json
 import os
@@ -327,6 +327,7 @@ def undo(project):
 
 # ---------- pictures and files ----------
 FLOG = os.path.join(DIR, "files.jsonl")
+SETTLED = ("ok", "hold")  # a held file stays held: only the owner lets it go
 SBFILE = re.compile(r"https://scrapbox\.io/files/([0-9a-f]{24})\.([A-Za-z0-9]{1,8})")
 
 
@@ -368,13 +369,11 @@ def flog(row):
 def files(project):
     """A public project's files: from scrapbox.io straight to Rhizome Box."""
     done = files_done()
-    todo = {u: v for u, v in file_urls(project).items() if done.get(u, {}).get("status") != "ok"}
+    todo = {u: v for u, v in file_urls(project).items() if done.get(u, {}).get("status") not in SETTLED}
     print(f"{project}: {len(todo)} files to move")
     for u, (sid, ext) in todo.items():
         try:
-            data = _get(u)
-            r = put_file(sid, ext, data)
-            flog({"url": u, "project": project, "status": "ok", "to": r["url"], "size": len(data)})
+            move(u, sid, ext, _get(u), project=project)
         except Exception as e:
             flog({"url": u, "project": project, "status": "fail", "error": str(e)[:200]})
             print("  fail", u, str(e)[:80])
@@ -389,14 +388,12 @@ def files_from(path):
     done = files_done()
     for u, b64 in got.items():
         m = SBFILE.fullmatch(u)
-        if not m or done.get(u, {}).get("status") == "ok":
+        if not m or done.get(u, {}).get("status") in SETTLED:
             continue
         if not b64:
             flog({"url": u, "status": "fail", "error": "not readable in the browser"})
             continue
-        data = base64.b64decode(b64)
-        r = put_file(m.group(1), m.group(2), data)
-        flog({"url": u, "status": "ok", "to": r["url"], "size": len(data)})
+        move(u, m.group(1), m.group(2), base64.b64decode(b64))
     print("sent from", path)
 
 
@@ -411,13 +408,11 @@ def files_zip(path):
             if not m:
                 continue
             u = "https://scrapbox.io/files/" + name
-            if done.get(u, {}).get("status") == "ok":
+            if done.get(u, {}).get("status") in SETTLED:
                 continue
             data = z.read(name)
             try:
-                r = put_file(m.group(1), m.group(2), data)
-                flog({"url": u, "status": "ok", "to": r["url"], "size": len(data)})
-                n += 1
+                n += move(u, m.group(1), m.group(2), data)
             except Exception as e:
                 flog({"url": u, "status": "fail", "error": str(e)[:200]})
                 print("  fail", name, str(e)[:80])
@@ -476,35 +471,101 @@ def clean_jpeg(b):
     return b"\xff\xd8" + exif + b"".join(keep) + b[i:end]
 
 
-def clean(paths):
-    """Every JPEG already moved gets a copy without its place data, under the other ending (.jpg <-> .jpeg)."""
+def clean_png(b):
+    """The same PNG without its Exif and text chunks (place, camera, XMP). The picture data is not touched."""
+    import struct
+    i, out = 8, [b[:8]]
+    while i + 12 <= len(b):
+        n = struct.unpack(">I", b[i:i + 4])[0]
+        if i + 12 + n > len(b):
+            return None
+        kind = b[i + 4:i + 8]
+        if kind not in (b"eXIf", b"tEXt", b"iTXt", b"zTXt"):
+            out.append(b[i:i + 12 + n])
+        i += 12 + n
+        if kind == b"IEND":
+            return b"".join(out)
+    return None
+
+
+def has_place(b):
+    """Any sign of a place in the bytes: a GPS block in Exif, GPS or location in XMP, a video's location."""
+    import struct
+    for m, l in ((b"Exif\0\0", 6), (b"eXIf", 4), (b"EXIF", 8)):
+        i = b.find(m)
+        while i >= 0:
+            t = b[i + l:]
+            if t[:4] in (b"II*\0", b"MM\0*"):
+                e = "<" if t[:2] == b"II" else ">"
+                try:
+                    o = struct.unpack(e + "I", t[4:8])[0]
+                    for k in range(struct.unpack(e + "H", t[o:o + 2])[0]):
+                        if struct.unpack(e + "H", t[o + 2 + 12 * k:o + 4 + 12 * k])[0] == 0x8825:
+                            return True
+                except struct.error:
+                    return True  # cannot be read: treat as a place
+            i = b.find(m, i + l)
+    if b[4:8] == b"ftyp" and b"\xa9xyz" in b:  # only in a video: four bytes can turn up by chance in a picture's data
+        return True
+    return any(x in b for x in (b"exif:GPS", b"photoshop:City", b"Iptc4xmpCore:Location", b"location.ISO6709"))
+
+
+def prepare(b):
+    """The bytes to send, judged by what they are and not by their ending. None = do not send, hold it."""
+    if b[:2] == b"\xff\xd8":
+        return clean_jpeg(b)
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return clean_png(b)
+    return None if has_place(b) else b
+
+
+def move(u, sid, ext, data, **more):
+    """Clean, send and note one file. "checked" is what relink asks for."""
+    c = prepare(data)
+    if not c:
+        flog({"url": u, "status": "hold", "error": "place data could not be removed", **more})
+        print("  held", u)
+        return False
+    r = put_file(sid, ext, c)
+    if r.get("had"):
+        # an earlier copy is there and stays; it may not be the cleaned one
+        flog({"url": u, "status": "hold", "error": "a copy was there before; not checked", "to": r["url"], **more})
+        print("  held (already there)", u)
+        return False
+    flog({"url": u, "status": "ok", "to": r["url"], "size": len(c), "checked": True, **more})
+    return True
+
+
+def audit(paths):
+    """Files moved before every file was checked on the way: look at the bytes, then mark them checked or hold them."""
     import zipfile
     zips = {}
     for z in (zipfile.ZipFile(x) for x in paths):
         zips.update({n: z for n in z.namelist()})
-    n = same = 0
+    good = held = 0
     for u, r in list(files_done().items()):
+        if r.get("status") != "ok" or r.get("checked"):
+            continue
         name = u.rsplit("/", 1)[1]
-        sid, ext = name.split(".")
-        if r.get("status") != "ok" or r.get("clean") or ext.lower() not in ("jpg", "jpeg"):
-            continue
-        b = zips[name].read(name) if name in zips else _get(u)
-        if b"Exif\0\0" not in b and b"http://ns.adobe.com/xap" not in b and b"Photoshop 3.0" not in b:
-            same += 1
-            continue
-        c = clean_jpeg(b)
-        if not c:
-            print("  could not clean", name)
-            flog({**r, "status": "hold", "error": "place data not removed"})
-            continue
-        q = put_file(sid, "jpg" if r["to"].endswith(".jpeg") else "jpeg", c)
-        flog({**r, "to": q["url"], "size": len(c), "clean": True, "old": r["to"]})
-        n += 1
-    print(f"cleaned {n}, nothing to clean {same}")
+        try:
+            b = zips[name].read(name) if name in zips else _get(u)
+            if r.get("clean"):
+                b = clean_jpeg(b)
+            why = "size differs from what was sent" if not b or len(b) != r.get("size") else "place data" if has_place(b) else ""
+        except Exception as e:
+            why = str(e)[:200]
+        if why:
+            held += 1
+            print("  held", name, why)
+            flog({**r, "status": "hold", "error": why})
+        else:
+            good += 1
+            flog({**r, "checked": True})
+    print(f"checked {good}, held {held}")
 
 
 def relink():
-    ok = [(u, r["to"]) for u, r in files_done().items() if r.get("status") == "ok"]
+    ok = [(u, r["to"]) for u, r in files_done().items() if r.get("status") == "ok" and r.get("checked")]
     pages = 0
     for i in range(0, len(ok), 100):
         res = api("POST", "desk/import/relink", {"pairs": ok[i:i + 100]})
@@ -513,7 +574,7 @@ def relink():
 
 
 def drop_old():
-    """Delete the first copies that `clean` replaced (the server refuses any that a page still uses)."""
+    """Delete the first copies that cleaning replaced (the server refuses any that a page still uses)."""
     n = kept = 0
     for r in files_done().values():
         if not r.get("old"):
@@ -540,8 +601,8 @@ def main(a):
         files_from(a[1])
     elif len(a) >= 2 and a[0] == "files-zip":
         files_zip(a[1])
-    elif a and a[0] == "clean":
-        clean(a[1:])
+    elif a and a[0] == "audit":
+        audit(a[1:])
     elif a and a[0] == "drop-old":
         drop_old()
     elif a and a[0] == "relink":
