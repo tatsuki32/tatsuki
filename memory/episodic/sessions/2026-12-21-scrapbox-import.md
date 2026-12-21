@@ -1,9 +1,9 @@
 # Scrapbox → Rhizome Box の取り込み口
 
 ## ひとこと
-- いま：公開6つ（1,668ページ）を移した
-- 次：非公開3つを入れる
-- 待ち：Chrome のダウンロード許可
+- いま：9つ全部（2,248ページ）移した
+- 次：本人が見て直すところ
+- 待ち：なし（終わったら IMPORT_KEY を消す）
 
 ## やったこと
 - Worker に `/_/api/desk/import`（titles・import・undo）。鍵は IMPORT_KEY。今あるページは変えない、undo は rev 1 だけ。
@@ -19,3 +19,5 @@
 - 題にタブ文字がある1件は空白に直して入れた。
 - 非公開は Chrome（本人のログイン）で読み、JSON で保存。Chrome は同じサイトから2つ目のダウンロードを止めるので、本人の許可が要る。
 - language-labo-tatsuki は書き出し済みだが、ORDER で後ろなので tatsuki3284me・brainforfun のあとに入れる。
+- 非公開3つ：tatsuki3284me 217・brainforfun 357・language-labo-tatsuki 6、非公開で。改名21件。訪問者からは 404 を確認。
+- Chrome の2つ目以降のダウンロードは、新しいタブで1つにまとめて保存すると通った。
