@@ -9,6 +9,7 @@ Talk about a tool you want. Claude writes a one-page plan, waits for your OK, an
 |---|---|
 | `commands/build.md` | the steps |
 | `agents/` | six roles: planner, designer, builder, tester, breaker, screen |
+| `roster.txt`, `commands/team.md` | 100 roles waiting for free; pick up to 5, or let Claude pick (`/team`, `/champon:team`) |
 | `champon.py` | projects, the owner's OK, what may be sent outside, the last check |
 
 ## Outside AIs (all optional)

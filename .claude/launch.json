@@ -2,6 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "desk-team-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "T=/tmp/claude/desk-team-test && rm -rf $T && mkdir -p $T/team && cp desk/tests/team_briefs.json $T/ && cd desk && export DESK_DATA_DIR=$T TEAM_DIR=$T/team TEAM_FAKE=1 CHAMPON_DIR=$T/champon && python3 -c \"import json,team;[team.put_brief(k,r) for k,r in json.load(open('$T/team_briefs.json'))]\" && DESK_PORT=${PORT:-4759} exec python3 server.py"
+      ],
+      "port": 4759
+    },
+    {
       "name": "desk-learnvid-test",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": [

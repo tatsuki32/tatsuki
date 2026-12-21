@@ -46,6 +46,7 @@ def gallery():  # Tany Blog's photo record (desk/blog_gallery.py), loaded when f
 
 
 import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
+import team  # Agents: the roster of 100 roles, meeting prep, lead finder, watchman (desk/team.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
 import aitatsuki_persona
@@ -174,7 +175,7 @@ REPO = os.path.dirname(ROOT)
 # commands that work in the person's Chrome (Claude in Chrome), started with --chrome
 CLAUDE_CHROME = ("/joins-apply",)
 # Desk's ⌨️ buttons may start only these Claude Code commands (POST /api/claude)
-CLAUDE_CMDS = ("/morning-kickoff", "/begin", "/recap", "/rsd", "/learn", "/sync", "/knowledge", "/desk-feature", "/followup", "/newtool", "/kickoff", "/clarify", "/split", "/where", "/lowenergy", "/mail-send", "/money-review", "/joins-apply", "/learn-video", "/reel", "/champon")
+CLAUDE_CMDS = ("/morning-kickoff", "/begin", "/recap", "/rsd", "/learn", "/sync", "/knowledge", "/desk-feature", "/followup", "/newtool", "/kickoff", "/clarify", "/split", "/where", "/lowenergy", "/mail-send", "/money-review", "/joins-apply", "/learn-video", "/reel", "/champon", "/team")
 CLAUDE_ARG_MAX = 6000
 FOCUS_URL = "http://127.0.0.1:47800"
 # no proxy: while websites are blocked the system proxy points at FocusBlock itself
@@ -1336,6 +1337,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, nature.view())
         if path == "/api/netspeed":
             return self.send(200, netspeed.view())
+        if path == "/api/team":  # Agents: the roster, the briefs and what looks stopped (desk/team.py)
+            return self.send(200, team.view())
         if path == "/api/learnvids":  # Learn videos: the list and each summary (desk/learnvid.py)
             return self.send(*learnvid.handle("GET", ["learnvids"], {}))
         if path == "/api/aitatsuki":  # AI Tatsuki: the picked voice and the clips to pick from (desk/aitatsuki.py)
@@ -1763,6 +1766,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(405, {"error": "not allowed"})
         if urlsplit(self.path).path == "/api/posts" or urlsplit(self.path).path.startswith("/api/posts/"):
             return self.posts_write(method, urlsplit(self.path).path.split("/")[3:])
+        if urlsplit(self.path).path.startswith("/api/team/"):  # Agents: retire a role, mark a brief as read
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            try:
+                rec = self.body()
+            except (ValueError, json.JSONDecodeError):
+                return self.send(400, {"error": "bad json"})
+            return self.send(*team.handle(method, urlsplit(self.path).path.split("/")[3:], rec))
         if urlsplit(self.path).path.startswith("/api/learnvids/"):  # Learn videos: add a link, mark, remove, summarize again
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2485,6 +2496,7 @@ if __name__ == "__main__":
         threading.Thread(target=campus.watch, daemon=True).start()  # Campus Letter: the welcome and day-2 letters on tany.im stay current
         threading.Thread(target=study_notify.watch, daemon=True).start()  # Study Focus: a notification at each break and focus
         threading.Thread(target=music.watch, daemon=True).start()  # Study Focus: one song of the day from the next country
+        threading.Thread(target=team.watch, daemon=True).start()  # Agents: the watchman every hour, a brief before a client meeting
         threading.Thread(target=learnvid.watch, daemon=True).start()  # Learn videos: summaries cut off by a restart, or waiting while Gemini was busy
         threading.Thread(target=blog_admin.blog_note.watch, daemon=True).start()  # note: the trailer of each new blog post, published by Desk (desk/blog_note.py)
         threading.Thread(target=blog_admin.watch, daemon=True).start()  # Tany Blog: queued posts from tany.im/blog/admin, translated and published at their slot

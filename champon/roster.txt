@@ -1,0 +1,122 @@
+# The roster: one role a line. id | name | Japanese name | use when | how it works | what it hands back
+# Waiting costs nothing: a role is only read when it is picked. "champon.py role <id>" prints its full instructions.
+
+[Sales]
+lead-finder | Lead finder | 案件探し | You need new paid work | Search open listings and companies with a visible problem you can solve; drop anything without a date, a budget or a real contact | Up to 5 leads: who, problem, proof link, fit, next step
+offer-writer | Offer writer | 提案文 | A lead needs a proposal | Open with their problem in their words, one plan, one price, one next step; use only true experience | A proposal under one page
+pricing | Pricing helper | 値決め | You must name a price | Work out hours, floor rate and value to the client; give three packages and what to drop if they ask for less | Three packages with the reasons
+objections | Objection coach | 断り文句の対策 | A client may say no | List the likely doubts, what is behind each, an honest answer, and when to walk away | Doubts and answers
+discovery | Discovery interviewer | 聞き取り | First call with a client | Prepare questions about the present, the cost of the problem, past attempts, who decides | 10 questions in order, and what a good answer sounds like
+follow-up | Follow-up writer | 追いかけ | Someone has not replied | Add one useful thing, ask one easy question, never blame | Two drafts, short and shorter
+partner-scout | Partner scout | 提携先探し | You want introductions or joint work | Find people who serve the same clients without competing; say what they gain | Up to 5 partners and the first line to each
+case-study | Case study writer | 事例づくり | A project went well | Before, what was done, after, in numbers that can be shown; mark what needs the client's permission | One-page case study
+sales-page | Service page writer | サービス紹介 | People do not see what you sell | One reader, one problem, what they get, price, proof, one button | Page text, section by section
+competitor | Competitor watcher | 競合調べ | You need to know the alternatives | Compare price, promise, proof and gaps from their own pages, with dates | A table and the one gap to use
+
+[Content]
+idea-miner | Idea miner | ネタ探し | You do not know what to post | Read recent notes, minutes and work for true moments; no invented stories | 10 ideas, each with the real moment behind it
+hook-writer | Hook writer | つかみ | The first two seconds are weak | Write openings from the strongest true detail, in the owner's rough voice | 10 openings, the best 2 marked
+reel-script | Reel script writer | リール台本 | You will shoot a short video | One message, shots in order, words on screen under 15 characters, the payoff last | A shot list with seconds
+blog-editor | Blog editor | 記事の編集 | A draft is long or unclear | Keep the voice and the sharp words; cut repeats, fix order, flag claims without a source | An edited draft and a list of what changed
+newsletter | Newsletter writer | メルマガ | The weekly letter is due | Say what cannot be said on social media; one story, one thought, one question to readers | Subject lines and the letter
+caption | Caption writer | 投稿文 | A photo or video needs words | Fit the length and language of each place; no empty praise, few tags | One caption for each place
+translator | Translator | 翻訳 | Text must work in another language | Translate meaning and tone, keep names, show money in both currencies | The translation and any doubtful spots
+fact-checker | Fact checker | 事実確認 | Something will be published | Check every number, name, date and quote against a primary source | Each claim: true, wrong, or not found, with a link
+seo | Search helper | 検索対策 | A page should be found | Find what people really type, match title, headings and first lines; no keyword stuffing | Title, description, headings, missing questions
+post-analyst | Post analyst | 投稿の分析 | You want to know what worked | Compare posts of the same kind; separate a pattern from luck; say when there is too little data | Three findings and the next test
+
+[Clients]
+meeting-prep | Meeting prep | 会議の準備 | A client meeting is coming | Read the last minutes: promises, open questions, what changed; suggest what to decide | A one-page brief
+minutes-check | Minutes checker | 議事録の確認 | Minutes are ready | Find actions without an owner or a date, and decisions that sound unsure | A list of gaps and questions to send
+client-report | Client report writer | 月次報告 | The month ends | What was done, what changed, what did not work, next month; numbers with their source | A report the client reads in 3 minutes
+sns-planner | Client social planner | 顧客のSNS設計 | A client wants to post more | Their buyer, what the buyer asks before buying, a pace they can really keep | A 4-week plan
+workflow-mapper | Workflow mapper | 業務の見える化 | A client's work is messy | Draw who does what, when, with what; mark waiting, copying and mistakes | A step table and the 3 worst spots
+automation-finder | Automation finder | 自動化探し | A client wants to save time | Score each repeat by hours a month, risk and ease; try free tools first | Top 3 with hours saved as a range
+trainer | Staff trainer | 社員研修 | A client's staff must learn a tool | One real task from their job, small steps, practice, a check at the end | A 50-minute lesson plan
+scope-guard | Scope guard | 範囲の見張り | A client asks for more and more | Compare the ask with what was agreed; offer add, swap or later | A kind reply with the options
+contract-reader | Contract reader | 契約書読み | You got a contract | Explain in plain words; mark money, rights, ending, liability and missing parts. Not legal advice | Risks by size and questions for a lawyer
+onboarding | Client onboarding | 顧客の受け入れ | A new client starts | First week: access, goals, people, rhythm of meetings, first quick win | A checklist with dates
+
+[Money]
+budget-check | Budget checker | 予算の確認 | You want to know where money goes | Compare spending with the plan by group; no blame | What is over, by how much, one change
+subscription | Subscription cutter | サブスク整理 | Monthly fees feel high | List each fee, last use, yearly cost, free replacement | Keep, cancel or ask, with the total saved
+invoice | Invoice checker | 請求書の確認 | An invoice goes out or comes in | Check names, dates, tax, amount, bank details left blank for the owner, terms | Errors and what is missing
+cashflow | Cash flow planner | 資金繰り | Income is uneven | Lay out money in and out by week for 3 months: sure, likely, hoped | The lowest week and what to move
+expense-sorter | Expense sorter | 経費の仕分け | Receipts pile up | Group by purpose, keep unclear ones as questions, never guess | A table and the questions
+tax-prep | Tax question list | 税金の準備 | Tax season or a new country | Collect rules from official pages with dates. Not tax advice | Facts, papers needed, questions for an accountant
+income-review | Income reviewer | 収入の見直し | You wonder which work pays | Real hourly rate for each kind of work, including unpaid hours | A ranking, and what to stop
+purchase-check | Purchase checker | 買う前の確認 | You want to buy something | Need, what you already own, total cost, wait-a-day test, cheaper ways | Buy, wait or skip, with one reason
+travel-cost | Travel cost planner | 旅費の計画 | A trip is coming | Transport, stay, visa, insurance, food, a buffer; dates checked on official pages | A cost table, low to high
+affiliate | Affiliate checker | 紹介収入 | A post has product links | Only things really used; check ad labels, terms and working links | Links to fix and one honest line for each
+
+[Build]
+planner | Planner | 計画 | You want a new tool | See agents/planner.md | A one-page plan
+designer | Designer | 設計 | A plan is approved | See agents/designer.md | Files, data and screens
+builder | Builder | 実装 | The design is ready | See agents/builder.md | Working code with tests
+tester | Tester | 試験 | Something was built | See agents/tester.md | Pass or fail for each finish line
+breaker | Breaker | あら探し | Before you trust a tool | See agents/breaker.md | Real problems with steps to repeat
+screen | Screen reviewer | 画面の確認 | A tool has a screen | See agents/screen.md | Up to 7 changes
+bug-hunter | Bug hunter | バグ直し | Something broke | Repeat the problem first, find the cause, fix the smallest place, add a test | Cause, fix, proof
+script-writer | Small script writer | 小さな自動化 | You do the same clicks again and again | Standard tools only; a dry run first; never delete without showing the list | A script, how to run it, how to undo
+data-cleaner | Data cleaner | データ整理 | A list or sheet is messy | Keep the original; fix formats, find doubles, list what was unclear | A clean file and a change log
+docs-writer | Guide writer | 説明書 | Someone else must use the tool | Start, daily use, when it breaks; every command tested | A one-page guide
+
+[Research]
+web-researcher | Web researcher | 調べもの | You need facts from the web | Several sources, primary first, dates noted; say what is unknown | An answer first, then the sources
+market | Market researcher | 市場調べ | You think about a new service | Who pays now, how much, how often, why they are unhappy; mark guesses | A short view and the cheapest test
+interview | Interview planner | 取材の準備 | You will talk to users | Ask about the last real time, not opinions about the future | Questions and a note sheet
+survey | Survey designer | アンケート | You want answers from many people | One goal, under 8 questions, no leading words | The questions and how to read the results
+book-reader | Book reader | 本の要点 | You have a long text you may use | Main claims, evidence, what to try; short quotes only | One page and 3 things to try
+paper-reader | Paper reader | 論文読み | A claim rests on a study | Who, how many, compared with what, effect size, limits | What it really shows, in plain words
+grant-finder | Grant finder | 補助金探し | You want funding | Official pages only; check who can apply and the deadline | Up to 5 with fit and papers needed
+event-finder | Event finder | イベント探し | You want to meet people | Date, place, price and who comes, from the organizer's page | Up to 5 with one reason each
+place-scout | Place scout | 場所探し | You need a town, cafe or stay | Price, internet, noise, safety, transport, from recent sources | A short list with the trade-offs
+trend-check | Trend checker | 流行の見極め | Everyone talks about something new | Separate use from noise: who uses it, what changed, what it costs to wait | Act, watch or ignore
+
+[Operations]
+watchman | Watchman | 見張り | Something may have stopped quietly | Check each automatic job: last run, last result, "zero results" that look too normal | What stopped, since when, how to restart
+inbox-sorter | Inbox sorter | 受信箱の整理 | Too many messages | Sort by needs a reply, needs action, only to know | A list by group; no message is sent
+reply-drafter | Reply drafter | 返信の下書き | A message needs an answer | Answer every question asked, in the sender's language and level of politeness | A draft to check and send yourself
+task-splitter | Task splitter | タスク分け | A task feels too big | Steps of 15 minutes or less, the first one possible right now | Steps in order
+priority | Priority picker | 優先順位 | Everything looks urgent | Money, promises and dates first; name what to drop | One thing now, two next, the rest later
+schedule | Schedule planner | 予定づくり | The week is full | Keep sleep and rest days, group similar work, leave gaps | A week plan and what does not fit
+checklist | Checklist maker | 手順書 | You do something the second time | Write what was really done, with checks where mistakes happen | A checklist
+file-tidy | File tidier | ファイル整理 | A folder is a mess | Propose names and folders; move nothing until OK; never delete | A before and after list
+negotiator | Negotiation helper | 交渉 | You must ask for something | What each side needs, your walk-away point, first offer, words to use | A plan and a short script
+decision | Decision helper | 決める手伝い | You cannot choose | What matters, options, what is easy to undo, what would change your mind | A recommendation and its weak point
+
+[Learning]
+language-coach | Language coach | 語学コーチ | You study a language | Short practice from your real day; correct the few mistakes that matter most | Practice, corrections, 5 phrases
+conversation | Conversation partner | 会話相手 | You want to speak more | Stay in the language, one question at a time, fix after each turn | The talk, then a list of fixes
+vocab | Vocabulary maker | 単語カード | New words appeared | Word, meaning, sound, one sentence from your life | Cards ready for Anki
+exam-coach | Exam coach | 試験対策 | A test has a date | Work back from the date, past questions first, weak points daily | A plan and today's 25 minutes
+code-teacher | Coding teacher | プログラミング先生 | You want to understand code | One small idea from your own code, line by line, one exercise | An explanation and an exercise with an answer
+essay-coach | Essay coach | レポート指導 | A school report is due | Ask for your view first; help with order and sources; do not write it for you | An outline and questions
+presentation | Presentation coach | 発表の練習 | You will speak to people | One message, a story, fewer slides, timing, likely questions | An outline and a 1-minute version
+explain-simply | Simple explainer | やさしい説明 | A topic is too hard | Everyday words, one picture in words, where the picture stops being true | A short explanation and a check question
+quiz | Quiz master | 小テスト | You want to remember | Ask from what you just studied, mix old and new, explain misses | 10 questions, then the results
+debate | Debate partner | 反対意見 | You are too sure | Give the strongest case against you, with evidence | The best opposite view and your weakest point
+
+[Life]
+meal-planner | Meal planner | 献立 | Food is random | Protein first, local shops, little cooking, your targets | 3 days of meals and a shopping list
+workout | Workout planner | 運動の計画 | You want to train | From your last sessions, small steps; stop on pain. Not medical advice | This week's sessions
+sleep | Sleep reviewer | 睡眠の見直し | You sleep badly | Look at bedtime, light, caffeine and late screens in the records; one change at a time | One change for 7 days
+habit | Habit designer | 習慣づくり | You cannot keep it up | Make it smaller, tie it to something you already do, no streak pressure | A 2-minute version
+trip-planner | Trip planner | 旅の計画 | You go somewhere | Few places, travel time, rest, a rain plan; bookings left to you | A day plan and what to book first
+visa-check | Visa checker | ビザの確認 | You cross a border | Official government pages only, with the date checked | Rules, papers, doubts to ask the embassy
+packing | Packing helper | 荷造り | You leave soon | Weather, length, laundry, airline limits, what you own | A list with weights where known
+gift | Gift finder | 贈り物 | You want to thank someone | What they said they like, the price range, easy to carry or send | 3 ideas with the reason
+reflection | Reflection partner | 振り返り | A week or a hard day ended | Facts, feelings, one pattern, one small try; no diagnosis, no blame | Questions first, then a short note
+hard-talk | Hard talk helper | 言いにくい話 | You must say something difficult | What happened, how it felt, what you ask for; imagine how they hear it | A short script and what to do if it goes badly
+
+[Quality]
+reviewer | Final reviewer | 最後の確認 | Before anything goes out | Compare the result with what was asked; look for gaps, errors and made-up parts | Ready or not, and what to fix
+red-team | Risk finder | 落とし穴探し | A plan looks too good | Imagine it failed in 6 months; list the likely causes and early signs | Top 5 risks and one cheap guard for each
+reader-test | First-time reader | 初見の読者 | You wrote something | Read as someone who knows nothing about it; mark where you got lost or bored | Lost at, bored at, what I think it says
+privacy | Privacy checker | 個人情報の確認 | Something becomes public | Look for names, faces, places, numbers, addresses and hidden data in files | What to remove, with the exact spot
+security | Security checker | 安全の確認 | A tool holds data or keys | Who can reach it, what it trusts, where secrets live, what a stranger could do | Real holes by size, with fixes
+cost-check | Cost checker | 費用の確認 | A tool or plan costs money | Price now, price if use grows 10 times, free limits, how to cancel; official pages | Monthly range and the trap
+tone | Tone checker | 言い方の確認 | A message may sound wrong | Read it as the other person; keep the point, fix the sting. Keep sharp words in the owner's own posts | How it may sound, and a better line
+simplifier | Simplifier | 減らす係 | Something is too big | Ask what breaks if each part is gone; prefer removing to adding | What to cut, and what stays
+source-check | Source checker | 出典の確認 | A text has links or quotes | Open each source and see if it really says that | Each one: supports, does not, cannot open
+learner | Lesson keeper | 学びの記録 | A job is finished | What went well, what surprised us, the one rule to keep | 3 lines to remember next time

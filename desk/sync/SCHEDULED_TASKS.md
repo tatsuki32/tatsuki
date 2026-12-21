@@ -39,6 +39,7 @@ python3 desk/write_feed.py gtasks <raw.json>                 # Google タスク�
 | `desk-automation-suggest` | 月曜 6:45 | 繰り返している仕事と無料でできる自動化の案を3件まで「💡 Ideas」に（`desk/automation.py facts|save`）。作るのは本人が Do it を押したものだけ | `autos`（`docs/autos/`） |
 | `desk-minor-watch` | 火・金 7:33 | マイナー国ウォッチ | `watch` |
 | `desk-joins-weekly` | 金 15:00 | JOINS の新着案件メールから、リモートで働ける案件だけに応募フォームの欄ごとの下書きを作る（2026-11-14〜。Skill Shift と毎日の求人チェックのタスクは終了）。経歴はホームページの元データと `prompts` の事実だけ。応募・入力・送信はしない。やったことは `by:"claude"` のタスク（本人の一覧には出ない） | `jobapps`・`tasks` |
+| `desk-lead-finder` | 火 6:30 | 本人に合う有料の仕事を3件まで探し、最初の連絡文の下書きを Agents 画面に載せる（2026-12-21〜。JOINS は上のタスクの担当なので外す）。応募・送信はしない | `desk/data/team/briefs/` |
 | `desk-heritage-daily` | 毎日 7:05 | 毎日世界遺産。まだ出ていない国を3カ国、国の紹介と遺産を写真つきで（`desk/heritage.py`。休んだ日の分は作らない） | `heritage`・`desk/data/heritage/photos/` |
 | `desk-claude-daily-report` | 毎日 7:40 | 前日の Claude の作業レポート | `reports` |
 | `desk-money-upcoming` | 毎日 7:50 | カレンダーと予約メールから今後の支出と、済んだものも含めた航空券・宿の予約（読むだけ。本文は残さない） | `desk/data/wise/upcoming.json`・`bookings.json` |

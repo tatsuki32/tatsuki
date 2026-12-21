@@ -2004,6 +2004,36 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
 .wthumb .play{width:54px;height:38px;border-radius:12px;background:rgba(0,0,0,.7);display:grid;place-items:center;font-size:18px;color:#fff}
 .wthumb:hover .play{background:#e33}
 /* Learn videos */
+/* Agents (desk/team.py) */
+.agt{max-width:1200px;display:grid;gap:var(--s4);grid-template-columns:minmax(0,1fr)}
+.agt h2{font-size:var(--t4);margin:0 0 var(--s2)}
+.agtduty{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:var(--s3)}
+.agtduty>section{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s3);min-width:0}
+.agtduty h3{font-size:var(--t3);margin:0 0 var(--s1)}
+.agtduty p,.agtduty li{font-size:var(--t2);color:var(--ink-2);margin:0 0 var(--s1);overflow-wrap:anywhere}
+.agtduty ul{margin:var(--s2) 0 0;padding-left:1.2em}
+.agtb{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:var(--s2) 0;color:var(--ink);font-size:var(--t2);cursor:pointer;overflow-wrap:anywhere}
+.agtb small{display:block;font-size:var(--t1);color:var(--muted)}
+.agtb:hover{color:var(--accent)}
+.agtb.new{font-weight:700}
+.agtread{background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r);padding:var(--s4);min-width:0;overflow-wrap:anywhere}
+.agtread h2{font-size:var(--t3);margin:var(--s3) 0 var(--s1)}
+.agtread h2:first-child{font-size:var(--t4);margin-top:0}
+.agtread li,.agtread p{font-size:var(--t3);line-height:1.7}
+.agtask{display:grid;gap:var(--s2);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s3)}
+.agtask textarea,.agtq{width:100%;box-sizing:border-box;border:1px solid var(--line-2);border-radius:var(--r-s);background:var(--surface-2);color:var(--ink);font:inherit;font-size:var(--t3);padding:var(--s2) var(--s3)}
+.agtask textarea{min-height:88px;resize:vertical}
+.agtask textarea::placeholder,.agtq::placeholder{color:var(--muted)}
+.agtgo{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.agtq{min-height:40px;margin-bottom:var(--s2)}
+.agtgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:var(--s2);margin-top:var(--s3)}
+.agtc{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);min-width:0}
+.agtc.on{border-color:var(--accent);background:var(--accent-soft)}
+.agtpick{flex:1;text-align:left;background:none;border:0;padding:var(--s2) var(--s2) var(--s1);color:var(--ink);cursor:pointer;font-size:var(--t2)}
+.agtpick b{display:block}
+.agtpick span{display:block;font-size:var(--t1);color:var(--muted);margin-top:2px;line-height:1.5}
+.agtft{display:flex;justify-content:space-between;align-items:center;padding:0 var(--s2) var(--s1);font-size:var(--t1);color:var(--muted)}
+.agtft button{background:none;border:0;color:var(--muted);font-size:var(--t1);min-height:24px;cursor:pointer;text-decoration:underline}
 .lv{max-width:1200px}
 .lvask{display:flex;gap:var(--s2);margin:var(--s3) 0 var(--s2)}
 .lvask input{flex:1;min-width:0;min-height:36px}
@@ -3003,6 +3033,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="habits")+1,0,{id:"body",e:"
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="followups")+1,0,{id:"mailclean",e:"🧹",label:"Inbox Cleanup",g:"in"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="heritage")+1,0,{id:"translate",e:"🔤",label:"Translate",g:"read"}); // translate inside Desk; every lookup kept, one meaning across languages (desk/translate.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"words",e:"📒",label:"Words",g:"read"}); // every word looked up or put in Anki, per language; Rhizome Box word pages (desk/words.py)
+if(LOCALAPI) VIEWS.push({id:"agents",e:"🍜",label:"Agents",g:"write"}); // pick from 100 roles; meeting prep, lead finder and watchman always on duty (desk/team.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="words")+1,0,{id:"learnvids",e:"🎬",label:"Learn videos",g:"read"}); // YouTube to learn from: summary by Gemini first, Watch after (desk/learnvid.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"langmap",e:"🗺️",label:"Language Map",g:"read"}); // every country and its languages, regions and peoples, with my learned words (desk/langmap.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="presents")+1,0,{id:"ideas",e:"💡",label:"Ideas",g:"in"});
@@ -6699,7 +6730,7 @@ const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make
 const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
-  notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
+  agents:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   insights:"look",wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
@@ -6929,6 +6960,7 @@ function home(){
   ${uniLine(true)}
   ${mdlLine()}
   ${mtgHomeLine()}
+  ${agtHome()}
   ${rflHome()}
   ${pplHome()}
   ${summaryTiles()}
@@ -8062,6 +8094,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="insights"){if(!S.insP){try{S.insP=localStorage.getItem("desk-insp")||"d7"}catch(e){S.insP="d7"}}insLoad();$("#view").innerHTML=searchResults()+insView();wire();wireIns();return}
   if(viewId()==="footprint"){fpLoad();$("#view").innerHTML=searchResults()+fpView();wire();wireFp();return}
   if(viewId()==="aitatsuki"){aitLoad();$("#view").innerHTML=searchResults()+aitView();wire();wireAit();return}
+  if(viewId()==="agents"){agtLoad();agtDraw();return}
   if(viewId()==="learnvids"){lvLoad();lvDraw();return}
   if(viewId()==="gallery"){if($("#phkView")){renderNav();return}$("#view").innerHTML=searchResults()+PHK_CSS+`<div class="phk money"><h1>Photo Picker</h1><div id="phkView"><p class="phk-empty">Loading…</p></div></div>`;wire();phkLoad();return}
   if(viewId()==="netspeed"){nsLoad();$("#view").innerHTML=searchResults()+nsView();wire();wireNs();return}
@@ -8364,6 +8397,80 @@ function wlOpen(){
   go();
 }
 document.addEventListener("click",e=>{if(e.target.closest&&e.target.closest("[data-wl]")){e.preventDefault();wlOpen()}});
+/* Agents (desk/team.py): the roster of 100 roles (champon/roster.txt). Waiting costs nothing; the picked ones start in
+   Terminal with /team. On duty all the time: meeting prep, lead finder (weekly) and the watchman (plain code). */
+S.agt={d:null,at:0,busy:false,err:false,pick:[],dept:"",q:"",ask:"",open:null,msg:""};
+const agtDay=t=>t?new Date(t).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+async function agtLoad(force){
+  if(!LOCALAPI||S.agt.busy||(!force&&S.agt.d&&Date.now()-S.agt.at<30000))return;
+  S.agt.busy=true;S.agt.at=Date.now();
+  try{const v=await api("GET","/api/team"),same=JSON.stringify(v)===JSON.stringify(S.agt.d);S.agt.d=v;S.agt.err=false;S.agt.busy=false;if(!same&&["agents","home"].includes(viewId()))render()}
+  catch(e){const was=S.agt.err;S.agt.err=true;S.agt.busy=false;if(!was&&viewId()==="agents")render()}
+}
+function agtHome(){
+  if(!LOCALAPI)return "";if(!S.agt.d){agtLoad();return ""}
+  const now=Date.now(),prep=S.agt.d.briefs.filter(b=>b.kind==="prep"&&!b.seen&&Date.parse(b.day)>now),lead=S.agt.d.briefs.filter(b=>b.kind==="lead"&&!b.seen).length,bad=(S.agt.d.watch?.problems||[]).length;
+  const t=[prep.length?`Meeting brief ready: ${esc(prep[prep.length-1].title)}${prep.length>1?` and ${prep.length-1} more`:""}`:"",lead?`${lead} new lead${lead>1?"s":""}`:"",bad?`${bad} job${bad>1?"s":""} stopped`:""].filter(Boolean);
+  return t.length?`<p class="sub"><a href="#agents">${t.join(" · ")} →</a></p>`:"";
+}
+function agtDuty(){
+  const d=S.agt.d,rows=k=>d.briefs.filter(b=>b.kind===k).slice(0,4).map(b=>`<button class="agtb${b.seen?"":" new"}" data-agtopen="${esc(b.id)}">${esc(b.title)}<small>${esc(b.kind==="prep"?agtDay(b.day):agtDay(b.made*1000))}${b.seen?"":" · new"}</small></button>`).join("");
+  const w=d.watch;
+  return `<div class="agtduty">
+    <section><h3>Meeting prep</h3><p>The day before a meeting, reads your last minutes with them and writes a one-page brief.</p>${rows("prep")||`<p class="due">No brief yet. One appears when a meeting has earlier minutes.</p>`}</section>
+    <section><h3>Lead finder</h3><p>Every Tuesday, looks for paid work that fits you and drafts the first message.</p>${rows("lead")||`<p class="due">No leads yet.</p>`}</section>
+    <section><h3>Watchman</h3>${!w?`<p>Checks your automatic jobs every hour. The first check comes a few minutes after the server starts.</p>`:w.problems.length?`<p>${w.problems.length} of ${w.checked} jobs look stopped.</p><ul>${w.problems.map(p=>`<li><b>${esc(p.name)}</b><br>${esc(p.what)}. ${esc(p.fix)}.</li>`).join("")}</ul>`:`<p>All ${w.checked} automatic jobs are running.</p><p class="due">Checked ${esc(agtDay(w.at*1000))}</p>`}</section></div>`;
+}
+function agtRead(){
+  const b=S.agt.d.briefs.find(x=>x.id===S.agt.open);
+  return b?`<article class="agtread" id="agtRead"><h2>${esc(b.title)}</h2>${mnMd(b.body)}<button class="btn" data-agtclose>Close</button></article>`:"";
+}
+const agtOld=()=>S.agt.d.since&&Date.now()/1000-S.agt.d.since>30*86400; // "never used" means something only after a month
+function agtGrid(){
+  const a=S.agt,q=norm(a.q||""),idle=r=>!r.retired&&(!r.last||Date.now()/1000-r.last>30*86400);
+  const hit=a.d.roles.filter(r=>a.dept==="retired"?r.retired:!r.retired&&(!a.dept||(a.dept==="idle"?idle(r):r.dept===a.dept))).filter(r=>!q||norm([r.name,r.ja,r.when,r.gives,r.dept].join(" ")).includes(q));
+  return hit.map(r=>{const on=a.pick.includes(r.id);return `<div class="agtc${on?" on":""}"><button class="agtpick" data-agtpick="${esc(r.id)}" aria-pressed="${on}"><b>${on?"✓ ":""}${esc(r.name)}</b><span>${esc(r.when)}</span><span>Gives: ${esc(r.gives)}</span></button><div class="agtft"><span>${r.n?`Used ${r.n}×`:"Not used yet"}</span><button data-agtret="${esc(r.id)}" data-to="${r.retired?"":"1"}" aria-label="${r.retired?"Bring back":"Retire"} ${esc(r.name)}">${r.retired?"Bring back":"Retire"}</button></div></div>`}).join("")||`<p class="due">No role matches.</p>`;
+}
+function agtView(){
+  const a=S.agt,head=`<div><h1>Agents</h1><p class="due">100 roles wait here for free. Only the ones you pick start working.</p></div>`;
+  if(!a.d)return `<div class="agt">${head}<p class="due">${a.err?"Could not load. Restarting the server may help.":"Loading…"}</p></div>`;
+  const live=a.d.roles.filter(r=>!r.retired),depts=[...new Set(a.d.roles.map(r=>r.dept))],ret=a.d.roles.length-live.length;
+  const chip=(id,l,n)=>`<button class="chip" data-agtdept="${esc(id)}" aria-pressed="${a.dept===id}">${esc(l)} (${n})</button>`;
+  const names=a.pick.map(id=>a.d.roles.find(r=>r.id===id)?.name).filter(Boolean);
+  return `<div class="agt">${head}
+    <form class="agtask" id="agtAsk"><h2>Ask for work</h2><textarea id="agtText" maxlength="3000" placeholder="What do you want done?" aria-label="What do you want done?">${esc(a.ask)}</textarea>
+      <div class="agtgo"><button class="btn primary" type="submit">Start in Terminal</button><span class="due" role="status">${esc(a.msg||(names.length?`Your team (${names.length} of ${a.d.max}): ${names.join(", ")}`:"No one picked: Claude chooses 2 to 5."))}</span>${names.length?`<button class="btn sm" type="button" data-agtclear>Clear</button>`:""}</div></form>
+    <section><h2>Always on duty</h2>${agtDuty()}</section>${agtRead()}
+    <section><h2>Pick your team</h2><input class="agtq" id="agtQ" type="search" placeholder="Search roles, in English or Japanese" value="${esc(a.q)}" aria-label="Search roles" autocomplete="off">
+      <div class="chips">${chip("","All",live.length)}${depts.map(d=>chip(d,d,live.filter(r=>r.dept===d).length)).join("")}${agtOld()?chip("idle","Not used in 30 days",live.filter(r=>!r.last||Date.now()/1000-r.last>30*86400).length):""}${ret?chip("retired","Retired",ret):""}</div>
+      <div class="agtgrid" id="agtGrid">${agtGrid()}</div></section></div>`;
+}
+function agtDraw(){
+  const f=document.activeElement,keep=["agtQ","agtText"].includes(f?.id)?{id:f.id,s:f.selectionStart}:null;
+  $("#view").innerHTML=searchResults()+agtView();wire();wireAgt();
+  if(keep){const el=$("#"+keep.id);if(el){el.focus({preventScroll:true});try{el.setSelectionRange(keep.s,keep.s)}catch(e){}}}
+}
+function wireAgtGrid(){
+  const v=$("#view"),a=S.agt;
+  v.querySelectorAll("[data-agtpick]").forEach(b=>b.onclick=()=>{const id=b.dataset.agtpick;a.msg="";
+    if(a.pick.includes(id))a.pick=a.pick.filter(x=>x!==id);else if(a.pick.length>=a.d.max){toast(`Up to ${a.d.max} at a time`);return}else a.pick.push(id);
+    agtDraw();$(`[data-agtpick="${CSS.escape(id)}"]`)?.focus({preventScroll:true})});
+  v.querySelectorAll("[data-agtret]").forEach(b=>b.onclick=async()=>{const id=b.dataset.agtret,to=!!b.dataset.to;
+    try{await api("PUT","/api/team/roles/"+encodeURIComponent(id),{retired:to});if(to)a.pick=a.pick.filter(x=>x!==id);await agtLoad(true);agtDraw();toast(to?"Retired. Find it under Retired":"Back in the roster")}catch(e){toast("Could not save")}});
+}
+function wireAgt(){
+  const v=$("#view"),a=S.agt;if(!a.d)return;
+  wireAgtGrid();
+  $("#agtText").oninput=e=>{a.ask=e.target.value};
+  $("#agtQ").oninput=e=>{a.q=e.target.value;$("#agtGrid").innerHTML=agtGrid();wireAgtGrid()};
+  v.querySelectorAll("[data-agtdept]").forEach(b=>b.onclick=()=>{a.dept=b.dataset.agtdept;agtDraw();$(`[data-agtdept="${CSS.escape(a.dept)}"]`)?.focus({preventScroll:true})});
+  v.querySelectorAll("[data-agtclear]").forEach(b=>b.onclick=()=>{a.pick=[];a.msg="";agtDraw()});
+  v.querySelectorAll("[data-agtclose]").forEach(b=>b.onclick=()=>{a.open=null;agtDraw()});
+  v.querySelectorAll("[data-agtopen]").forEach(b=>b.onclick=async()=>{const id=b.dataset.agtopen,x=a.d.briefs.find(y=>y.id===id);a.open=id;agtDraw();$("#agtRead")?.scrollIntoView({block:"nearest"});
+    if(x&&!x.seen){try{await api("PUT","/api/team/briefs/"+encodeURIComponent(id),{seen:true});x.seen=true;agtDraw()}catch(e){}}});
+  $("#agtAsk").onsubmit=async e=>{e.preventDefault();const q=a.ask.trim();if(!q){toast("Write what you want done first");$("#agtText").focus();return}
+    try{await api("POST","/api/claude",{cmd:"/team",arg:(a.pick.length?a.pick.join(", ")+" :: ":"")+q});a.msg="Your team is starting in Terminal.";a.ask="";a.pick=[];agtDraw()}catch(err){a.msg="Could not open Terminal.";agtDraw()}};
+}
 /* Learn videos (desk/learnvid.py): Claude finds videos for a topic, or you paste one YouTube link.
    The summary (Gemini, in Japanese) comes first; the player loads only on Watch. While a video plays, a redraw from
    elsewhere only refreshes the list, so the player keeps going. */
@@ -13298,6 +13405,7 @@ const CC=[
   {id:"knowledge",e:"📚",name:"Read knowledge",cmd:"/knowledge",hint:"Pull what you need from saved knowledge",ask:"Topic (leave blank for the list)",ph:"e.g. artifact",kw:"ちしき knowledge"},
   {id:"feature",e:"🛠️",name:"Add a feature to Desk",cmd:"/desk-feature",hint:"Questions → requirements → implementation",ask:"What you want",ph:"e.g. A weekly review page",draft:"desk-ai-draft",wrap:deskArg,kw:"きのう ついか feature desk"},
   {id:"champon",e:"🍜",name:"Talk and build",cmd:"/champon",hint:"Say what you want. A small team plans it, waits for your OK, then builds and tests it",mac:true,ask:"What do you want to make?",ph:"e.g. A page that lists my client meetings. Or: heard (reads your newest recording)",kw:"ちゃんぽん つくる はなす 録音 champon build agents AI チーム"},
+  {id:"team",e:"👥",name:"Ask a team of agents",cmd:"/team",hint:"Claude picks 2 to 5 of the 100 roles for your request. To pick them yourself, open Agents",mac:true,ask:"What do you want done?",ph:"e.g. Make a proposal for a small hotel that wants more direct bookings",kw:"ちーむ えーじぇんと 名簿 team agents たのむ"},
   {id:"newtool",e:"🧰",name:"Make a tool",cmd:"/newtool",hint:"Create a guide and code template and list it in Life OS",ask:"Tool name and what it should do",ph:"e.g. Receipt box: group receipts by month",note:"This goes into a public repository, so do not write real names or project names.",kw:"つーる つくる こうぼう 工房 newtool tool"},
 ];
 const ccText=(c,arg)=>{arg=(arg??c.arg??"").trim();const a=arg&&c.wrap?c.wrap(arg):arg;return a?c.cmd+(a.startsWith("\n")?"":" ")+a:c.cmd};
@@ -13413,7 +13521,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   poststats:"Post Stats: views, likes, comments and replies of my own posts on Instagram, Threads, note, the blog and short links, yesterday and the last 7 or 30 days 投稿 閲覧数 いいね コメント 反応 インサイト",followers:"Instagram followers, fans, who does not follow back, unfollowers, CSV, look up an ID インスタ フォロワー 管理 ファン 片思い",site:"tany.im company site visitors, inquiries, search, SEO, heat map アクセス解析 サイト 計測",
   screentime:"time spent in apps and sites スクリーンタイム",pc:"running apps, memory and CPU, close apps PC メモリ",
   reader:"read a book or pasted text with read-aloud, tap a word for its meaning and add it to Anki 読む 本 リーダー 読み上げ 洋書 epub",cards:"words on their way to Anki, Anki status, send to Anki, flashcards 暗記カード 単語 Anki アンキ 単語帳 復習",
-  learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",gallery:"Photo Picker: swipe the small-camera photos in or out of the blog photo record, write a memo, publish 写真 選ぶ スワイプ ブログ 旅の記録 アルバム エレコム",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
+  agents:"Agents: pick up to 5 of 100 roles (sales, content, clients, money, build, research...) or let Claude pick; meeting briefs, new leads, stopped jobs エージェント 名簿 チーム 選ぶ 待機 会議の準備 案件探し 見張り",learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",gallery:"Photo Picker: swipe the small-camera photos in or out of the blog photo record, write a memo, publish 写真 選ぶ スワイプ ブログ 旅の記録 アルバム エレコム",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
   log:"Claude's daily work report Claude Log 日報",timelog:"time tracking 時間",tools:"all tools as cards ツール",
   lifeos:"Life OS small tools ライフOS",gear:"belongings list, export 持ち物",usage:"which parts of Desk you use 使い方",
   utilities:"QR code, character count, URL shortener, PDF compression 小さな道具 QR 文字数 短縮 PDF圧縮",
