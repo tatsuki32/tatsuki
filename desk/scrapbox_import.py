@@ -16,6 +16,12 @@ Key:   keychain tatsuki-desk-rhizomebox-import (= the Worker's IMPORT_KEY, bash 
   python3 desk/scrapbox_import.py plan [project]      dry run: what would be made, renamed, skipped (writes nothing there)
   python3 desk/scrapbox_import.py run <project>       send it, 20 pages at a time; again = carries on where it stopped
   python3 desk/scrapbox_import.py undo <project>      delete what this project sent (only pages not edited since)
+  python3 desk/scrapbox_import.py files <project>     move a public project's scrapbox.io/files to Rhizome Box
+  python3 desk/scrapbox_import.py files-from <json>   the same for files read in the browser ({url: base64})
+  python3 desk/scrapbox_import.py files-zip <zip>     the same for a zip of <scrapbox id>.<ext>
+  python3 desk/scrapbox_import.py clean [zip...]      copies of the moved JPEGs without place data (before relink)
+  python3 desk/scrapbox_import.py relink              point the imported pages at the moved files
+  python3 desk/scrapbox_import.py drop-old            delete the copies that clean replaced
 """
 import json
 import os
@@ -319,6 +325,208 @@ def undo(project):
     print(f"{project}: asked {len(rows)}, deleted {n} (pages edited since were kept)")
 
 
+# ---------- pictures and files ----------
+FLOG = os.path.join(DIR, "files.jsonl")
+SBFILE = re.compile(r"https://scrapbox\.io/files/([0-9a-f]{24})\.([A-Za-z0-9]{1,8})")
+
+
+def file_urls(project):
+    made = {(r["project"], r["title"]) for r in sent().values() if r.get("status") == "made"}
+    out = {}
+    for pg in load(project) or []:
+        if (project, pg["title"]) not in made:
+            continue
+        for l in pg["lines"]:
+            for m in SBFILE.finditer(l):
+                out[m.group(0)] = (m.group(1), m.group(2))
+    return out
+
+
+def files_done():
+    out = {}
+    if os.path.exists(FLOG):
+        with open(FLOG) as f:
+            for l in f:
+                r = json.loads(l)
+                out[r["url"]] = r
+    return out
+
+
+def put_file(sid, ext, data):
+    req = urllib.request.Request(site() + f"/_/api/desk/import/file/{sid}.{ext}", data=data, method="PUT", headers={
+        "Authorization": "Bearer " + key(), "X-RB": "1", "Content-Type": "application/octet-stream", "User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return json.load(r)
+
+
+def flog(row):
+    os.makedirs(DIR, exist_ok=True)
+    with open(FLOG, "a") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def files(project):
+    """A public project's files: from scrapbox.io straight to Rhizome Box."""
+    done = files_done()
+    todo = {u: v for u, v in file_urls(project).items() if done.get(u, {}).get("status") != "ok"}
+    print(f"{project}: {len(todo)} files to move")
+    for u, (sid, ext) in todo.items():
+        try:
+            data = _get(u)
+            r = put_file(sid, ext, data)
+            flog({"url": u, "project": project, "status": "ok", "to": r["url"], "size": len(data)})
+        except Exception as e:
+            flog({"url": u, "project": project, "status": "fail", "error": str(e)[:200]})
+            print("  fail", u, str(e)[:80])
+        time.sleep(0.3)
+
+
+def files_from(path):
+    """Files read in the browser (private projects): a JSON {url: base64} file."""
+    import base64
+    with open(path) as f:
+        got = json.load(f)
+    done = files_done()
+    for u, b64 in got.items():
+        m = SBFILE.fullmatch(u)
+        if not m or done.get(u, {}).get("status") == "ok":
+            continue
+        if not b64:
+            flog({"url": u, "status": "fail", "error": "not readable in the browser"})
+            continue
+        data = base64.b64decode(b64)
+        r = put_file(m.group(1), m.group(2), data)
+        flog({"url": u, "status": "ok", "to": r["url"], "size": len(data)})
+    print("sent from", path)
+
+
+def files_zip(path):
+    """Files read in the browser and packed in a zip (names <scrapbox id>.<ext>)."""
+    import zipfile
+    done = files_done()
+    n = 0
+    with zipfile.ZipFile(path) as z:
+        for name in z.namelist():
+            m = re.fullmatch(r"([0-9a-f]{24})\.([A-Za-z0-9]{1,8})", name)
+            if not m:
+                continue
+            u = "https://scrapbox.io/files/" + name
+            if done.get(u, {}).get("status") == "ok":
+                continue
+            data = z.read(name)
+            try:
+                r = put_file(m.group(1), m.group(2), data)
+                flog({"url": u, "status": "ok", "to": r["url"], "size": len(data)})
+                n += 1
+            except Exception as e:
+                flog({"url": u, "status": "fail", "error": str(e)[:200]})
+                print("  fail", name, str(e)[:80])
+    print(f"sent {n} from {path}")
+
+
+def clean_jpeg(b):
+    """The same picture without Exif, XMP and IPTC (place, camera); only the orientation is kept. No re-encoding.
+    None when the bytes are not a JPEG this can read."""
+    import struct
+    if b[:2] != b"\xff\xd8":
+        return None
+    i, keep, orient = 2, [], 1
+    while i + 4 <= len(b):
+        if b[i] != 0xFF:
+            return None
+        mark = b[i + 1]
+        if mark == 0xFF:
+            i += 1
+            continue
+        if mark == 0xDA:
+            break
+        n = struct.unpack(">H", b[i + 2:i + 4])[0]
+        seg = b[i:i + 2 + n]
+        if mark == 0xE1 and seg[4:10] == b"Exif\0\0":
+            t = seg[10:]
+            e = "<" if t[:2] == b"II" else ">"
+            try:
+                o = struct.unpack(e + "I", t[4:8])[0]
+                for k in range(struct.unpack(e + "H", t[o:o + 2])[0]):
+                    q = o + 2 + 12 * k
+                    if struct.unpack(e + "H", t[q:q + 2])[0] == 0x0112:
+                        orient = struct.unpack(e + "H", t[q + 8:q + 10])[0]
+            except struct.error:
+                pass
+        elif mark not in (0xE1, 0xED, 0xFE):
+            keep.append(seg)
+        i += 2 + n
+    else:
+        return None
+    # cut at the end of the picture: phones append a second picture with its own Exif after it
+    end, j = len(b), i
+    while True:
+        j = b.find(b"\xff", j + 2)
+        if j < 0 or j + 1 >= len(b):
+            break
+        if b[j + 1] == 0xD9:
+            end = j + 2
+            break
+        if b[j + 1] not in (0x00, 0xFF) and not 0xD0 <= b[j + 1] <= 0xD7:
+            j += struct.unpack(">H", b[j + 2:j + 4])[0]
+    exif = b""
+    if 2 <= orient <= 8:
+        t = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01" + struct.pack(">H", orient) + b"\0\0\0\0\0\0"
+        exif = b"\xff\xe1" + struct.pack(">H", len(t) + 2) + t
+    return b"\xff\xd8" + exif + b"".join(keep) + b[i:end]
+
+
+def clean(paths):
+    """Every JPEG already moved gets a copy without its place data, under the other ending (.jpg <-> .jpeg)."""
+    import zipfile
+    zips = {}
+    for z in (zipfile.ZipFile(x) for x in paths):
+        zips.update({n: z for n in z.namelist()})
+    n = same = 0
+    for u, r in list(files_done().items()):
+        name = u.rsplit("/", 1)[1]
+        sid, ext = name.split(".")
+        if r.get("status") != "ok" or r.get("clean") or ext.lower() not in ("jpg", "jpeg"):
+            continue
+        b = zips[name].read(name) if name in zips else _get(u)
+        if b"Exif\0\0" not in b and b"http://ns.adobe.com/xap" not in b and b"Photoshop 3.0" not in b:
+            same += 1
+            continue
+        c = clean_jpeg(b)
+        if not c:
+            print("  could not clean", name)
+            flog({**r, "status": "hold", "error": "place data not removed"})
+            continue
+        q = put_file(sid, "jpg" if r["to"].endswith(".jpeg") else "jpeg", c)
+        flog({**r, "to": q["url"], "size": len(c), "clean": True, "old": r["to"]})
+        n += 1
+    print(f"cleaned {n}, nothing to clean {same}")
+
+
+def relink():
+    ok = [(u, r["to"]) for u, r in files_done().items() if r.get("status") == "ok"]
+    pages = 0
+    for i in range(0, len(ok), 100):
+        res = api("POST", "desk/import/relink", {"pairs": ok[i:i + 100]})
+        pages += res.get("pages", 0)
+    print(f"relinked {len(ok)} files on {pages} page updates")
+
+
+def drop_old():
+    """Delete the first copies that `clean` replaced (the server refuses any that a page still uses)."""
+    n = kept = 0
+    for r in files_done().values():
+        if not r.get("old"):
+            continue
+        try:
+            api("DELETE", "desk/import/file/" + r["old"].rsplit("/", 1)[1])
+            n += 1
+        except urllib.error.HTTPError as e:
+            kept += 1
+            print("  kept", r["old"], e.code)
+    print(f"deleted {n} replaced copies, kept {kept}")
+
+
 def main(a):
     if len(a) >= 2 and a[0] == "fetch":
         fetch(a[1])
@@ -326,6 +534,20 @@ def main(a):
         show(a[1] if len(a) > 1 else None)
     elif len(a) >= 2 and a[0] == "run":
         run(a[1])
+    elif len(a) >= 2 and a[0] == "files":
+        files(a[1])
+    elif len(a) >= 2 and a[0] == "files-from":
+        files_from(a[1])
+    elif len(a) >= 2 and a[0] == "files-zip":
+        files_zip(a[1])
+    elif a and a[0] == "clean":
+        clean(a[1:])
+    elif a and a[0] == "drop-old":
+        drop_old()
+    elif a and a[0] == "relink":
+        relink()
+    elif a and a[0] == "file-urls":
+        print(json.dumps(sorted(u for p in a[1:] for u in file_urls(p))))
     elif len(a) >= 2 and a[0] == "undo":
         undo(a[1])
     else:

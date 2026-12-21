@@ -2,8 +2,8 @@
 
 ## ひとこと
 - いま：9つ全部（2,247ページ）移した
-- 次：本人が見て直すところ
-- 待ち：なし（終わったら IMPORT_KEY を消す）
+- 次：確認が済んだら IMPORT_KEY を消す
+- 待ち：保留の画像3つを公開するか
 
 ## やったこと
 - Worker に `/_/api/desk/import`（titles・import・undo）。鍵は IMPORT_KEY。今あるページは変えない、undo は rev 1 だけ。
@@ -21,3 +21,9 @@
 - language-labo-tatsuki は書き出し済みだが、ORDER で後ろなので tatsuki3284me・brainforfun のあとに入れる。
 - 非公開3つ：tatsuki3284me 217・brainforfun 357・language-labo-tatsuki 6、非公開で。改名21件。訪問者からは 404 を確認。
 - Chrome の2つ目以降のダウンロードは、新しいタブで1つにまとめて保存すると通った。
+
+## 画像とファイル
+- 406個中401個を移した。2個は Scrapbox で消えている。3個は Scrapbox で非公開なのに公開ページにあるので保留（送ってあるがリンクは元のまま）。
+- 非公開プロジェクトの画像は Chrome で `fetch(..., {credentials: 'same-origin'})`（include だと転送先の CORS で落ちる）、zip にして1タブ1回保存。
+- 取り込み口は送る前の位置情報消しを通らない。公開ページの写真8枚に GPS があったので `clean` を足した。
+- Scrapbox は [名前 URL]、Rhizome Box のファイルは [/files/x 名前]。relink で直す。

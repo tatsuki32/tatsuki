@@ -616,3 +616,40 @@ test('import door: own key, never touches a page that is there, undo only reache
   const t2 = makeEnv();
   assert.equal((await t2.call('POST', '/_/api/desk/import', { body: { pages: [{ lines: ['A'] }] }, headers: H })).status, 401);
 });
+
+test('import door: files from Scrapbox, and links on imported pages follow them', async () => {
+  const IK = 'i'.repeat(40);
+  const t = makeEnv({ IMPORT_KEY: IK });
+  const tok = await t.signIn();
+  const H = { ...t.W, Authorization: 'Bearer ' + IK };
+  const id24 = 'a'.repeat(24), url = `https://scrapbox.io/files/${id24}.PNG`;
+  const f = await t.call('PUT', `/_/api/desk/import/file/${id24}.PNG`, { body: 'pngbytes', raw: true, headers: H });
+  assert.equal(f.status, 200);
+  assert.equal((await f.json()).name, `sb-${id24}.png`);
+  assert.equal((await (await t.call('PUT', `/_/api/desk/import/file/${id24}.PNG`, { body: 'x', raw: true, headers: H })).json()).had, true);
+  assert.equal((await t.call('PUT', '/_/api/desk/import/file/nothex.png', { body: 'x', raw: true, headers: H })).status, 404);
+  // the owner's own page with the same address is not touched
+  await t.call('PUT', '/_/api/page/own000000001', { body: { lines: ['Mine', `[${url}]`] }, cookie: tok, headers: t.W });
+  const r = await (await t.call('POST', '/_/api/desk/import', { body: { pages: [{ lines: ['Pic', `[${url}]`], pub: true }] }, headers: H })).json();
+  const pid = r.results[0].id;
+  const rl = await (await t.call('POST', '/_/api/desk/import/relink', { body: { pairs: [[url, `/files/sb-${id24}.png`], ['https://evil.example/x.png', '/files/x.png']] }, headers: H })).json();
+  assert.deepEqual([rl.pairs, rl.pages], [1, 1]);
+  const pg = (await (await t.call('GET', '/_/api/page/' + pid)).json()).page;
+  assert.deepEqual(pg.lines, ['Pic', `[/files/sb-${id24}.png]`]);
+  assert.equal(pg.rev, 1, 'still counts as untouched');
+  assert.equal((await t.call('GET', `/files/sb-${id24}.png`)).status, 200, 'on a public page, so open');
+  const own = (await (await t.call('GET', '/_/api/page/own000000001', { cookie: tok })).json()).page;
+  assert.deepEqual(own.lines, ['Mine', `[${url}]`]);
+  // [name address] turns into this notebook's [file name]; a bare address gets brackets; running it again changes nothing
+  const doc = `https://scrapbox.io/files/${'b'.repeat(24)}.md`, to = `/files/sb-${'b'.repeat(24)}.md`;
+  const r2 = await (await t.call('POST', '/_/api/desk/import', { body: { pages: [{ lines: ['Doc', `see [my plan.md ${doc}]`, `・${doc}`] }] }, headers: H })).json();
+  const again = async () => (await (await t.call('POST', '/_/api/desk/import/relink', { body: { pairs: [[doc, to]] }, headers: H })).json()).pages;
+  assert.equal(await again(), 1);
+  assert.equal(await again(), 0);
+  const d2 = (await (await t.call('GET', '/_/api/page/' + r2.results[0].id, { cookie: tok })).json()).page;
+  assert.deepEqual(d2.lines, ['Doc', `see [${to} my plan.md]`, `・[${to}]`]);
+  // a copy in use stays, an unused one goes
+  await t.call('PUT', `/_/api/desk/import/file/${'c'.repeat(24)}.png`, { body: 'x', raw: true, headers: H });
+  assert.equal((await t.call('DELETE', `/_/api/desk/import/file/sb-${id24}.png`, { headers: H })).status, 409);
+  assert.equal((await t.call('DELETE', `/_/api/desk/import/file/sb-${'c'.repeat(24)}.png`, { headers: H })).status, 200);
+});

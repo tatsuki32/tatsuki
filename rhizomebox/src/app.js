@@ -156,12 +156,38 @@ async function deskNote(env, ctx, req, url) {
    POST desk/import  {pages:[{title, lines, pub, created, updated}]}  at most 50 at a time
    POST desk/import/undo  {ids:[...]} */
 const importKeyOk = (req, env) => !!env.IMPORT_KEY && safeEq((req.headers.get('Authorization') || '').replace(/^Bearer\s+/, ''), env.IMPORT_KEY);
+// Scrapbox writes [name address]; a file here is [/files/x name]. A bare address becomes [/files/x].
+function fileOrder(l, to) {
+  if (!l.includes(to)) return l;
+  const q = to.replace(/\./g, '\\.');
+  return l.replace(new RegExp('\\[([^\\[\\]]+?)\\s+(' + q + ')\\]', 'g'), '[$2 $1]').replace(new RegExp('(^|[^\\[\\w./])(' + q + ')\\]?', 'g'), '$1[$2]');
+}
 async function importDoor(env, req, api) {
   // which pages this door made; undo can reach only these (an older database gets the table here)
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS imports (id TEXT PRIMARY KEY, at INTEGER NOT NULL)').run();
   if (api === 'desk/import/titles' && req.method === 'GET') {
     const { results } = await env.DB.prepare("SELECT title FROM pages WHERE deleted = 0 AND project = ''").all();
     return json({ titles: results.map((r) => ({ title: r.title })) });
+  }
+  // a picture or file from Scrapbox: PUT desk/import/file/<scrapbox id>.<ext>, kept as sb-<id>.<ext>. Again = no change.
+  let fm;
+  // DELETE desk/import/file/sb-<id>.<ext>: a copy this door put in, only while no page (or old version) names it
+  if ((fm = api.match(/^desk\/import\/file\/(sb-[0-9a-f]{24}\.[a-z0-9]{1,8})$/)) && req.method === 'DELETE') {
+    const used = await env.DB.prepare('SELECT 1 AS ok FROM pages WHERE instr(lines, ?) > 0 LIMIT 1').bind(fm[1]).first()
+      || await env.DB.prepare('SELECT 1 AS ok FROM versions WHERE instr(lines, ?) > 0 LIMIT 1').bind(fm[1]).first();
+    return used ? json({ error: 'used' }, 409) : deleteFile(env, fm[1]);
+  }
+  if ((fm = api.match(/^desk\/import\/file\/([0-9a-f]{24})\.([A-Za-z0-9]{1,8})$/)) && req.method === 'PUT') {
+    const name = `sb-${fm[1]}.${fm[2].toLowerCase()}`, type = typeOf(name);
+    if (await env.DB.prepare('SELECT 1 AS ok FROM files WHERE name = ?').bind(name).first()) return json({ url: FILE_PATH + name, name, had: true });
+    const buf = await req.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > 95e6) return json({ error: 'size' }, 413);
+    await env.DB.prepare(`INSERT INTO files (name, type, size, created) SELECT ?, ?, ?, ? WHERE ${SUMS} + ? <= ?`).bind(name, type, buf.byteLength, now(), buf.byteLength, CAP).run();
+    if (!await env.DB.prepare('SELECT 1 AS ok FROM files WHERE name = ?').bind(name).first()) return json({ error: 'full' }, 507);
+    try { await env.FILES.put(name, buf, { httpMetadata: { contentType: type } }); }
+    catch (e) { await env.DB.prepare('DELETE FROM files WHERE name = ?').bind(name).run(); throw e; }
+    await env.DB.prepare('INSERT OR REPLACE INTO fileinfo (name, orig) VALUES (?, ?)').bind(name, `scrapbox-${fm[1]}.${fm[2]}`).run();
+    return json({ url: FILE_PATH + name, name });
   }
   const body = await req.json().catch(() => ({}));
   if (api === 'desk/import/undo' && req.method === 'POST') {
@@ -174,6 +200,24 @@ async function importDoor(env, req, api) {
       gone.push(id);
     }
     return json({ ok: true, asked: ids.length, deleted: gone.length, ids: gone });
+  }
+  // point the imported pages at the moved files: POST desk/import/relink {pairs:[[old, new], ...]}.
+  // Only pages this door made; only exact Scrapbox file addresses to /files/sb-… . The date stays; an untouched page stays rev 1.
+  if (api === 'desk/import/relink' && req.method === 'POST') {
+    const pairs = (Array.isArray(body.pairs) ? body.pairs : []).filter((p) => Array.isArray(p) && /^https:\/\/scrapbox\.io\/files\/[0-9a-f]{24}\.[A-Za-z0-9]{1,8}$/.test(p[0]) && /^\/files\/sb-[0-9a-f]{24}\.[a-z0-9]{1,8}$/.test(p[1])).slice(0, 200);
+    const changed = new Set();
+    for (const [from, to] of pairs) {
+      const { results } = await env.DB.prepare("SELECT p.* FROM pages p JOIN imports i ON i.id = p.id WHERE p.deleted = 0 AND p.project = '' AND (instr(p.lines, ?) > 0 OR instr(p.lines, ?) > 0)").bind(from, to).all();
+      for (const r of results) {
+        const lines = parseJSON(r.lines, []).map((l) => fileOrder(l.split(from).join(to), to));
+        if (JSON.stringify(lines) === r.lines) continue;
+        const d = derive(lines);
+        await env.DB.prepare('UPDATE pages SET lines = ?, links = ?, image = ?, images = ?, web = ?, descr = ?, css = ?, rev = CASE WHEN rev = 1 THEN 1 ELSE rev + 1 END WHERE id = ?')
+          .bind(JSON.stringify(lines), JSON.stringify(d.links), d.image, JSON.stringify(d.images), JSON.stringify(d.web), d.descr, d.css, r.id).run();
+        changed.add(r.id);
+      }
+    }
+    return json({ ok: true, pairs: pairs.length, pages: changed.size });
   }
   if (api !== 'desk/import' || req.method !== 'POST') return json({ error: 'not_found' }, 404);
   const pages = Array.isArray(body.pages) ? body.pages : [];
