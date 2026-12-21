@@ -3042,6 +3042,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="site")+1,0,{id:"followers",
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="ideas")+1,0,{id:"aidone",e:"🤝",label:"Done by Claude",g:"in"}); // work Claude does on its own (tasks with by:"claude", JOINS application drafts); never on your task list // once a week, from what was already written (desk/ideas.py)
 VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"notdoing",e:"🍃",label:"Not doing",g:"today"},{id:"genres",e:"🏷️",label:"Genres",g:"today"});
 VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"timelog",e:"⏱️",label:"Time",g:"today"}); // 4th in Today (Home, Tasks, Replies, Time)
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="timelog")+1,0,{id:"room",e:"🏠",label:"Room",g:"today"}); // 3D room of life: money, spending, sleep, tasks (desk/room/room.js)
 if(LOCALAPI) VIEWS.splice(4,0,{id:"focus",e:"🎯",label:"Focus",g:"today"}); // blocks apps on this Mac, so the Mac version only
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="focus")+1,0,{id:"study",e:"🌲",label:"Study Focus",g:"today"}); // Pomodoro in a forest, a plant of my own, a food jar for study hours (studylog, wallet)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="focus")+1,0,{id:"notices",e:"🔔",label:"Notifications",g:"today"}); // Mac notifications: desk/notify.py decides, this page lists and sets
@@ -8121,6 +8122,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="showcase"){scLoad();$("#view").innerHTML=searchResults()+scView();wire();wireSc();return}
   if(viewId()==="aidone"){aiLoad();$("#view").innerHTML=searchResults()+aiView();wire();wireAi();return}
   if(viewId()==="ideas"){ideasLoad();$("#view").innerHTML=searchResults()+ideasView();wire();wireIdeas();return}
+  if(viewId()==="room"){if(!(window.DeskRoom&&window.DeskRoom.live())){$("#view").innerHTML=searchResults()+'<div id="roomView"></div>';roomMount()}return} // 3D room: kept on screen across redraws (desk/room/room.js)
   if(viewId()==="usage"){uLoad();$("#view").innerHTML=searchResults()+usageView();wire();return}
   if(viewId()==="followers"){if(!igf().data&&!igf().loading)igfLoad();if(!document.activeElement?.closest?.("#igfView input,#igfView select")||!$("#igfView"))igfDraw();return} // a redraw from elsewhere never takes the text being typed
   if(viewId()==="poststats"){pstLoad();$("#view").innerHTML=searchResults()+pstView();wire();wirePst();return}
@@ -15916,6 +15918,12 @@ function cuView(){
   }
   h+=`<p class="sub">Costs are estimates from API prices, not your bill or your Max plan usage. The share of your plan limit is not stored on this Mac. Days are cut in Ho Chi Minh City time. Only tokens, times, titles and folders are read; message text is not kept.${(L.unpriced||[]).length?" No price for: "+E(L.unpriced.join(", "))+".":""}</p>`;
   return h+`</div>`;
+}
+// 🏠 Room (desk/room/room.js): loaded the first time the view opens; the module keeps its own scene.
+function roomMount(){
+  const host=document.getElementById("roomView");
+  if(!host)return;
+  import("/room/room.js").then(m=>{window.DeskRoom=m;m.mount(host)}).catch(e=>{host.innerHTML='<p class="note">The room could not load: '+String(e&&e.message||e).replace(/[<>&]/g,"")+'</p>'});
 }
 function usageView(){
   const d=S.usage, L=S.layout||{}, q=S.uq||"14";

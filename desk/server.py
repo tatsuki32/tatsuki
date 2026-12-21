@@ -112,6 +112,7 @@ import mail_replied  # Replies: mail you answered in Gmail closes by itself (des
 import people  # People: business cards, Facebook, Instagram and friends in one list, the "People DB" sheet (desk/people.py)
 import deadlines  # deadlines found in mail -> the "Deadlines" Google calendar, one mail to his own inbox (desk/deadlines.py)
 import lifelog
+import room_data  # 🏠 Room: money and spending for the 3D room (desk/room_data.py, read only)
 import utilities
 import posts
 import post_ideas  # Tafer ideas: the list of post ideas in Post Studio (desk/post_ideas.py)
@@ -385,6 +386,26 @@ def upsert(col, doc_id, rec, merge):
             items.append({**rec, "id": doc_id})
         save(col, items)
         return next(x for x in items if x["id"] == doc_id)
+
+
+def room_complete(task_id):
+    """🏠 Room: marks one task done and writes its "done" win (the same record the Tasks screen writes).
+    Only the status, updatedAt and the win change. A task already done is left as it is."""
+    task = next((x for x in load("tasks") if x.get("id") == task_id), None)
+    if not task or task.get("deleted"):
+        return 404, {"error": "no such task"}
+    if task.get("status") == "done":
+        return 200, task
+    now = int(time.time() * 1000)
+    done = upsert("tasks", task_id, {"status": "done", "updatedAt": now}, merge=True)
+    win_id = "task-" + task_id
+    if not any(w.get("id") == win_id for w in load("wins")):
+        hcmc_day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 7 * 3600))  # the date in Ho Chi Minh City
+        upsert("wins", win_id, {
+            "kind": "task", "title": str(task.get("title") or "Task"), "sub": "", "date": hcmc_day,
+            "at": now, "ref": task_id, "createdAt": now, "updatedAt": now, "deleted": False,
+        }, merge=False)
+    return 200, done
 
 
 def book_relang(book_id, lang):
@@ -1425,6 +1446,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, igfans.cleanup(parse_qs(urlsplit(self.path).query).get("account", [""])[0]))
         if path == "/api/igfans/status":
             return self.send(200, igfans.status(parse_qs(urlsplit(self.path).query).get("account", [""])[0]))
+        if path == "/api/room":  # 🏠 Room numbers for one period (week, month, prevmonth); read only
+            period = parse_qs(urlsplit(self.path).query).get("period", ["month"])[0]
+            try:
+                return self.send(200, room_data.view(period, load=load))
+            except ValueError:
+                return self.send(400, {"error": "bad period"})
+        if path == "/room/room.js":  # 🏠 Room: the 3D room view (desk/room/room.js, three.js from desk/vendor)
+            with open(os.path.join(ROOT, "room", "room.js"), encoding="utf-8") as f:
+                return self.send(200, f.read(), "text/javascript; charset=utf-8")
         if path == "/igfans/core.js":  # the analysis itself, shared with a page outside the Desk later
             with open(igfans.CORE, encoding="utf-8") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
@@ -1790,6 +1820,9 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, json.JSONDecodeError):
                 return self.send(400, {"error": "bad json"})
             return self.send(*instagram_dm.send(str(rec.get("task") or ""), rec.get("text")))
+        if method == "POST" and re.fullmatch(r"/api/room/tasks/[A-Za-z0-9_-]{4,64}/done", urlsplit(self.path).path):
+            # 🏠 Room: the one write the room makes. It marks one task done and writes its "done" win, as the Tasks screen does.
+            return self.send(*room_complete(urlsplit(self.path).path.split("/")[4]))
         col, doc_id = self.route()
         try:
             rec = self.body()
