@@ -96,6 +96,33 @@ class Outside(Base):
             self.assertNotIn(gone, t)
         self.assertIn("2026-12-21 is fine", t)
 
+    def test_private_key_block(self):
+        def edge(word, kind=""):  # made from pieces, so the commit hook does not take this test for a real key
+            return "-----%s %sPRIVATE %s-----" % (word, kind, "KEY")
+        t = c.scrub("\n".join(["a", edge("BEGIN", "RSA "), "MIIEabc", "xyz", edge("END", "RSA "), "b", edge("BEGIN"), "cut off"]))
+        for gone in ("MIIEabc", "xyz", "cut off"):
+            self.assertNotIn(gone, t)
+        self.assertTrue(t.startswith("a") and "\nb\n" in t)
+
+    def test_nested_env_never_leaves(self):
+        c.new("tool", "Tool")
+        self.write("tool", "main.py", "print(1)")
+        os.makedirs(os.path.join(c.folder("tool"), "backend"))
+        self.write("tool", "backend/.env", "GREETING=bonjour")
+        self.assertNotIn("bonjour", c.material("tool", "code")[0])
+
+    def test_unquoted_secrets_stop_the_review(self):
+        c.new("tool", "Tool")
+        for file, line in (("a.yml", "password: hunter2hunter2"), ("b.sh", "export API_KEY=abcd1234efgh"), (".env", "DB_PASSWORD=correcthorse"), ("c.py", "k = '%s'" % KEY)):
+            self.write("tool", file, line)
+            with mock.patch.object(c, "_post") as post, self.assertRaises(c.Stop):
+                c.review("tool", "code")
+            post.assert_not_called()
+            os.remove(os.path.join(c.folder("tool"), file))
+        self.write("tool", "ok.sh", "API_KEY=$FROM_KEYCHAIN\nTOKEN=${TOKEN_VALUE}\nPASSWORD=<your-password>")
+        self.write("tool", "ok.py", "token = os.environ['TOKEN_VALUE']")
+        self.assertEqual(c.secrets("tool"), [])
+
     def test_answers_and_fallback(self):
         c.new("tool", "Tool")
         self.write("tool", "PLAN.md", "plan")

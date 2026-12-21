@@ -38,6 +38,10 @@ GEMINI = ("gemini-flash-latest", "gemini-flash-lite-latest")
 OPENROUTER = ("z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free")
 SECRET = re.compile(r"sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}"
                     r"|-----BEGIN [A-Z ]*PRIVATE KEY|(?i:(?:password|passwd|secret|api[_-]?key|token)[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"'])")
+# the same without quotes, as in .env, YAML and shell files; $VAR, ${VAR}, <placeholder> and code such as os.environ[...] are not values
+LOOSE = re.compile(r"(?i)(?:password|passwd|secret|api[_-]?key|token)[\w-]*[\"']?\s*[:=]\s*[\"']?(?![$<{]|os\.|process\.)[^\s\"'()\[\]{}<>$,;]{8,}")
+PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S)
+CONFIG = (".yml", ".yaml", ".sh", ".toml", ".json")
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 PHONE = re.compile(r"(?<![\w.])(?:\+\d[\d\s-]{8,16}\d|0\d{1,3}-\d{2,4}-\d{3,4})(?!\w)")
 
@@ -127,12 +131,22 @@ def scrub(text):
     """What may leave this computer: no line with a secret or a private name, no mail address or phone number."""
     words = banned()
     out = []
-    for line in text.splitlines():
-        if SECRET.search(line) or any(w in line for w in words):
+    for line in PEM.sub("[key removed]", text).splitlines():
+        if SECRET.search(line) or LOOSE.search(line) or any(w in line for w in words):
             out.append("[line removed]")
         else:
             out.append(PHONE.sub("[phone]", MAIL.sub("[mail]", line)))
     return "\n".join(out)
+
+
+def secrets(name):
+    """["file:line"] of everything that looks like a key or password. Config files are also read without quotes."""
+    out = []
+    for rel, p in files(name):
+        base = os.path.basename(rel)
+        config = base.startswith(".env") or base.endswith(CONFIG)
+        out += ["%s:%d" % (rel, i) for i, line in enumerate(read(p).splitlines(), 1) if SECRET.search(line) or (config and LOOSE.search(line))]
+    return out
 
 
 def material(name, what):
@@ -141,7 +155,10 @@ def material(name, what):
         return scrub(read(os.path.join(folder(name), "PLAN.md")))[:SEND_MAX], False
     if what != "code":
         raise Stop("Review plan or code.")
-    parts = ["=== %s ===\n%s" % (rel, read(p)) for rel, p in files(name) if not rel.startswith(".env")]
+    bad = secrets(name)
+    if bad:
+        raise Stop("Nothing was sent. Looks like a key or password: " + ", ".join(bad[:5]))
+    parts = ["=== %s ===\n%s" % (rel, read(p)) for rel, p in files(name) if not os.path.basename(rel).startswith(".env")]
     if not parts:
         raise Stop("There is no code to review yet.")
     text = scrub("\n\n".join(parts))
@@ -240,7 +257,7 @@ def check(name):
         rows.append((False, str(e)))
     readme = os.path.join(folder(name), "README.md")
     rows.append((os.path.exists(readme) and bool(read(readme).strip()), "README.md says how to use it"))
-    bad = ["%s:%d" % (rel, i) for rel, p in files(name) for i, line in enumerate(read(p).splitlines(), 1) if SECRET.search(line)]
+    bad = secrets(name)
     rows.append((not bad, "No keys or passwords in the files" if not bad else "Looks like a key or password: " + ", ".join(bad[:5])))
     cmd = meta.get("test")
     if not (isinstance(cmd, list) and cmd and all(isinstance(x, str) for x in cmd)):
@@ -292,7 +309,7 @@ def heard(sid=None):
     code, got = transcribe_desk.text(rows[0]["id"])
     if code != 200:
         raise Stop(got.get("error") or "No text for this recording.")
-    text = "\n".join(x for x in got["text"].splitlines() if not SECRET.search(x))
+    text = "\n".join(x for x in PEM.sub("", got["text"]).splitlines() if not SECRET.search(x) and not LOOSE.search(x))
     r = claude_max.run({"model": "claude-sonnet-5-5", "max_tokens": 4000, "system": HEARD,
                         "messages": [{"role": "user", "content": "<transcript>\n%s\n</transcript>" % text[:150_000]}],
                         "output_config": {"format": {"type": "json_schema", "schema": IDEAS}}}, timeout=300)
