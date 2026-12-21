@@ -97,10 +97,10 @@ class Outside(Base):
         self.assertIn("2026-12-21 is fine", t)
 
     def test_private_key_block(self):
-        def edge(word, kind=""):  # made from pieces, so the commit hook does not take this test for a real key
-            return "-----%s %sPRIVATE %s-----" % (word, kind, "KEY")
-        t = c.scrub("\n".join(["a", edge("BEGIN", "RSA "), "MIIEabc", "xyz", edge("END", "RSA "), "b", edge("BEGIN"), "cut off"]))
-        for gone in ("MIIEabc", "xyz", "cut off"):
+        def edge(word, kind="", tail=""):  # made from pieces, so the commit hook does not take this test for a real key
+            return "-----%s %sPRIVATE %s%s-----" % (word, kind, "KEY", tail)
+        t = c.scrub("\n".join(["a", edge("BEGIN", "RSA "), "MIIEabc", "xyz", edge("END", "RSA "), "b", edge("BEGIN", "PGP ", " BLOCK"), "pgpbody", edge("END", "PGP ", " BLOCK"), edge("BEGIN"), "cut off"]))
+        for gone in ("MIIEabc", "xyz", "pgpbody", "cut off"):
             self.assertNotIn(gone, t)
         self.assertTrue(t.startswith("a") and "\nb\n" in t)
 
@@ -113,7 +113,8 @@ class Outside(Base):
 
     def test_unquoted_secrets_stop_the_review(self):
         c.new("tool", "Tool")
-        for file, line in (("a.yml", "password: hunter2hunter2"), ("b.sh", "export API_KEY=abcd1234efgh"), (".env", "DB_PASSWORD=correcthorse"), ("c.py", "k = '%s'" % KEY)):
+        for file, line in (("a.yml", "password: hunter2hunter2"), ("b.sh", "export API_KEY=abcd1234efgh"), (".env", "DB_PASSWORD=correcthorse"),
+                           ("d.yml", "password: $a,b;c(d)efgh"), (".env", "SECRET=${A}tail-of-it"), (".env", "PASSWORD='ab, cd; ef gh'"), ("e.toml", "token = <x>realvalue"), ("c.py", "k = '%s'" % KEY)):
             self.write("tool", file, line)
             with mock.patch.object(c, "_post") as post, self.assertRaises(c.Stop):
                 c.review("tool", "code")
@@ -122,6 +123,14 @@ class Outside(Base):
         self.write("tool", "ok.sh", "API_KEY=$FROM_KEYCHAIN\nTOKEN=${TOKEN_VALUE}\nPASSWORD=<your-password>")
         self.write("tool", "ok.py", "token = os.environ['TOKEN_VALUE']")
         self.assertEqual(c.secrets("tool"), [])
+        self.assertIn("os.environ", c.material("tool", "code")[0])  # ordinary code still reaches the reviewer
+
+    def test_key_in_the_plan_sends_nothing(self):
+        c.new("tool", "Tool")
+        self.write("tool", "PLAN.md", "use " + KEY)
+        with mock.patch.object(c, "_post") as post, self.assertRaises(c.Stop):
+            c.review("tool", "plan")
+        post.assert_not_called()
 
     def test_answers_and_fallback(self):
         c.new("tool", "Tool")

@@ -37,10 +37,11 @@ TIMEOUT = 120
 GEMINI = ("gemini-flash-latest", "gemini-flash-lite-latest")
 OPENROUTER = ("z-ai/glm-5.3:free", "nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free")
 SECRET = re.compile(r"sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16}"
-                    r"|-----BEGIN [A-Z ]*PRIVATE KEY|(?i:(?:password|passwd|secret|api[_-]?key|token)[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"'])")
-# the same without quotes, as in .env, YAML and shell files; $VAR, ${VAR}, <placeholder> and code such as os.environ[...] are not values
-LOOSE = re.compile(r"(?i)(?:password|passwd|secret|api[_-]?key|token)[\w-]*[\"']?\s*[:=]\s*[\"']?(?![$<{]|os\.|process\.)[^\s\"'()\[\]{}<>$,;]{8,}")
-PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S)
+                    r"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY|(?i:(?:password|passwd|secret|api[_-]?key|token)[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"'])")
+# the same in settings files and plain text, where values have no quotes: the whole rest of the line is the value
+LOOSE = re.compile(r"(?i)(?:password|passwd|passphrase|secret|api[_-]?key|token)[\w-]*[\"']?\s*[:=]\s*(.+)$")
+REFERENCE = re.compile(r"\$\w+|\$\{[^{}]+\}|\$\([^()]*\)|<[^<>]+>")  # only a value that is nothing but one of these is not a secret
+PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)", re.S)
 CONFIG = (".yml", ".yaml", ".sh", ".toml", ".json")
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 PHONE = re.compile(r"(?<![\w.])(?:\+\d[\d\s-]{8,16}\d|0\d{1,3}-\d{2,4}-\d{3,4})(?!\w)")
@@ -127,12 +128,26 @@ def banned():
         return []
 
 
-def scrub(text):
+def is_config(rel):
+    base = os.path.basename(rel)
+    return base.startswith(".env") or base.endswith(CONFIG)
+
+
+def is_secret(line, loose):
+    """loose: also values without quotes. For settings files and plain text; in program code it would hit every `token = ...`."""
+    if SECRET.search(line):
+        return True
+    m = LOOSE.search(line) if loose else None
+    value = m.group(1).strip().strip("\"',;").strip() if m else ""
+    return len(value) >= 8 and not REFERENCE.fullmatch(value)
+
+
+def scrub(text, loose=True):
     """What may leave this computer: no line with a secret or a private name, no mail address or phone number."""
     words = banned()
     out = []
     for line in PEM.sub("[key removed]", text).splitlines():
-        if SECRET.search(line) or LOOSE.search(line) or any(w in line for w in words):
+        if is_secret(line, loose) or any(w in line for w in words):
             out.append("[line removed]")
         else:
             out.append(PHONE.sub("[phone]", MAIL.sub("[mail]", line)))
@@ -143,25 +158,26 @@ def secrets(name):
     """["file:line"] of everything that looks like a key or password. Config files are also read without quotes."""
     out = []
     for rel, p in files(name):
-        base = os.path.basename(rel)
-        config = base.startswith(".env") or base.endswith(CONFIG)
-        out += ["%s:%d" % (rel, i) for i, line in enumerate(read(p).splitlines(), 1) if SECRET.search(line) or (config and LOOSE.search(line))]
+        out += ["%s:%d" % (rel, i) for i, line in enumerate(read(p).splitlines(), 1) if is_secret(line, is_config(rel))]
     return out
 
 
 def material(name, what):
     if what == "plan":
         plan_hash(name)
-        return scrub(read(os.path.join(folder(name), "PLAN.md")))[:SEND_MAX], False
+        plan = read(os.path.join(folder(name), "PLAN.md"))
+        if SECRET.search(plan):
+            raise Stop("Nothing was sent. PLAN.md looks like it has a key or password in it.")
+        return scrub(plan)[:SEND_MAX], False
     if what != "code":
         raise Stop("Review plan or code.")
     bad = secrets(name)
     if bad:
         raise Stop("Nothing was sent. Looks like a key or password: " + ", ".join(bad[:5]))
-    parts = ["=== %s ===\n%s" % (rel, read(p)) for rel, p in files(name) if not os.path.basename(rel).startswith(".env")]
+    parts = ["=== %s ===\n%s" % (rel, scrub(read(p), is_config(rel))) for rel, p in files(name) if not os.path.basename(rel).startswith(".env")]
     if not parts:
         raise Stop("There is no code to review yet.")
-    text = scrub("\n\n".join(parts))
+    text = "\n\n".join(parts)
     return text[:SEND_MAX], len(text) > SEND_MAX
 
 
@@ -309,7 +325,7 @@ def heard(sid=None):
     code, got = transcribe_desk.text(rows[0]["id"])
     if code != 200:
         raise Stop(got.get("error") or "No text for this recording.")
-    text = "\n".join(x for x in PEM.sub("", got["text"]).splitlines() if not SECRET.search(x) and not LOOSE.search(x))
+    text = "\n".join(x for x in PEM.sub("", got["text"]).splitlines() if not is_secret(x, True))
     r = claude_max.run({"model": "claude-sonnet-5-5", "max_tokens": 4000, "system": HEARD,
                         "messages": [{"role": "user", "content": "<transcript>\n%s\n</transcript>" % text[:150_000]}],
                         "output_config": {"format": {"type": "json_schema", "schema": IDEAS}}}, timeout=300)
