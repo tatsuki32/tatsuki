@@ -13297,6 +13297,7 @@ const CC=[
   {id:"sync",e:"🔄",name:"Update the plan",cmd:"/sync",hint:"Write decisions into the files",ask:"What changed",ph:"e.g. Log habits all at once in the morning",kw:"ほうしん sync"},
   {id:"knowledge",e:"📚",name:"Read knowledge",cmd:"/knowledge",hint:"Pull what you need from saved knowledge",ask:"Topic (leave blank for the list)",ph:"e.g. artifact",kw:"ちしき knowledge"},
   {id:"feature",e:"🛠️",name:"Add a feature to Desk",cmd:"/desk-feature",hint:"Questions → requirements → implementation",ask:"What you want",ph:"e.g. A weekly review page",draft:"desk-ai-draft",wrap:deskArg,kw:"きのう ついか feature desk"},
+  {id:"champon",e:"🍜",name:"Talk and build",cmd:"/champon",hint:"Say what you want. A small team plans it, waits for your OK, then builds and tests it",mac:true,ask:"What do you want to make?",ph:"e.g. A page that lists my client meetings. Or: heard (reads your newest recording)",kw:"ちゃんぽん つくる はなす 録音 champon build agents AI チーム"},
   {id:"newtool",e:"🧰",name:"Make a tool",cmd:"/newtool",hint:"Create a guide and code template and list it in Life OS",ask:"Tool name and what it should do",ph:"e.g. Receipt box: group receipts by month",note:"This goes into a public repository, so do not write real names or project names.",kw:"つーる つくる こうぼう 工房 newtool tool"},
 ];
 const ccText=(c,arg)=>{arg=(arg??c.arg??"").trim();const a=arg&&c.wrap?c.wrap(arg):arg;return a?c.cmd+(a.startsWith("\n")?"":" ")+a:c.cmd};
