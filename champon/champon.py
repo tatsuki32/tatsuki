@@ -40,7 +40,7 @@ SECRET = re.compile(r"sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-
                     r"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY|(?i:(?:password|passwd|secret|api[_-]?key|token)[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"'])")
 # the same in settings files and plain text, where values have no quotes: the whole rest of the line is the value
 LOOSE = re.compile(r"(?i)(?:password|passwd|passphrase|secret|api[_-]?key|token)[\w-]*[\"']?\s*[:=]\s*(.+)$")
-REFERENCE = re.compile(r"\$\w+|\$\{\w+\}|\$\(security [^()]*\)|<[^<>]+>")  # only a value that is nothing but one of these is not a secret
+REFERENCE = re.compile(r"\$\w+|\$\{\w+\}|\$\(security find-generic-password(?: -[sa] [\w.@-]+| -w)+\)|<[^<>]+>")  # only a value that is nothing but one of these is not a secret
 PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)", re.S)
 CONFIG = (".yml", ".yaml", ".sh", ".toml", ".json")
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")

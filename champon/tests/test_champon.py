@@ -115,7 +115,8 @@ class Outside(Base):
         c.new("tool", "Tool")
         for file, line in (("a.yml", "password: hunter2hunter2"), ("b.sh", "export API_KEY=abcd1234efgh"), (".env", "DB_PASSWORD=correcthorse"),
                            ("d.yml", "password: $a,b;c(d)efgh"), (".env", "SECRET=${A}tail-of-it"), (".env", "PASSWORD='ab, cd; ef gh'"), ("e.toml", "token = <x>realvalue"),
-                           ("f.sh", "TOKEN=${TOKEN:-literal-value}"), ("g.sh", "TOKEN=$(echo literal-value)"), ("c.py", "k = '%s'" % KEY)):
+                           ("f.sh", "TOKEN=${TOKEN:-literal-value}"), ("g.sh", "TOKEN=$(echo literal-value)"),
+                           ("h.sh", "TOKEN=$(security find-generic-password -s x -w || echo literal-value)"), ("i.sh", "TOKEN=$(security x; echo literal-value)"), ("c.py", "k = '%s'" % KEY)):
             self.write("tool", file, line)
             with mock.patch.object(c, "_post") as post, self.assertRaises(c.Stop):
                 c.review("tool", "code")
