@@ -114,16 +114,29 @@ class Outside(Base):
     def test_unquoted_secrets_stop_the_review(self):
         c.new("tool", "Tool")
         for file, line in (("a.yml", "password: hunter2hunter2"), ("b.sh", "export API_KEY=abcd1234efgh"), (".env", "DB_PASSWORD=correcthorse"),
-                           ("d.yml", "password: $a,b;c(d)efgh"), (".env", "SECRET=${A}tail-of-it"), (".env", "PASSWORD='ab, cd; ef gh'"), ("e.toml", "token = <x>realvalue"), ("c.py", "k = '%s'" % KEY)):
+                           ("d.yml", "password: $a,b;c(d)efgh"), (".env", "SECRET=${A}tail-of-it"), (".env", "PASSWORD='ab, cd; ef gh'"), ("e.toml", "token = <x>realvalue"),
+                           ("f.sh", "TOKEN=${TOKEN:-literal-value}"), ("g.sh", "TOKEN=$(echo literal-value)"), ("c.py", "k = '%s'" % KEY)):
             self.write("tool", file, line)
             with mock.patch.object(c, "_post") as post, self.assertRaises(c.Stop):
                 c.review("tool", "code")
             post.assert_not_called()
             os.remove(os.path.join(c.folder("tool"), file))
-        self.write("tool", "ok.sh", "API_KEY=$FROM_KEYCHAIN\nTOKEN=${TOKEN_VALUE}\nPASSWORD=<your-password>")
+        self.write("tool", "ok.sh", "API_KEY=$FROM_KEYCHAIN\nTOKEN=${TOKEN_VALUE}\nSECRET=$(security find-generic-password -s x -w)\nPASSWORD=<your-password>")
         self.write("tool", "ok.py", "token = os.environ['TOKEN_VALUE']")
         self.assertEqual(c.secrets("tool"), [])
         self.assertIn("os.environ", c.material("tool", "code")[0])  # ordinary code still reaches the reviewer
+
+    def test_readme_password_and_private_file_name(self):
+        c.new("tool", "Tool")
+        self.write("tool", "README.md", "Start it\npassword: hunter2hunter2")
+        self.write("tool", "Himitsu.py", "print(1)")
+        sent = []
+        with mock.patch.object(c, "_post", lambda url, body, headers: sent.append(str(body)) or {}):
+            c.review("tool", "code")
+        self.assertTrue(sent)
+        self.assertIn("Start it", sent[0])
+        for gone in ("hunter2", "Himitsu"):
+            self.assertNotIn(gone, "".join(sent))
 
     def test_key_in_the_plan_sends_nothing(self):
         c.new("tool", "Tool")

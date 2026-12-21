@@ -40,7 +40,7 @@ SECRET = re.compile(r"sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-
                     r"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY|(?i:(?:password|passwd|secret|api[_-]?key|token)[\"']?\s*[:=]\s*[\"'][^\"'\s]{8,}[\"'])")
 # the same in settings files and plain text, where values have no quotes: the whole rest of the line is the value
 LOOSE = re.compile(r"(?i)(?:password|passwd|passphrase|secret|api[_-]?key|token)[\w-]*[\"']?\s*[:=]\s*(.+)$")
-REFERENCE = re.compile(r"\$\w+|\$\{[^{}]+\}|\$\([^()]*\)|<[^<>]+>")  # only a value that is nothing but one of these is not a secret
+REFERENCE = re.compile(r"\$\w+|\$\{\w+\}|\$\(security [^()]*\)|<[^<>]+>")  # only a value that is nothing but one of these is not a secret
 PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\Z)", re.S)
 CONFIG = (".yml", ".yaml", ".sh", ".toml", ".json")
 MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -174,7 +174,8 @@ def material(name, what):
     bad = secrets(name)
     if bad:
         raise Stop("Nothing was sent. Looks like a key or password: " + ", ".join(bad[:5]))
-    parts = ["=== %s ===\n%s" % (rel, scrub(read(p), is_config(rel))) for rel, p in files(name) if not os.path.basename(rel).startswith(".env")]
+    # README and other prose lose such lines here, but do not fail the gate: "password: ask the owner" is not a leak
+    parts = ["%s\n%s" % (scrub("=== %s ===" % rel, False), scrub(read(p), is_config(rel) or rel.endswith(".md"))) for rel, p in files(name) if not os.path.basename(rel).startswith(".env")]
     if not parts:
         raise Stop("There is no code to review yet.")
     text = "\n\n".join(parts)
