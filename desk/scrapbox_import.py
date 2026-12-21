@@ -24,6 +24,7 @@ import subprocess
 import sys
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,10 +70,19 @@ def api(method, path, body=None):
 
 # ---------- reading Scrapbox ----------
 
-def _get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+def _get(url, tries=5):
+    for n in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code != 429 or n == tries - 1:
+                raise
+        except Exception:
+            if n == tries - 1:
+                raise
+        time.sleep(3 * (n + 1))
 
 
 def fetch(project):
@@ -143,9 +153,10 @@ def plan(existing):
             p["skip"] = skip_why(p)
             if p["skip"]:
                 continue
-            new = p["title"]
+            base = re.sub(r"[\x00-\x1f]+", " ", p["title"]).strip()  # a tab in a title is not allowed here
+            new = base
             if new.lower() in taken:
-                new = f"{p['title']}（{proj}）"
+                new = f"{base}（{proj}）"
                 if new.lower() in taken:
                     p["skip"] = "renamed title is taken too"
                     continue

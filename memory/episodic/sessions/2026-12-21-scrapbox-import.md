@@ -1,9 +1,9 @@
 # Scrapbox → Rhizome Box の取り込み口
 
 ## ひとこと
-- いま：gknd の1ページを移した
-- 次：本人が見て OK なら残り8つ
-- 待ち：非公開3つの書き出しファイル
+- いま：公開6つ（1,668ページ）を移した
+- 次：非公開3つを入れる
+- 待ち：Chrome のダウンロード許可
 
 ## やったこと
 - Worker に `/_/api/desk/import`（titles・import・undo）。鍵は IMPORT_KEY。今あるページは変えない、undo は rev 1 だけ。
@@ -13,3 +13,9 @@
 ## 次の一手
 - 公開6つは `fetch` で取れる。非公開3つは Scrapbox の Export Pages の JSON を `desk/data/rhizomebox/scrapbox/` に置く。
 - 全部の書き出しがそろってから `plan` で重なりを見て、tatsuki3284 から順に `run`。
+
+## 2026-12-21 続き
+- 公開6つを `fetch`（途中で切れたので取り直しの処理を足した）→ `run`。tatsuki3284 1,402・rutatsuki 215・jptatsuki 28・kokosei-inc 16・entatsuki 5・gknd 1。改名14件。
+- 題にタブ文字がある1件は空白に直して入れた。
+- 非公開は Chrome（本人のログイン）で読み、JSON で保存。Chrome は同じサイトから2つ目のダウンロードを止めるので、本人の許可が要る。
+- language-labo-tatsuki は書き出し済みだが、ORDER で後ろなので tatsuki3284me・brainforfun のあとに入れる。
