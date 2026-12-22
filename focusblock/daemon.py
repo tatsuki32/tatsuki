@@ -331,7 +331,7 @@ def active_state(now=None):
                 st["webPatterns"] += sch["sitePatterns"]
                 if locked:
                     st["patternsLocked"] += sch["sitePatterns"]
-            else:
+            if not sch.get("siteList") and not sch.get("sitePatterns"):
                 st["webGlobal"] = True
         st["sources"].append({"type": "schedule", "id": sch.get("id"),
                               "name": sch.get("name") or "スケジュール", "end": win[1]})
