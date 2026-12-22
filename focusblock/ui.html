@@ -372,10 +372,20 @@ $("passBtn").onclick = async () => {
   catch (e) { toast(e.message); }
 };
 
+async function askUnlock5(title) {
+  const pws = [];
+  for (let i = 1; i <= 5; i++) {
+    const pw = await askPassword(title + "（" + i + "/5）");
+    if (pw === null) return null;
+    pws.push(pw);
+  }
+  return pws;
+}
+
 $("stopBtn").onclick = async () => {
-  const pw = await askPassword("解除するにはパスワードを入力");
-  if (pw === null) return;
-  try { await api("/api/stop", { password: pw }); toast("解除しました"); refresh(); }
+  const pws = await askUnlock5("解除するにはパスワードを5回入力");
+  if (pws === null) return;
+  try { await api("/api/stop", { passwords: pws }); toast("解除しました"); refresh(); }
   catch (e) { toast(e.message); }
 };
 
@@ -398,9 +408,9 @@ $("addSched").onclick = () => {
 $("saveBtn").onclick = async () => {
   const body = JSON.parse(JSON.stringify(draft));
   if (S.active.active) {
-    const pw = await askPassword("ブロック中の変更にはパスワードが必要です");
-    if (pw === null) return;
-    body.password = pw;
+    const pws = await askUnlock5("ブロック中の変更にはパスワードを5回入力");
+    if (pws === null) return;
+    body.passwords = pws;
   }
   try {
     S = await api("/api/settings", body);

@@ -2370,7 +2370,7 @@ class Handler(BaseHTTPRequestHandler):
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self.send(415, {"error": "json only"})
         # pass: the Mac password typed 3 times only passes through to FocusBlock (PAM check); never saved or logged
-        keys = {"start": ("end", "apps", "web"), "stop": ("password",),
+        keys = {"start": ("end", "apps", "web"), "stop": ("passwords",),
                 "pass": ("passwords",), "passend": ()}[action]
         body = {k: rec.get(k) for k in keys}
         if action == "stop":

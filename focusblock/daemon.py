@@ -128,6 +128,19 @@ def hash_password(pw, salt=None):
     return {"salt": salt, "hash": h}
 
 
+UNLOCK_TRIES = 5  # the unlock password is typed this many times (2026-12-22)
+
+
+def check_unlock(body):
+    """The unlock password typed UNLOCK_TRIES times, all the same and correct."""
+    pws = body.get("passwords")
+    if not isinstance(pws, list) or len(pws) != UNLOCK_TRIES:
+        return False
+    if not all(isinstance(x, str) and x == pws[0] for x in pws):
+        return False
+    return check_password(pws[0])
+
+
 def check_password(pw):
     stored = CFG.get("password")
     if not stored or not isinstance(pw, str):
@@ -1048,8 +1061,8 @@ class Handler(BaseHTTPRequestHandler):
             save_config()
             return 200, public_state()
         if p == "/api/stop":
-            if not check_password(body.get("password")):
-                return 403, {"error": "パスワードが違います"}
+            if not check_unlock(body):
+                return 403, {"error": "パスワードを5回、同じものを正しく入れてください"}
             CFG["session"] = None
             # scope "focus" (from Desk) lifts the session and schedules that use the
             # main lists, and leaves schedules with their own lists running.
@@ -1063,8 +1076,8 @@ class Handler(BaseHTTPRequestHandler):
             log("session stopped with password")
             return 200, public_state()
         if p == "/api/settings":
-            if active_state(now)["active"] and not check_password(body.get("password")):
-                return 403, {"error": "ブロック中の設定変更にはパスワードが必要です"}
+            if active_state(now)["active"] and not check_unlock(body):
+                return 403, {"error": "ブロック中の設定変更にはパスワードを5回入れてください"}
             CFG.update(clean_settings(body))
             save_config()
             return 200, public_state()

@@ -16074,20 +16074,26 @@ function openFbStop(){
   if($("#modal").firstChild) return;
   $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop" role="dialog" aria-modal="true" aria-label="Lift the block">
     <div class="top"><h2>🎯 Lift the block</h2><button class="ibtn" id="xFb" aria-label="Close">✕</button></div>
-    <label class="sub" for="fbPw">Unlock password</label>
-    <input type="password" id="fbPw" autocomplete="off">
+    <label class="sub" for="fbPw">Unlock password, 5 times</label>
+    ${fbPwFields("fbPw")}
     <p class="msg err" id="fbErr" role="alert" style="margin:0"></p>
     <div class="row"><button class="btn primary" id="fbGo">Unlock</button><button class="btn" id="fbNo">Cancel</button></div>
   </div></div>`;
   const inp=$("#fbPw"), close=()=>{$("#modal").innerHTML=""};
   inp.focus();
   $("#fbGo").onclick=async()=>{const b=$("#fbGo");b.disabled=true;
-    try{await fbPost("stop",{password:inp.value});close();toast("Unlocked");render()}
+    try{await fbPost("stop",{passwords:fbPwValues("fbPw")});close();toast("Unlocked");render()}
     catch(e){if($("#fbErr")){$("#fbErr").textContent=e.message;b.disabled=false;inp.select()}}};
   $("#fbNo").onclick=close;$("#xFb").onclick=close;
   $("#scrim").onclick=e=>{if(e.target.id==="scrim")close()};
-  inp.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();if(!$("#fbGo").disabled)$("#fbGo").click()}if(e.key==="Escape")close()};
+  fbPwKeys("fbPw",()=>{if(!$("#fbGo").disabled)$("#fbGo").click()},close);
 }
+// The unlock password is typed 5 times (2026-12-22). Enter moves to the next box, then submits.
+function fbPwFields(id){return Array.from({length:5},(_,i)=>`<input type="password" ${i?`data-pw5="${id}"`:`id="${id}" data-pw5="${id}"`} aria-label="Unlock password ${i+1} of 5" autocomplete="off">`).join("")}
+function fbPwValues(id){return [...document.querySelectorAll(`[data-pw5="${id}"]`)].map(x=>x.value)}
+function fbPwKeys(id,go,close){const all=[...document.querySelectorAll(`[data-pw5="${id}"]`)];
+  all.forEach((el,i)=>el.onkeydown=e=>{if(e.key==="Escape"){close();return}
+    if(e.key==="Enter"&&!e.isComposing){e.preventDefault();if(i<all.length-1)all[i+1].focus();else go()}})}
 async function fbStartNow(){
   const f=S.fb;let end=Date.now()/1000+60*f.min;
   if(f.until){const [h,m]=f.until.split(":").map(Number),d=new Date();d.setHours(h,m,0,0);if(d<=new Date())d.setDate(d.getDate()+1);end=d.getTime()/1000}
@@ -16473,7 +16479,7 @@ function openSfStop(){
     ${sfEmergencyUsed()?`<p class="sub" style="margin:0">The emergency stop for today is used. It comes back tomorrow.</p>`:`<p class="sub" style="margin:0">Once a day you can stop right away for something urgent, like a meeting.</p>`}
     <label class="sub" for="sfWhy">Why are you stopping?</label>
     <textarea id="sfWhy" rows="2" maxlength="300"></textarea>
-    ${blocking?`<label class="sub" for="sfPw">Unlock password (leave empty to keep blocking until ${esc(fmtDue((r.start+sfTotalMs(r))))})</label><input type="password" id="sfPw" autocomplete="off">`:""}
+    ${blocking?`<label class="sub" for="sfPw">Unlock password, 5 times (leave empty to keep blocking until ${esc(fmtDue((r.start+sfTotalMs(r))))})</label>${fbPwFields("sfPw")}`:""}
     <p class="msg err" id="sfErr" role="alert" style="margin:0"></p>
     <div class="row"><button class="btn primary" id="sfStopGo" disabled>Stop</button>${sfEmergencyUsed()?"":`<button class="btn" id="sfEmerg" disabled>Emergency stop now</button>`}<button class="btn" id="sfNo">Keep going</button></div>
   </div></div>`;
@@ -16482,8 +16488,8 @@ function openSfStop(){
   const iv=setInterval(()=>{left--;const w=$("#sfWait");if(!w){clearInterval(iv);return}w.textContent=Math.max(0,left);if(left<=0)clearInterval(iv);ok()},1000);
   const close=()=>{clearInterval(iv);$("#modal").innerHTML=""};
   why.oninput=ok;why.focus();
-  const stop=async(emergency,btn)=>{btn.disabled=true;const pw=$("#sfPw")?.value||"";
-    if(pw){try{await fbPost("stop",{password:pw})}catch(e){$("#sfErr").textContent=e.message;btn.disabled=false;return}}
+  const stop=async(emergency,btn)=>{btn.disabled=true;const pws=$("#sfPw")?fbPwValues("sfPw"):[],pw=pws.some(Boolean);
+    if(pw){try{await fbPost("stop",{passwords:pws})}catch(e){$("#sfErr").textContent=e.message;btn.disabled=false;return}}
     close();await sfFinish(r,"stopped",why.value.trim().slice(0,300),emergency)};
   go.onclick=()=>stop(false,go);
   $("#sfEmerg")&&($("#sfEmerg").onclick=()=>stop(true,$("#sfEmerg")));
