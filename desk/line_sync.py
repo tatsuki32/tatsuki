@@ -2,11 +2,11 @@
 """Turns every unread LINE chat into one Desk reply task by reading the window: LINE's own store is encrypted and stays closed. Never sends.
 
   ~/Applications/TatsukiLineWatch run            # launchd, every 5 minutes: `tick` below, through the program that holds the permissions
-  python3 desk/line_sync.py night                # launchd, 21:00: keeps the Mac awake until 3:30 while it is on mains power
+  python3 desk/line_sync.py night                # launchd, 21:00: keeps the Mac awake until 4:30 while it is on mains power
   ~/Applications/TatsukiLineWatch run recover    # by hand: also the chats dated today or yesterday, already read or not
   python3 desk/line_sync.py status               # what the last check did
 
-One check a day, from 3:00: friends and groups, not open chats or official accounts. It goes by the colours LINE paints: the red number
+One check a day, from 4:00, only while FocusBlock lets LINE open (4:00-7:00, else 15:00-17:00): friends and groups, not open chats or official accounts. It goes by the colours LINE paints: the red number
 on the chat icon says whether anything is unread, a green circle in the list says where, so finding them costs no API call.
 Open one, look at the red again, go on down until it is gone or both tabs have run out. A locked screen or someone at the Mac waits
 for a later tick. Opening a chat marks it read, so its pictures are kept in the queue until Claude has read them, and only then deleted.
@@ -37,8 +37,10 @@ import lifelog  # noqa: E402
 
 HELPER = os.path.expanduser("~/Applications/TatsukiLineWatch")
 MODEL = "claude-sonnet-5-5"
-START_HOUR = 3
-NIGHT = (21 * 60, 3 * 60 + 30)  # minutes of the day, Ho Chi Minh
+START_HOUR = 4
+NIGHT = (21 * 60, 4 * 60 + 30)  # minutes of the day, Ho Chi Minh
+# FocusBlock keeps LINE shut except 4:00-7:00 and 15:00-17:00 (2026-12-22), so the check runs only then
+OPEN = ((4 * 60, 7 * 60), (15 * 60, 17 * 60))
 MIN_IDLE = 60  # seconds nobody has touched the Mac before a check starts
 MAX_CHATS = 20  # one check
 LIST_PAGES = 8  # pinned chats fill the top of the list, so unread ones can sit far down
@@ -103,13 +105,19 @@ def now_local(now=None):
 
 
 def period(now=None):
-    """The day a check belongs to: it starts at 3:00, so 2:00 is still yesterday's."""
+    """The day a check belongs to: it starts at 4:00, so 3:00 is still yesterday's."""
     t = now_local(now)
     return (t.fromtimestamp(t.timestamp() - START_HOUR * 3600, paths.HCMC)).strftime("%Y-%m-%d")
 
 
 def today(now=None):
     return now_local(now).strftime("%Y-%m-%d")
+
+
+def in_open(now=None):
+    t = now_local(now)
+    m = t.hour * 60 + t.minute
+    return any(a <= m < b for a, b in OPEN)
 
 
 def in_night(now=None):
@@ -595,6 +603,8 @@ def _tick(now, key):
         return "done"
     try:
         if state.get("doneFor") != this:
+            if not in_open(now):
+                return "closed"  # LINE is blocked now; the check waits for 4:00-7:00 or 15:00-17:00
             s = hand("status")
             if not s.get("screen") or not s.get("access"):
                 set_status(problem="Checking LINE needs Screen Recording and Accessibility permissions")

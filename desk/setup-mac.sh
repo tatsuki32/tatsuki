@@ -8,8 +8,8 @@
 #   com.tatsuki.desk.backup  every 15 minutes, desk/data goes to its private repository (backup_data.py)
 #   com.tatsuki.desk.wise    every morning and at login, Wise activity comes to desk/data/wise (wise_sync.py, read only)
 #   com.tatsuki.desk.screentime  every hour, Screen Time totals come to desk/data/screentime (screentime_sync.py, read only)
-#   com.tatsuki.desk.line        every 5 minutes, once a day from 3:00: unread LINE chats become reply tasks (line_sync.py, never sends)
-#   com.tatsuki.desk.linenight   21:00 to 3:30, on mains power only: keeps the Mac awake so the 3:00 check finds it unlocked
+#   com.tatsuki.desk.line        every 5 minutes, once a day from 4:00 (4-7, else 15-17): unread LINE chats become reply tasks (line_sync.py, never sends)
+#   com.tatsuki.desk.linenight   21:00 to 4:30, on mains power only: keeps the Mac awake so the 4:00 check finds it unlocked
 #   com.tatsuki.desk.webhistory  every hour, Chrome history comes to desk/data/webhistory (chrome_web_sync.py, read only)
 #   com.tatsuki.desk.cleanmic    at login: your voice cleaned for calls, as a virtual mic (cleanmic-setup.sh, desk/app/cleanmic.swift)
 #   com.tatsuki.desk.menubar     at login: the next event and task in the menu bar, minutes left (menubar-setup.sh, desk/app/menubar.swift)
