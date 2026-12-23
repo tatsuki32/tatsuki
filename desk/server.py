@@ -79,6 +79,7 @@ import glance  # Glance: the day's focus in numbers (camera + screen sessions, a
 import checkin
 import tg_notify
 import study_notify
+import tz_follow  # the daily Replies calendar events move to local time when the Mac changes country
 import gcal_ics
 import event_alarm
 import pc_monitor
@@ -2527,6 +2528,7 @@ if __name__ == "__main__":
             print("once failed:", e, flush=True)
         threading.Thread(target=notify.watch, daemon=True).start()
         threading.Thread(target=campus.watch, daemon=True).start()  # Campus Letter: the welcome and day-2 letters on tany.im stay current
+        threading.Thread(target=tz_follow.watch, daemon=True).start()
         threading.Thread(target=study_notify.watch, daemon=True).start()  # Study Focus: a notification at each break and focus
         threading.Thread(target=music.watch, daemon=True).start()  # Study Focus: one song of the day from the next country
         threading.Thread(target=team.watch, daemon=True).start()  # Agents: the watchman every hour, a brief before a client meeting
