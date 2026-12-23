@@ -46,6 +46,7 @@ def is_reply(t):
 
 def last_slot(now=None):
     """The latest opening time (epoch seconds) at or before `now`, on the Mac's local clock."""
+    time.tzset()  # the Mac may be in another country now; 5:00 means 5:00 there
     dt = datetime.fromtimestamp(now if now is not None else time.time())
     for day in (0, 1):
         base = (dt - timedelta(days=day)).replace(minute=0, second=0, microsecond=0)
@@ -57,6 +58,7 @@ def last_slot(now=None):
 
 
 def next_slot(now=None):
+    time.tzset()
     dt = datetime.fromtimestamp(now if now is not None else time.time())
     for day in (0, 1):
         base = (dt + timedelta(days=day)).replace(minute=0, second=0, microsecond=0)

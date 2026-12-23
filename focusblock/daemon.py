@@ -549,11 +549,23 @@ def installed_apps():
 
 # ---------------------------------------------------------------- enforcement loop
 
+_TZ_AT = [0.0]
+
+
+def follow_tz():
+    """Re-read the Mac's time zone (at most every 30 s). The Mac sets it from its location, so in
+    another country 4:00-7:00 means 4:00-7:00 there. Python keeps the old zone until tzset()."""
+    if time.monotonic() - _TZ_AT[0] >= 30:
+        _TZ_AT[0] = time.monotonic()
+        time.tzset()
+
+
 def enforcer():
     proxy_on = False
     last_check = 0
     while True:
         try:
+            follow_tz()
             with LOCK:
                 st = active_state()
                 apps_cfg = dict(CFG["apps"])
@@ -780,6 +792,7 @@ async def front_watch():
     while True:
         await asyncio.sleep(5)
         try:
+            follow_tz()
             ration_tick()
         except Exception as e:
             log("ration tick error:", repr(e))
