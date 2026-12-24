@@ -164,6 +164,17 @@ final class Whisper {
 
     func stop() { proc?.terminate(); proc = nil }
 
+    /// The process ids listening on 127.0.0.1:port.
+    func listeners() -> Set<Int32> {
+        let q = Process(); let out = Pipe()
+        q.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        q.arguments = ["-nP", "-t", "-iTCP@127.0.0.1:\(port)", "-sTCP:LISTEN"]
+        q.standardOutput = out; q.standardError = FileHandle.nullDevice
+        guard (try? q.run()) != nil else { return [] }
+        let d = out.fileHandleForReading.readDataToEndOfFile(); q.waitUntilExit()
+        return Set(String(decoding: d, as: UTF8.self).split(separator: "\n").compactMap { Int32($0) })
+    }
+
     /// Waits until the server answers (model loaded), up to `limit` seconds. Call off the main thread.
     func waitReady(limit: TimeInterval = 40) -> Bool {
         let end = Date().addingTimeInterval(limit)
@@ -171,6 +182,15 @@ final class Whisper {
             // only our own child, still running, answering on its secret path
             guard let p = proc, p.isRunning, port > 0 else { ready = false; return false }
             if ready { return true }
+            // nothing is sent (not even the secret path) until the only listener on the port is our own child:
+            // another program that grabbed the port first would otherwise get the audio and choose what is typed
+            let owners = listeners()
+            if owners.isEmpty { Thread.sleep(forTimeInterval: 0.3); continue }  // still loading the model
+            if owners != [p.processIdentifier] {
+                log("error: another program listens on the speech engine's port; starting over on a new one")
+                p.terminate(); proc = nil; ready = false
+                return false
+            }
             var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(secret)/")!); req.timeoutInterval = 1
             let sem = DispatchSemaphore(value: 0); var ok = false
             URLSession.shared.dataTask(with: req) { _, r, _ in ok = (r as? HTTPURLResponse)?.statusCode == 200; sem.signal() }.resume()
