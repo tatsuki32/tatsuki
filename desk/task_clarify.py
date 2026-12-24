@@ -29,7 +29,7 @@ ASK_KINDS = ("teach", "together", "help")
 def when(t):
     if t.get("planDate"):
         return t["planDate"]
-    if t.get("due") is not None:
+    if isinstance(t.get("due"), (int, float)):
         return datetime.fromtimestamp(t["due"] / 1000, HCM).date().isoformat()
     return None
 
