@@ -1265,6 +1265,7 @@ body.cpfocus .cp{grid-template-columns:minmax(0,1fr)}
 .glstat{padding:var(--s3);display:grid;gap:var(--s1);min-width:0}
 .glstat b{font-size:var(--t4);font-weight:700;font-variant-numeric:tabular-nums}
 .glnote{margin:0}
+.gndays{display:flex;flex-wrap:wrap;gap:var(--s1)}.gndays .btn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 .gltl{position:relative;height:96px;background:var(--surface-2);border-radius:var(--r-s);overflow:hidden}
 .gltlh{position:absolute;bottom:0;top:0;display:flex;flex-direction:column-reverse;padding:0 1px}
 .gltlh i{display:block;width:100%}
@@ -11622,13 +11623,13 @@ async function glLoad(force){
   if(!LOCALAPI||S.glBusy||(!force&&S.gl&&Date.now()-(S.glAt||0)<30000))return;
   S.glBusy=true;S.glAt=Date.now();
   const key=v=>JSON.stringify({...(v||{}),now:0,clock:"",next:0});
-  try{const v=await api("GET","/api/glance"),same=key(v)===key(S.gl);S.gl=v;S.glErr=false;S.glBusy=false;
+  try{const v=await api("GET","/api/glance"),same=key(v)===key(S.gl);S.gl=v;if(v.nudge)S.glNudge=v.nudge;S.glErr=false;S.glBusy=false;
     const typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest(".glset input,.glset select");
     if(!same&&!typing&&viewId()==="glance")render();glHomeFill()}
   catch(e){const was=S.glErr;S.glErr=true;S.glBusy=false;if(!was&&viewId()==="glance")render()}
 }
 async function glSend(method,path,body,done){
-  try{const v=await api(method,path,body);if(v&&v.settings){S.gl=v;S.glAt=Date.now()}if(done)toast(done);render();return v}
+  try{const v=await api(method,path,body);if(v&&v.settings){S.gl=v;S.glAt=Date.now();if(v.nudge)S.glNudge=v.nudge}if(done)toast(done);render();return v}
   catch(e){toast("Could not save");glLoad(true)}
 }
 /* Set up, Check again and Take one now wait for the Mac (a system prompt, or the camera): one at a time, with a word on the card. */
@@ -11756,10 +11757,48 @@ function glApps(d){
   const all=v.apps.length?`<div class="strows">${v.apps.map(a=>`<div class="strow"><span class="uname">${esc(a.name||a.key)} <span class="sub">${a.key.startsWith("site:")?"site":"app"}${a.by==="claude"?" · Claude's guess":""}</span></span><span class="n">${sel(a.key,a.c,a.name||a.key)}</span></div>`).join("")}</div>`:`<p class="due">Nothing sorted yet.</p>`;
   return `<p class="sub glnote">Work, Not work or Either decides what counts as moving away from work. Claude guesses from the name only; what you choose stays.</p>`+un+mpanel("All apps and sites","",all);
 }
+/* Screen Nudge (desk/screen_nudge.py, desk/app/nudge.swift): a Not-work app or site in front too long turns the
+   screen gray, then a dark frame and a bar, then a dim. The app on the Mac does it; the page only sets and shows. */
+const GNDAYS=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+function glNudgeSet(){
+  const n=S.glNudge;if(!n)return "";
+  const s=n.settings,t=n.today;
+  const state=!n.installed?`Not set up yet.`:!n.running?`Set up, but not running right now.`:
+    `Running. Today the screen went gray ${t.runs} time${t.runs===1?"":"s"}${t.grayS?` (${Math.round(t.grayS/60)} min gray)`:""}${t.top.length?`, mostly ${t.top.map(x=>esc(x[0])).join(", ")}`:""}.`;
+  const go=!n.installed||!n.running?`<button class="btn primary" data-glnudge="setup">${n.installed?"Start again":"Set up"}</button>`:"";
+  const num=(key,label,v,min,max)=>`<label>${label}<input type="number" min="${min}" max="${max}" step="1" data-gnnum="${key}" value="${esc(v)}"></label>`;
+  return mpanel("Screen nudge","Changes save right away",
+    `<p class="due">${state}</p>${n.grayOK===false?`<p class="due">macOS did not let the app switch the gray filter. The frame and bar still work.</p>`:""}`+
+    `<div class="nsgo">${go}<button class="btn" data-glnudge="test">Try it (15 s)</button></div>`+
+    `<div class="mchecks"><label class="mcheck"><input type="checkbox" data-gnon ${s.on?"checked":""}><span>On</span></label></div>`+
+    `<p class="ntgrp">Days</p><div class="gndays">${GNDAYS.map((l,i)=>`<button class="btn" data-gnday="${i}" aria-pressed="${s.days.includes(i)}">${l}</button>`).join("")}</div>`+
+    `<p class="ntgrp">When (Mac clock)</p><div class="mform nttimes"><label>From<input type="time" data-gntime="from" value="${ntHM(Math.min(s.from,1439))}"></label><label>To<input type="time" data-gntime="to" value="${ntHM(Math.min(s.to,1439))}"></label></div>`+
+    `<p class="ntgrp">Minutes on Not work before…</p><div class="mform nttimes">${num(0,"Gray",s.steps[0],1,120)}${num(1,"Frame and bar",s.steps[1],1,120)}${num(2,"Dim",s.steps[2],1,120)}</div>`+
+    `<p class="ntgrp">Break button on the bar</p><div class="mform nttimes">${num("escapeMin","Minutes",s.escapeMin,1,60)}${num("escapePerHour","Times an hour",s.escapePerHour,0,6)}</div>`+
+    `<p class="sub">Counts as Not work: what is set to Not work under Apps, plus YouTube, TikTok, Instagram, Facebook, X, Threads, Reddit and other video sites. Set one to Work under Apps to leave it out. The color comes back about 2 seconds after you switch to something else.</p>`);
+}
+async function gnSave(change){
+  const s={...S.glNudge.settings,...change};
+  await glSend("PUT","/api/glance/nudge",s,"Saved");
+}
+function wireGlNudge(){
+  const each=(q,fn)=>document.querySelectorAll(q).forEach(fn);
+  if(!S.glNudge)return;
+  each("[data-glnudge]",b=>b.onclick=async()=>{
+    const what=b.dataset.glnudge;b.disabled=true;
+    if(what==="setup")toast("Setting it up. This can take a minute");
+    await glSend("POST","/api/glance/nudge"+what,{},what==="test"?"Watch the screen for 15 seconds":"Screen nudge is running");b.disabled=false});
+  each("[data-gnon]",c=>c.onchange=()=>gnSave({on:c.checked}));
+  each("[data-gnday]",b=>b.onclick=()=>{const i=+b.dataset.gnday,d=new Set(S.glNudge.settings.days);d.has(i)?d.delete(i):d.add(i);gnSave({days:[...d].sort()})});
+  each("[data-gntime]",c=>c.onchange=()=>{const [h,m]=c.value.split(":").map(Number);if(!isNaN(h))gnSave({[c.dataset.gntime]:h*60+(m||0)})});
+  each("[data-gnnum]",c=>c.onchange=()=>{const k=c.dataset.gnnum,v=Math.round(+c.value);
+    if(/^\d$/.test(k)){const st=[...S.glNudge.settings.steps];st[+k]=v;if(!(st[0]<st[1]&&st[1]<st[2])){toast("Each step needs more minutes than the one before");render();return}gnSave({steps:st})}
+    else gnSave({[k]:v})});
+}
 function glVideoSet(d){
   const s=d.settings,chk=(key,label,on)=>`<label class="mcheck"><input type="checkbox" data-glflag="${key}" ${on?"checked":""}><span>${label}</span></label>`;
   const time=(key,label,v)=>`<label>${label}<input type="time" data-gltime="${key}" value="${ntHM(Math.min(v,1439))}"></label>`;
-  return mpanel("Video mode","Changes save right away",
+  return glNudgeSet()+mpanel("Video mode","Changes save right away",
     `<p class="ntgrp">When (Mac clock)</p><div class="mform nttimes">${time("vfrom","From",s.vfrom)}${time("vto","To",s.vto)}</div>`+
     `<div class="mchecks">${chk("weekends","Weekends too",s.weekends)}${chk("rate","Ask \"How focused were you? 1–5\" once an hour",s.rate)}${chk("nudge","Nudges after 3 minutes away from work (from day 15, every other week)",s.nudge)}${chk("mic","Record nothing while any app is listening to a microphone (calls, recordings)",s.mic)}</div>`+
     `<p class="ntgrp">Daily mail into your own Gmail inbox</p><div class="mchecks">${chk("mail","Send me the day's summary (and last week's on Mondays)",s.mail)}</div><div class="mform nttimes">${time("mailAt","At",s.mailAt)}</div><div class="nsgo"><button class="btn" data-glmailtest>Send today's mail now (test)</button></div>`+
@@ -11806,6 +11845,7 @@ function wireGlVideo(){
   each("[data-glcalskip]",b=>b.onclick=()=>{S.glCalSkip=true;toast("Later, then")});
   each("[data-glrate]",b=>b.onclick=()=>glSend("POST","/api/glance/rate",{start:+b.dataset.glrate,rating:+b.dataset.n},"Saved"));
   each("[data-glapp]",c=>c.onchange=()=>glSend("PUT","/api/glance/app",{key:c.dataset.glapp,c:c.value,name:c.dataset.name},"Saved"));
+  wireGlNudge();
 }
 function glView(){
   const d=S.gl,head=`<div class="glhead"><h1>Glance</h1>${d?glModeSeg(d.settings.mode):""}</div>`;

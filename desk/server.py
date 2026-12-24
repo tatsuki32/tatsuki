@@ -59,6 +59,7 @@ import daily_mail  # yesterday's record (sleep, steps, meals, money, tasks, scre
 import music  # free songs for Study Focus: playlists and a song of the day (desk/music.py)
 import nature  # real nature videos for Study Focus, fetched only when asked (desk/nature.py)
 import wifi_login
+import screen_nudge  # Screen Nudge: the screen turns gray on social media and video sites (desk/screen_nudge.py)
 import menubar  # Menu Bar Next: today's events and tasks for the menu bar app (desk/menubar.py)
 import footprint
 import insights
@@ -1460,7 +1461,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(igfans.CORE, encoding="utf-8") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
         if path == "/api/glance":
-            return self.send(200, glance.view())
+            return self.send(200, {**glance.view(), "nudge": screen_nudge.view()})
         if path.startswith("/glance-shots/"):
             return self.glance_shot(path.rsplit("/", 1)[1])
         if path == "/api/notify":
@@ -2132,6 +2133,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*glance.put_rating(rec))
             if step == ("PUT", "app"):  # Work / Not work / Either for one app or site
                 return self.send(*glance.put_app(rec))
+            if step[1] in ("nudge", "nudgetest", "nudgesetup"):  # Screen Nudge (desk/screen_nudge.py)
+                code, _ = {"nudge": lambda: screen_nudge.put_settings(rec), "nudgetest": screen_nudge.demo,
+                           "nudgesetup": screen_nudge.setup}[step[1]]()
+                return self.send(code, {**glance.view(), "nudge": screen_nudge.view()} if code == 200 else _)
             return self.send(404, {"error": "not found"})
         if urlsplit(self.path).path.startswith("/api/notify/"):
             # same protection as claude(): Host/Origin checked, and JSON from another origin needs a preflight
@@ -2537,6 +2542,7 @@ if __name__ == "__main__":
         threading.Thread(target=blog_admin.watch, daemon=True).start()  # Tany Blog: queued posts from tany.im/blog/admin, translated and published at their slot
         threading.Thread(target=lambda: gallery().watch(), daemon=True).start()  # Photo Picker: a task when photos wait for his swipe
         threading.Thread(target=bedtime.watch, daemon=True).start()  # after 21:30, while the Mac is in use: time for bed
+        threading.Thread(target=screen_nudge.watch, daemon=True).start()  # Screen Nudge: its rules every minute (the app itself runs under launchd)
         threading.Thread(target=glance.watch, daemon=True).start()  # camera + screen every 15 minutes, once turned on in the Desk
         threading.Thread(target=checkin.watch, args=(load, save, LOCK), daemon=True).start()  # in-progress timers: ask every 10 minutes
         threading.Thread(target=tg_notify.watch, daemon=True).start()  # tasks and events to Telegram

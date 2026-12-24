@@ -1,0 +1,422 @@
+// Tatsuki's Desk — Screen Nudge (desk/screen_nudge.py writes the rules, this app does the rest).
+//
+// Every second: which app is in front, and for a browser which site (asked from the browser with AppleScript every
+// few seconds). When the front app or site is "Not work" (rules.json: notSites, notApps) inside the hours, the run
+// grows; past steps[0] minutes the whole screen turns grayscale (macOS's own filter), past steps[1] a dark frame and a
+// small bar come up, past steps[2] the screen is dimmed as well. Going back to anything else brings the colour back
+// within about two seconds; the run starts again from 0 after `resetSecs` away from Not work.
+//
+// The frame and the dim let every click through. The bar has two buttons: "Back to work" hides the app in front, and
+// "I need 10 min" pauses the nudge (escapePerHour times an hour). Nothing is ever closed or blocked.
+//
+// Files, all in the folder given with --data (desk/data/glance/nudge):
+//   rules.json   read when it changes (written by the server every minute)
+//   status.json  written every few seconds: level, run, the key in front, the escape, whether the filter is ours
+//   events.jsonl one line per run that reached level 1: start, end, key, highest level, seconds
+// The app never writes a window title or a page address: a site is its host name only.
+//
+// Usage: TatsukiNudge --data <folder>      run (launchd keeps it running)
+//        TatsukiNudge --off                 turn the grayscale filter off and quit (a rescue)
+import Cocoa
+
+let VERSION = 2
+var dataDir = ""
+var args = CommandLine.arguments.dropFirst().makeIterator()
+var offOnly = false
+while let a = args.next() {
+    if a == "--data", let d = args.next() { dataDir = d }
+    if a == "--off" { offOnly = true }
+}
+
+// ---------- the grayscale filter (UniversalAccess, the same switch as Accessibility › Display › Color Filters) ----------
+
+typealias SetFn = @convention(c) (Bool) -> Void
+typealias GetFn = @convention(c) () -> Bool
+let ua = dlopen("/System/Library/PrivateFrameworks/UniversalAccess.framework/UniversalAccess", RTLD_NOW)
+let uaSet: SetFn? = { if let p = dlsym(ua, "UAGrayscaleSetEnabled") { return unsafeBitCast(p, to: SetFn.self) }; return nil }()
+let uaGet: GetFn? = { if let p = dlsym(ua, "UAGrayscaleIsEnabled") { return unsafeBitCast(p, to: GetFn.self) }; return nil }()
+
+func grayIsOn() -> Bool { uaGet?() ?? false }
+func setGray(_ on: Bool) { uaSet?(on) }
+
+if offOnly {
+    setGray(false)
+    exit(0)
+}
+if dataDir.isEmpty {
+    FileHandle.standardError.write("usage: TatsukiNudge --data <folder>\n".data(using: .utf8)!)
+    exit(2)
+}
+try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+
+// ---------- rules ----------
+
+struct Rules {
+    var on = true
+    var days: Set<Int> = [0, 1, 3, 4]     // Monday = 0
+    var from = 240, to = 1200            // minutes of the day, Mac clock
+    var steps = [5, 10, 15]              // minutes of Not work before level 1, 2, 3
+    var resetSecs = 60.0
+    var escapeMin = 10
+    var escapePerHour = 1
+    var notSites: [String] = []
+    var notApps: Set<String> = []
+    var workSites: [String] = []         // what the person marked Work wins over a built-in Not-work site
+    var demoUntil = 0.0
+    var pauseUntil = 0.0
+}
+
+var rules = Rules()
+var rulesStamp: Date? = nil
+
+func path(_ name: String) -> String { (dataDir as NSString).appendingPathComponent(name) }
+
+func loadRules() {
+    let p = path("rules.json")
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: p), let m = attrs[.modificationDate] as? Date else { return }
+    if m == rulesStamp { return }
+    guard let data = FileManager.default.contents(atPath: p),
+          let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+    rulesStamp = m
+    var r = Rules()
+    r.on = j["on"] as? Bool ?? true
+    if let d = j["days"] as? [Int] { r.days = Set(d) }
+    r.from = j["from"] as? Int ?? r.from
+    r.to = j["to"] as? Int ?? r.to
+    if let s = j["steps"] as? [Int], s.count == 3 { r.steps = s }
+    r.resetSecs = (j["resetSecs"] as? NSNumber)?.doubleValue ?? r.resetSecs
+    r.escapeMin = j["escapeMin"] as? Int ?? r.escapeMin
+    r.escapePerHour = j["escapePerHour"] as? Int ?? r.escapePerHour
+    r.notSites = (j["notSites"] as? [String] ?? []).map { $0.lowercased() }
+    r.notApps = Set(j["notApps"] as? [String] ?? [])
+    r.workSites = (j["workSites"] as? [String] ?? []).map { $0.lowercased() }
+    r.demoUntil = (j["demoUntil"] as? NSNumber)?.doubleValue ?? 0
+    r.pauseUntil = (j["pauseUntil"] as? NSNumber)?.doubleValue ?? 0
+    rules = r
+}
+
+func matches(_ host: String, _ list: [String]) -> Bool {
+    list.contains { host == $0 || host.hasSuffix("." + $0) }
+}
+
+func inHours(_ now: Date) -> Bool {
+    let c = Calendar.current.dateComponents([.weekday, .hour, .minute], from: now)
+    let monday0 = ((c.weekday ?? 1) + 5) % 7   // Calendar: Sunday = 1
+    let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    return rules.days.contains(monday0) && m >= rules.from && m < rules.to
+}
+
+// ---------- what is in front ----------
+
+let BROWSERS: [String: String] = [
+    "com.google.Chrome": "Google Chrome", "com.brave.Browser": "Brave Browser", "com.apple.Safari": "Safari",
+    "company.thebrowser.Browser": "Arc", "com.microsoft.edgemac": "Microsoft Edge",
+]
+var siteCache: (bundle: String, host: String, at: Date) = ("", "", .distantPast)
+
+func browserHost(_ bundle: String) -> String {
+    if siteCache.bundle == bundle && Date().timeIntervalSince(siteCache.at) < 3 { return siteCache.host }
+    guard let name = BROWSERS[bundle] else { return "" }
+    let script = bundle == "com.apple.Safari"
+        ? "tell application \"Safari\" to return URL of front document"
+        : "tell application \"\(name)\" to return URL of active tab of front window"
+    var err: NSDictionary?
+    var host = ""
+    if let out = NSAppleScript(source: script)?.executeAndReturnError(&err).stringValue,
+       let comps = URLComponents(string: out), ["http", "https"].contains(comps.scheme ?? ""), let h = comps.host?.lowercased() {
+        host = h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+    }
+    siteCache = (bundle, host, Date())
+    return host
+}
+
+func screenLocked() -> Bool {
+    guard let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+    return (d["CGSSessionScreenIsLocked"] as? Bool) ?? false
+}
+
+/// ("site:<host>" or "app:<bundle>", is it Not work)
+func front() -> (String, Bool) {
+    guard let app = NSWorkspace.shared.frontmostApplication, let b = app.bundleIdentifier else { return ("", false) }
+    if b == Bundle.main.bundleIdentifier { return (lastKey, lastNot) }  // our own bar was clicked: nothing changed
+    if BROWSERS[b] != nil {
+        let h = browserHost(b)
+        if !h.isEmpty {
+            if matches(h, rules.workSites) { return ("site:" + h, false) }
+            return ("site:" + h, matches(h, rules.notSites))
+        }
+    }
+    return ("app:" + b, rules.notApps.contains(b))
+}
+
+// ---------- the overlay: a dark frame and a dim on every screen, clicks pass through ----------
+
+final class Shade: NSView {
+    var frameAlpha: CGFloat = 0 { didSet { needsDisplay = true } }
+    var dim: CGFloat = 0 { didSet { needsDisplay = true } }
+    override func draw(_ r: NSRect) {
+        NSColor.clear.set()
+        bounds.fill()
+        if dim > 0 {
+            NSColor(white: 0, alpha: dim).set()
+            bounds.fill(using: .sourceOver)
+        }
+        if frameAlpha > 0 {
+            let c = NSPoint(x: bounds.midX, y: bounds.midY)
+            let radius = hypot(bounds.width, bounds.height) / 2
+            let g = NSGradient(colorsAndLocations: (NSColor(white: 0, alpha: 0), 0.55), (NSColor(white: 0, alpha: 0.55 * frameAlpha), 0.85),
+                               (NSColor(white: 0, alpha: 0.85 * frameAlpha), 1.0))
+            g?.draw(fromCenter: c, radius: 0, toCenter: c, radius: radius, options: [])
+        }
+    }
+}
+
+func makeWindow(_ rect: NSRect, clicks: Bool) -> NSWindow {
+    let w = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    w.level = .screenSaver
+    w.isOpaque = false
+    w.backgroundColor = .clear
+    w.hasShadow = false
+    w.ignoresMouseEvents = !clicks
+    w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+    w.isReleasedWhenClosed = false
+    return w
+}
+
+var shades: [NSWindow] = []
+func layoutShades() {
+    shades.forEach { $0.orderOut(nil) }
+    shades = NSScreen.screens.map { s in
+        let w = makeWindow(s.frame, clicks: false)
+        w.contentView = Shade(frame: NSRect(origin: .zero, size: s.frame.size))
+        return w
+    }
+}
+
+// ---------- the bar ----------
+
+final class Bar: NSObject {
+    let window: NSWindow
+    let label = NSTextField(labelWithString: "")
+    let back = NSButton(title: "Back to work", target: nil, action: nil)
+    let pause = NSButton(title: "I need 10 min", target: nil, action: nil)
+
+    override init() {
+        window = makeWindow(NSRect(x: 0, y: 0, width: 640, height: 52), clicks: true)
+        super.init()
+        let v = NSView(frame: window.contentView!.bounds)
+        v.wantsLayer = true
+        v.layer?.backgroundColor = NSColor(red: 0.11, green: 0.114, blue: 0.13, alpha: 0.97).cgColor  // Desk's --bg
+        v.layer?.cornerRadius = 12
+        v.layer?.borderWidth = 1
+        v.layer?.borderColor = NSColor(white: 1, alpha: 0.15).cgColor
+        v.autoresizingMask = [.width, .height]
+        window.contentView = v
+        label.font = .systemFont(ofSize: 16, weight: .bold)
+        label.textColor = NSColor(red: 0.95, green: 0.95, blue: 0.957, alpha: 1)
+        label.lineBreakMode = .byTruncatingTail
+        back.bezelStyle = .rounded
+        back.keyEquivalent = "\r"
+        back.target = self
+        back.action = #selector(goBack)
+        pause.bezelStyle = .rounded
+        pause.target = self
+        pause.action = #selector(takeBreak)
+        let row = NSStackView(views: [label, pause, back])
+        row.orientation = .horizontal
+        row.spacing = 8
+        row.edgeInsets = NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 8)
+        row.frame = v.bounds
+        row.autoresizingMask = [.width, .height]
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        v.addSubview(row)
+    }
+
+    func show(_ text: String, canPause: Bool) {
+        label.stringValue = text
+        pause.title = canPause ? "I need \(rules.escapeMin) min" : "Break used this hour"
+        pause.isEnabled = canPause
+        if let s = NSScreen.main {
+            let f = s.visibleFrame
+            window.setFrameOrigin(NSPoint(x: f.midX - window.frame.width / 2, y: f.maxY - window.frame.height - 16))
+        }
+        if !window.isVisible { window.orderFrontRegardless() }
+    }
+
+    func hide() { if window.isVisible { window.orderOut(nil) } }
+
+    @objc func goBack() {
+        NSWorkspace.shared.frontmostApplication?.hide()
+        state.notSecs = 0
+        hide()
+    }
+
+    @objc func takeBreak() {
+        let now = Date().timeIntervalSince1970
+        state.escapes = state.escapes.filter { now - $0 < 3600 }
+        guard state.escapes.count < rules.escapePerHour else { return }
+        state.escapes.append(now)
+        state.escapeUntil = now + Double(rules.escapeMin * 60)
+        writeStatus(force: true)
+    }
+}
+
+// ---------- the run ----------
+
+struct State {
+    var notSecs = 0.0, awaySecs = 0.0
+    var level = 0, shown = 0, peak = 0
+    var runStart = 0.0, key = ""
+    var escapeUntil = 0.0
+    var escapes: [Double] = []
+    var grayOurs = false
+}
+var state = State()
+var lastKey = "", lastNot = false
+var lastTick = Date()
+var lastStatus = Date.distantPast
+let bar = Bar()
+
+func readStatus() {
+    guard let data = FileManager.default.contents(atPath: path("status.json")),
+          let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+    state.escapeUntil = (j["escapeUntil"] as? NSNumber)?.doubleValue ?? 0
+    state.escapes = (j["escapes"] as? [NSNumber] ?? []).map { $0.doubleValue }
+    if (j["grayOurs"] as? Bool) == true { setGray(false) }  // left on by a crash: give the colour back
+}
+
+func writeStatus(force: Bool = false) {
+    if !force && Date().timeIntervalSince(lastStatus) < 5 { return }
+    lastStatus = Date()
+    let j: [String: Any] = ["at": Date().timeIntervalSince1970, "version": VERSION, "pid": getpid(), "level": state.shown,
+                            "notSecs": Int(state.notSecs), "key": lastNot ? lastKey : "", "escapeUntil": state.escapeUntil,
+                            "escapes": state.escapes, "grayOurs": state.grayOurs, "grayOK": uaSet != nil, "grayNow": grayIsOn()]
+    if let data = try? JSONSerialization.data(withJSONObject: j) {
+        let tmp = path(".status.tmp")
+        FileManager.default.createFile(atPath: tmp, contents: data, attributes: [.posixPermissions: 0o600])
+        _ = try? FileManager.default.replaceItemAt(URL(fileURLWithPath: path("status.json")), withItemAt: URL(fileURLWithPath: tmp))
+    }
+}
+
+func logRun(end: Double) {
+    guard state.peak > 0 else { return }
+    let j: [String: Any] = ["start": Int(state.runStart), "end": Int(end), "key": state.key, "peak": state.peak,
+                            "secs": Int(state.notSecs)]
+    guard let data = try? JSONSerialization.data(withJSONObject: j), let line = String(data: data, encoding: .utf8) else { return }
+    let p = path("events.jsonl")
+    if !FileManager.default.fileExists(atPath: p) { FileManager.default.createFile(atPath: p, contents: nil, attributes: [.posixPermissions: 0o600]) }
+    if let h = FileHandle(forWritingAtPath: p) {
+        h.seekToEndOfFile()
+        h.write((line + "\n").data(using: .utf8)!)
+        h.closeFile()
+    }
+}
+
+func endRun(_ now: Double) {
+    logRun(end: now)
+    state.notSecs = 0
+    state.peak = 0
+    state.key = ""
+}
+
+func apply(_ level: Int, text: String) {
+    // grayscale: only switch it off when this app switched it on (a person may use the filter on purpose)
+    if level >= 1 && !state.grayOurs && !grayIsOn() {
+        setGray(true)
+        state.grayOurs = true
+    } else if level == 0 && state.grayOurs {
+        setGray(false)
+        state.grayOurs = false
+    }
+    let frameA: CGFloat = level >= 2 ? 1 : 0
+    let dimA: CGFloat = level >= 3 ? 0.4 : 0
+    for w in shades {
+        guard let v = w.contentView as? Shade else { continue }
+        if v.frameAlpha != frameA || v.dim != dimA {
+            v.frameAlpha = frameA
+            v.dim = dimA
+        }
+        if level >= 2 { if !w.isVisible { w.orderFrontRegardless() } } else if w.isVisible { w.orderOut(nil) }
+    }
+    if level >= 2 {
+        let now = Date().timeIntervalSince1970
+        let can = state.escapes.filter { now - $0 < 3600 }.count < rules.escapePerHour
+        bar.show(text, canPause: can)
+    } else {
+        bar.hide()
+    }
+    state.shown = level
+}
+
+func shortName(_ key: String) -> String {
+    if key.hasPrefix("site:") { return String(key.dropFirst(5)) }
+    let b = String(key.dropFirst(4))
+    return NSRunningApplication.runningApplications(withBundleIdentifier: b).first?.localizedName ?? b
+}
+
+func tick() {
+    loadRules()
+    let nowD = Date()
+    let now = nowD.timeIntervalSince1970
+    let dt = min(5, nowD.timeIntervalSince(lastTick))  // a sleep in between does not count as time on a site
+    lastTick = nowD
+
+    if now < rules.demoUntil {  // "Try it" on the Desk: each level for 5 seconds
+        let left = rules.demoUntil - now
+        let lvl = left > 10 ? 1 : left > 5 ? 2 : 3
+        apply(lvl, text: "Test. Gone in \(Int(left)) s.")
+        writeStatus()
+        return
+    }
+    let active = rules.on && now >= rules.pauseUntil && now >= state.escapeUntil && inHours(nowD) && !screenLocked()
+    if !active {
+        if state.notSecs > 0 { endRun(now) }
+        if state.shown != 0 { apply(0, text: "") }
+        writeStatus()
+        return
+    }
+    let (key, isNot) = front()
+    lastKey = key
+    lastNot = isNot
+    if isNot {
+        if state.notSecs == 0 { state.runStart = now }
+        state.notSecs += dt
+        state.awaySecs = 0
+        state.key = key
+    } else if state.notSecs > 0 {
+        state.awaySecs += dt
+        if state.awaySecs >= rules.resetSecs { endRun(now) }
+    }
+    let m = state.notSecs / 60
+    let level = m >= Double(rules.steps[2]) ? 3 : m >= Double(rules.steps[1]) ? 2 : m >= Double(rules.steps[0]) ? 1 : 0
+    state.peak = max(state.peak, level)
+    // the colour comes back two seconds after leaving; the run itself is kept for resetSecs
+    let show = isNot || state.awaySecs < 2 ? level : 0
+    apply(show, text: "\(Int(m)) min on \(shortName(state.key))")
+    writeStatus()
+}
+
+// ---------- start ----------
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+readStatus()
+layoutShades()
+NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
+    layoutShades()
+}
+for sig in [SIGTERM, SIGINT, SIGHUP] {
+    signal(sig, SIG_IGN)
+    let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+    src.setEventHandler {
+        if state.grayOurs { setGray(false); state.grayOurs = false }
+        endRun(Date().timeIntervalSince1970)
+        writeStatus(force: true)
+        exit(0)
+    }
+    src.resume()
+    _ = Unmanaged.passRetained(src)
+}
+Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in tick() }
+tick()
+app.run()

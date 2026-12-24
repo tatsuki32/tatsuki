@@ -12,6 +12,7 @@
 #   com.tatsuki.desk.linenight   21:00 to 4:30, on mains power only: keeps the Mac awake so the 4:00 check finds it unlocked
 #   com.tatsuki.desk.webhistory  every hour, Chrome history comes to desk/data/webhistory (chrome_web_sync.py, read only)
 #   com.tatsuki.desk.cleanmic    at login: your voice cleaned for calls, as a virtual mic (cleanmic-setup.sh, desk/app/cleanmic.swift)
+#   com.tatsuki.desk.nudge       always: the screen turns gray on social media and video sites (nudge-setup.sh, desk/app/nudge.swift)
 #   com.tatsuki.desk.menubar     at login: the next event and task in the menu bar, minutes left (menubar-setup.sh, desk/app/menubar.swift)
 #   com.tatsuki.desk.wifilogin   when the network changes: opens the Wi-Fi sign-in page in Safari if one is needed (wifilogin-setup.sh, which also puts Wi-Fi Login.app on the Desktop)
 #   com.tatsuki.desk.startclean  at the first login after the Mac starts: only Claude, the Desk and Terminal stay open; Desk Home reopens the rest (startup_clean.py)
@@ -36,6 +37,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
   rm -f "$HOME/Desktop/Tatsuki's Desk.html" "$HOME/Desktop/Tatsuki's Desk.app"
   bash "$DESK/wifilogin-setup.sh" --uninstall >/dev/null 2>&1 || true
   bash "$DESK/menubar-setup.sh" --uninstall >/dev/null 2>&1 || true
+  bash "$DESK/nudge-setup.sh" --uninstall >/dev/null 2>&1 || true
   bash "$DESK/cleanmic-setup.sh" --uninstall >/dev/null 2>&1 || true
   echo "Desk の常駐ジョブを削除しました。$DESK/data のデータはそのまま残っています。"; exit 0
 fi
@@ -242,6 +244,7 @@ fi
 
 # Wi-Fi Login: its own Desktop icon and watcher. Desk works without it
 bash "$DESK/menubar-setup.sh" || echo "Menu Bar Next を設置できませんでした（Desk はそのまま使えます）。"
+bash "$DESK/nudge-setup.sh" || echo "Screen Nudge を設置できませんでした（Desk はそのまま使えます）。"
 bash "$DESK/cleanmic-setup.sh" || echo "Clean Mic を設置できませんでした（Desk はそのまま使えます）。"
 bash "$DESK/wifilogin-setup.sh" || echo "Wi-Fi Login を設置できませんでした（Desk はそのまま使えます）。"
 
