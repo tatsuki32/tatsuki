@@ -1,0 +1,119 @@
+"""python3 -m unittest desk.tests.test_floatcards  (from the repository root)"""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from datetime import datetime
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import floatcards as fc  # noqa: E402
+
+MIN = 60000
+NOW = int(datetime(2026, 12, 24, 10, 0).timestamp() * 1000)  # 10:00 on this Mac's clock, not night
+QUIET = lambda now: ""
+
+
+def card(cid, term, lang="ru", ja="意味", **kw):
+    return {"id": cid, "term": term, "lang": lang, "meaning": {"ja": ja, "en": ""}, "status": "active", "ipa": "", **kw}
+
+
+CARDS = [card("a", "дом"), card("b", "kato", "eo"), card("c", "Haus", "de"), card("d", "книга"),
+         card("e", "nomeaning", ja=""), card("f", "gone", deleted=True), card("g", "house", "en"),
+         card("h", "дом")]  # same word as "a": only one of them
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        fc.DIR = self.dir
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+class Pick(Base):
+    def test_needs_meaning_skips_deleted_and_duplicates(self):
+        ids = {c["id"] for c in fc.candidates(CARDS)}
+        self.assertEqual(ids, {"a", "b", "c", "d", "g"})
+
+    def test_one_language_each_first(self):
+        got = fc.pick(CARDS, {}, 3, now=NOW)
+        self.assertEqual(len({c["lang"] for c in got}), 3)
+
+    def test_language_filter(self):
+        got = fc.pick(CARDS, {}, 3, langs=["ru"], now=NOW)
+        self.assertEqual({c["id"] for c in got}, {"a", "d"})
+
+    def test_ok_words_come_first_when_due_and_wait_otherwise(self):
+        words = {"d": {"state": "learning", "step": 0, "due": NOW - 1}, "c": {"state": "learning", "step": 1, "due": NOW + MIN}}
+        got = fc.pick(CARDS, words, 3, now=NOW)
+        self.assertEqual(got[0]["id"], "d")
+        self.assertNotIn("c", [x["id"] for x in got])
+
+    def test_known_and_recently_shown_stay_out(self):
+        words = {"a": {"state": "known"}, "b": {"lastShown": NOW - 10 * MIN}}
+        ids = [x["id"] for x in fc.pick(CARDS, words, 5, now=NOW)]
+        self.assertNotIn("a", ids)
+        self.assertNotIn("b", ids)
+
+    def test_fsrs_due_before_the_rest(self):
+        cs = [card("x", "one", "en"), card("y", "two", "en", fsrs={"state": "review", "due": NOW - MIN, "reps": 3})]
+        self.assertEqual(fc.pick(cs, {}, 1, now=NOW)[0]["id"], "y")
+
+
+class Round(Base):
+    def test_one_clock_for_every_surface(self):
+        first = fc.next_round(CARDS, "desk", now=NOW, quiet=QUIET)
+        self.assertEqual(len(first["cards"]), 3)
+        other = fc.next_round(CARDS, "chrome", now=NOW + 30000, quiet=QUIET)
+        self.assertEqual(other["cards"], [])
+        self.assertEqual(other["why"], "wait")
+        later = fc.next_round(CARDS, "chrome", now=NOW + 3 * MIN, quiet=QUIET)
+        self.assertTrue(later["cards"])
+        self.assertTrue(set(x["id"] for x in later["cards"]).isdisjoint(x["id"] for x in first["cards"]))
+
+    def test_quiet_and_off(self):
+        self.assertEqual(fc.next_round(CARDS, now=NOW, quiet=lambda n: "night")["why"], "night")
+        fc.put_settings({"on": False})
+        self.assertEqual(fc.next_round(CARDS, now=NOW, quiet=QUIET)["why"], "off")
+        self.assertTrue(fc.next_round(CARDS, now=NOW, quiet=QUIET, force=True)["cards"])
+
+    def test_settings_are_cleaned(self):
+        s = fc.put_settings({"every": 7, "seconds": 15, "count": 9, "langs": ["ru", 3, "eo"]})
+        self.assertEqual((s["every"], s["seconds"], s["count"], s["langs"]), (3, 15, 3, ["eo", "ru"]))
+
+    def test_today_counts(self):
+        fc.next_round(CARDS, now=NOW, quiet=QUIET)
+        fc.act("a", "ok", "desk", now=NOW)
+        fc.act("b", "known", "desk", now=NOW)
+        t = fc.today(NOW)
+        self.assertEqual((t["show"], t["ok"], t["known"]), (3, 1, 1))
+
+
+class Act(Base):
+    def test_ok_steps_then_done(self):
+        code, w = fc.act("a", "ok", now=NOW)
+        self.assertEqual((code, w["state"], w["step"], w["due"]), (200, "learning", 0, NOW + 10 * MIN))
+        for _ in range(len(fc.STEPS) - 1):
+            _, w = fc.act("a", "ok", now=NOW)
+        self.assertEqual(w["step"], len(fc.STEPS) - 1)
+        _, w = fc.act("a", "ok", now=NOW)
+        self.assertEqual(w["state"], "done")
+
+    def test_known_and_bad(self):
+        self.assertEqual(fc.act("a", "known", now=NOW)[1]["state"], "known")
+        self.assertEqual(fc.act("a", "delete", now=NOW)[0], 400)
+
+
+class Night(unittest.TestCase):
+    def test_bedtime_to_half_past_four(self):
+        at = 21 * 60 + 30
+        self.assertTrue(fc.is_night(datetime(2026, 12, 24, 22, 0), at))
+        self.assertTrue(fc.is_night(datetime(2026, 12, 24, 4, 29), at))
+        self.assertFalse(fc.is_night(datetime(2026, 12, 24, 4, 30), at))
+        self.assertFalse(fc.is_night(datetime(2026, 12, 24, 21, 29), at))
+
+
+if __name__ == "__main__":
+    unittest.main()

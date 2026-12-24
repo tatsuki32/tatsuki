@@ -1908,6 +1908,7 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
 .sheet .nav{gap:0}
 .sheet .nav a{min-height:44px}
 .sheet .railbtn{min-height:44px}
+.fwbox{margin:0 0 var(--s3)}.fwbox .row{flex-wrap:wrap;gap:var(--s2);align-items:center}.fwsel{width:auto;padding:2px var(--s1);min-height:28px;font-size:var(--t1)}.fwon{gap:var(--s1);font-weight:700;font-size:var(--t2)}.fwlangs{margin-top:var(--s2)}.fwlangs .chip[aria-pressed="true"]{background:var(--accent-soft);color:var(--ink);border-color:var(--accent);font-weight:400}
 .toast{position:fixed;z-index:50;left:50%;bottom:calc(24px + var(--tabbar) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);font-weight:700;padding:10px var(--s3);border-radius:999px;font-size:var(--t2);max-width:calc(100vw - 32px)}
 
 /* ---------- phone: a top bar with search, tabs at the bottom, the memo button at the thumb ---------- */
@@ -13916,7 +13917,7 @@ function cardsView(){
     return `<button class="cdrow" data-cdopen="${esc(c.id)}" data-noauto><span class="cdt">${im}<b lang="${esc(c.lang||"en")}">${esc(c.term)}</b>${c.lemma&&rdNorm(c.lemma)!==rdNorm(c.term)?` <span class="sub">→ ${esc(c.lemma)}</span>`:""}${c.ipa?` <span class="sub">/${esc(c.ipa)}/</span>`:""}</span><span class="cdm">${esc(cdMeaning(c).join(" · "))||`<span class="sub">${cdPending(c)?"Meaning coming":"No meaning yet"}</span>`}</span><span class="sub cdd ${ankiCls(c)}">${c.status==="suggested"?`Looked up ${c.lookups||1}×`:esc(ankiMark(c))}</span></button>`};
   const sugg=c=>`<div class="cdrow cdsg" data-noauto><span class="cdt"><b>${esc(c.term)}</b>${c.lang?` <span class="sub">${esc(RD_LANGS[c.lang]||c.lang)}</span>`:""}</span><span class="cdm">${esc(cdMeaning(c).join(" · ")||c.context||"")}</span><span class="row"><button class="btn sm primary" data-cdaccept="${esc(c.id)}">Add</button><button class="btn sm" data-cddrop="${esc(c.id)}">Not now</button></span></div>`;
   return `<div class="money cdv" id="cdView"><header class="head"><div><h1>Cards</h1><p class="sub">Words from the Reader and Translate, on their way to Anki · ${d.total} in all${pending?` · ${pending} waiting for a meaning`:""}</p></div>
-      <div class="row"><button class="btn" id="cdAdd">Add a word</button></div></header>${ankiBox()}
+      <div class="row"><button class="btn" id="cdAdd">Add a word</button></div></header>${ankiBox()}${fwBox()}
     ${cdLangTabs(lang,langs,"data-cdlang",live.length)}
     ${srcs.length>1||S.cd.src!=="all"?`<div class="cdlangs cdsrcs" role="tablist" aria-label="Where the words came from">${[["all","All sources",inLang.length],...srcs.map(([k,v])=>[k,cdSrcName(k,inLang),v])].map(([k,l,v])=>`<button class="chip ${S.cd.src===k?"on":""}" data-cdsrc="${esc(k)}" role="tab" aria-selected="${S.cd.src===k}">${esc(l)} <span class="count">${v}</span></button>`).join("")}</div>`:""}
     ${chs.length>1?`<div class="cdlangs cdchs" role="tablist" aria-label="Lesson">${[["all","All lessons",inSrc.length],...chs.map(([k,v])=>[k,k||"No lesson",v])].map(([k,l,v])=>`<button class="chip ${S.cd.ch===k?"on":""}" data-cdch="${esc(k)}" role="tab" aria-selected="${S.cd.ch===k}">${esc(l)} <span class="count">${v}</span></button>`).join("")}</div>`:""}
@@ -13930,6 +13931,7 @@ python3 desk/cards.py import-anki &lt;file.txt&gt; --lang en</pre><p class="sub"
 function wireCd(){
   const on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn};
   on("#cdReview",()=>openReview({deck:S.cd.deck}));on("#cdReview20",()=>openReview({deck:S.cd.deck,limit:20}));
+  wireFw();
   on("#cdAdd",()=>cdAddPrompt());on("#cdPhone",cdPhoneLink);on("#ankiOpen",ankiOpen);on("#ankiSend",ankiSend);
   const q=$("#cdQ");if(q){q.oninput=()=>{S.cd.q=q.value;const keep=q.selectionStart;render();const q2=$("#cdQ");if(q2){q2.focus();q2.setSelectionRange(keep,keep)}}}
   document.querySelectorAll("[data-cdlang]").forEach(b=>b.onclick=()=>{deskLang(b.dataset.cdlang);S.cd.src="all";S.cd.ch="all";render()});
@@ -14016,6 +14018,29 @@ async function ankiSend(){const b=$("#ankiSend");if(b){b.disabled=true;b.textCon
   try{const r=await api("POST","/api/anki/sync",{});toast(`${r.sent} sent${r.exists?` · ${r.exists} already there`:""}${r.failed?` · ${r.failed} refused`:""}`)}catch(e){toast("Anki is not open")}
   await cdLoad();S.anki&&(S.anki.checkedAt=0);await ankiLoad();render()}
 if(LOCALAPI){ankiLoad();setInterval(()=>{if(!document.hidden)ankiLoad()},60000)}
+/* Floating words (desk/floatcards.py, desk/floatcards.js): a few words drift up in a corner every few minutes.
+   Settings and today's counts sit on one line under Anki's in Cards. */
+S.fw=null;
+async function fwLoad(){if(!LOCALAPI)return;try{S.fw=await api("GET","/api/floatcards");if(viewId()==="cards"&&!$("#modal").firstChild&&!document.activeElement?.closest?.("input,textarea,select"))render()}catch(e){}}
+function fwBox(){const f=S.fw;if(!LOCALAPI)return "";if(!f)return `<p class="sub fwbox">Floating words…</p>`;
+  const s=f.settings, t=f.today, sel=(k,opts,unit)=>`<select class="wd-field fwsel" data-fwk="${k}" aria-label="${k}">${opts.map(v=>`<option value="${v}" ${s[k]===v?"selected":""}>${v}${unit}</option>`).join("")}</select>`;
+  const langs=Object.entries(f.langs||{}).sort((a,b)=>b[1]-a[1]), pickd=s.langs||[];
+  const why={night:"quiet until 4:30",recording:"quiet while recording"}[f.quiet]||"";
+  return `<div class="fwbox"><div class="row"><label class="row fwon"><input type="checkbox" id="fwOn" ${s.on?"checked":""}> <span>Floating words</span></label>
+    <span class="sub">${sel("count",[1,2,3,4,5]," words")} every ${sel("every",[1,2,3,5,10,15,30,60]," min")} for ${sel("seconds",[8,10,15,20,30,45,60]," s")}</span>
+    <button class="btn sm" id="fwNow">Show now</button></div>
+    <p class="sub">Today ${t.show} shown · ${t.ok} OK · ${t.known} got it · ${f.learning} coming back${why?` · ${why}`:""}</p>
+    ${langs.length>1?`<div class="cdlangs fwlangs" role="group" aria-label="Languages that float">${langs.map(([l,n])=>`<button class="chip ${!pickd.length||pickd.includes(l)?"on":""}" data-fwlang="${esc(l)}" aria-pressed="${!pickd.length||pickd.includes(l)}">${esc(cdLangName(l))} <span class="count">${n}</span></button>`).join("")}</div>`:""}</div>`}
+async function fwPut(patch){try{S.fw={...S.fw,settings:await api("PUT","/api/floatcards/settings",{...S.fw.settings,...patch})};render()}catch(e){toast("Could not save")}}
+function wireFw(){
+  const on=$("#fwOn");if(on)on.onchange=()=>fwPut({on:on.checked});
+  document.querySelectorAll("[data-fwk]").forEach(el=>el.onchange=()=>fwPut({[el.dataset.fwk]:Number(el.value)}));
+  const now=$("#fwNow");if(now)now.onclick=async()=>{const r=window.FW&&await FW.showNow();if(!r||!r.cards||!r.cards.length)toast("No words to show right now");fwLoad()};
+  document.querySelectorAll("[data-fwlang]").forEach(b=>b.onclick=()=>{const all=Object.keys(S.fw.langs||{});let cur=S.fw.settings.langs?.length?[...S.fw.settings.langs]:[...all];
+    cur=cur.includes(b.dataset.fwlang)?cur.filter(x=>x!==b.dataset.fwlang):[...cur,b.dataset.fwlang];if(!cur.length){toast("Keep at least one language");return}
+    fwPut({langs:cur.length===all.length?[]:cur})});
+}
+if(LOCALAPI){fwLoad();setInterval(()=>{if(!document.hidden&&viewId()==="cards")fwLoad()},60000)}
 /* Today: "Anki due: N" while Anki is open; pressing it brings Anki forward */
 function tdAnki(){
   const a=S.anki;if(!LOCALAPI||!a||!a.connected||!a.due)return [];
@@ -16935,4 +16960,7 @@ autoLinkStart();
   })();
 })();
 </script>
-
+<script src="/floatcards.js"></script>
+<script>if(window.FloatWords&&LOCALAPI)window.FW=FloatWords.start({surface:"desk",tokens:true,
+  skip:()=>/aimini|taferapp/.test(document.documentElement.className)||document.body.classList.contains("sffull")||!!document.querySelector('[aria-modal="true"]'),
+  bottom:()=>{const tb=parseInt(getComputedStyle(document.documentElement).getPropertyValue("--tabbar"))||0;return tb?tb+84:16}})</script>
