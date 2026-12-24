@@ -36,7 +36,10 @@ let MADE_UP = ["thank you for watching", "thanks for watching", "subtitles by", 
 
 /// whisper's raw text -> what to type ("" for nothing).
 func cleanText(_ raw: String, lang: String) -> String {
-    var t = raw.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+    // every control character and line/paragraph separator (\r, ESC, U+2028...) becomes a space: only plain text is typed
+    var t = String(String.UnicodeScalarView(raw.unicodeScalars.map {
+        CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : $0
+    })).trimmingCharacters(in: .whitespacesAndNewlines)
     while t.contains("  ") { t = t.replacingOccurrences(of: "  ", with: " ") }
     // [Music], (applause) and the like are not words
     if let re = try? NSRegularExpression(pattern: "^[\\[(（【].*[\\])）】]$") , re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) != nil { return "" }
@@ -78,6 +81,7 @@ func selftest() -> Never {
     check(cleanText("Thank you for watching!", lang: "en") == "", "made up en")
     check(cleanText(" ... ", lang: "en") == "", "only dots")
     check(cleanText("Привет,  мир", lang: "ru") == "Привет, мир ", "double space")
+    check(cleanText("a\rb\u{1B}[2Jc\u{2028}d", lang: "en") == "a b [2Jc d ", "control characters")
     let w = wav([0, 1, -1])
     check(w.count == 44 + 6, "wav size")
     check(String(data: w.prefix(4), encoding: .ascii) == "RIFF", "wav header")
@@ -99,12 +103,28 @@ func log(_ s: String) {
 
 // MARK: - whisper-server (kept warm; stopped after 30 minutes unused)
 
+/// A free port on 127.0.0.1, picked by the system.
+func freePort() -> Int {
+    let s = socket(AF_INET, SOCK_STREAM, 0); defer { close(s) }
+    var a = sockaddr_in(); a.sin_family = sa_family_t(AF_INET); a.sin_addr.s_addr = inet_addr("127.0.0.1"); a.sin_port = 0
+    var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+    _ = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, len) } }
+    _ = withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(s, $0, &len) } }
+    let p = Int(UInt16(bigEndian: a.sin_port))
+    return p > 0 ? p : 8771
+}
+
+/// The server has no login, and any web page in a browser can send requests to 127.0.0.1. So each start gets a
+/// random port and a secret path (--request-path) that a page cannot guess: it can neither plant settings for the
+/// next dictation (the server keeps the last request's values) nor read what was said, nor call /load.
 final class Whisper {
-    let port = 8771
+    var port = 0
+    var secret = ""
     let engine: String
     var proc: Process?
     var lastUse = Date()
     var ready = false
+    var reap = true  // the app stops a leftover server of ours; the --transcribe test leaves the app's alone
     init(engine: String) { self.engine = engine }
 
     var exe: String { engine + "/whisper-server" }
@@ -119,12 +139,14 @@ final class Whisper {
         lastUse = Date()
         if let p = proc, p.isRunning { return }
         if missing != nil { return }
-        // an old one from a crash may still hold the port
-        let k = Process(); k.launchPath = "/usr/bin/pkill"; k.arguments = ["-f", "whisper-server.*--port \(port)"]
-        try? k.run(); k.waitUntilExit()
+        // an old one of ours from a crash holds 1.6 GB: stop it
+        let k = Process(); k.launchPath = "/usr/bin/pkill"; k.arguments = ["-f", "\(exe) .*--request-path /vt"]
+        if reap { try? k.run(); k.waitUntilExit() }
+        port = freePort()
+        secret = "/vt" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
-        var a = ["-m", model, "--host", "127.0.0.1", "--port", "\(port)", "-l", "auto", "-t", "4", "-nlp"]
+        var a = ["-m", model, "--host", "127.0.0.1", "--port", "\(port)", "--request-path", secret, "-l", "auto", "-t", "4", "-nlp"]
         if FileManager.default.fileExists(atPath: vad) { a += ["--vad", "-vm", vad] }
         p.arguments = a
         p.standardOutput = FileHandle.nullDevice
@@ -144,12 +166,14 @@ final class Whisper {
 
     /// Waits until the server answers (model loaded), up to `limit` seconds. Call off the main thread.
     func waitReady(limit: TimeInterval = 40) -> Bool {
-        if ready { return true }
         let end = Date().addingTimeInterval(limit)
         while Date() < end {
-            var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/")!); req.timeoutInterval = 1
+            // only our own child, still running, answering on its secret path
+            guard let p = proc, p.isRunning, port > 0 else { ready = false; return false }
+            if ready { return true }
+            var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(secret)/")!); req.timeoutInterval = 1
             let sem = DispatchSemaphore(value: 0); var ok = false
-            URLSession.shared.dataTask(with: req) { _, r, _ in ok = (r as? HTTPURLResponse) != nil; sem.signal() }.resume()
+            URLSession.shared.dataTask(with: req) { _, r, _ in ok = (r as? HTTPURLResponse)?.statusCode == 200; sem.signal() }.resume()
             sem.wait()
             if ok { ready = true; return true }
             Thread.sleep(forTimeInterval: 0.3)
@@ -167,10 +191,12 @@ final class Whisper {
             body.append("--\(b)\r\nContent-Disposition: form-data; name=\"\(n)\"\r\n\r\n\(v)\r\n".data(using: .utf8)!)
         }
         for (n, v) in [("response_format", "json"), ("language", language), ("detect_language", detect ? "true" : "false"),
-                       ("temperature", "0"), ("best_of", "1"), ("no_timestamps", "true"), ("translate", "false")] { field(n, v) }
+                       ("temperature", "0"), ("best_of", "1"), ("no_timestamps", "true"), ("translate", "false"),
+                       ("prompt", ""), ("carry_initial_prompt", "false"), ("offset_t", "0"), ("offset_n", "0"),
+                       ("duration", "0"), ("audio_ctx", "0"), ("diarize", "false"), ("tinydiarize", "false")] { field(n, v) }
         body.append("--\(b)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n".data(using: .utf8)!)
         body.append(wav(pcm)); body.append("\r\n--\(b)--\r\n".data(using: .utf8)!)
-        var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/inference")!)
+        var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(secret)/inference")!)
         req.httpMethod = "POST"; req.timeoutInterval = 120
         req.setValue("multipart/form-data; boundary=\(b)", forHTTPHeaderField: "Content-Type")
         req.httpBody = body
@@ -546,7 +572,7 @@ final class App: NSObject, NSApplicationDelegate {
             for t in it.types { if let v = it.data(forType: t) { d[t] = v } }
             return d
         }
-        pb.clearContents()
+        pb.prepareForNewContents(with: .currentHostOnly)  // not sent to the iPhone by Universal Clipboard
         pb.setString(text, forType: .string)
         pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))  // clipboard managers skip it
         let mine = pb.changeCount
@@ -558,7 +584,11 @@ final class App: NSObject, NSApplicationDelegate {
         bubble.show(text, hideAfter: 1.2)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             guard pb.changeCount == mine else { return }  // something else copied meanwhile: leave it
-            pb.clearContents()
+            // a password a password manager copied (Concealed/Transient) is not put back: its own timer cleared it
+            let secretTypes = [NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),
+                               NSPasteboard.PasteboardType("org.nspasteboard.TransientType")]
+            let saved = saved.contains { d in secretTypes.contains { d[$0] != nil } } ? [] : saved
+            pb.prepareForNewContents(with: .currentHostOnly)
             let items: [NSPasteboardItem] = saved.map { d in
                 let it = NSPasteboardItem(); for (t, v) in d { it.setData(v, forType: t) }; return it
             }
@@ -575,7 +605,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--transcribe"), i + 1 < Command
     // --transcribe <16 kHz mono 16-bit wav>: detect the language on the first part, then write with it fixed
     let d = (try? Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[i + 1]))) ?? Data()
     let pcm: [Int16] = d.count > 44 ? d.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) } : []
-    let w = Whisper(engine: engine); w.warm()
+    let w = Whisper(engine: engine); w.reap = false; w.warm()
     guard w.waitReady() else { print("whisper-server did not start"); exit(1) }
     let t0 = Date()
     let lang = ourLang(w.infer(Array(pcm.prefix(16000 * 6)), language: "auto", detect: true)?["language"] as? String ?? "") ?? "en"
@@ -583,6 +613,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--transcribe"), i + 1 < Command
     let r = w.infer(pcm, language: lang, detect: false)
     print(String(format: "lang=%@ detect=%.2fs write=%.2fs", lang, t1.timeIntervalSince(t0), Date().timeIntervalSince(t1)))
     print(cleanText(r?["text"] as? String ?? "", lang: lang))
+    w.stop()
     exit(0)
 }
 let app = NSApplication.shared
