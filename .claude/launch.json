@@ -415,6 +415,12 @@
       "port": 4760
     },
     {
+      "name": "desk-floatcards-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "T=/tmp/claude/desk-floatcards-test && rm -rf $T && mkdir -p $T/transcribe && cp desk/tests/floatcards_cards.json $T/cards.json && (PORT=8789 TRANSCRIBE_DIR=$T/transcribe TRANSCRIBE_TAP_CMD=/usr/bin/true LESSON_FAKE=1 FLOATCARDS_DESK_URL=http://127.0.0.1:4758 python3 desk/transcribe/server.py &) && cd desk && DESK_DATA_DIR=$T TRANSCRIBE_DIR=$T/transcribe ANKI_URL=http://127.0.0.1:9 DESK_PORT=4758 exec python3 server.py"],
+      "port": 4758
+    },
+    {
       "name": "desk-secretary-test",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": [

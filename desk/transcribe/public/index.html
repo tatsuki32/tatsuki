@@ -1480,5 +1480,7 @@ setInterval(async () => {
 selected = new URLSearchParams(location.search).get('id'); // Desk opens a recording with ?id=
 refreshList().then(renderMain);
 </script>
+<script src="/floatcards.js"></script>
+<script>if (window.FloatWords) FloatWords.start({ surface: 'transcribe' });</script>
 </body>
 </html>

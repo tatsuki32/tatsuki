@@ -1,0 +1,8 @@
+[
+ {"id":"fw1","term":"дом","lang":"ru","ipa":"dom","meaning":{"ja":"家","en":"house"},"status":"active","fsrs":{"state":"new","reps":0}},
+ {"id":"fw2","term":"ĉevalo","lang":"eo","ipa":"tʃeˈvalo","meaning":{"ja":"馬","en":"horse"},"status":"active","fsrs":{"state":"new","reps":0}},
+ {"id":"fw3","term":"Schmetterling","lang":"de","ipa":"ˈʃmɛtɐlɪŋ","meaning":{"ja":"蝶","en":"butterfly"},"status":"active","fsrs":{"state":"new","reps":0}},
+ {"id":"fw4","term":"resilient","lang":"en","ipa":"rɪˈzɪliənt","meaning":{"ja":"立ち直りの早い","en":""},"status":"active","fsrs":{"state":"new","reps":0}},
+ {"id":"fw5","term":"knjiga","lang":"sr","ipa":"ˈkɲîːɡa","meaning":{"ja":"本","en":"book"},"status":"active","fsrs":{"state":"new","reps":0}},
+ {"id":"fw6","term":"спасибо","lang":"ru","ipa":"spɐˈsʲibə","meaning":{"ja":"ありがとう","en":"thank you"},"status":"active","fsrs":{"state":"new","reps":0}}
+]
