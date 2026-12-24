@@ -1,0 +1,18 @@
+# AI Secretary, the iPhone side: https://secretary.tany.im (a web app added to the Home Screen) + the relay to the Mac.
+# The Mac (desk/secretary.py) does the thinking (Claude through Max); this Worker only carries words and sends the push.
+# Setup and deploy: bash desk/secretary_setup.sh   (D1, the secrets SYNC_KEY and VAPID_JWK, then npx wrangler deploy)
+name = "tatsuki-secretary"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+routes = [{ pattern = "secretary.tany.im", custom_domain = true }]
+
+[assets]
+directory = "public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tatsuki-secretary"
+database_id = "FILLED_BY_SETUP"
+
+[vars]
+VAPID_PUBLIC = "FILLED_BY_SETUP"

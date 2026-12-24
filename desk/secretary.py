@@ -794,15 +794,15 @@ def relay_poll(ask=ask_claude):
                     _phone_talks[c["id"]] = 0
         except SecretaryError:
             pass
-    for start in got.get("started") or []:  # "Call the secretary" pressed on the phone
-        cid = "c" + secrets.token_hex(6)
+    for start in got.get("started") or []:  # "Call the secretary" pressed on the phone (the phone made the id)
+        cid = str(start.get("id") or "")
+        if not re.fullmatch(r"c[0-9a-f]{12}", cid) or os.path.exists(call_path(cid)):
+            continue
         rs = reasons()
-        r = rs[0] if rs else {"kind": "self", "taskId": "", "title": "", "days": 0, "text": "He called you himself"}
-        if not rs:
-            r = {"kind": "self", "taskId": "", "title": "", "days": 0, "text": "He called you himself to talk about what is on his mind"}
-        c = save_call({"id": cid, "at": int(time.time()), "reason": r, "state": "talking", "test": True, "by": "phone", "summary": "",
-                       "added": [], "changed": [], "origin": "phone", "answeredAt": int(time.time())})
-        relay("POST", "/api/call/link", {"phoneId": start.get("id"), "id": cid})
+        r = rs[0] if rs else {"kind": "self", "taskId": "", "title": "", "days": 0, "text": "He called you himself to talk about what is on his mind"}
+        save_call({"id": cid, "at": int(time.time()), "reason": {**r, "text": "He called you himself. " + r["text"]} if rs else r,
+                   "state": "talking", "test": True, "by": "phone", "summary": "", "added": [], "changed": [], "origin": "phone",
+                   "answeredAt": int(time.time())})
         _phone_talks[cid] = 0
     for cid, turns in (got.get("turns") or {}).items():
         if cid not in _phone_talks:

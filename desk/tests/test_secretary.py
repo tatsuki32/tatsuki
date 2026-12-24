@@ -167,5 +167,29 @@ class Calls(Base):
         self.assertEqual(json.loads(saved)["state"], "ended")
 
 
+class Phone(Base):
+    def test_a_call_from_the_phone_is_answered_through_the_relay(self):
+        sent = []
+        replies = [{"started": [{"id": "cabcabcabcabc"}], "turns": {}},
+                   {"turns": {"cabcabcabcabc": [{"n": 1, "kind": "say", "text": "", "history": []}]}},
+                   {"turns": {"cabcabcabcabc": [{"n": 3, "kind": "hangup", "text": "", "history": [{"role": "user", "content": "x"}]}]}}]
+
+        def fake(method, path, body=None):
+            sent.append((path, body))
+            return replies.pop(0) if path == "/api/mac/poll" else {}
+        old = secretary.relay
+        secretary.relay = fake
+        try:
+            ask = lambda system, msgs: {"say": "秘書です。", "add": [], "done": [], "drop": [], "tomorrow": [], "end": False, "summary": "Talked."}
+            for _ in range(3):
+                secretary.relay_poll(ask)
+        finally:
+            secretary.relay = old
+        reply = [b for p, b in sent if p.endswith("/reply")]
+        self.assertEqual(reply[0]["say"], "秘書です。")
+        self.assertEqual(secretary.get_call("cabcabcabcabc")["state"], "ended")
+        self.assertNotIn("cabcabcabcabc", secretary._phone_talks)
+
+
 if __name__ == "__main__":
     unittest.main()
