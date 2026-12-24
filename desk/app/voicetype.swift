@@ -181,16 +181,17 @@ final class Whisper {
         while Date() < end {
             // only our own child, still running, answering on its secret path
             guard let p = proc, p.isRunning, port > 0 else { ready = false; return false }
-            if ready { return true }
-            // nothing is sent (not even the secret path) until the only listener on the port is our own child:
-            // another program that grabbed the port first would otherwise get the audio and choose what is typed
+            // checked before every request, not only the first: nothing is sent (not even the secret path) unless the
+            // only listener on the port is our own child. Another program on the port (first, or later through
+            // SO_REUSEPORT) would otherwise get the audio and choose what is typed
             let owners = listeners()
-            if owners.isEmpty { Thread.sleep(forTimeInterval: 0.3); continue }  // still loading the model
+            if owners.isEmpty { ready = false; Thread.sleep(forTimeInterval: 0.3); continue }  // still loading the model
             if owners != [p.processIdentifier] {
                 log("error: another program listens on the speech engine's port; starting over on a new one")
                 p.terminate(); proc = nil; ready = false
                 return false
             }
+            if ready { return true }
             var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)\(secret)/")!); req.timeoutInterval = 1
             let sem = DispatchSemaphore(value: 0); var ok = false
             URLSession.shared.dataTask(with: req) { _, r, _ in ok = (r as? HTTPURLResponse)?.statusCode == 200; sem.signal() }.resume()
