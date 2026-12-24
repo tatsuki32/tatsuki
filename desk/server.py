@@ -46,6 +46,7 @@ def gallery():  # Tany Blog's photo record (desk/blog_gallery.py), loaded when f
 
 
 import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
+import secretary  # AI Secretary: a phone-call screen when a task stopped moving (desk/secretary.py)
 import team  # Agents: the roster of 100 roles, meeting prep, lead finder, watchman (desk/team.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
@@ -1360,6 +1361,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, nature.view())
         if path == "/api/netspeed":
             return self.send(200, netspeed.view())
+        if path == "/api/secretary" or path.startswith("/api/secretary/"):  # AI Secretary: state, one call, the iPhone link
+            return self.send(*secretary.handle("GET", path.split("/")[3:], {}))
         if path == "/api/team":  # Agents: the roster, the briefs and what looks stopped (desk/team.py)
             return self.send(200, team.view())
         if path == "/api/learnvids":  # Learn videos: the list and each summary (desk/learnvid.py)
@@ -1798,6 +1801,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(405, {"error": "not allowed"})
         if urlsplit(self.path).path == "/api/posts" or urlsplit(self.path).path.startswith("/api/posts/"):
             return self.posts_write(method, urlsplit(self.path).path.split("/")[3:])
+        if urlsplit(self.path).path.startswith("/api/secretary/"):  # AI Secretary: answer, talk, hang up, settings, test call
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            try:
+                rec = self.body()
+            except (ValueError, json.JSONDecodeError):
+                return self.send(400, {"error": "bad json"})
+            code, out = secretary.handle(method, urlsplit(self.path).path.split("/")[3:], rec)
+            if isinstance(out, (bytes, bytearray)):
+                return self.send(code, out, "audio/mp4")
+            return self.send(code, out)
         if urlsplit(self.path).path.startswith("/api/team/"):  # Agents: retire a role, mark a brief as read
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2521,6 +2535,9 @@ if __name__ == "__main__":
     print(f"Tatsuki's Desk: http://localhost:{PORT}", flush=True)
     threading.Thread(target=lifemap_ticks, daemon=True).start()
     threading.Thread(target=pc_monitor.watch, daemon=True).start()
+    secretary.bind(load, save, LOCK)  # the secretary adds tasks under the same lock
+    if PORT == 4747 or os.environ.get("SECRETARY_DIR"):  # AI Secretary: may it call now, every minute (a test server only with its own folder)
+        threading.Thread(target=secretary.watch, daemon=True).start()
     translate.bind(load, save, LOCK)  # lookups, concepts and cards are ordinary collections written under the same lock
     if PORT != 4747 and os.environ.get("ANKI_URL"):  # a test server sends to a fake AnkiConnect only (desk/tests/fake_ankiconnect.py)
         threading.Thread(target=anki.watch, args=(cards.Store(load_locked, upsert),), daemon=True).start()

@@ -1,0 +1,171 @@
+"""AI Secretary (desk/secretary.py): when it may ring, what it calls about, the talk's actions. Made-up data only."""
+import datetime
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+
+TMP = tempfile.mkdtemp(prefix="secretary-test-")
+os.environ["DESK_DATA_DIR"] = TMP
+os.environ["SECRETARY_DIR"] = os.path.join(TMP, "secretary")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import secretary  # noqa: E402
+
+OK = {"idle": lambda: 10, "locked": lambda: False, "driving": lambda: False, "meeting": lambda: "", "focus": lambda: ""}
+
+
+def at(y, mo, d, h, mi=0):
+    return datetime.datetime(y, mo, d, h, mi).timestamp()
+
+
+THU_10 = at(2026, 12, 24, 10)   # a Thursday
+WED_10 = at(2026, 12, 23, 10)   # a Wednesday (rest day)
+
+
+def write_tasks(tasks):
+    with open(os.path.join(TMP, "tasks.json"), "w") as f:
+        json.dump(tasks, f)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(os.environ["SECRETARY_DIR"], ignore_errors=True)
+        write_tasks([])
+
+
+class WhyNot(Base):
+    def test_rings_on_a_work_day_with_someone_there(self):
+        self.assertEqual(secretary.why_not(THU_10, probe=OK), "")
+
+    def test_rest_days_and_hours(self):
+        self.assertEqual(secretary.why_not(WED_10, probe=OK), "Rest day")
+        self.assertEqual(secretary.why_not(at(2026, 12, 26, 10), probe=OK), "Rest day")   # Saturday
+        self.assertEqual(secretary.why_not(at(2026, 12, 24, 17, 5), probe=OK), "Outside calling hours")
+        self.assertEqual(secretary.why_not(at(2026, 12, 24, 7, 59), probe=OK), "Outside calling hours")
+
+    def test_nobody_or_claude_driving(self):
+        self.assertEqual(secretary.why_not(THU_10, probe={**OK, "idle": lambda: 600}), "Nobody at the Mac")
+        self.assertEqual(secretary.why_not(THU_10, probe={**OK, "locked": lambda: True}), "Screen locked")
+        self.assertEqual(secretary.why_not(THU_10, probe={**OK, "driving": lambda: True}), "Claude is using the Mac")
+
+    def test_meeting_recording_focus(self):
+        self.assertEqual(secretary.why_not(THU_10, probe={**OK, "meeting": lambda: "on a call"}), "In a meeting")
+        self.assertEqual(secretary.why_not(THU_10, probe={**OK, "meeting": lambda: "recording"}), "Recording")
+        self.assertEqual(secretary.why_not(THU_10, probe={**OK, "focus": lambda: "FocusBlock"}), "FocusBlock is on")
+
+    def test_three_a_day_two_hours_apart(self):
+        st = {"day": "2026-12-24", "calls": [{"id": "c1", "at": THU_10 - 3600}]}
+        self.assertEqual(secretary.why_not(THU_10, st=st, probe=OK), "Too soon after the last call")
+        st["calls"] = [{"id": f"c{i}", "at": THU_10 - 9 * 3600 + i} for i in range(3)]
+        self.assertEqual(secretary.why_not(THU_10, st=st, probe=OK), "Enough calls today")
+        st["calls"] = [{"id": "t", "at": THU_10 - 60, "test": True}]  # a test call does not count
+        self.assertEqual(secretary.why_not(THU_10, st=st, probe=OK), "")
+
+
+class Reasons(Base):
+    def test_stuck_overdue_and_skips(self):
+        ms = THU_10 * 1000
+        tasks = [
+            {"id": "a", "title": "Write the proposal", "status": "doing", "updatedAt": ms - 4 * 86400000},
+            {"id": "b", "title": "Pay the invoice", "status": "notyet", "due": ms - 2 * 86400000, "updatedAt": ms},
+            {"id": "c", "title": "Fresh", "status": "doing", "updatedAt": ms - 3600000},
+            {"id": "d", "title": "Email reply: about X (Ken)", "status": "doing", "source": "mail", "updatedAt": ms - 9 * 86400000},
+            {"id": "e", "title": "Gone", "status": "doing", "deleted": True, "updatedAt": 0},
+        ]
+        rs = secretary.reasons(tasks, THU_10, replies=0)
+        self.assertEqual([r["taskId"] for r in rs], ["b", "a"])
+        self.assertEqual(rs[0]["kind"], "overdue")
+
+    def test_today_at_noon(self):
+        noon = at(2026, 12, 24, 12, 30)
+        tasks = [{"id": "p", "title": "Plan", "status": "notyet", "planDate": "2026-12-24", "updatedAt": noon * 1000 - 86400000 * 2}]
+        self.assertEqual(secretary.reasons(tasks, noon, replies=0)[0]["kind"], "today")
+        self.assertEqual(secretary.reasons(tasks, THU_10, replies=0), [])   # before noon
+
+    def test_replies(self):
+        self.assertEqual(secretary.reasons([], THU_10, replies=4)[0]["kind"], "replies")
+
+
+class Driving(Base):
+    def test_only_real_tool_calls_count(self):
+        d = tempfile.mkdtemp(dir=TMP)
+        now = time.time()
+        stamp = datetime.datetime.utcfromtimestamp(now - 30).isoformat() + "Z"
+        p = os.path.join(d, "s.jsonl")
+        with open(p, "w") as f:
+            f.write(json.dumps({"timestamp": stamp, "message": {"content": [{"type": "text", "text": "mcp__computer-use__left_click \"tool_use\""}]}}) + "\n")
+        self.assertFalse(secretary.claude_driving(now, [d]))
+        with open(p, "a") as f:
+            f.write(json.dumps({"timestamp": stamp, "message": {"content": [{"type": "tool_use", "name": "mcp__computer-use__screenshot"}]}}) + "\n")
+        self.assertFalse(secretary.claude_driving(now, [d]))   # only looking
+        with open(p, "a") as f:
+            f.write(json.dumps({"timestamp": stamp, "message": {"content": [{"type": "tool_use", "name": "mcp__computer-use__left_click"}]}}) + "\n")
+        self.assertTrue(secretary.claude_driving(now, [d]))
+        self.assertFalse(secretary.claude_driving(now + 600, [d]))  # 10 minutes later
+
+
+class Calls(Base):
+    def ring(self, reason=None, now=None):
+        return secretary.ring(reason or {"kind": "stuck", "taskId": "a", "title": "Write the proposal", "days": 4, "text": "In progress for 4 days"},
+                              now or time.time(), ring_window=lambda cid: True, notify_mac=lambda t, b: True, phone=lambda c: None)
+
+    def test_tick_rings_once_and_waits(self):
+        write_tasks([{"id": "a", "title": "Write the proposal", "status": "doing", "updatedAt": THU_10 * 1000 - 5 * 86400000}])
+        rang = []
+        out = secretary.tick(THU_10, probe=OK, ring_fn=lambda r, now: rang.append(r) or {"id": "c000000000000"})
+        self.assertTrue(out["rang"])
+        self.assertEqual(rang[0]["taskId"], "a")
+
+    def test_decline_and_later(self):
+        c = self.ring()
+        self.assertEqual(secretary.answer(c["id"], "decline")[0], 200)
+        self.assertEqual(secretary.answer(c["id"], "accept")[0], 409)   # first answer wins
+        st = secretary.state()
+        self.assertIn("stuck:a", st["declined"])
+        self.assertIsNone(secretary.pick([{"kind": "stuck", "taskId": "a", "days": 4}], st, time.time()))
+        c2 = self.ring()
+        secretary.answer(c2["id"], "later")
+        st = secretary.state()
+        self.assertFalse(any(x["id"] == c2["id"] for x in st["calls"]))   # Later is not one of the day's calls
+        self.assertIsNone(secretary.pick([{"kind": "overdue", "taskId": "b", "days": 1}], st, time.time()))
+
+    def test_missed_after_45_seconds(self):
+        c = self.ring(now=time.time() - 60)
+        secretary.expire()
+        self.assertEqual(secretary.get_call(c["id"])["state"], "missed")
+
+    def test_talk_adds_only_what_claude_returns_and_changes_only_its_task(self):
+        write_tasks([{"id": "a", "title": "Write the proposal", "status": "doing", "updatedAt": 1},
+                     {"id": "z", "title": "Other", "status": "doing", "updatedAt": 1}])
+        c = self.ring()
+        secretary.answer(c["id"], "accept")
+        fake = lambda system, msgs: {"say": "タスクに入れました。", "add": ["Send the draft to Ken"], "done": ["a", "z"], "drop": [],
+                                     "tomorrow": [], "end": False, "summary": ""}
+        code, out = secretary.turn(c["id"], "タスクに入れて", [], fake)
+        self.assertEqual(code, 200)
+        tasks = {t["id"]: t for t in json.load(open(os.path.join(TMP, "tasks.json")))}
+        new = [t for t in tasks.values() if t.get("source") == "secretary"]
+        self.assertEqual(new[0]["title"], "Send the draft to Ken")
+        self.assertEqual(tasks["a"]["status"], "done")
+        self.assertEqual(tasks["z"]["status"], "doing")   # not the task this call is about
+        self.assertEqual(secretary.undo_added(c["id"], new[0]["id"])[0], 200)
+        tasks = {t["id"]: t for t in json.load(open(os.path.join(TMP, "tasks.json")))}
+        self.assertTrue(tasks[new[0]["id"]]["deleted"])
+
+    def test_end_keeps_only_the_summary(self):
+        c = self.ring()
+        secretary.answer(c["id"], "accept")
+        fake = lambda system, msgs: {"say": "では失礼します。", "add": [], "done": [], "drop": [], "tomorrow": [], "end": True,
+                                     "summary": "The proposal waits for numbers; he will ask for them first."}
+        secretary.turn(c["id"], "ありがとう、切るね", [{"role": "user", "content": "secret words"}], fake)
+        saved = open(secretary.call_path(c["id"])).read()
+        self.assertIn("waits for numbers", saved)
+        self.assertNotIn("secret words", saved)
+        self.assertEqual(json.loads(saved)["state"], "ended")
+
+
+if __name__ == "__main__":
+    unittest.main()

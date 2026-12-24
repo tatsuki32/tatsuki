@@ -2967,6 +2967,33 @@ body.sffull{overflow:hidden}
 @media (max-width:899px){.rkgridmain{grid-template-columns:minmax(0,1fr)}.rkside{position:static}.rkgrid{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:520px){.rkline{flex-wrap:wrap}.rkline .rkx{flex-basis:100%;order:3}.rkplay video,.rkplay img{width:100%}}
 .rktop{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);margin-bottom:var(--s3)}.rktop h1{margin:0}
+
+/* AI Secretary: the incoming call layer */
+#callOv{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 30%,#2c3a35,#101214 70%);color:#f2f2f4;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto}
+#callOv .callin{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+#callOv .callsub{font-size:14px;color:#a0a1aa;margin:0}
+#callOv .callname{font-size:28px;font-weight:700;margin:0}
+#callOv .callwhy{font-size:16px;margin:0;line-height:1.5}
+#callOv .calltask{font-size:16px;font-weight:700;margin:0;padding:8px 16px;border-radius:8px;background:rgba(255,255,255,.08);overflow-wrap:anywhere}
+#callOv .callpulse{width:120px;height:120px;display:flex;align-items:center;justify-content:center;margin:24px 0}
+#callOv .callpulse span{width:72px;height:72px;border-radius:50%;background:#e2b866;animation:callp 1.4s ease-out infinite}
+@keyframes callp{0%{box-shadow:0 0 0 0 rgba(226,184,102,.6)}100%{box-shadow:0 0 0 40px rgba(226,184,102,0)}}
+@media (prefers-reduced-motion:reduce){#callOv .callpulse span{animation:none}}
+#callOv .callbtns{display:flex;gap:80px;justify-content:center}
+#callOv .callb{width:72px;height:72px;border-radius:50%;border:0;font-size:28px;color:#fff;cursor:pointer}
+#callOv .callb.yes{background:#2f9e5b}#callOv .callb.no{background:#d0463b}#callOv .callb.mic{background:#3a3d45}#callOv .callb.mic.on{background:#2f9e5b}
+#callOv .callb:focus-visible{outline:3px solid #e2b866;outline-offset:4px}
+#callOv .calllbl{display:flex;gap:80px;justify-content:center;font-size:12px;color:#a0a1aa;margin-top:-8px}#callOv .calllbl span{width:72px}
+#callOv .callin.talk{min-height:80vh;justify-content:flex-end}
+#callOv .callchat{width:100%;max-height:45vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#callOv .callmsg{margin:0;padding:8px 16px;border-radius:16px;max-width:85%;font-size:16px;text-align:left;line-height:1.5;overflow-wrap:anywhere}
+#callOv .callmsg.her{background:rgba(255,255,255,.10);align-self:flex-start}#callOv .callmsg.me{background:#2f6e4b;align-self:flex-end}
+#callOv .calladded{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+#callOv .callst{font-size:14px;color:#a0a1aa;min-height:20px;margin:0}
+#callOv .calllv{width:160px;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}#callOv .calllv span{display:block;height:100%;width:0;background:#2f9e5b}
+#callOv .callform{width:100%}#callOv .callform .inp{width:100%;box-sizing:border-box}
+@media (max-width:420px){#callOv .callbtns,#callOv .calllbl{gap:48px}}
+.secv section{margin:24px 0}.secv .secrow{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-bottom:1px solid var(--surface-2)}.secv .secrs{margin:8px 0 16px;padding-left:20px}.secv label.sub{display:block;margin:8px 0}
 </style>
 
 <div class="app">
@@ -3034,6 +3061,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="habits")+1,0,{id:"body",e:"
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="followups")+1,0,{id:"mailclean",e:"🧹",label:"Inbox Cleanup",g:"in"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="heritage")+1,0,{id:"translate",e:"🔤",label:"Translate",g:"read"}); // translate inside Desk; every lookup kept, one meaning across languages (desk/translate.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"words",e:"📒",label:"Words",g:"read"}); // every word looked up or put in Anki, per language; Rhizome Box word pages (desk/words.py)
+if(LOCALAPI) VIEWS.push({id:"secretary",e:"📞",label:"Secretary",g:"today"}); // AI Secretary: calls when a task stopped moving (desk/secretary.py)
 if(LOCALAPI) VIEWS.push({id:"agents",e:"🍜",label:"Agents",g:"write"}); // pick from 100 roles; meeting prep, lead finder and watchman always on duty (desk/team.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="words")+1,0,{id:"learnvids",e:"🎬",label:"Learn videos",g:"read"}); // YouTube to learn from: summary by Gemini first, Watch after (desk/learnvid.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"langmap",e:"🗺️",label:"Language Map",g:"read"}); // every country and its languages, regions and peoples, with my learned words (desk/langmap.py)
@@ -6729,7 +6757,7 @@ function navCount(id){
    The rail holds about ten rows: the four daily screens, Pinned, Recent and Projects. Everything else (all 60-odd screens,
    Not tried yet, Rarely used, Hidden, Tools) is one press away in "All screens" (A key), grouped by what you do. */
 const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make & share"],["mac","Money & Mac"],["look","Look back"]];
-const VG_OF={people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
+const VG_OF={secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
   agents:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
@@ -6962,7 +6990,7 @@ function home(){
   ${uniLine(true)}
   ${mdlLine()}
   ${mtgHomeLine()}
-  ${agtHome()}
+  ${agtHome()}${secHome()}
   ${rflHome()}
   ${pplHome()}
   ${summaryTiles()}
@@ -8096,6 +8124,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="insights"){if(!S.insP){try{S.insP=localStorage.getItem("desk-insp")||"d7"}catch(e){S.insP="d7"}}insLoad();$("#view").innerHTML=searchResults()+insView();wire();wireIns();return}
   if(viewId()==="footprint"){fpLoad();$("#view").innerHTML=searchResults()+fpView();wire();wireFp();return}
   if(viewId()==="aitatsuki"){aitLoad();$("#view").innerHTML=searchResults()+aitView();wire();wireAit();return}
+  if(viewId()==="secretary"){$("#view").innerHTML=searchResults()+secView();wire();wireSec();return}
   if(viewId()==="agents"){agtLoad();agtDraw();return}
   if(viewId()==="learnvids"){lvLoad();lvDraw();return}
   if(viewId()==="gallery"){if($("#phkView")){renderNav();return}$("#view").innerHTML=searchResults()+PHK_CSS+`<div class="phk money"><h1>Photo Picker</h1><div id="phkView"><p class="phk-empty">Loading…</p></div></div>`;wire();phkLoad();return}
@@ -8410,6 +8439,158 @@ async function agtLoad(force){
   try{const v=await api("GET","/api/team"),same=JSON.stringify(v)===JSON.stringify(S.agt.d);S.agt.d=v;S.agt.err=false;S.agt.busy=false;if(!same&&["agents","home"].includes(viewId()))render()}
   catch(e){const was=S.agt.err;S.agt.err=true;S.agt.busy=false;if(!was&&viewId()==="agents")render()}
 }
+/* AI Secretary (desk/secretary.py): a fake incoming call when a task stopped moving; talk by voice, it adds tasks on request.
+   The call screen is its own layer over the page (#callOv), so the Desk's background re-draws never touch it. */
+const SEC={d:null,busy:false,err:"",call:null,ov:null,hist:[],rec:null,recT:null,audio:null,ring:null,t0:0,tick:null,state:"",msg:"",ending:false,poll:null,prevHash:""};
+async function secLoad(force){
+  if(!LOCALAPI||SEC.busy||(!force&&SEC.d&&Date.now()-(SEC.at||0)<15000))return;
+  SEC.busy=true;SEC.at=Date.now();
+  try{SEC.d=await rflApi("GET","/api/secretary");SEC.err="";
+    const live=SEC.d.live;if(live&&live.state==="ringing"&&!SEC.ov&&!(live.by))secOpen(live.id);
+    if(viewId()==="secretary")render()}
+  catch(e){SEC.err=e.message}finally{SEC.busy=false}
+}
+function secHome(){
+  if(!LOCALAPI||!SEC.d)return "";
+  const m=(SEC.d.calls||[]).find(c=>c.state==="missed"&&Date.now()/1000-c.at<6*3600);
+  return m?`<p class="sub"><a href="#secretary">Missed call from your secretary: ${esc(m.reason?.text||"")} →</a></p>`:"";
+}
+const SECWHY={stuck:"In progress, not moving",overdue:"Past the due date",replies:"Replies waiting",today:"Today's tasks not started"};
+function secView(){
+  secLoad();const d=SEC.d,head=`<div><h1>Secretary</h1><p class="due">When something stops moving, your AI secretary calls you here. Decline or Later is always fine.</p></div>`;
+  if(!d)return `<div class="secv">${head}<p class="due">${SEC.err?esc(SEC.err):"Loading…"}</p></div>`;
+  const s=d.settings,sw=(k,l)=>`<label class="sub"><input type="checkbox" data-sectrig="${k}"${s.triggers[k]?" checked":""}> ${esc(l)}</label>`;
+  const now=d.why?`Not calling now: ${esc(d.why)}.`:"It may call now if something is stuck.";
+  const rs=(d.reasons||[]).map(r=>`<li>${esc(r.text)}${r.title?` — <b>${esc(r.title)}</b>`:""}</li>`).join("")||"<li>Nothing is stuck right now.</li>";
+  const st={ringing:"Ringing",missed:"Missed",declined:"Declined",later:"Later",talking:"On the call",ended:"Talked"};
+  const rows=(d.calls||[]).map(c=>`<div class="secrow"><span class="sub">${new Date(c.at*1000).toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit"})} · ${esc(st[c.state]||c.state)}${c.by==="phone"?" · iPhone":""}${c.test?" · test":""}</span>
+    <span>${esc(c.reason?.text||"")}${c.reason?.title?` — ${esc(c.reason.title)}`:""}</span>${c.summary?`<span class="due">${esc(c.summary)}</span>`:""}
+    ${(c.added||[]).map(a=>`<a class="chip" href="#task/${esc(a.id)}">+ ${esc(a.title)}</a>`).join("")}</div>`).join("")||`<p class="due">No calls yet.</p>`;
+  return `<div class="secv">${head}
+    <section><h2>Now</h2><p>${now} Calls today: ${d.today} of ${s.perDay}.</p><ul class="secrs">${rs}</ul>
+      <div class="nsgo"><button class="btn primary" id="secTest">Test call</button></div></section>
+    <section><h2>Recent calls</h2>${rows}</section>
+    <section><h2>Settings</h2>
+      <label class="sub"><input type="checkbox" id="secOn"${s.on?" checked":""}> Let the secretary call me</label>
+      ${sw("stuck","A task in progress for 3 days without a move")}${sw("overdue","A task past its due date")}${sw("replies","Replies still waiting 3 hours after they opened")}${sw("today","At noon, none of today's tasks started")}
+      <div class="nsgo"><label class="sub" for="secPer">Calls a day</label><select class="inp" id="secPer">${[1,2,3,4,5].map(n=>`<option${n===s.perDay?" selected":""}>${n}</option>`).join("")}</select>
+        <label class="sub" for="secGap">Hours apart</label><select class="inp" id="secGap">${[1,2,3,4].map(n=>`<option value="${n*60}"${n*60===s.gapMin?" selected":""}>${n}</option>`).join("")}</select></div>
+      <label class="sub"><input type="checkbox" id="secPhone"${s.phone?" checked":""}> Ring my iPhone too (the web app)</label>
+      ${d.phone?`<div class="nsgo"><button class="btn" id="secLink">Use on iPhone</button><span class="due" id="secLinkMsg"></span></div>`:`<p class="due">The iPhone app is not set up yet.</p>`}
+      <p class="due">Only Mon, Tue, Thu and Fri, ${s.from}:00–${s.to}:00 on this Mac's clock, while you are using the Mac. Never during a meeting, a recording, Focus, or while Claude is using the Mac.</p></section></div>`;
+}
+function wireSec(){
+  const put=b=>rflApi("PUT","/api/secretary/settings",b).then(d=>{SEC.d=d;render()}).catch(e=>alert(e.message));
+  $("#secTest")?.addEventListener("click",async()=>{try{const {call}=await rflApi("POST","/api/secretary/test",{});secOpen(call.id)}catch(e){alert(e.message)}});
+  $("#secOn")?.addEventListener("change",e=>put({on:e.target.checked}));
+  $("#secPhone")?.addEventListener("change",e=>put({phone:e.target.checked}));
+  $("#secPer")?.addEventListener("change",e=>put({perDay:+e.target.value}));
+  $("#secGap")?.addEventListener("change",e=>put({gapMin:+e.target.value}));
+  document.querySelectorAll("[data-sectrig]").forEach(el=>el.addEventListener("change",()=>put({triggers:{[el.dataset.sectrig]:el.checked}})));
+  $("#secLink")?.addEventListener("click",async()=>{try{const {url}=await rflApi("GET","/api/secretary/phone-link");await navigator.clipboard.writeText(url);$("#secLinkMsg").textContent="Link copied. Open it once on your iPhone, then Share → Add to Home Screen."}catch(e){$("#secLinkMsg").textContent=e.message}});
+}
+/* the ringtone: two tones together (like a phone), 2 s on, 2 s off, made here (no sound file) */
+function secRingStart(){
+  try{const ac=new (window.AudioContext||window.webkitAudioContext)();const g=ac.createGain();g.gain.value=0;g.connect(ac.destination);
+    [440,480].forEach(f=>{const o=ac.createOscillator();o.frequency.value=f;o.connect(g);o.start()});
+    const beat=()=>{const t=ac.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(0,t);
+      for(let i=0;i<2;i++){g.gain.linearRampToValueAtTime(.12,t+i*.9+.02);g.gain.setValueAtTime(.12,t+i*.9+.7);g.gain.linearRampToValueAtTime(0,t+i*.9+.75)}};
+    beat();SEC.ring={ac,t:setInterval(beat,4000)}}catch(e){SEC.ring=null}
+}
+function secRingStop(){if(SEC.ring){clearInterval(SEC.ring.t);try{SEC.ring.ac.close()}catch(e){}SEC.ring=null}}
+async function secOpen(cid){
+  if(SEC.ov&&SEC.call?.id===cid)return;
+  let c;try{c=(await rflApi("GET","/api/secretary/"+cid)).call}catch(e){return}
+  if(c.state!=="ringing"&&c.state!=="talking")return;
+  SEC.call=c;SEC.hist=[];SEC.msg="";SEC.ending=false;
+  if(!SEC.ov){SEC.ov=document.createElement("div");SEC.ov.id="callOv";SEC.ov.setAttribute("role","dialog");SEC.ov.setAttribute("aria-label","Call from your secretary");document.body.appendChild(SEC.ov)}
+  if(c.state==="ringing"){secRingStart();secDrawRing();
+    clearInterval(SEC.poll);SEC.poll=setInterval(async()=>{ // answered on the iPhone, or missed
+      try{const x=(await rflApi("GET","/api/secretary/"+cid)).call;if(x.state!=="ringing"&&SEC.call?.id===cid&&SEC.state!=="talk"){secRingStop();clearInterval(SEC.poll);
+        SEC.call=x;secDrawEnd(x.by==="phone"&&x.state==="talking"?"Answered on your iPhone.":x.state==="missed"?"Missed call. It's fine — it will try another time.":"");}}catch(e){}},2000)}
+  else{SEC.state="talk";secDrawTalk()}
+}
+function secDrawRing(){
+  const c=SEC.call,r=c.reason||{};
+  SEC.ov.innerHTML=`<div class="callin"><p class="callsub">Desk · AI secretary</p><h2 class="callname">Secretary</h2><p class="callwhy">${esc(r.text||"")}</p>${r.title?`<p class="calltask">${esc(r.title)}</p>`:""}
+    <div class="callpulse" aria-hidden="true"><span></span></div>
+    <div class="callbtns"><button class="callb no" id="callNo" aria-label="Decline">✕</button><button class="callb yes" id="callYes" aria-label="Accept">✆</button></div>
+    <div class="calllbl"><span>Decline</span><span>Accept</span></div><button class="btn sm" id="callLater">Later (in 30 min)</button></div>`;
+  const ans=async a=>{secRingStop();clearInterval(SEC.poll);try{const {call}=await rflApi("POST",`/api/secretary/${c.id}/${a}`,{});SEC.call=call}catch(e){secDrawEnd(e.message);return}
+    if(a==="accept"){SEC.state="talk";SEC.t0=Date.now();secDrawTalk();secTurn("")}else secClose()};
+  $("#callYes").onclick=()=>ans("accept");$("#callNo").onclick=()=>ans("decline");$("#callLater").onclick=()=>ans("later");$("#callYes").focus();
+}
+function secDrawTalk(){
+  const c=SEC.call;if(!SEC.t0)SEC.t0=Date.now();
+  const bub=SEC.hist.slice(-6).map(m=>`<p class="callmsg ${m.role==="user"?"me":"her"}">${esc(m.content)}</p>`).join("");
+  const added=(c.added||[]).map(a=>`<span class="chip">+ ${esc(a.title)} <button class="btn sm" data-secundo="${esc(a.id)}" aria-label="Remove ${esc(a.title)}">×</button></span>`).join("");
+  SEC.ov.innerHTML=`<div class="callin talk"><p class="callsub"><span id="callTime">0:00</span> · Secretary</p>
+    <div class="callchat" aria-live="polite">${bub}</div>${added?`<div class="calladded"><span class="sub">Added to your tasks</span>${added}</div>`:""}
+    <p class="callst" role="status" id="callSt">${esc(SEC.msg)}</p><div class="calllv"><span id="callLv"></span></div>
+    <form class="callform" id="callForm"><input class="inp" id="callText" placeholder="Or type here" autocomplete="off" aria-label="Type instead of talking"></form>
+    <div class="callbtns"><button class="callb mic${SEC.rec?" on":""}" id="callMic" aria-label="${SEC.rec?"Send what I said":"Talk"}">🎙</button><button class="callb no" id="callEnd" aria-label="Hang up">✕</button></div>
+    <div class="calllbl"><span>${SEC.rec?"Tap when done":"Talk"}</span><span>Hang up</span></div></div>`;
+  const ch=SEC.ov.querySelector(".callchat");if(ch)ch.scrollTop=ch.scrollHeight;
+  clearInterval(SEC.tick);SEC.tick=setInterval(()=>{const el=$("#callTime");if(!el)return;const s=Math.floor((Date.now()-SEC.t0)/1000);el.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")},1000);
+  $("#callMic").onclick=()=>secMic();$("#callEnd").onclick=()=>secHangUp();
+  $("#callForm").onsubmit=e=>{e.preventDefault();const t=$("#callText").value.trim();if(t){secHush();secMicCancel();secTurn(t)}};
+  SEC.ov.querySelectorAll("[data-secundo]").forEach(b=>b.onclick=async()=>{try{SEC.call=(await rflApi("POST",`/api/secretary/${c.id}/undo`,{task:b.dataset.secundo})).call;secDrawTalk()}catch(e){}});
+}
+function secSt(t){SEC.msg=t;const el=$("#callSt");if(el)el.textContent=t}
+function secHush(){if(SEC.audio){try{SEC.audio.pause()}catch(e){}SEC.audio=null}}
+async function secSpeak(text,lang){
+  secHush();secSt("Speaking…");
+  try{const r=await fetch("/api/secretary/say",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,lang})});
+    if(!r.ok)throw new Error("no voice");const url=URL.createObjectURL(await r.blob()),a=new Audio(url);SEC.audio=a;
+    await new Promise(res=>{a.onended=res;a.onerror=res;a.play().catch(res)});URL.revokeObjectURL(url)}catch(e){}
+  if(SEC.audio)SEC.audio=null;
+}
+async function secTurn(said){
+  const c=SEC.call;if(!c||SEC.state!=="talk")return;
+  if(said)SEC.hist.push({role:"user",content:said});secSt("Thinking…");secDrawTalk();
+  let out;try{out=await rflApi("POST",`/api/secretary/${c.id}/turn`,{said,history:SEC.hist.slice(0,said?-1:undefined)})}
+  catch(e){secSt(e.message+" — try again or hang up.");return}
+  SEC.call=out.call;SEC.hist.push({role:"assistant",content:out.say});secDrawTalk();
+  await secSpeak(out.say,out.lang);
+  if(out.end||out.call.state==="ended"){secDrawEnd(out.call.summary||"");return}
+  if(SEC.state==="talk"&&SEC.ov)secMic();
+}
+async function secMic(){
+  if(SEC.rec){const id=SEC.rec;clearInterval(SEC.recT);SEC.rec=null;secSt("Turning your voice into text…");secDrawTalk();
+    try{const {text}=await rflApi("POST","/api/voice/"+id+"/stop",{lang:"auto"});if(text)secTurn(text);else secSt("Nothing was heard. Tap the mic to talk.")}catch(e){secSt(e.message)}return}
+  secHush();
+  const last=[...SEC.hist].reverse().find(m=>m.role==="user")?.content||"",lang=last&&!/[\u3040-\u30ff\u4e00-\u9fff]/.test(last)?"en":"ja";
+  try{SEC.rec=(await rflApi("POST","/api/voice/start",{lang})).id}catch(e){secSt(e.message+" — you can type instead.");return}
+  secSt("Listening… it sends when you stop talking.");secDrawTalk();
+  const vad={noise:null,heard:0,quietAt:0,t0:0};  // the same end-of-speech rule as AI Tatsuki's Talk
+  SEC.recT=setInterval(async()=>{const id=SEC.rec;if(!id)return;let v;try{v=await rflApi("GET","/api/voice/"+id)}catch(e){return}
+    const lv=$("#callLv"),L=v.level||0,now=Date.now();if(lv)lv.style.width=Math.min(100,Math.round(L*400))+"%";
+    if(v.state!=="recording"||SEC.rec!==id)return;if(!vad.t0)vad.t0=now;
+    if(now-vad.t0<2200){if(now-vad.t0>1000)vad.noise=vad.noise==null?L:Math.min(vad.noise,L);return}
+    const n=vad.noise||0,loud=Math.max(.06,n*3),soft=Math.max(.035,n*1.8);
+    if(L>=loud){vad.heard+=450;vad.quietAt=0}
+    else if(vad.heard>=900&&L<soft){vad.quietAt=vad.quietAt||now;if(now-vad.quietAt>=1000&&SEC.rec===id)secMic()}
+    else vad.quietAt=0},450);
+}
+function secMicCancel(){if(SEC.rec){rflApi("POST","/api/voice/"+SEC.rec+"/cancel",{}).catch(()=>{});clearInterval(SEC.recT);SEC.rec=null}}
+async function secHangUp(){
+  const c=SEC.call;secHush();secMicCancel();SEC.state="";secSt("Hanging up…");
+  try{const {call}=await rflApi("POST",`/api/secretary/${c.id}/hangup`,{history:SEC.hist});secDrawEnd(call.summary||"")}catch(e){secClose()}
+}
+function secDrawEnd(text){
+  secRingStop();secHush();secMicCancel();SEC.state="";clearInterval(SEC.tick);clearInterval(SEC.poll);if(!SEC.ov)return;
+  const added=(SEC.call?.added||[]).map(a=>`<a class="chip" href="#task/${esc(a.id)}">+ ${esc(a.title)}</a>`).join("");
+  SEC.ov.innerHTML=`<div class="callin"><p class="callsub">Call ended</p><h2 class="callname">Secretary</h2>${text?`<p class="callwhy">${esc(text)}</p>`:""}${added?`<div class="calladded">${added}</div>`:""}
+    <button class="btn primary" id="callClose">Close</button></div>`;
+  $("#callClose").onclick=secClose;$("#callClose").focus();SEC.ov.querySelectorAll("a.chip").forEach(a=>a.addEventListener("click",secClose));
+  SEC.d=null;secLoad(true);
+}
+function secClose(){secRingStop();secHush();secMicCancel();clearInterval(SEC.tick);clearInterval(SEC.poll);SEC.state="";SEC.call=null;SEC.t0=0;if(SEC.ov){SEC.ov.remove();SEC.ov=null}SEC.d=null;secLoad(true)}
+/* tatsukidesk://go/call/<id> (the server opens it to ring): the call layer opens over the screen you were on */
+addEventListener("hashchange",e=>{const m=location.hash.match(/^#call\/(c[0-9a-f]{12})$/);
+  if(m){const back=(e.oldURL||"").split("#")[1]||"home";history.replaceState(null,"","#"+back);secOpen(m[1]);render()}});
+if(LOCALAPI){setInterval(()=>secLoad(true),20000);setTimeout(()=>{const m=location.hash.match(/^#call\/(c[0-9a-f]{12})$/);if(m){history.replaceState(null,"","#home");secOpen(m[1])}secLoad(true)},1500)}
+
 function agtHome(){
   if(!LOCALAPI)return "";if(!S.agt.d){agtLoad();return ""}
   const now=Date.now(),prep=S.agt.d.briefs.filter(b=>b.kind==="prep"&&!b.seen&&Date.parse(b.day)>now),lead=S.agt.d.briefs.filter(b=>b.kind==="lead"&&!b.seen).length,bad=(S.agt.d.watch?.problems||[]).length;
@@ -13539,6 +13720,7 @@ function openAsk(){ // 🤖 button / C key: the same list as the Home card
 const isAsk=q=>/^[?？]/.test(q.trim());
 const askQ=q=>q.trim().replace(/^[?？]+/,"").trim();
 const FDESC={ // what each screen is for, in plain words (English and Japanese keywords help the word matches too)
+  secretary:"AI Secretary: calls you like a phone when a task is stuck, talk by voice, it adds tasks when you ask 秘書 電話 着信 相談 止まったタスク 鬼から電話",
   queue:"tafer (Post Queue): scheduled posts for every account in one list and a week calendar, empty routine times to fill, drag to move, try again 予約投稿 キュー カレンダー Buffer",
   settings:"look (Paper, Warm, Night), menu pins, Home rows, sound, keys せってい 設定 テーマ 白 黒",
   home:"overview of today: today's 3, progress, next event ホーム 今日",
