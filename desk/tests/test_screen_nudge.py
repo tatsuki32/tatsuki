@@ -66,6 +66,47 @@ class ScreenNudge(unittest.TestCase):
         self.assertEqual(v["today"]["top"][0][0], "youtube.com")
         self.assertFalse(v["running"])
 
+    def _reads(self, recs):
+        d = self.m.today()
+        os.makedirs(self.m.path("reads"), exist_ok=True)
+        with open(self.m.path("reads", f"{d}.json"), "w") as f:
+            json.dump({f"{h}\t{t}": {"s": h, "t": t, "secs": secs} for h, t, secs in recs}, f)
+
+    def test_title_check(self):
+        self._reads([("news.example.jp", "Star's secret wedding", 400), ("docs.example.com", "Visa form guide", 300),
+                     ("youtube.com", "Funny cats", 900), ("blog.example.com", "Short glance", 10)])
+        cands = self.m.candidates()
+        self.assertEqual([c[1] for c in cands], ["news.example.jp", "docs.example.com"])  # YouTube is Not work already, 10 s is too short
+        seen = {}
+
+        def fake(items, tasks):
+            seen["tasks"] = tasks
+            return {items[0][0]: {"v": "waste", "g": "celebrity news", "why": "gossip"},
+                    items[1][0]: {"v": "work", "g": "visa forms", "why": "study abroad"}}
+        self.assertEqual(self.m.judge(ask=fake, tasks=["Apply for visa"]), 2)
+        self.assertEqual(seen["tasks"], ["Apply for visa"])
+        self.assertEqual(self.m.candidates(), [])
+        r = json.load(open(self.m.path("rules.json")))
+        self.assertEqual(r["wasteTitles"], {"news.example.jp\tStar's secret wedding": "celebrity news"})
+        sm = self.m.read_summary(self.m.today())
+        self.assertEqual(sm["waste"][0]["genre"], "celebrity news")
+        self.assertEqual(sm["totals"]["work"], 300)
+        lines = self.m.mail_lines(self.m.today())
+        self.assertIn("6分", lines[0])
+        # he says it was work: it stops counting, and Claude does not overwrite it
+        code, _ = self.m.put_title({"key": "news.example.jp\tStar's secret wedding", "v": "work"})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.load(open(self.m.path("rules.json")))["wasteTitles"], {})
+        self.assertEqual(self.m.put_title({"key": "no tab", "v": "work"})[0], 400)
+
+    def test_title_check_off_and_limit(self):
+        self._reads([("news.example.jp", "Gossip", 400)])
+        self.m.put_settings({"checkTitles": False})
+        self.assertEqual(self.m.judge(ask=lambda i, t: self.fail("no call when off")), 0)
+        self.m.put_settings({"checkTitles": True})
+        self.m.write_json(self.m.path("judge.json"), {"day": self.m.today(), "calls": self.m.PER_DAY})
+        self.assertEqual(self.m.judge(ask=lambda i, t: self.fail("no call past the limit")), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11703,7 +11703,7 @@ function glToday(d){
   const v=d.video,t=v.today,avg=(()=>{const ds=v.days.filter(x=>x.day!==t.day).slice(-30),m=k=>{const xs=ds.map(x=>x[k]).filter(x=>typeof x==="number");return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null};return {workShare:m("workShare"),switchesPerHour:m("switchesPerHour"),onShare:m("onShare"),offPer10:m("offPer10")}})();
   const tiles=`<div class="glstats">${glStat("Work apps and sites",glPct(t.workShare),esc(glVs(t.workShare,avg.workShare,true)))}${glStat("App switches",t.switchesPerHour==null?"—":`${Math.round(t.switchesPerHour)}/hour`,esc(glVs(t.switchesPerHour,avg.switchesPerHour)))}${glStat("Looking at the screen",glPct(t.onShare),t.sessions?`${t.sessions} camera session${t.sessions===1?"":"s"}`:"no camera session yet")}${glStat("Looked away",t.offPer10==null?"—":`${Math.round(t.offPer10)} per 10 min`,esc(glVs(t.offPer10,avg.offPer10)))}${glStat("Your rating",t.rating==null?"—":`${t.rating} of 5`,t.ratedN?`${t.ratedN} answer${t.ratedN===1?"":"s"}`:"")}${glStat("Counted",glMin(t.usedS),`work ${glMin(t.work)} · not work ${glMin(t.not)}`)}</div>`;
   const ss=(v.sessions||[]).slice().reverse();
-  return tiles+mpanel("Today by hour","",glTimeline(d))+mpanel("Camera sessions","Rate any of today's sessions here too",ss.length?ss.map(glSessionRow).join(""):`<p class="due">No camera session yet today.</p>`)
+  return tiles+glReads()+mpanel("Today by hour","",glTimeline(d))+mpanel("Camera sessions","Rate any of today's sessions here too",ss.length?ss.map(glSessionRow).join(""):`<p class="due">No camera session yet today.</p>`)
     +mpanel("Most used today","",t.top.length?`<div class="strows">${t.top.slice(0,10).map(a=>`<div class="strow"><span class="uname">${esc(a.name)} <span class="sub">${GLCLS[a.c]}</span><span class="stbar glbar ${a.c}" style="width:${a.secs/t.top[0].secs*100}%"></span></span><span class="n">${glMin(a.secs)}</span></div>`).join("")}</div>`:`<p class="due">Nothing yet.</p>`);
 }
 function glHeat(d){
@@ -11770,12 +11770,22 @@ function glNudgeSet(){
   return mpanel("Screen nudge","Changes save right away",
     `<p class="due">${state}</p>${n.grayOK===false?`<p class="due">macOS did not let the app switch the gray filter. The frame and bar still work.</p>`:""}`+
     `<div class="nsgo">${go}<button class="btn" data-glnudge="test">Try it (15 s)</button></div>`+
-    `<div class="mchecks"><label class="mcheck"><input type="checkbox" data-gnon ${s.on?"checked":""}><span>On</span></label></div>`+
+    `<div class="mchecks"><label class="mcheck"><input type="checkbox" data-gnon ${s.on?"checked":""}><span>On</span></label><label class="mcheck"><input type="checkbox" data-gntitles ${s.checkTitles?"checked":""}><span>Check what I read: Claude sorts the titles of pages I stay on (30 s or more)</span></label></div>`+
     `<p class="ntgrp">Days</p><div class="gndays">${GNDAYS.map((l,i)=>`<button class="btn" data-gnday="${i}" aria-pressed="${s.days.includes(i)}">${l}</button>`).join("")}</div>`+
     `<p class="ntgrp">When (Mac clock)</p><div class="mform nttimes"><label>From<input type="time" data-gntime="from" value="${ntHM(Math.min(s.from,1439))}"></label><label>To<input type="time" data-gntime="to" value="${ntHM(Math.min(s.to,1439))}"></label></div>`+
     `<p class="ntgrp">Minutes on Not work before…</p><div class="mform nttimes">${num(0,"Gray",s.steps[0],1,120)}${num(1,"Frame and bar",s.steps[1],1,120)}${num(2,"Dim",s.steps[2],1,120)}</div>`+
     `<p class="ntgrp">Break button on the bar</p><div class="mform nttimes">${num("escapeMin","Minutes",s.escapeMin,1,60)}${num("escapePerHour","Times an hour",s.escapePerHour,0,6)}</div>`+
-    `<p class="sub">Counts as Not work: what is set to Not work under Apps, plus YouTube, TikTok, Instagram, Facebook, X, Threads, Reddit and other video sites. Set one to Work under Apps to leave it out. The color comes back about 2 seconds after you switch to something else.</p>`);
+    `<p class="sub">Counts as Not work: what is set to Not work under Apps, plus YouTube, TikTok, Instagram, Facebook, X, Threads, Reddit and other video sites, plus pages whose titles Claude found to be a waste. Set one to Work under Apps to leave it out. The color comes back about 2 seconds after you switch to something else.</p>`);
+}
+/* The title check: what Claude found to have nothing to do with work, from the titles of the pages read today. */
+function glReads(){
+  const n=S.glNudge;if(!n||!n.settings.checkTitles||!n.reads)return "";
+  const r=n.reads,tot=r.totals,w=r.waste;
+  const head=`Work ${glMin(tot.work)} · Not work ${glMin(tot.waste)} · Unsure ${glMin(tot.unsure)}${tot.waiting?` · ${glMin(tot.waiting)} not checked yet`:""}`;
+  const genres=r.genres.length?`<p class="due">${r.genres.map(([g,sec])=>`${esc(g)} ${glMin(sec)}`).join(" · ")}</p>`:"";
+  const rows=w.length?`<div class="strows">${w.slice(0,12).map(x=>`<div class="strow"><span class="uname">${esc(x.title)} <span class="sub">${esc(x.site)} · ${esc(x.genre)}${x.by==="me"?" · you said so":""}</span></span><span class="n">${glMin(x.secs)} <button class="linkbtn" data-gnwork="${esc(x.key)}">It was work</button></span></div>`).join("")}</div>`
+    :`<p class="due">Nothing wasteful found today.</p>`;
+  return mpanel("What you read",head,genres+rows+`<p class="sub">Claude reads only the page titles (not the pages) and calls something a waste only when it is clearly for fun. These count toward the gray screen, the same as YouTube.</p>`);
 }
 async function gnSave(change){
   const s={...S.glNudge.settings,...change};
@@ -11789,6 +11799,8 @@ function wireGlNudge(){
     if(what==="setup")toast("Setting it up. This can take a minute");
     await glSend("POST","/api/glance/nudge"+what,{},what==="test"?"Watch the screen for 15 seconds":"Screen nudge is running");b.disabled=false});
   each("[data-gnon]",c=>c.onchange=()=>gnSave({on:c.checked}));
+  each("[data-gntitles]",c=>c.onchange=()=>gnSave({checkTitles:c.checked}));
+  each("[data-gnwork]",b=>b.onclick=()=>glSend("PUT","/api/glance/nudgetitle",{key:b.dataset.gnwork,v:"work"},"Got it. That page won't count"));
   each("[data-gnday]",b=>b.onclick=()=>{const i=+b.dataset.gnday,d=new Set(S.glNudge.settings.days);d.has(i)?d.delete(i):d.add(i);gnSave({days:[...d].sort()})});
   each("[data-gntime]",c=>c.onchange=()=>{const [h,m]=c.value.split(":").map(Number);if(!isNaN(h))gnSave({[c.dataset.gntime]:h*60+(m||0)})});
   each("[data-gnnum]",c=>c.onchange=()=>{const k=c.dataset.gnnum,v=Math.round(+c.value);

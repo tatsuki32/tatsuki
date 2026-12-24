@@ -327,7 +327,7 @@ def diff(v, avg, as_pct=False, unit=""):
     return f"（30日の平均より {sign}{abs(dlt):.0f}{'ポイント' if as_pct else unit}）" if as_pct else f"（30日の平均より {sign}{abs(dlt):.1f}{unit}）"
 
 
-def compose(sm, avg, remarks, link, week=None, health=None):
+def compose(sm, avg, remarks, link, week=None, health=None, reads=None):
     """(subject, text, html). Japanese, calm, no blame."""
     head = f"今日の集中：作業 {pct(sm['workShare'])}"
     if sm.get("switchesPerHour") is not None:
@@ -343,6 +343,8 @@ def compose(sm, avg, remarks, link, week=None, health=None):
         why = sorted(((n, w) for w, n in sm["pullWhy"].items() if n), reverse=True)[:3]
         lines.append(("作業から離れたきっかけ（多い順）", [f"{PULL_WORDS_JA[w]}：{n}回" for n, w in why]))
         lines.append(("離れた先（多い順）", [f"{x['name']}：{x['n']}回" for x in sm["pullTo"][:3]]))
+    if reads:
+        lines.append(("無駄っぽい閲覧（ページの題から Claude が判定）", reads))
     if sm.get("best") is not None:
         lines.append(("時間帯", [f"いちばん作業に向いていた時間：{sm['best']}時台", f"いちばん離れやすかった時間：{sm['worst']}時台"]))
     if remarks:

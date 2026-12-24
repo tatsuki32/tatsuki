@@ -1326,7 +1326,12 @@ def mail_today(now, s, deliver=None, test=False):
     avg = glance_day.average(glance_day.last_days(store, sessions, d, 30))
     remarks = [x["remark"] for x in sessions(d) if x.get("remark")][-3:]
     week = glance_day.week_lines(glance_day.last_days(store, sessions, d, 7)) if datetime.fromtimestamp(now).weekday() == 0 else None
-    subject, text, page, _ = glance_day.compose(sm, avg, remarks, "http://localhost:4747/#glance", week, health_lines(now, s))
+    try:
+        import screen_nudge  # Screen Nudge's title check: what was read that had nothing to do with work
+        reads = screen_nudge.mail_lines(d)
+    except Exception:
+        reads = []
+    subject, text, page, _ = glance_day.compose(sm, avg, remarks, "http://localhost:4747/#glance", week, health_lines(now, s), reads)
     if test:
         subject = "[Test] " + subject
     try:

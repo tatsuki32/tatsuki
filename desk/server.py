@@ -2133,8 +2133,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(*glance.put_rating(rec))
             if step == ("PUT", "app"):  # Work / Not work / Either for one app or site
                 return self.send(*glance.put_app(rec))
-            if step[1] in ("nudge", "nudgetest", "nudgesetup"):  # Screen Nudge (desk/screen_nudge.py)
+            if step[1] in ("nudge", "nudgetest", "nudgesetup", "nudgetitle"):  # Screen Nudge (desk/screen_nudge.py)
                 code, _ = {"nudge": lambda: screen_nudge.put_settings(rec), "nudgetest": screen_nudge.demo,
+                           "nudgetitle": lambda: screen_nudge.put_title(rec),
                            "nudgesetup": screen_nudge.setup}[step[1]]()
                 return self.send(code, {**glance.view(), "nudge": screen_nudge.view()} if code == 200 else _)
             return self.send(404, {"error": "not found"})

@@ -12,14 +12,17 @@
 // Files, all in the folder given with --data (desk/data/glance/nudge):
 //   rules.json   read when it changes (written by the server every minute)
 //   status.json  written every few seconds: level, run, the key in front, the escape, whether the filter is ours
-//   events.jsonl one line per run that reached level 1: start, end, key, highest level, seconds
-// The app never writes a window title or a page address: a site is its host name only.
+//   events.jsonl one line per run that reached level 1: start, end, key, genre, highest level, seconds
+//   reads/<date>.json  seconds per page title in the browser in front ("<host>\t<title>"), for the title check:
+//                the server asks Claude which titles are a waste of work time and sends them back in rules.json
+//                (wasteTitles: key -> genre), and those count as Not work too.
+// Never a page address (a site is its host name only), never an incognito window.
 //
 // Usage: TatsukiNudge --data <folder>      run (launchd keeps it running)
 //        TatsukiNudge --off                 turn the grayscale filter off and quit (a rescue)
 import Cocoa
 
-let VERSION = 2
+let VERSION = 3
 var dataDir = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 var offOnly = false
@@ -62,6 +65,8 @@ struct Rules {
     var notSites: [String] = []
     var notApps: Set<String> = []
     var workSites: [String] = []         // what the person marked Work wins over a built-in Not-work site
+    var waste: [String: String] = [:]    // "<host>\t<title>" -> genre, judged by Claude (or by him) as not work
+    var checkTitles = true
     var demoUntil = 0.0
     var pauseUntil = 0.0
 }
@@ -90,6 +95,8 @@ func loadRules() {
     r.notSites = (j["notSites"] as? [String] ?? []).map { $0.lowercased() }
     r.notApps = Set(j["notApps"] as? [String] ?? [])
     r.workSites = (j["workSites"] as? [String] ?? []).map { $0.lowercased() }
+    r.waste = j["wasteTitles"] as? [String: String] ?? [:]
+    r.checkTitles = j["checkTitles"] as? Bool ?? true
     r.demoUntil = (j["demoUntil"] as? NSNumber)?.doubleValue ?? 0
     r.pauseUntil = (j["pauseUntil"] as? NSNumber)?.doubleValue ?? 0
     rules = r
@@ -112,22 +119,93 @@ let BROWSERS: [String: String] = [
     "com.google.Chrome": "Google Chrome", "com.brave.Browser": "Brave Browser", "com.apple.Safari": "Safari",
     "company.thebrowser.Browser": "Arc", "com.microsoft.edgemac": "Microsoft Edge",
 ]
-var siteCache: (bundle: String, host: String, at: Date) = ("", "", .distantPast)
+struct Tab { var host = "", title = "", privateWindow = false }
+var tabCache: (bundle: String, tab: Tab, at: Date) = ("", Tab(), .distantPast)
 
-func browserHost(_ bundle: String) -> String {
-    if siteCache.bundle == bundle && Date().timeIntervalSince(siteCache.at) < 3 { return siteCache.host }
-    guard let name = BROWSERS[bundle] else { return "" }
+/// The title as the server keys it: no "(3) " unread count in front, one space between words, 120 characters.
+func cleanTitle(_ t: String) -> String {
+    var x = t.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let r = x.range(of: #"^\(\d+\+?\)\s*"#, options: .regularExpression) { x.removeSubrange(r) }
+    x = x.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    return String(x.prefix(120))
+}
+
+func browserTab(_ bundle: String) -> Tab {
+    if tabCache.bundle == bundle && Date().timeIntervalSince(tabCache.at) < 3 { return tabCache.tab }
+    guard let name = BROWSERS[bundle] else { return Tab() }
     let script = bundle == "com.apple.Safari"
-        ? "tell application \"Safari\" to return URL of front document"
-        : "tell application \"\(name)\" to return URL of active tab of front window"
+        ? "tell application \"Safari\" to return \"normal\" & linefeed & (URL of front document) & linefeed & (name of front document)"
+        : """
+          tell application "\(name)"
+            set w to front window
+            set m to "normal"
+            try
+              set m to mode of w
+            end try
+            return m & linefeed & (URL of active tab of w) & linefeed & (title of active tab of w)
+          end tell
+          """
     var err: NSDictionary?
-    var host = ""
-    if let out = NSAppleScript(source: script)?.executeAndReturnError(&err).stringValue,
-       let comps = URLComponents(string: out), ["http", "https"].contains(comps.scheme ?? ""), let h = comps.host?.lowercased() {
-        host = h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+    var tab = Tab()
+    if let out = NSAppleScript(source: script)?.executeAndReturnError(&err).stringValue {
+        let parts = out.components(separatedBy: "\n")
+        if parts.count >= 2 {
+            tab.privateWindow = parts[0] == "incognito"
+            if let comps = URLComponents(string: parts[1]), ["http", "https"].contains(comps.scheme ?? ""), let h = comps.host?.lowercased() {
+                tab.host = h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+            }
+            if parts.count >= 3 { tab.title = cleanTitle(parts[2...].joined(separator: " ")) }
+        }
     }
-    siteCache = (bundle, host, Date())
-    return host
+    tabCache = (bundle, tab, Date())
+    return tab
+}
+
+// ---------- reads: seconds per title, flushed every 30 seconds ----------
+
+var reads: [String: (host: String, title: String, secs: Double, first: Double, last: Double)] = [:]
+var readsDay = ""
+var readsFlushed = Date()
+
+func dayString(_ d: Date) -> String {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyy-MM-dd"
+    return f.string(from: d)
+}
+
+func flushReads(force: Bool = false) {
+    if reads.isEmpty || (!force && Date().timeIntervalSince(readsFlushed) < 30) { return }
+    readsFlushed = Date()
+    let dir = path("reads")
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let file = (dir as NSString).appendingPathComponent("\(readsDay).json")
+    var all = (FileManager.default.contents(atPath: file).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: [String: Any]]) ?? [:]
+    for (k, r) in reads {
+        var e = all[k] ?? ["s": r.host, "t": r.title, "secs": 0, "first": Int(r.first)]
+        e["secs"] = ((e["secs"] as? NSNumber)?.doubleValue ?? 0) + r.secs
+        e["last"] = Int(r.last)
+        all[k] = e
+    }
+    reads.removeAll()
+    if let data = try? JSONSerialization.data(withJSONObject: all) {
+        let tmp = (dir as NSString).appendingPathComponent(".reads.tmp")
+        FileManager.default.createFile(atPath: tmp, contents: data, attributes: [.posixPermissions: 0o600])
+        _ = try? FileManager.default.replaceItemAt(URL(fileURLWithPath: file), withItemAt: URL(fileURLWithPath: tmp))
+    }
+}
+
+func addRead(_ tab: Tab, _ dt: Double, _ now: Date) {
+    guard rules.checkTitles, !tab.privateWindow, !tab.host.isEmpty, !tab.title.isEmpty,
+          !["localhost", "127.0.0.1"].contains(tab.host) else { return }
+    let d = dayString(now)
+    if d != readsDay { flushReads(force: true); readsDay = d }
+    let k = tab.host + "\t" + tab.title
+    let t = now.timeIntervalSince1970
+    var r = reads[k] ?? (tab.host, tab.title, 0, t, t)
+    r.secs += dt
+    r.last = t
+    reads[k] = r
 }
 
 func screenLocked() -> Bool {
@@ -135,18 +213,21 @@ func screenLocked() -> Bool {
     return (d["CGSSessionScreenIsLocked"] as? Bool) ?? false
 }
 
-/// ("site:<host>" or "app:<bundle>", is it Not work)
-func front() -> (String, Bool) {
-    guard let app = NSWorkspace.shared.frontmostApplication, let b = app.bundleIdentifier else { return ("", false) }
-    if b == Bundle.main.bundleIdentifier { return (lastKey, lastNot) }  // our own bar was clicked: nothing changed
+/// ("site:<host>" or "app:<bundle>", is it Not work, the genre when a wasteful title made it so, the tab)
+func front() -> (String, Bool, String, Tab?) {
+    guard let app = NSWorkspace.shared.frontmostApplication, let b = app.bundleIdentifier else { return ("", false, "", nil) }
+    if b == Bundle.main.bundleIdentifier { return (lastKey, lastNot, lastGenre, nil) }  // our own bar was clicked: nothing changed
     if BROWSERS[b] != nil {
-        let h = browserHost(b)
+        let tab = browserTab(b)
+        let h = tab.host
         if !h.isEmpty {
-            if matches(h, rules.workSites) { return ("site:" + h, false) }
-            return ("site:" + h, matches(h, rules.notSites))
+            if matches(h, rules.workSites) { return ("site:" + h, false, "", tab) }
+            if matches(h, rules.notSites) { return ("site:" + h, true, "", tab) }
+            if rules.checkTitles, let g = rules.waste[h + "\t" + tab.title] { return ("site:" + h, true, g, tab) }
+            return ("site:" + h, false, "", tab)
         }
     }
-    return ("app:" + b, rules.notApps.contains(b))
+    return ("app:" + b, rules.notApps.contains(b), "", nil)
 }
 
 // ---------- the overlay: a dark frame and a dim on every screen, clicks pass through ----------
@@ -266,13 +347,13 @@ final class Bar: NSObject {
 struct State {
     var notSecs = 0.0, awaySecs = 0.0
     var level = 0, shown = 0, peak = 0
-    var runStart = 0.0, key = ""
+    var runStart = 0.0, key = "", genre = ""
     var escapeUntil = 0.0
     var escapes: [Double] = []
     var grayOurs = false
 }
 var state = State()
-var lastKey = "", lastNot = false
+var lastKey = "", lastNot = false, lastGenre = ""
 var lastTick = Date()
 var lastStatus = Date.distantPast
 let bar = Bar()
@@ -300,7 +381,7 @@ func writeStatus(force: Bool = false) {
 
 func logRun(end: Double) {
     guard state.peak > 0 else { return }
-    let j: [String: Any] = ["start": Int(state.runStart), "end": Int(end), "key": state.key, "peak": state.peak,
+    let j: [String: Any] = ["start": Int(state.runStart), "end": Int(end), "key": state.key, "genre": state.genre, "peak": state.peak,
                             "secs": Int(state.notSecs)]
     guard let data = try? JSONSerialization.data(withJSONObject: j), let line = String(data: data, encoding: .utf8) else { return }
     let p = path("events.jsonl")
@@ -317,6 +398,7 @@ func endRun(_ now: Double) {
     state.notSecs = 0
     state.peak = 0
     state.key = ""
+    state.genre = ""
 }
 
 func apply(_ level: Int, text: String) {
@@ -370,19 +452,24 @@ func tick() {
     }
     let active = rules.on && now >= rules.pauseUntil && now >= state.escapeUntil && inHours(nowD) && !screenLocked()
     if !active {
+        flushReads(force: true)
         if state.notSecs > 0 { endRun(now) }
         if state.shown != 0 { apply(0, text: "") }
         writeStatus()
         return
     }
-    let (key, isNot) = front()
+    let (key, isNot, genre, tab) = front()
     lastKey = key
     lastNot = isNot
+    lastGenre = genre
+    if let tab = tab { addRead(tab, dt, nowD) }
+    flushReads()
     if isNot {
         if state.notSecs == 0 { state.runStart = now }
         state.notSecs += dt
         state.awaySecs = 0
         state.key = key
+        if !genre.isEmpty { state.genre = genre }
     } else if state.notSecs > 0 {
         state.awaySecs += dt
         if state.awaySecs >= rules.resetSecs { endRun(now) }
@@ -392,7 +479,8 @@ func tick() {
     state.peak = max(state.peak, level)
     // the colour comes back two seconds after leaving; the run itself is kept for resetSecs
     let show = isNot || state.awaySecs < 2 ? level : 0
-    apply(show, text: "\(Int(m)) min on \(shortName(state.key))")
+    let what = state.genre.isEmpty ? shortName(state.key) : "\(state.genre) (\(shortName(state.key)))"
+    apply(show, text: "\(Int(m)) min on \(what)")
     writeStatus()
 }
 
@@ -410,6 +498,7 @@ for sig in [SIGTERM, SIGINT, SIGHUP] {
     let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
     src.setEventHandler {
         if state.grayOurs { setGray(false); state.grayOurs = false }
+        flushReads(force: true)
         endRun(Date().timeIntervalSince1970)
         writeStatus(force: true)
         exit(0)
