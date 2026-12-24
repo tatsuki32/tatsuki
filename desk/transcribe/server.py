@@ -1350,8 +1350,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file('index.html', 'text/html; charset=utf-8')
         if method == 'GET' and parts == ['worklet.js']:
             return self.send_file('worklet.js', 'text/javascript; charset=utf-8')
+        if method == 'GET' and parts == ['floatcards.js']:  # Floating words: the same corner card the Desk draws
+            with open(os.path.join(os.path.dirname(ROOT), 'floatcards.js'), 'rb') as f:
+                return self.send_body(200, f.read(), 'text/javascript; charset=utf-8')
         if parts[0] != 'api':
             return self.fail(404, 'Not found')
+        if parts[1:2] == ['floatcards']:  # the words, OK and Got it live in the Desk (4747): pass them through
+            return self.floatcards_relay(method)
         if parts[1:] == ['status'] and method == 'GET':
             ready = all(os.path.exists(p) for p in (WHISPER, MODEL, VAD_MODEL))
             free = shutil.disk_usage(ROOT).free
@@ -1707,6 +1712,21 @@ class Handler(BaseHTTPRequestHandler):
         except docs.DocError as e:
             return self.fail(400, str(e))
         return self.fail(404, 'Not found')
+
+    def floatcards_relay(self, method):
+        """Floating words (desk/floatcards.py): GET next, POST ok / known, relayed to the Desk server. Quiet when it is down."""
+        import urllib.request
+        import urllib.error
+        url = (os.environ.get('FLOATCARDS_DESK_URL') or lesson.DESK).rstrip('/') + self.path
+        data = self.body() if method == 'POST' else None
+        req = urllib.request.Request(url, data=data, method=method, headers={'Content-Type': 'application/json'} if data is not None else {})
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5) as r:
+                return self.send_body(r.status, r.read())
+        except urllib.error.HTTPError as e:
+            return self.send_body(e.code, e.read())
+        except OSError:
+            return self.send_obj({'cards': [], 'why': 'desk'})
 
     def send_file(self, name, ctype):
         with open(os.path.join(PUBLIC, name), 'rb') as f:

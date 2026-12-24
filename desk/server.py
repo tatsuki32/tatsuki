@@ -46,6 +46,7 @@ def gallery():  # Tany Blog's photo record (desk/blog_gallery.py), loaded when f
 
 
 import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
+import secretary  # AI Secretary: a phone-call screen when a task stopped moving (desk/secretary.py)
 import team  # Agents: the roster of 100 roles, meeting prep, lead finder, watchman (desk/team.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
@@ -94,6 +95,7 @@ import anki
 import gtts
 import eo_tts
 import cards
+import floatcards  # Floating words: a few words to learn drift up in a corner, then fade (desk/floatcards.py)
 import words
 import cards_sync
 import card_media  # flashcard photos from Wikimedia Commons (desk/card_media.py)
@@ -894,7 +896,9 @@ class Handler(BaseHTTPRequestHandler):
             if origin == SITETIMER_ORIGIN:
                 # the Site Timer Chrome extension may only add new tasks from its idea box (ids it makes, "idea-…")
                 p = urlsplit(self.path).path
-                return self.command == "PUT" and re.fullmatch(r"/api/tasks/idea-[a-z0-9]{6,24}", p) is not None
+                # and press OK / Got it on a floating word (desk/floatcards.py)
+                return (self.command == "PUT" and re.fullmatch(r"/api/tasks/idea-[a-z0-9]{6,24}", p) is not None) or \
+                    (self.command == "POST" and re.fullmatch(r"/api/floatcards/[A-Za-z0-9_-]{1,80}/(ok|known|skip)", p) is not None)
             if origin == igfans.EXTENSION_ORIGIN:
                 # the Followers side panel may only save the owner's decisions about who to keep
                 return self.command == "POST" and urlsplit(self.path).path == "/api/igfans/cleanup"
@@ -1283,6 +1287,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, menubar.state(DATA, load))
         if path == "/api/news/today":  # Sift Daily's headlines, kept by news_sync every 5 minutes
             return self.send(200, news_sync.today())
+        if path == "/floatcards.js":  # Floating words: the corner card the Desk and Transcribe pages draw
+            with open(os.path.join(ROOT, "floatcards.js"), "rb") as f:
+                return self.send(200, f.read(), "text/javascript; charset=utf-8")
         if path == "/rb-notation.js":  # Rhizome Box's notation, so the Reader draws a page as Rhizome Box does
             body = reader_notes.notation()
             return self.send(200, body, "text/javascript; charset=utf-8") if body else self.send(404, {"error": "not found"})
@@ -1348,6 +1355,12 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 all_cards = load("cards")
             return self.send(200, anki.status(all_cards))
+        if path == "/api/floatcards":  # Floating words: settings, today's counts, languages (desk/floatcards.py)
+            return self.send(200, floatcards.view(load_locked("cards")))
+        if path == "/api/floatcards/next":  # one clock for the Desk, Transcribe and Chrome: the first to ask gets the round
+            q = parse_qs(urlsplit(self.path).query)
+            return self.send(200, floatcards.next_round(load_locked("cards"), (q.get("surface") or ["desk"])[0],
+                                                        force=(q.get("force") or [""])[0] == "1"))
         if path == "/api/cards/due":  # flashcards waiting today (desk/cards.py)
             with LOCK:
                 return self.send(200, cards.due(load("cards"), load("cardlog")))
@@ -1360,6 +1373,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, nature.view())
         if path == "/api/netspeed":
             return self.send(200, netspeed.view())
+        if path == "/api/secretary" or path.startswith("/api/secretary/"):  # AI Secretary: state, one call, the iPhone link
+            return self.send(*secretary.handle("GET", path.split("/")[3:], {}))
         if path == "/api/team":  # Agents: the roster, the briefs and what looks stopped (desk/team.py)
             return self.send(200, team.view())
         if path == "/api/learnvids":  # Learn videos: the list and each summary (desk/learnvid.py)
@@ -1765,6 +1780,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200 if not st.get("error") else 502, {**langbook.status(load_locked("lookups"), load_locked("cards")), "error": st.get("error", "")})
         if method == "POST" and urlsplit(self.path).path == "/api/routine/open":
             return self.routine_open()
+        if urlsplit(self.path).path.startswith("/api/floatcards/"):  # Floating words: OK / Got it / settings
+            return self.floatcards_write(method, urlsplit(self.path).path.split("/")[3:])
         if method == "POST" and urlsplit(self.path).path in ("/api/anki/open", "/api/anki/sync"):
             return self.anki_post(urlsplit(self.path).path)
         if urlsplit(self.path).path.startswith("/api/reader/") or urlsplit(self.path).path in ("/api/cards/add", "/api/cards/lookup", "/api/cards/enrich", "/api/cards/suggest", "/api/cards/image"):
@@ -1798,6 +1815,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(405, {"error": "not allowed"})
         if urlsplit(self.path).path == "/api/posts" or urlsplit(self.path).path.startswith("/api/posts/"):
             return self.posts_write(method, urlsplit(self.path).path.split("/")[3:])
+        if urlsplit(self.path).path.startswith("/api/secretary/"):  # AI Secretary: answer, talk, hang up, settings, test call
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            try:
+                rec = self.body()
+            except (ValueError, json.JSONDecodeError):
+                return self.send(400, {"error": "bad json"})
+            code, out = secretary.handle(method, urlsplit(self.path).path.split("/")[3:], rec)
+            if isinstance(out, (bytes, bytearray)):
+                return self.send(code, out, "audio/mp4")
+            return self.send(code, out)
         if urlsplit(self.path).path.startswith("/api/team/"):  # Agents: retire a role, mark a brief as read
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2283,6 +2311,20 @@ class Handler(BaseHTTPRequestHandler):
         subprocess.run(["/usr/bin/open", f"http://localhost:{PORT}/routine/#{mode}/{when}"], capture_output=True, timeout=10)
         return self.send(200, {"ok": True})
 
+    def floatcards_write(self, method, step):
+        """Floating words (desk/floatcards.py). JSON only, like every write here."""
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self.send(415, {"error": "json only"})
+        try:
+            rec = self.body()
+        except (ValueError, json.JSONDecodeError):
+            return self.send(400, {"error": "bad json"})
+        if method == "PUT" and step == ["settings"]:
+            return self.send(200, floatcards.put_settings(rec))
+        if method == "POST" and len(step) == 2 and step[1] in ("ok", "known", "skip"):
+            return self.send(*floatcards.act(unquote(step[0]), step[1], str(rec.get("surface") or "")))
+        return self.send(404, {"error": "not found"})
+
     def anki_post(self, path):
         """Anki (desk/anki.py): bring Anki to the front, or send what waits now. JSON only, like every write here."""
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
@@ -2521,6 +2563,9 @@ if __name__ == "__main__":
     print(f"Tatsuki's Desk: http://localhost:{PORT}", flush=True)
     threading.Thread(target=lifemap_ticks, daemon=True).start()
     threading.Thread(target=pc_monitor.watch, daemon=True).start()
+    secretary.bind(load, save, LOCK)  # the secretary adds tasks under the same lock
+    if PORT == 4747 or os.environ.get("SECRETARY_DIR"):  # AI Secretary: may it call now, every minute (a test server only with its own folder)
+        threading.Thread(target=secretary.watch, daemon=True).start()
     translate.bind(load, save, LOCK)  # lookups, concepts and cards are ordinary collections written under the same lock
     if PORT != 4747 and os.environ.get("ANKI_URL"):  # a test server sends to a fake AnkiConnect only (desk/tests/fake_ankiconnect.py)
         threading.Thread(target=anki.watch, args=(cards.Store(load_locked, upsert),), daemon=True).start()
