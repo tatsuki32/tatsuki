@@ -22,7 +22,7 @@
 //        TatsukiNudge --off                 turn the grayscale filter off and quit (a rescue)
 import Cocoa
 
-let VERSION = 4
+let VERSION = 5
 var dataDir = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 var offOnly = false
@@ -67,6 +67,8 @@ struct Rules {
     var workSites: [String] = []         // what the person marked Work wins over a built-in Not-work site
     var waste: [String: String] = [:]    // "<host>\t<title>" -> genre, judged by Claude (or by him) as not work
     var checkTitles = true
+    var neverTitles: [String] = []
+    var neverWords: [String] = []
     var demoUntil = 0.0
     var pauseUntil = 0.0
 }
@@ -97,6 +99,8 @@ func loadRules() {
     r.workSites = (j["workSites"] as? [String] ?? []).map { $0.lowercased() }
     r.waste = j["wasteTitles"] as? [String: String] ?? [:]
     r.checkTitles = j["checkTitles"] as? Bool ?? true
+    r.neverTitles = (j["neverTitles"] as? [String] ?? []).map { $0.lowercased() }
+    r.neverWords = (j["neverWords"] as? [String] ?? []).map { $0.lowercased() }
     r.demoUntil = (j["demoUntil"] as? NSNumber)?.doubleValue ?? 0
     r.pauseUntil = (j["pauseUntil"] as? NSNumber)?.doubleValue ?? 0
     rules = r
@@ -198,6 +202,8 @@ func flushReads(force: Bool = false) {
 }
 
 /// Sites whose titles say private things (mail, messages, money, health, passwords, documents): never written down.
+/// The full list comes from the server (rules.json neverTitles / neverWords, screen_nudge.NEVER_TITLES); this short
+/// one is used on top, and alone until the first rules file is read.
 let NEVER_TITLES = ["mail.google.com", "gmail.com", "outlook.live.com", "outlook.office.com", "mail.yahoo.co.jp", "mail.yahoo.com",
     "icloud.com", "proton.me", "web.whatsapp.com", "messenger.com", "web.telegram.org", "discord.com", "app.slack.com",
     "line.me", "chat.google.com", "docs.google.com", "drive.google.com", "accounts.google.com", "myaccount.google.com",
@@ -208,8 +214,8 @@ let NEVER_WORDS = ["bank", "card", "pay", "mail", "health", "clinic", "hospital"
 func titleAllowed(_ host: String) -> Bool {
     if ["localhost", "127.0.0.1"].contains(host) || host.hasSuffix(".local") || host.hasSuffix(".localhost") { return false }
     if host.range(of: #"^\d+\.\d+\.\d+\.\d+$"#, options: .regularExpression) != nil { return false }
-    if matches(host, NEVER_TITLES) { return false }
-    return !NEVER_WORDS.contains { host.contains($0) }
+    if matches(host, NEVER_TITLES) || matches(host, rules.neverTitles) { return false }
+    return !(NEVER_WORDS + rules.neverWords).contains { host.contains($0) }
 }
 
 func addRead(_ tab: Tab, _ dt: Double, _ now: Date) {

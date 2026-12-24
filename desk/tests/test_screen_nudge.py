@@ -113,6 +113,11 @@ class ScreenNudge(unittest.TestCase):
         self.assertEqual([c[1] for c in self.m.candidates()], ["news.example.jp"])
         self.assertEqual(self.m.redact("Mail a@b.co about +84 123 456 789 token abcdefghijklmnopqrstuvwxyz12"),
                          "Mail [email] about [number] token [code]")
+        self.assertEqual(self.m.redact("トークンabcdefghijklmnopqrstuvwxyz12です"), "トークン[code]です")  # next to Japanese
+        self.assertFalse(self.m.title_allowed("outlook.com"))
+        self.assertFalse(self.m.title_allowed("app.slack.com"))
+        r = json.load(open(self.m.path("rules.json"))) if os.path.exists(self.m.path("rules.json")) else self.m.write_rules()
+        self.assertIn("gmail.com", self.m.write_rules()["neverTitles"])
 
 
 if __name__ == "__main__":

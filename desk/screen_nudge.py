@@ -133,6 +133,7 @@ def rules(s=None, apps=None, demo_until=0):
     apps = read_json(os.path.join(GLANCE, "apps.json"), {}) if apps is None else apps
     not_sites, not_apps, work_sites = lists(apps)
     return {**s, "notSites": not_sites, "notApps": not_apps, "workSites": work_sites, "wasteTitles": waste_titles(),
+            "neverTitles": NEVER_TITLES, "neverWords": NEVER_WORDS,
             "demoUntil": demo_until or read_json(path("rules.json"), {}).get("demoUntil", 0)}
 
 
@@ -177,14 +178,29 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"]
                    "genre": {"type": "string"}, "why": {"type": "string"}}}}}}
 VERDICTS = ("work", "waste", "unsure")
 # The same never-send list as titleAllowed() in desk/app/nudge.swift, applied again here before anything goes out.
-NEVER_TITLES = ["mail.google.com", "gmail.com", "outlook.live.com", "outlook.office.com", "mail.yahoo.co.jp", "mail.yahoo.com",
-                "icloud.com", "proton.me", "web.whatsapp.com", "messenger.com", "web.telegram.org", "discord.com", "app.slack.com",
-                "line.me", "chat.google.com", "docs.google.com", "drive.google.com", "accounts.google.com", "myaccount.google.com",
-                "calendar.google.com", "wise.com", "paypal.com", "1password.com", "bitwarden.com", "claude.ai", "notion.so",
-                "github.com", "dash.cloudflare.com", "mynumber.go.jp", "nenkin.go.jp"]
-NEVER_WORDS = ["bank", "card", "pay", "mail", "health", "clinic", "hospital", "pharmacy", "insurance", "password", "login", "signin"]
+# It is written into rules.json (neverTitles, neverWords) so the Mac app uses exactly this list too.
+NEVER_TITLES = [
+    # mail and accounts
+    "gmail.com", "mail.google.com", "outlook.com", "outlook.live.com", "outlook.office.com", "office.com",
+    "live.com", "microsoftonline.com", "yahoo.co.jp", "mail.yahoo.com", "icloud.com", "proton.me", "protonmail.com", "zoho.com",
+    "fastmail.com", "hey.com", "accounts.google.com", "myaccount.google.com", "appleid.apple.com",
+    # messages and calls
+    "web.whatsapp.com", "whatsapp.com", "messenger.com", "telegram.org", "discord.com", "slack.com", "line.me", "chat.google.com",
+    "teams.microsoft.com", "zoom.us", "meet.google.com", "chatwork.com", "signal.org", "kakao.com", "wechat.com", "zalo.me",
+    # documents and work spaces
+    "docs.google.com", "drive.google.com", "sheets.google.com", "calendar.google.com", "notion.so", "notion.site", "dropbox.com",
+    "box.com", "onedrive.live.com", "sharepoint.com", "figma.com", "miro.com", "airtable.com", "github.com", "gitlab.com",
+    "claude.ai", "chatgpt.com", "dash.cloudflare.com", "rhizomebox.tany.im",
+    # money
+    "wise.com", "paypal.com", "stripe.com", "revolut.com", "rakuten-bank.co.jp", "smbc.co.jp", "mufg.jp", "mizuhobank.co.jp",
+    "japannetbank.co.jp", "sbisec.co.jp", "rakuten-sec.co.jp", "moneyforward.com", "freee.co.jp", "vietcombank.com.vn",
+    # passwords and government
+    "1password.com", "bitwarden.com", "lastpass.com", "mynumber.go.jp", "myna.go.jp", "nenkin.go.jp", "e-tax.nta.go.jp", "go.jp",
+]
+NEVER_WORDS = ["bank", "card", "pay", "mail", "health", "clinic", "hospital", "medical", "pharmacy", "insurance", "password",
+               "login", "signin", "auth", "account", "secure", "wallet", "invoice", "billing", "intranet", "admin"]
 REDACT = [(re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"), "[email]"), (re.compile(r"\+?\d[\d\s-]{5,}\d"), "[number]"),
-          (re.compile(r"\b[A-Za-z0-9_-]{24,}\b"), "[code]")]
+          (re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])"), "[code]")]
 
 
 def title_allowed(host):
