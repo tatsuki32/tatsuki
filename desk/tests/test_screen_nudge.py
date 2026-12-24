@@ -107,6 +107,13 @@ class ScreenNudge(unittest.TestCase):
         self.m.write_json(self.m.path("judge.json"), {"day": self.m.today(), "calls": self.m.PER_DAY})
         self.assertEqual(self.m.judge(ask=lambda i, t: self.fail("no call past the limit")), 0)
 
+    def test_private_sites_and_redaction(self):
+        self._reads([("mail.google.com", "Inbox (3)", 900), ("mybank.example.com", "Balance", 900), ("192.168.1.1", "Router", 900),
+                     ("news.example.jp", "Gossip", 400)])
+        self.assertEqual([c[1] for c in self.m.candidates()], ["news.example.jp"])
+        self.assertEqual(self.m.redact("Mail a@b.co about +84 123 456 789 token abcdefghijklmnopqrstuvwxyz12"),
+                         "Mail [email] about [number] token [code]")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,6 +29,7 @@ No camera; only page titles leave the Mac, to Claude. A site is its host name on
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -175,6 +176,30 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"]
     "properties": {"i": {"type": "integer"}, "verdict": {"type": "string", "enum": ["work", "waste", "unsure"]},
                    "genre": {"type": "string"}, "why": {"type": "string"}}}}}}
 VERDICTS = ("work", "waste", "unsure")
+# The same never-send list as titleAllowed() in desk/app/nudge.swift, applied again here before anything goes out.
+NEVER_TITLES = ["mail.google.com", "gmail.com", "outlook.live.com", "outlook.office.com", "mail.yahoo.co.jp", "mail.yahoo.com",
+                "icloud.com", "proton.me", "web.whatsapp.com", "messenger.com", "web.telegram.org", "discord.com", "app.slack.com",
+                "line.me", "chat.google.com", "docs.google.com", "drive.google.com", "accounts.google.com", "myaccount.google.com",
+                "calendar.google.com", "wise.com", "paypal.com", "1password.com", "bitwarden.com", "claude.ai", "notion.so",
+                "github.com", "dash.cloudflare.com", "mynumber.go.jp", "nenkin.go.jp"]
+NEVER_WORDS = ["bank", "card", "pay", "mail", "health", "clinic", "hospital", "pharmacy", "insurance", "password", "login", "signin"]
+REDACT = [(re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"), "[email]"), (re.compile(r"\+?\d[\d\s-]{5,}\d"), "[number]"),
+          (re.compile(r"\b[A-Za-z0-9_-]{24,}\b"), "[code]")]
+
+
+def title_allowed(host):
+    host = (host or "").lower()
+    if not host or host in ("localhost", "127.0.0.1") or host.endswith((".local", ".localhost")) or re.match(r"^\d+\.\d+\.\d+\.\d+$", host):
+        return False
+    if any(host == x or host.endswith("." + x) for x in NEVER_TITLES):
+        return False
+    return not any(w in host for w in NEVER_WORDS)
+
+
+def redact(title):
+    for rx, sub in REDACT:
+        title = rx.sub(sub, title)
+    return title
 
 
 def one_line(text, limit):
@@ -212,7 +237,7 @@ def candidates(now=None, s=None, apps=None):
     out = []
     for k, rec in sorted(reads_of(today(now)).items(), key=lambda kv: -kv[1].get("secs", 0)):
         h = rec.get("s") or ""
-        if k in done or rec.get("secs", 0) < MIN_SECS or host_in(h, r["notSites"]) or host_in(h, r["workSites"]):
+        if k in done or rec.get("secs", 0) < MIN_SECS or host_in(h, r["notSites"]) or host_in(h, r["workSites"]) or not title_allowed(h):
             continue
         out.append((k, h, rec.get("t") or ""))
     return out
@@ -221,7 +246,7 @@ def candidates(now=None, s=None, apps=None):
 def ask_claude(items, tasks):
     """[(key, host, title)] -> {key: {v, g, why}}. Raises on any failure (the titles wait for the next minute)."""
     import glance  # its request code and key; claude_max sends it through Claude Code (Max)
-    lines = "\n".join(f"{i}. [{h}] {t}" for i, (_, h, t) in enumerate(items))
+    lines = "\n".join(f"{i}. [{h}] {redact(t)}" for i, (_, h, t) in enumerate(items))
     text = ("Today's tasks:\n" + ("\n".join(f"- {t}" for t in tasks) or "- (none listed)") + "\n\nTitles:\n" + lines)
     body = {"model": MODEL, "max_tokens": 3000, "system": GUIDE.format(work=WORK),
             "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},

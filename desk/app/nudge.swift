@@ -22,7 +22,7 @@
 //        TatsukiNudge --off                 turn the grayscale filter off and quit (a rescue)
 import Cocoa
 
-let VERSION = 3
+let VERSION = 4
 var dataDir = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 var offOnly = false
@@ -138,7 +138,7 @@ func browserTab(_ bundle: String) -> Tab {
         : """
           tell application "\(name)"
             set w to front window
-            set m to "normal"
+            set m to "unknown"
             try
               set m to mode of w
             end try
@@ -150,7 +150,9 @@ func browserTab(_ bundle: String) -> Tab {
     if let out = NSAppleScript(source: script)?.executeAndReturnError(&err).stringValue {
         let parts = out.components(separatedBy: "\n")
         if parts.count >= 2 {
-            tab.privateWindow = parts[0] == "incognito"
+            // fail closed: a title is recorded only when the browser says the window is a normal one. Safari cannot
+            // tell its private windows apart, so its titles are never recorded (its site still counts).
+            tab.privateWindow = parts[0] != "normal" || bundle == "com.apple.Safari"
             if let comps = URLComponents(string: parts[1]), ["http", "https"].contains(comps.scheme ?? ""), let h = comps.host?.lowercased() {
                 tab.host = h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
             }
@@ -195,9 +197,23 @@ func flushReads(force: Bool = false) {
     }
 }
 
+/// Sites whose titles say private things (mail, messages, money, health, passwords, documents): never written down.
+let NEVER_TITLES = ["mail.google.com", "gmail.com", "outlook.live.com", "outlook.office.com", "mail.yahoo.co.jp", "mail.yahoo.com",
+    "icloud.com", "proton.me", "web.whatsapp.com", "messenger.com", "web.telegram.org", "discord.com", "app.slack.com",
+    "line.me", "chat.google.com", "docs.google.com", "drive.google.com", "accounts.google.com", "myaccount.google.com",
+    "calendar.google.com", "wise.com", "paypal.com", "1password.com", "bitwarden.com", "claude.ai", "notion.so",
+    "github.com", "dash.cloudflare.com", "mynumber.go.jp", "nenkin.go.jp"]
+let NEVER_WORDS = ["bank", "card", "pay", "mail", "health", "clinic", "hospital", "pharmacy", "insurance", "password", "login", "signin"]
+
+func titleAllowed(_ host: String) -> Bool {
+    if ["localhost", "127.0.0.1"].contains(host) || host.hasSuffix(".local") || host.hasSuffix(".localhost") { return false }
+    if host.range(of: #"^\d+\.\d+\.\d+\.\d+$"#, options: .regularExpression) != nil { return false }
+    if matches(host, NEVER_TITLES) { return false }
+    return !NEVER_WORDS.contains { host.contains($0) }
+}
+
 func addRead(_ tab: Tab, _ dt: Double, _ now: Date) {
-    guard rules.checkTitles, !tab.privateWindow, !tab.host.isEmpty, !tab.title.isEmpty,
-          !["localhost", "127.0.0.1"].contains(tab.host) else { return }
+    guard rules.checkTitles, !tab.privateWindow, !tab.host.isEmpty, !tab.title.isEmpty, titleAllowed(tab.host) else { return }
     let d = dayString(now)
     if d != readsDay { flushReads(force: true); readsDay = d }
     let k = tab.host + "\t" + tab.title

@@ -17,7 +17,7 @@ APP="$HOME/Applications/TatsukiNudge.app"
 BIN="$APP/Contents/MacOS/TatsukiNudge"
 DATA="$DESK/data/glance/nudge"
 UID_="$(id -u)"
-VERSION=3
+VERSION=4
 
 stop() {
   launchctl bootout "gui/$UID_/$LABEL" 2>/dev/null || true
@@ -52,7 +52,7 @@ if [[ ! -x "$BIN" || "$have" != "$VERSION" || "${1:-}" == "--rebuild" ]]; then
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSUIElement</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Screen Nudge reads only the site name of the tab in front, to tell work sites from social media and video sites.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Screen Nudge reads the site name and the title of the tab in front. Titles of pages you stay on are sent to Claude to tell work from time-wasting reading (never mail, banking, messaging or private windows).</string>
 </dict></plist>
 PLIST
   codesign --force --sign - "$WORK/App.app" 2>/dev/null || true
