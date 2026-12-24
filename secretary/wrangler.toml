@@ -12,7 +12,7 @@ directory = "public"
 [[d1_databases]]
 binding = "DB"
 database_name = "tatsuki-secretary"
-database_id = "FILLED_BY_SETUP"
+database_id = "0e15eb62-2813-4ef9-b465-60703526c5a9"
 
 [vars]
-VAPID_PUBLIC = "FILLED_BY_SETUP"
+VAPID_PUBLIC = "BHm7A-Q7j_ZlAekgbWlMfXlM8y-swZn2KJUWDjJc59h9Ky9Gh-NiVSIkePDnKXax8JuxbvjHGA4OKsGqV73Jm-A"
