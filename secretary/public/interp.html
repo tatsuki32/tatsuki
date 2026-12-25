@@ -82,6 +82,8 @@ const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){/* pr
 const rid=()=>"ip"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>(b%36).toString(36)).join("")+Date.now().toString(36).slice(-4);
 const MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+/* iPhone: a web app opened from the Home Screen has had no speech recognition (WebKit bug 225298); Safari itself has it */
+const NOMIC=navigator.standalone===true?"On iPhone the mic buttons work in Safari, not in the Home Screen app. Type below (the keyboard's mic key works), or open this page in Safari.":"The mic can't be used here. Type below; the keyboard's mic key works too.";
 const S={view:"talk",a:"ja",b:"vi",hint:"",id:"",startedAt:0,lines:[],rec:null,listening:"",interim:"",voice:read("interp-voice",true),typeSide:"a",edit:-1,
   srOff:!SR,noSR:{},gesture:false,words:null,ring:null,ringSkip:"",keys:{}};
 
@@ -121,7 +123,7 @@ function listen(side){
   if(S.view!=="talk")return;
   if(S.rec){const same=S.listening===side;stopRec(!same);if(same)return}  // the same button again: stop, and take what was heard
   const code=S[side];
-  if(S.srOff)return typeIn(side,`Type in ${NAME[code]} below. The keyboard's mic key works too.`);
+  if(S.srOff)return typeIn(side,navigator.standalone===true?NOMIC:`Type in ${NAME[code]} below. The keyboard's mic key works too.`);
   if(S.noSR[code])return typeIn(side,`This phone can't listen in ${NAME[code]}. Type it below.`);
   try{speechSynthesis.cancel()}catch(e){}
   const r=new SR();r.lang=LOC[code];r.interimResults=true;r.continuous=false;r.maxAlternatives=3;
@@ -131,7 +133,7 @@ function listen(side){
   r.onerror=e=>{err=e.error||"error"};
   r.onend=()=>{if(S.rec!==r)return;S.rec=null;S.listening="";S.interim="";drawTalk();drawLive();
     if(text)return submit(side,text,alts,false);
-    if(err==="not-allowed"||err==="service-not-allowed"){if(!S.gesture)return status("Tap a language to talk.");S.srOff=true;return typeIn(side,"The mic can't be used here. Type below; the keyboard's mic key works too.")}
+    if(err==="not-allowed"||err==="service-not-allowed"){if(!S.gesture)return status("Tap a language to talk.");S.srOff=true;return typeIn(side,NOMIC)}
     if(err==="language-not-supported"){S.noSR[code]=true;return typeIn(side,`This phone can't listen in ${NAME[code]}. Type it below.`)}
     status(err==="network"?"No connection.":"Didn't catch that. Tap and say it again.")};
   try{r.start();S.rec=r;S.listening=side;S.typeSide=side;drawTalk();drawType();status(`Listening in ${NAME[code]}… tap again when done.`)}
@@ -193,7 +195,7 @@ function talk(){
     if(!v||v===S.lines[i].src){S.edit=-1;return drawChat()}submit("",v,[],true,i)};
   S.keys={1:()=>listen("a"),2:()=>listen("b"),ok:()=>{const l=okLines().at(-1);if(l)say(l)},back:done};
   drawPair();drawTalk();drawType();drawChat();drawRing();
-  status(S.srOff?"Type below; the keyboard's mic key works too.":"Tap a language to talk.");
+  status(S.srOff?NOMIC:"Tap a language to talk.");
 }
 function pick(side,code){if(!NAME[code])return;if(code===S[other(side)])S[other(side)]=S[side];S[side]=code;keep();drawPair();drawTalk();drawType()}
 function drawPair(){const locked=S.lines.length>0,opts=c=>LANGS.map(l=>`<option value="${l[0]}"${l[0]===c?" selected":""}>${esc(l[1])}</option>`).join("");
