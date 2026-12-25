@@ -271,12 +271,17 @@ async function pageById(env, id, owner, proj = '') {
 async function pageByTitle(env, title, owner, proj = '') {
   return env.DB.prepare(`SELECT * FROM pages WHERE title = ? COLLATE NOCASE AND ${visibleSql(owner, proj)}`).bind(title).first();
 }
+/* Title lookups say "title ... COLLATE NOCASE", never lower(title): only that wording lets SQLite use the index pages_ptitle.
+   lower(title) read every page on every page view (5.4 million rows a day, over D1's free daily limit, 2026-12-25).
+   Both fold only A-Z, so the answers are the same. */
 async function pagesByTitles(env, titles, owner, proj = '') {
   const out = new Map();
   const list = [...new Set(titles.map((t) => t.toLowerCase()))];
+  // "+pub": the live database otherwise picks the index on pub and walks every public page; the plus leaves it only pages_ptitle
+  const vis = visibleSql(owner, proj).replace('pub = 1', '+pub = 1');
   for (let i = 0; i < list.length; i += 80) {
     const part = list.slice(i, i + 80);
-    const { results } = await env.DB.prepare(`SELECT id, title, pub, image FROM pages WHERE ${visibleSql(owner, proj)} AND lower(title) IN (${part.map(() => '?').join(',')})`).bind(...part).all();
+    const { results } = await env.DB.prepare(`SELECT id, title, pub, image FROM pages WHERE ${vis} AND title COLLATE NOCASE IN (${part.map(() => '?').join(',')})`).bind(...part).all();
     for (const r of results) out.set(r.title.toLowerCase(), r);
   }
   return out;
@@ -709,9 +714,9 @@ async function linkMeta(env, urls, owner) {
 
 /* ---------- server-made pages ---------- */
 async function userCss(env, owner) {
-  const s = await env.DB.prepare("SELECT css FROM pages WHERE deleted = 0 AND project = '' AND lower(title) = 'settings'").first();
+  const s = await env.DB.prepare("SELECT css FROM pages WHERE deleted = 0 AND project = '' AND title = 'settings' COLLATE NOCASE").first();
   let css = s ? s.css : '';
-  if (owner) { const m = await env.DB.prepare("SELECT css FROM pages WHERE deleted = 0 AND project = '' AND lower(title) = ?").bind(ME).first(); if (m && m.css) css += '\n' + m.css; }
+  if (owner) { const m = await env.DB.prepare("SELECT css FROM pages WHERE deleted = 0 AND project = '' AND title = ? COLLATE NOCASE").bind(ME).first(); if (m && m.css) css += '\n' + m.css; }
   return css.replace(/<\/(style)/gi, '<\\/$1');
 }
 function staticCtx(map, owner, proj = '') {

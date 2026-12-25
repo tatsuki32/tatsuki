@@ -653,3 +653,27 @@ test('import door: files from Scrapbox, and links on imported pages follow them'
   assert.equal((await t.call('DELETE', `/_/api/desk/import/file/sb-${id24}.png`, { headers: H })).status, 409);
   assert.equal((await t.call('DELETE', `/_/api/desk/import/file/sb-${'c'.repeat(24)}.png`, { headers: H })).status, 200);
 });
+
+test('title lookups on a page view use the index, and find a title in any case', async () => {
+  const t = await setup();
+  assert.equal((await t.put('set00001', ['Settings', 'code:style.css', ' .zz-mark { color: teal }'])).status, 200);
+  assert.equal((await t.put('me000001', ['Tatsuki', 'code:style.css', ' .zz-own { color: navy }'])).status, 200);
+  // enough public pages and fresh statistics, as on the live database: there the planner preferred the index on pub
+  for (let i = 0; i < 60; i++) assert.equal((await t.put('fill' + String(i).padStart(4, '0'), ['Filler page ' + i, 'text'], { pub: true })).status, 200);
+  t.env.DB.raw.exec('ANALYZE');
+  const seen = [], real = t.env.DB.prepare;
+  t.env.DB.prepare = (sql) => { seen.push(sql); return real(sql); };
+  const page = await (await t.call('GET', '/' + encodeURIComponent('リゾーム'))).text();
+  assert.ok(page.includes('.zz-mark'), 'the css of the page "Settings" reaches a visitor');
+  assert.ok(!page.includes('.zz-own'), 'the owner\'s own css does not');
+  assert.ok(page.includes('href="/' + encodeURIComponent('誤配') + '"') || page.includes('誤配'), 'a link to another public page is still found');
+  const own = await (await t.call('GET', '/' + encodeURIComponent('リゾーム'), { cookie: t.tok })).text();
+  assert.ok(own.includes('.zz-mark') && own.includes('.zz-own'));
+  const byTitle = seen.filter((q) => /FROM pages/.test(q) && /\btitle\b[^,]*(=|IN)/.test(q.split('WHERE')[1] || ''));
+  assert.ok(byTitle.length >= 3, 'the settings css, the owner css and the linked titles were all asked for');
+  for (const q of byTitle) {
+    assert.ok(!/lower\(title\)/.test(q), 'lower(title) cannot use the index: ' + q);
+    const plan = t.env.DB.raw.prepare('EXPLAIN QUERY PLAN ' + q).all().map((r) => r.detail).join(' | ');
+    assert.match(plan, /SEARCH pages USING (COVERING )?INDEX pages_ptitle/, q + ' -> ' + plan);
+  }
+});
