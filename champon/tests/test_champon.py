@@ -46,6 +46,14 @@ class Gate(Base):
         self.assertTrue(self.ok())
         self.assertEqual(c.load("tool")["status"], "done")
 
+    def test_new_takes_a_folder_idea_ears_made(self):
+        os.makedirs(os.path.join(c.folder("idea"), "mocks"))
+        self.write("idea", "IDEA.md", "idea")
+        c.new("idea", "Idea")
+        self.assertEqual(c.load("idea")["title"], "Idea")
+        with self.assertRaises(c.Stop):
+            c.new("idea", "Again")
+
     def test_changed_plan_needs_a_new_ok(self):
         self.ready()
         self.write("tool", "PLAN.md", "a bigger plan")

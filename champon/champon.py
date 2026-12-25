@@ -85,7 +85,8 @@ def put(name, meta):
 
 def new(name, title, client=False):
     d = folder(name)
-    if os.path.exists(d):
+    # Idea Ears makes the folder first (IDEA.md, mocks/); only a folder with champon.json is taken.
+    if os.path.exists(os.path.join(d, "champon.json")) or (os.path.exists(d) and not os.path.isdir(d)):
         raise Stop("%s already exists. Use another name, or change that one." % name)
     put(name, {"name": name, "title": title, "client": bool(client), "status": "planning", "created": int(time.time()), "test": []})
     return d
