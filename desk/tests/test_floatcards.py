@@ -64,6 +64,7 @@ class Pick(Base):
 
 class Round(Base):
     def test_one_clock_for_every_surface(self):
+        fc.put_settings({"count": 3})
         first = fc.next_round(CARDS, "desk", now=NOW, quiet=QUIET)
         self.assertEqual(len(first["cards"]), 3)
         other = fc.next_round(CARDS, "chrome", now=NOW + 30000, quiet=QUIET)
@@ -81,9 +82,10 @@ class Round(Base):
 
     def test_settings_are_cleaned(self):
         s = fc.put_settings({"every": 7, "seconds": 15, "count": 9, "langs": ["ru", 3, "eo"]})
-        self.assertEqual((s["every"], s["seconds"], s["count"], s["langs"]), (2, 15, 3, ["eo", "ru"]))
+        self.assertEqual((s["every"], s["seconds"], s["count"], s["langs"]), (2, 15, 6, ["eo", "ru"]))
 
     def test_today_counts(self):
+        fc.put_settings({"count": 3})
         fc.next_round(CARDS, now=NOW, quiet=QUIET)
         fc.act("a", "ok", "desk", now=NOW)
         fc.act("b", "known", "desk", now=NOW)
@@ -95,6 +97,7 @@ class Turns(Base):
     def test_languages_take_turns(self):
         big = [card("e%d" % i, "vorto%d" % i, "eo") for i in range(50)] + [card(l + str(i), l + "word" + str(i), l)
                                                                    for l in ("ru", "sr", "de", "en") for i in range(2)]
+        fc.put_settings({"count": 3})
         seen = []
         for i in range(2):
             r = fc.next_round(big, "desk", now=NOW + i * 2 * MIN, quiet=QUIET)
@@ -103,6 +106,7 @@ class Turns(Base):
         self.assertEqual(seen[0] | seen[1], {"eo", "ru", "sr", "de", "en"})  # all five within two rounds
 
     def test_every_third_round_cheers(self):
+        fc.put_settings({"count": 3})
         many = [card("m%d" % i, "w%d" % i, ("eo", "ru", "en")[i % 3]) for i in range(30)]
         rs = [fc.next_round(many, "desk", now=NOW + i * 2 * MIN, quiet=QUIET) for i in range(3)]
         self.assertNotIn("cheer", rs[0])
@@ -110,6 +114,31 @@ class Turns(Base):
         self.assertIn("cheer", rs[2])
         self.assertEqual(rs[2]["cheer"]["today"], rs[2]["cheer"]["month"])
         self.assertEqual(rs[2]["cheer"]["today"], 9)
+
+
+class Fill(Base):
+    def test_ipa_from_spelling(self):
+        self.assertEqual(fc.ipa_for("ĉevalo", "eo"), "tʃeˈvalo")
+        self.assertEqual(fc.ipa_for("Ĝis revido", "eo"), "dʒis reˈvido")
+        self.assertEqual(fc.ipa_for("kompreni", "eo"), "komˈpreni")
+        self.assertEqual(fc.ipa_for("parolas", "eo"), "paˈrolas")
+        self.assertEqual(fc.ipa_for("toki pona", "tok"), "ˈtoki ˈpona")
+        self.assertEqual(fc.ipa_for("house", "en"), "")
+
+    def test_fill_pass_only_asks_for_what_is_missing(self):
+        cs = [card("p", "kato", "eo", ja="猫"), card("q", "house", "en", ja="", meaning_en=""),
+              {**card("r", "Saluton", "eo", ja=""), "meaning": {"ja": "", "en": "Hello"}}]
+        asked = []
+
+        def ask(items):
+            asked.extend(x["id"] for x in items)
+            return {x["id"]: {"ipa": "ˈhaʊs", "ja": "こんにちは"} for x in items}
+        cs[1]["meaning"] = {"ja": "", "en": "house"}
+        self.assertEqual(fc.fill_pass(cs, ask=ask), 2)
+        self.assertEqual(sorted(asked), ["q", "r"])  # "p" has Japanese and its IPA comes from the rules
+        self.assertEqual(fc.fill_pass(cs, ask=ask), 0)  # never asked twice
+        pub = fc.public(cs[2], None, fc._fill())
+        self.assertEqual((pub["meaning"], pub["meaningEn"], pub["ipa"]), ("こんにちは", "Hello", "saˈluton"))
 
 
 class Act(Base):

@@ -14865,7 +14865,7 @@ async function ankiSend(){const b=$("#ankiSend");if(b){b.disabled=true;b.textCon
   try{const r=await api("POST","/api/anki/sync",{});toast(`${r.sent} sent${r.exists?` · ${r.exists} already there`:""}${r.failed?` · ${r.failed} refused`:""}`)}catch(e){toast("Anki is not open")}
   await cdLoad();S.anki&&(S.anki.checkedAt=0);await ankiLoad();render()}
 if(LOCALAPI){ankiLoad();setInterval(()=>{if(!document.hidden)ankiLoad()},60000)}
-/* Floating words (desk/floatcards.py, desk/floatcards.js): a few words drift up in a corner every few minutes.
+/* Floating words (desk/floatcards.py, desk/floatcards.js): words pop up one by one at random spots every few minutes.
    Settings and today's counts sit on one line under Anki's in Cards. */
 S.fw=null;
 async function fwLoad(){if(!LOCALAPI)return;try{S.fw=await api("GET","/api/floatcards");if(viewId()==="cards"&&!$("#modal").firstChild&&!document.activeElement?.closest?.("input,textarea,select"))render()}catch(e){}}
@@ -14874,7 +14874,7 @@ function fwBox(){const f=S.fw;if(!LOCALAPI)return "";if(!f)return `<p class="sub
   const langs=Object.entries(f.langs||{}).sort((a,b)=>b[1]-a[1]), pickd=s.langs||[];
   const why={night:"quiet until 4:30",recording:"quiet while recording"}[f.quiet]||"";
   return `<div class="fwbox"><div class="row"><label class="row fwon"><input type="checkbox" id="fwOn" ${s.on?"checked":""}> <span>Floating words</span></label>
-    <span class="sub">${sel("count",[1,2,3,4,5]," words")} every ${sel("every",[1,2,3,5,10,15,30,60]," min")} for ${sel("seconds",[8,10,15,20,30,45,60]," s")}</span>
+    <span class="sub">${sel("count",[1,2,3,4,5,6]," words")} every ${sel("every",[1,2,3,5,10,15,30,60]," min")} for ${sel("seconds",[8,10,15,20,30,45,60]," s")}</span>
     <button class="btn sm" id="fwNow">Show now</button></div>
     <p class="sub">Today ${t.show} shown · ${t.ok} OK · ${t.known} got it · ${f.learning} coming back${why?` · ${why}`:""}</p>
     ${langs.length>1?`<div class="cdlangs fwlangs" role="group" aria-label="Languages that float">${langs.map(([l,n])=>`<button class="chip ${!pickd.length||pickd.includes(l)?"on":""}" data-fwlang="${esc(l)}" aria-pressed="${!pickd.length||pickd.includes(l)}">${esc(cdLangName(l))} <span class="count">${n}</span></button>`).join("")}</div>`:""}</div>`}

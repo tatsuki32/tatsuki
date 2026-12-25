@@ -2653,6 +2653,7 @@ if __name__ == "__main__":
         threading.Thread(target=cards.watch, args=(cards.Store(load_locked, upsert),), daemon=True).start()  # fills missing meanings every 30 minutes
         threading.Thread(target=anki.watch, args=(cards.Store(load_locked, upsert),), daemon=True).start()  # words -> Anki, every minute
         threading.Thread(target=card_media.watch, args=(cards.Store(load_locked, upsert),), daemon=True).start()  # photos for cards, every 2 minutes
+        threading.Thread(target=floatcards.fill_watch, args=(lambda: load_locked("cards"),), daemon=True).start()  # IPA + Japanese for floating words
         threading.Thread(target=words.watch, args=(load_locked,), daemon=True).start()  # Anki's learned words, Rhizome Box word pages
         threading.Thread(target=langbook.watch, args=(load_locked,), daemon=True).start()  # language notebook -> Rhizome Box, once a night after 4:10  # Anki's learned words, Rhizome Box word pages
         try:

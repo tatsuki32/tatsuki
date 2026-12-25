@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tatsuki's Desk — Floating words: a few words to learn drift up in a corner of the screen, then fade by themselves.
+"""Tatsuki's Desk — Floating words: words to learn pop up one by one at random spots on the screen, then fade.
 
 Every few minutes (2 by default) one surface — the Desk page, the Transcribe page or Chrome (the Site Timer
 extension) — asks GET /api/floatcards/next. The server keeps ONE clock for all of them: the first surface that asks
-once the gap has passed gets the words (3 by default) and the others get nothing, so the same words never show in
+once the gap has passed gets the words (6 by default, each in its own small popup) and the others get nothing, so the same words never show in
 three places. A surface only asks while it is in front and visible.
 
 - Words come from the Desk's `cards` (Reader, Translate, lessons; the place before Anki). Nothing is copied:
@@ -12,28 +12,36 @@ three places. A surface only asks while it is in front and visible.
   recently shown first. A card needs a meaning. The words of one round are in different languages when possible,
   and the languages take turns (least recently shown first), so a big deck (Esperanto) does not crowd out the rest.
 - Every 3rd round (CHEER_EVERY) also carries a short note of praise: words met today and this month, OKs today.
+- Recall first: a popup shows the word and its IPA; the meaning stays hidden until he taps it (or a while passes).
+- Every word shows IPA and a Japanese meaning. Esperanto and Toki Pona IPA comes from their spelling rules (ipa_for);
+  English, Russian, Serbian... IPA and missing Japanese are asked of Claude (Haiku, through Max) 40 words at a time
+  by fill_pass and kept in desk/data/floatcards/fill.json. Only the word, its language and its meanings are sent.
 - OK = "I want to learn this": it comes back after 10 min, 1 h, 4 h, 1 day, 3 days, 7 days, then goes back to
   the ordinary order. Got it = never float again. Doing nothing = it fades; the same word waits 6 hours.
 - The cards' own FSRS state and Anki are never changed (Anki is where the real reviews happen).
 - Quiet: from bedtime (21:30 by default, desk/bedtime.py) until 4:30 on this Mac's clock, and while Transcribe is
   recording. The pages themselves stay quiet during Study Focus full screen, an open dialog or the AI mini window.
-- No AI and nothing sent anywhere.
+- Nothing else is sent anywhere.
 
   python3 desk/floatcards.py status    settings, today's counts, what the next round would be (changes nothing)
 """
 import json
 import os
+import re
+import urllib.error
+import urllib.request
 import random
 import sys
 import threading
 import time
+import unicodedata
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DESK_DATA_DIR") or os.path.join(ROOT, "data")
 DIR = os.environ.get("FLOATCARDS_DIR") or os.path.join(DATA, "floatcards")
 
-DEFAULTS = {"on": True, "every": 2, "count": 3, "seconds": 15, "langs": []}
+DEFAULTS = {"on": True, "every": 2, "count": 6, "seconds": 25, "langs": []}
 EVERY = (1, 2, 3, 5, 10, 15, 30, 60, 120)  # minutes between rounds
 SECONDS = (8, 10, 15, 20, 30, 45, 60)  # how long a round stays on screen
 STEPS = (10 * 60, 3600, 4 * 3600, 86400, 3 * 86400, 7 * 86400)  # OK: when the word comes back, in seconds
@@ -86,7 +94,7 @@ def clean_settings(raw, base=None):
     raw = raw if isinstance(raw, dict) else {}
     if isinstance(raw.get("on"), bool):
         out["on"] = raw["on"]
-    for key, allowed in (("every", EVERY), ("seconds", SECONDS), ("count", (1, 2, 3, 4, 5))):
+    for key, allowed in (("every", EVERY), ("seconds", SECONDS), ("count", (1, 2, 3, 4, 5, 6))):
         v = raw.get(key)
         if v in allowed and not isinstance(v, bool):
             out[key] = v
@@ -223,11 +231,142 @@ def pick(cards, words, n=3, langs=None, now=None, rnd=None, lang_at=None):
     return chosen
 
 
-def public(card, w=None):
+# ---------- IPA and Japanese for every word ----------
+
+EO = {"a": "a", "b": "b", "c": "ts", "ĉ": "tʃ", "d": "d", "e": "e", "f": "f", "g": "ɡ", "ĝ": "dʒ", "h": "h", "ĥ": "x",
+      "i": "i", "j": "j", "ĵ": "ʒ", "k": "k", "l": "l", "m": "m", "n": "n", "o": "o", "p": "p", "r": "r", "s": "s",
+      "ŝ": "ʃ", "t": "t", "u": "u", "ŭ": "w", "v": "v", "z": "z"}
+TOK = set("aeijklmnopstuw")
+VOWELS = set("aeiou")
+
+
+def _syllabify(word, stress_at):
+    """Put ˈ before the consonant that opens the stressed vowel's syllable. stress_at = index of that vowel."""
+    i = stress_at
+    if i > 0 and word[i - 1] not in VOWELS:
+        i -= 1
+        if word[i] in "lr" and i > 0 and word[i - 1] not in VOWELS and word[i - 1] not in "lrmnjŭ":
+            i -= 1  # pr, kl, tr ... open the syllable together
+    return word[:i] + "ˈ" + word[i:]
+
+
+def ipa_for(term, lang):
+    """IPA from spelling for the languages written the way they sound. '' when the rules do not apply."""
+    words = re.findall(r"[^\s,.;:!?()\[\]\"'“”«»/–—-]+", unicodedata.normalize("NFC", str(term or "")).lower())
+    if not words or lang not in ("eo", "tok"):
+        return ""
+    out = []
+    for wd in words:
+        if lang == "eo":
+            if any(ch not in EO for ch in wd):
+                return ""
+            vow = [k for k, ch in enumerate(wd) if ch in VOWELS]
+            if len(vow) > 1:
+                wd = _syllabify(wd, vow[-2])  # Esperanto: the stress is on the last vowel but one
+            out.append("".join(EO.get(ch, ch) for ch in wd))
+        else:
+            if any(ch not in TOK for ch in wd):
+                return ""
+            vow = [k for k, ch in enumerate(wd) if ch in VOWELS]
+            out.append(("ˈ" + wd) if len(vow) > 1 else wd)  # Toki Pona: the first syllable
+    return " ".join(out)
+
+
+def _fill():
+    return _read("fill.json", {})
+
+
+def wants_fill(card, fill):
+    if card["id"] in fill:
+        return False
+    ja, _ = meaning(card)
+    has_ipa = str(card.get("ipa") or "").strip() or ipa_for(card.get("term"), card.get("lang"))
+    return not ja or not has_ipa
+
+
+FILL_BATCH = 40
+FILL_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"], "properties": {"items": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["id", "ipa", "ja"],
+                               "properties": {"id": {"type": "string"}, "ipa": {"type": "string"}, "ja": {"type": "string"}}}}}}
+FILL_SYSTEM = ("You help a Japanese learner of languages. For each word give its IPA (broad, with the stress mark ˈ, "
+               "no slashes; the usual pronunciation of that language, American for English) and a short natural Japanese "
+               "meaning (a few words, like a dictionary). Keep the id. If the word already has a Japanese meaning, "
+               "repeat it.")
+
+
+def ask_fill(items, opener=None, timeout=90):
+    """[{id, term, lang, en, ja}] -> {id: {ipa, ja}} from Claude (Haiku). Raises OSError when it cannot be had now."""
+    import cards as cards_mod  # the Desk's key and the Max route (claude_max is installed there)
+    key = cards_mod.lifelog.api_key()
+    if not key:
+        raise OSError("no key")
+    text = "\n".join(json.dumps(x, ensure_ascii=False) for x in items)
+    body = {"model": cards_mod.MODEL, "max_tokens": 6000, "system": FILL_SYSTEM,
+            "output_config": {"format": {"type": "json_schema", "schema": FILL_SCHEMA}},
+            "messages": [{"role": "user", "content": text}]}
+    req = urllib.request.Request(cards_mod.API, data=json.dumps(body).encode(), headers={
+        "x-api-key": key, "anthropic-version": cards_mod.API_VERSION, "content-type": "application/json",
+        "user-agent": "tatsuki-desk"})
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=timeout) as r:
+            res = json.load(r)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise OSError(str(e)) from None
+    out = next((b.get("text") for b in res.get("content", []) if b.get("type") == "text"), "")
+    try:
+        got = json.loads(out).get("items") or []
+    except (TypeError, ValueError, AttributeError):
+        raise OSError("unreadable answer") from None
+    wanted = {x["id"] for x in items}
+    return {str(g.get("id")): {"ipa": " ".join(str(g.get("ipa") or "").strip("/[] ").split())[:120],
+                               "ja": " ".join(str(g.get("ja") or "").split())[:120]}
+            for g in got if isinstance(g, dict) and g.get("id") in wanted}
+
+
+def fill_pass(cards, ask=None, limit=FILL_BATCH):
+    """Fill IPA / Japanese for up to `limit` words that lack them. Returns how many were filled."""
+    fill = _fill()
+    todo = [c for c in candidates(cards) if wants_fill(c, fill)][:limit]
+    if not todo:
+        return 0
+    items = []
+    for c in todo:
+        ja, en = meaning(c)
+        items.append({"id": c["id"], "term": " ".join(str(c.get("term") or "").split()), "lang": c.get("lang") or "",
+                      "en": en, "ja": ja})
+    got = (ask or ask_fill)(items)
+    with _lock:
+        fill = _fill()
+        for c in todo:
+            g = got.get(c["id"])
+            if g:
+                fill[c["id"]] = g
+        _write("fill.json", fill)
+    return len(got)
+
+
+def fill_watch(load_cards, every=600):
+    """Server thread (4747): fill a batch every 10 minutes while some words still lack IPA or Japanese."""
+    time.sleep(90)
+    while True:
+        try:
+            cs = load_cards()
+            fill = _fill()
+            if any(wants_fill(c, fill) for c in candidates(cs)):
+                fill_pass(cs)
+        except Exception as e:  # never stop the loop
+            print("floatcards fill:", type(e).__name__, e, file=sys.stderr, flush=True)
+        time.sleep(every)
+
+
+def public(card, w=None, fill=None):
     ja, en = meaning(card)
     w = w or {}
+    f = (fill or {}).get(card["id"]) or {}
+    ja = ja or f.get("ja") or ""
+    ipa = str(card.get("ipa") or "").strip() or ipa_for(card.get("term"), card.get("lang")) or f.get("ipa") or ""
     return {"id": card["id"], "term": " ".join(str(card.get("term") or "").split()), "lang": card.get("lang") or "",
-            "ipa": str(card.get("ipa") or "").strip(), "meaning": ja or en, "meaningEn": en if ja else "",
+            "ipa": ipa.strip("/ "), "meaning": ja or en, "meaningEn": en if ja else "",
             "learning": w.get("state") == "learning", "step": w.get("step", -1)}
 
 
@@ -265,7 +404,8 @@ def next_round(cards, surface="desk", now=None, force=False, quiet=None):
             w["lastShown"], w["shows"] = now, (w.get("shows") or 0) + 1
             _log(c["id"], "show", surface, now)
         _write("words.json", words)
-    out = {"cards": [public(c, words.get(c["id"])) for c in chosen], "seconds": s["seconds"], "every": s["every"]}
+    fill = _fill()
+    out = {"cards": [public(c, words.get(c["id"]), fill) for c in chosen], "seconds": s["seconds"], "every": s["every"]}
     if rounds % CHEER_EVERY == 0:
         out["cheer"] = cheer(now)
     return out
@@ -377,7 +517,7 @@ if __name__ == "__main__":
         except (OSError, ValueError):
             all_cards = []
         v = view(all_cards)
-        v["next"] = [public(c) for c in pick(all_cards, _read("words.json", {}), v["settings"]["count"], v["settings"]["langs"])]
+        v["next"] = [public(c, None, _fill()) for c in pick(all_cards, _read("words.json", {}), v["settings"]["count"], v["settings"]["langs"])]
         print(json.dumps(v, ensure_ascii=False, indent=1))
     else:
         print(__doc__)
