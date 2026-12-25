@@ -7,8 +7,9 @@
 // within about two seconds; the run starts again from 0 after `resetSecs` away from Not work.
 //
 // Fast mode (2026-12-25): the gray comes after `graySecs` seconds (15) instead of steps[0] minutes, and while it is
-// gray a pegasus, a winged zebra or a dragon flies across the screen every `critterSecs` seconds (20). The dragon stops
-// in the middle and spreads its wings for a moment. They let every click through and never cover the whole screen.
+// gray a wave of 1…flockMax (50, random) creatures flies across every screen every `critterSecs` seconds (10):
+// pegasi, winged zebras, dragons, winged cats and sushi cats; up to three cats meow (a tone made in code, no file).
+// A dragon stops in the middle and spreads its wings for a moment. They let every click through and never cover the whole screen.
 //
 // The frame and the dim let every click through. The bar has two buttons: "Back to work" hides the app in front, and
 // "I need 10 min" pauses the nudge (escapePerHour times an hour). Nothing is ever closed or blocked.
@@ -26,7 +27,7 @@
 //        TatsukiNudge --off                 turn the grayscale filter off and quit (a rescue)
 import Cocoa
 
-let VERSION = 6
+let VERSION = 7
 var dataDir = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 var offOnly = false
@@ -65,7 +66,9 @@ struct Rules {
     var steps = [5, 10, 15]              // minutes of Not work before level 1, 2, 3
     var graySecs = 15                    // seconds before the gray (level 1); steps[0] is the old way, kept as a cap
     var critters = true                  // a pegasus or a dragon flies across while it is gray
-    var critterSecs = 20
+    var critterSecs = 10
+    var flockMax = 50                    // each wave is 1…flockMax creatures
+    var meow = true                      // cats say nyaa
     var resetSecs = 60.0
     var escapeMin = 10
     var escapePerHour = 1
@@ -101,6 +104,8 @@ func loadRules() {
     r.graySecs = j["graySecs"] as? Int ?? r.graySecs
     r.critters = j["critters"] as? Bool ?? r.critters
     r.critterSecs = max(5, j["critterSecs"] as? Int ?? r.critterSecs)
+    r.flockMax = max(1, min(50, j["flockMax"] as? Int ?? r.flockMax))
+    r.meow = j["meow"] as? Bool ?? r.meow
     r.resetSecs = (j["resetSecs"] as? NSNumber)?.doubleValue ?? r.resetSecs
     r.escapeMin = j["escapeMin"] as? Int ?? r.escapeMin
     r.escapePerHour = j["escapePerHour"] as? Int ?? r.escapePerHour
@@ -309,7 +314,7 @@ func layoutShades() {
 // ---------- the critters: a pegasus, a winged zebra or a dragon flies across, clicks pass through ----------
 
 final class CritterView: NSView {
-    var body = "🦄", wing = "🪽"
+    var body = "🦄", wing = "🪽", hat = ""   // hat: a piece of sushi on a cat's head
     var size: CGFloat = 260
     var flap: CGFloat = 0          // 0…1, how far the wings are up
     var spread: CGFloat = 0        // 0…1, the dragon's wings wide open
@@ -339,68 +344,138 @@ final class CritterView: NSView {
         let b = glyph(body, size)
         let bs = b.size()
         b.draw(at: NSPoint(x: c.x - bs.width / 2, y: c.y - bs.height / 2))
+        if !hat.isEmpty {
+            let h = glyph(hat, size * 0.55)
+            let hs = h.size()
+            h.draw(at: NSPoint(x: c.x - hs.width / 2, y: c.y + bs.height * 0.28))
+        }
     }
+}
+
+// ---------- the meow: made with numbers once, no sound file ----------
+
+/// A short "nyaa": a rising then falling tone with a little vibrato and a few overtones, as a WAV in memory.
+func meowWAV(pitch: Double) -> Data {
+    let rate = 44100.0, dur = 0.75
+    let n = Int(rate * dur)
+    var pcm = [Int16](repeating: 0, count: n)
+    var phase = 0.0
+    for i in 0..<n {
+        let t = Double(i) / rate, p = t / dur
+        // "n" → "ya" up → "a" down
+        let base = p < 0.3 ? 520 + 420 * (p / 0.3) : 940 - 480 * ((p - 0.3) / 0.7)
+        let f = (base + 18 * sin(2 * .pi * 6 * t)) * pitch
+        phase += 2 * .pi * f / rate
+        let env = min(1, t / 0.06) * (p > 0.75 ? max(0, (1 - p) / 0.25) : 1) * (p < 0.12 ? 0.35 + 0.65 * p / 0.12 : 1)
+        let open = p < 0.12 ? 0.3 : 1.0  // the mouth opens after the "n": overtones come in
+        var v = sin(phase) + open * (0.55 * sin(2 * phase) + 0.35 * sin(3 * phase) + 0.18 * sin(4 * phase) + 0.08 * sin(5 * phase))
+        v *= env * 0.33
+        pcm[i] = Int16(max(-1, min(1, v)) * 32767)
+    }
+    var d = Data()
+    func u32(_ x: UInt32) { var v = x.littleEndian; d.append(Data(bytes: &v, count: 4)) }
+    func u16(_ x: UInt16) { var v = x.littleEndian; d.append(Data(bytes: &v, count: 2)) }
+    d.append("RIFF".data(using: .ascii)!); u32(UInt32(36 + n * 2)); d.append("WAVE".data(using: .ascii)!)
+    d.append("fmt ".data(using: .ascii)!); u32(16); u16(1); u16(1); u32(44100); u32(88200); u16(2); u16(16)
+    d.append("data".data(using: .ascii)!); u32(UInt32(n * 2))
+    pcm.withUnsafeBufferPointer { d.append(Data(buffer: $0)) }
+    return d
+}
+let meows: [Data] = [0.8, 0.95, 1.1, 1.3].map { meowWAV(pitch: $0) }
+var playing: [NSSound] = []
+func meow() {
+    guard rules.meow, let s = NSSound(data: meows.randomElement()!) else { return }
+    s.volume = 0.6
+    playing = playing.filter { $0.isPlaying }
+    playing.append(s)
+    s.play()
+}
+
+// ---------- the critters: pegasus, winged zebra, dragon, winged cats, sushi cats; clicks pass through ----------
+
+struct Kind { let body: String; let hat: String; let dragon: Bool; let cat: Bool }
+let KINDS: [(Kind, Int)] = [   // (kind, weight): mostly cats
+    (Kind(body: "🦄", hat: "", dragon: false, cat: false), 2),
+    (Kind(body: "🦓", hat: "", dragon: false, cat: false), 2),
+    (Kind(body: "🐉", hat: "", dragon: true, cat: false), 1),
+    (Kind(body: "🐲", hat: "", dragon: true, cat: false), 1),
+    (Kind(body: "🐈", hat: "", dragon: false, cat: true), 4),
+    (Kind(body: "🐱", hat: "", dragon: false, cat: true), 3),
+    (Kind(body: "🐈‍⬛", hat: "", dragon: false, cat: true), 3),
+    (Kind(body: "🐱", hat: "🍣", dragon: false, cat: true), 3),
+    (Kind(body: "🐈", hat: "🍣", dragon: false, cat: true), 2),
+]
+func pickKind() -> Kind {
+    var r = Int.random(in: 0..<KINDS.reduce(0) { $0 + $1.1 })
+    for (k, w) in KINDS { if r < w { return k }; r -= w }
+    return KINDS[0].0
 }
 
 final class Critter {
     let window: NSWindow
     let view: CritterView
     var t = 0.0
+    let delay: Double
     let start: NSPoint, end: NSPoint
-    let duration: Double, dragon: Bool
-    var timer: Timer?
+    let duration: Double, dragon: Bool, cat: Bool
     let screen: NSRect
+    let wobble = Double.random(in: 2...4), flapSpeed: Double
+    var started = false
 
-    init(on s: NSRect) {
+    init(on s: NSRect, kind k: Kind, scale: CGFloat, delay: Double) {
         screen = s
-        let kinds = [("🦄", false), ("🦓", false), ("🐉", true), ("🐲", true)]
-        let k = kinds.randomElement()!
-        dragon = k.1
-        let size = min(s.width, s.height) * (dragon ? 0.34 : 0.28)
+        self.delay = delay
+        dragon = k.dragon
+        cat = k.cat
+        let size = min(s.width, s.height) * (dragon ? 0.34 : 0.28) * scale
         let box = size * (dragon ? 3.6 : 2.4)
         view = CritterView(frame: NSRect(x: 0, y: 0, width: box, height: box))
-        view.body = k.0
+        view.body = k.body
+        view.hat = k.hat
         view.size = size
         window = makeWindow(NSRect(x: 0, y: 0, width: box, height: box), clicks: false)
         window.contentView = view
         window.alphaValue = 0.92
         let fromRight = Bool.random()
-        let y0 = s.minY + s.height * CGFloat.random(in: 0.25...0.7)
-        let y1 = s.minY + s.height * CGFloat.random(in: 0.25...0.7)
+        let y0 = s.minY + s.height * CGFloat.random(in: 0.1...0.85)
+        let y1 = s.minY + s.height * CGFloat.random(in: 0.1...0.85)
         start = NSPoint(x: fromRight ? s.maxX + box / 2 : s.minX - box / 2, y: y0)
         end = NSPoint(x: fromRight ? s.minX - box / 2 : s.maxX + box / 2, y: y1)
-        // the emoji look left; flip the view when flying to the right
-        view.mirror = !fromRight
-        duration = dragon ? 7.0 : 4.5
+        view.mirror = !fromRight   // the emoji look left; mirror when flying to the right
+        duration = dragon ? 7.0 : Double.random(in: 3.5...6)
+        flapSpeed = dragon ? 7 : Double.random(in: 9...14)
     }
 
-    func go() {
-        place()
-        window.orderFrontRegardless()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.step() }
-    }
-
-    func step() {
-        t += 1.0 / 30
-        if t >= duration { timer?.invalidate(); window.orderOut(nil); critters.removeAll { $0 === self }; return }
-        view.flap = CGFloat((sin(t * (dragon ? 7 : 11)) + 1) / 2)
+    /// false when the flight is over
+    func step(_ dt: Double) -> Bool {
+        t += dt
+        if t < delay { return true }
+        let f = t - delay
+        if !started {
+            started = true
+            place(f)
+            window.orderFrontRegardless()
+        }
+        if f >= duration { window.orderOut(nil); return false }
+        view.flap = CGFloat((sin(f * flapSpeed) + 1) / 2)
         if dragon {
             // in for 2.2 s, wings wide in the middle for 2.6 s, out for 2.2 s
-            view.spread = t < 2.2 ? 0 : t < 2.6 ? CGFloat((t - 2.2) / 0.4) : t < 4.4 ? 1 : t < 4.8 ? CGFloat(1 - (t - 4.4) / 0.4) : 0
+            view.spread = f < 2.2 ? 0 : f < 2.6 ? CGFloat((f - 2.2) / 0.4) : f < 4.4 ? 1 : f < 4.8 ? CGFloat(1 - (f - 4.4) / 0.4) : 0
             if view.spread > 0 { view.flap = 0.5 + view.flap * 0.15 }
         }
-        place()
+        place(f)
         view.needsDisplay = true
+        return true
     }
 
-    func place() {
+    func place(_ f: Double) {
         var p: CGFloat
         if dragon {
-            p = t < 2.2 ? CGFloat(t / 2.2) * 0.5 : t < 4.8 ? 0.5 : 0.5 + CGFloat((t - 4.8) / 2.2) * 0.5
+            p = f < 2.2 ? CGFloat(f / 2.2) * 0.5 : f < 4.8 ? 0.5 : 0.5 + CGFloat((f - 4.8) / 2.2) * 0.5
         } else {
-            p = CGFloat(t / duration)
+            p = CGFloat(f / duration)
         }
-        let bob = sin(t * 3) * screen.height * 0.04
+        let bob = sin(f * wobble) * screen.height * 0.04
         let x = start.x + (end.x - start.x) * p
         let y = start.y + (end.y - start.y) * p + bob
         window.setFrameOrigin(NSPoint(x: x - window.frame.width / 2, y: y - window.frame.height / 2))
@@ -408,20 +483,39 @@ final class Critter {
 }
 
 var critters: [Critter] = []
+var critterTimer: Timer?
 var lastCritter = 0.0
-func sendCritter() {
-    guard let s = NSScreen.main?.frame else { return }
-    let c = Critter(on: s)
-    critters.append(c)
-    c.go()
+/// One wave: 1…flockMax creatures (random), spread over every screen and over about two seconds. A few cats meow.
+func sendCritters(_ count: Int? = nil) {
+    let screens = NSScreen.screens.map { $0.frame }
+    guard !screens.isEmpty else { return }
+    let n = count ?? Int.random(in: 1...max(1, rules.flockMax))
+    let scale: CGFloat = n <= 3 ? 1 : n <= 10 ? 0.7 : n <= 25 ? 0.5 : 0.38
+    var meowed = 0
+    for i in 0..<n {
+        let k = pickKind()
+        let delay = i == 0 ? 0 : Double.random(in: 0...min(3, 0.4 + Double(n) * 0.08))
+        let c = Critter(on: screens.randomElement()!, kind: k, scale: scale * CGFloat.random(in: 0.75...1.15), delay: delay)
+        critters.append(c)
+        if k.cat && meowed < 3 {   // 50 meows at once is noise: three at most, a beat apart
+            meowed += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.3) { meow() }
+        }
+    }
+    if critterTimer == nil {
+        critterTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { _ in
+            critters = critters.filter { $0.step(1.0 / 30) }
+            if critters.isEmpty { critterTimer?.invalidate(); critterTimer = nil }
+        }
+    }
 }
-/// While it is gray: one creature every critterSecs, the first one right when the gray comes.
+/// While it is gray: one wave every critterSecs, the first one right when the gray comes.
 func critterTick(_ level: Int, _ now: Double) {
     guard level >= 1, rules.critters else { lastCritter = 0; return }
     if lastCritter == 0 { lastCritter = now - Double(rules.critterSecs) + 1.5 }
-    if now - lastCritter >= Double(rules.critterSecs) {
+    if now - lastCritter >= Double(rules.critterSecs) && critters.count < 120 {
         lastCritter = now
-        sendCritter()
+        sendCritters()
     }
 }
 
@@ -598,7 +692,7 @@ func tick() {
         let left = rules.demoUntil - now
         let lvl = left > 10 ? 1 : left > 5 ? 2 : 3
         apply(lvl, text: "Test. Gone in \(Int(left)) s.")
-        if rules.critters && critters.isEmpty && left > 13 { sendCritter() }
+        if rules.critters && critters.isEmpty && left > 13 { sendCritters(12) }
         writeStatus()
         return
     }

@@ -37,7 +37,8 @@ class ScreenNudge(unittest.TestCase):
 
     def test_fast_gray_and_critters(self):
         d = self.m.clean_settings({})
-        self.assertEqual((d["graySecs"], d["critters"], d["critterSecs"]), (15, True, 20))
+        self.assertEqual((d["graySecs"], d["critters"], d["critterSecs"], d["flockMax"], d["meow"]), (15, True, 10, 50, True))
+        self.assertEqual(self.m.clean_settings({"flockMax": 99})["flockMax"], 50)
         s = self.m.clean_settings({"graySecs": 2, "critterSecs": 30, "critters": False})
         self.assertEqual((s["graySecs"], s["critters"], s["critterSecs"]), (15, False, 30))
 

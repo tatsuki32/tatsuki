@@ -50,10 +50,14 @@ LOCK = threading.Lock()
 SITES = ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "x.com", "twitter.com", "threads.net",
          "threads.com", "reddit.com", "nicovideo.jp", "nico.ms", "twitch.tv", "netflix.com", "primevideo.com", "abema.tv",
          "tver.jp", "9gag.com", "pinterest.com", "tumblr.com", "bilibili.com", "vk.com", "kick.com"]
-APPS = ["com.valvesoftware.steam", "com.netflix.Netflix", "com.burbn.instagram", "com.atebits.Tweetie2"]
+APPS = ["com.valvesoftware.steam", "com.netflix.Netflix", "com.burbn.instagram", "com.atebits.Tweetie2",
+        # games and video apps anywhere on the Mac, not only in a browser (2026-12-25)
+        "com.apple.TV", "com.amazon.aiv.AIVApp", "com.disney.disneyplus", "com.epicgames.EpicGamesLauncher",
+        "com.mojang.minecraftlauncher", "com.blizzard.bnetlauncher", "com.riotgames.LeagueofLegends.LeagueClientUx",
+        "com.apple.Chess", "tv.twitch.studio", "com.bilibili.bilibili", "com.tiktok.tiktok"]
 DAYS = (0, 1, 3, 4)  # Monday = 0. Wednesday, Saturday and Sunday are his rest days (.claude/rules/rest-days.md)
 DEFAULTS = {"checkTitles": True, "on": True, "days": list(DAYS), "from": 4 * 60, "to": 20 * 60, "steps": [5, 10, 15], "graySecs": 15,
-            "critters": True, "critterSecs": 20, "escapeMin": 10,
+            "critters": True, "critterSecs": 10, "flockMax": 50, "meow": True, "escapeMin": 10,
             "escapePerHour": 1, "resetSecs": 60, "pauseUntil": 0}
 KEEP_EVENTS = 90 * 86400
 
@@ -83,7 +87,7 @@ def clean_settings(raw, base=None):
     out = json.loads(json.dumps(base or DEFAULTS))
     raw = raw if isinstance(raw, dict) else {}
     isint = lambda v: isinstance(v, int) and not isinstance(v, bool)
-    for k in ("on", "checkTitles", "critters"):
+    for k in ("on", "checkTitles", "critters", "meow"):
         if isinstance(raw.get(k), bool):
             out[k] = raw[k]
     if isinstance(raw.get("days"), list) and all(isint(d) and 0 <= d <= 6 for d in raw["days"]):
@@ -98,6 +102,8 @@ def clean_settings(raw, base=None):
         out["graySecs"] = raw["graySecs"]
     if isint(raw.get("critterSecs")) and 5 <= raw["critterSecs"] <= 600:
         out["critterSecs"] = raw["critterSecs"]
+    if isint(raw.get("flockMax")) and 1 <= raw["flockMax"] <= 50:
+        out["flockMax"] = raw["flockMax"]
     if isint(raw.get("escapeMin")) and 1 <= raw["escapeMin"] <= 60:
         out["escapeMin"] = raw["escapeMin"]
     if isint(raw.get("escapePerHour")) and 0 <= raw["escapePerHour"] <= 6:

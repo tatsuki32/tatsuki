@@ -12093,8 +12093,8 @@ function glNudgeSet(){
     `<div class="mchecks"><label class="mcheck"><input type="checkbox" data-gnon ${s.on?"checked":""}><span>On</span></label><label class="mcheck"><input type="checkbox" data-gntitles ${s.checkTitles?"checked":""}><span>Check what I read: Claude sorts the titles of pages I stay on (30 s or more)</span></label></div>`+
     `<p class="ntgrp">Days</p><div class="gndays">${GNDAYS.map((l,i)=>`<button class="btn" data-gnday="${i}" aria-pressed="${s.days.includes(i)}">${l}</button>`).join("")}</div>`+
     `<p class="ntgrp">When (Mac clock)</p><div class="mform nttimes"><label>From<input type="time" data-gntime="from" value="${ntHM(Math.min(s.from,1439))}"></label><label>To<input type="time" data-gntime="to" value="${ntHM(Math.min(s.to,1439))}"></label></div>`+
-    `<p class="ntgrp">Gray and flying creatures</p><div class="mchecks"><label class="mcheck"><input type="checkbox" data-gncrit ${s.critters?"checked":""}><span>While it is gray, a pegasus, a winged zebra or a dragon flies across the screen</span></label></div>`+
-    `<div class="mform nttimes">${num("graySecs","Seconds before gray",s.graySecs,5,3600)}${num("critterSecs","Seconds between creatures",s.critterSecs,5,600)}</div>`+
+    `<p class="ntgrp">Gray and flying creatures</p><div class="mchecks"><label class="mcheck"><input type="checkbox" data-gncrit ${s.critters?"checked":""}><span>While it is gray, flocks of winged cats, sushi cats, pegasi and dragons fly across every screen</span></label><label class="mcheck"><input type="checkbox" data-gnmeow ${s.meow?"checked":""}><span>Cats meow</span></label></div>`+
+    `<div class="mform nttimes">${num("graySecs","Seconds before gray",s.graySecs,5,3600)}${num("critterSecs","Seconds between waves",s.critterSecs,5,600)}${num("flockMax","Most in one wave (1 to this, random)",s.flockMax,1,50)}</div>`+
     `<p class="ntgrp">Minutes on Not work before…</p><div class="mform nttimes">${num(1,"Frame and bar",s.steps[1],1,120)}${num(2,"Dim",s.steps[2],1,120)}</div>`+
     `<p class="ntgrp">Break button on the bar</p><div class="mform nttimes">${num("escapeMin","Minutes",s.escapeMin,1,60)}${num("escapePerHour","Times an hour",s.escapePerHour,0,6)}</div>`+
     `<p class="sub">Counts as Not work: what is set to Not work under Apps, plus YouTube, TikTok, Instagram, Facebook, X, Threads, Reddit and other video sites, plus pages whose titles Claude found to be a waste. Set one to Work under Apps to leave it out. The color comes back about 2 seconds after you switch to something else.</p>`);
@@ -12123,6 +12123,7 @@ function wireGlNudge(){
   each("[data-gnon]",c=>c.onchange=()=>gnSave({on:c.checked}));
   each("[data-gntitles]",c=>c.onchange=()=>gnSave({checkTitles:c.checked}));
   each("[data-gncrit]",c=>c.onchange=()=>gnSave({critters:c.checked}));
+  each("[data-gnmeow]",c=>c.onchange=()=>gnSave({meow:c.checked}));
   each("[data-gnwork]",b=>b.onclick=()=>glSend("PUT","/api/glance/nudgetitle",{key:b.dataset.gnwork,v:"work"},"Got it. That page won't count"));
   each("[data-gnday]",b=>b.onclick=()=>{const i=+b.dataset.gnday,d=new Set(S.glNudge.settings.days);d.has(i)?d.delete(i):d.add(i);gnSave({days:[...d].sort()})});
   each("[data-gntime]",c=>c.onchange=()=>{const [h,m]=c.value.split(":").map(Number);if(!isNaN(h))gnSave({[c.dataset.gntime]:h*60+(m||0)})});
