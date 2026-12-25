@@ -57,7 +57,7 @@ APPS = ["com.valvesoftware.steam", "com.netflix.Netflix", "com.burbn.instagram",
         "com.apple.Chess", "tv.twitch.studio", "com.bilibili.bilibili", "com.tiktok.tiktok"]
 DAYS = (0, 1, 3, 4)  # Monday = 0. Wednesday, Saturday and Sunday are his rest days (.claude/rules/rest-days.md)
 DEFAULTS = {"checkTitles": True, "on": True, "days": list(DAYS), "from": 4 * 60, "to": 20 * 60, "steps": [5, 10, 15], "graySecs": 15,
-            "critters": True, "critterSecs": 10, "flockMax": 50, "meow": True, "escapeMin": 10,
+            "critters": True, "critterSecs": 10, "flockMax": 150, "meow": True, "escapeMin": 10,
             "escapePerHour": 1, "resetSecs": 60, "pauseUntil": 0}
 KEEP_EVENTS = 90 * 86400
 
@@ -102,7 +102,7 @@ def clean_settings(raw, base=None):
         out["graySecs"] = raw["graySecs"]
     if isint(raw.get("critterSecs")) and 5 <= raw["critterSecs"] <= 600:
         out["critterSecs"] = raw["critterSecs"]
-    if isint(raw.get("flockMax")) and 1 <= raw["flockMax"] <= 50:
+    if isint(raw.get("flockMax")) and 1 <= raw["flockMax"] <= 150:
         out["flockMax"] = raw["flockMax"]
     if isint(raw.get("escapeMin")) and 1 <= raw["escapeMin"] <= 60:
         out["escapeMin"] = raw["escapeMin"]

@@ -7,7 +7,7 @@
 // within about two seconds; the run starts again from 0 after `resetSecs` away from Not work.
 //
 // Fast mode (2026-12-25): the gray comes after `graySecs` seconds (15) instead of steps[0] minutes, and while it is
-// gray a wave of 1…flockMax (50, random) creatures flies across every screen every `critterSecs` seconds (10):
+// gray a wave of 1…flockMax (150, random) creatures flies across every screen every `critterSecs` seconds (10):
 // pegasi, winged zebras, dragons, winged cats and sushi cats; up to three cats meow (a tone made in code, no file).
 // A dragon stops in the middle and spreads its wings for a moment. They let every click through and never cover the whole screen.
 //
@@ -27,7 +27,7 @@
 //        TatsukiNudge --off                 turn the grayscale filter off and quit (a rescue)
 import Cocoa
 
-let VERSION = 7
+let VERSION = 8
 var dataDir = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 var offOnly = false
@@ -67,7 +67,7 @@ struct Rules {
     var graySecs = 15                    // seconds before the gray (level 1); steps[0] is the old way, kept as a cap
     var critters = true                  // a pegasus or a dragon flies across while it is gray
     var critterSecs = 10
-    var flockMax = 50                    // each wave is 1…flockMax creatures
+    var flockMax = 150                   // each wave is 1…flockMax creatures (3× the first 50, his choice)
     var meow = true                      // cats say nyaa
     var resetSecs = 60.0
     var escapeMin = 10
@@ -104,7 +104,7 @@ func loadRules() {
     r.graySecs = j["graySecs"] as? Int ?? r.graySecs
     r.critters = j["critters"] as? Bool ?? r.critters
     r.critterSecs = max(5, j["critterSecs"] as? Int ?? r.critterSecs)
-    r.flockMax = max(1, min(50, j["flockMax"] as? Int ?? r.flockMax))
+    r.flockMax = max(1, min(150, j["flockMax"] as? Int ?? r.flockMax))
     r.meow = j["meow"] as? Bool ?? r.meow
     r.resetSecs = (j["resetSecs"] as? NSNumber)?.doubleValue ?? r.resetSecs
     r.escapeMin = j["escapeMin"] as? Int ?? r.escapeMin
@@ -490,11 +490,11 @@ func sendCritters(_ count: Int? = nil) {
     let screens = NSScreen.screens.map { $0.frame }
     guard !screens.isEmpty else { return }
     let n = count ?? Int.random(in: 1...max(1, rules.flockMax))
-    let scale: CGFloat = n <= 3 ? 1 : n <= 10 ? 0.7 : n <= 25 ? 0.5 : 0.38
+    let scale: CGFloat = n <= 3 ? 1 : n <= 10 ? 0.7 : n <= 25 ? 0.5 : n <= 60 ? 0.38 : 0.3
     var meowed = 0
     for i in 0..<n {
         let k = pickKind()
-        let delay = i == 0 ? 0 : Double.random(in: 0...min(3, 0.4 + Double(n) * 0.08))
+        let delay = i == 0 ? 0 : Double.random(in: 0...min(4, 0.4 + Double(n) * 0.05))
         let c = Critter(on: screens.randomElement()!, kind: k, scale: scale * CGFloat.random(in: 0.75...1.15), delay: delay)
         critters.append(c)
         if k.cat && meowed < 3 {   // 50 meows at once is noise: three at most, a beat apart
@@ -513,7 +513,7 @@ func sendCritters(_ count: Int? = nil) {
 func critterTick(_ level: Int, _ now: Double) {
     guard level >= 1, rules.critters else { lastCritter = 0; return }
     if lastCritter == 0 { lastCritter = now - Double(rules.critterSecs) + 1.5 }
-    if now - lastCritter >= Double(rules.critterSecs) && critters.count < 120 {
+    if now - lastCritter >= Double(rules.critterSecs) && critters.count < 400 {
         lastCritter = now
         sendCritters()
     }
@@ -692,7 +692,7 @@ func tick() {
         let left = rules.demoUntil - now
         let lvl = left > 10 ? 1 : left > 5 ? 2 : 3
         apply(lvl, text: "Test. Gone in \(Int(left)) s.")
-        if rules.critters && critters.isEmpty && left > 13 { sendCritters(12) }
+        if rules.critters && critters.isEmpty && left > 13 { sendCritters(rules.flockMax) }
         writeStatus()
         return
     }
