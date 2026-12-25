@@ -78,6 +78,14 @@ html[data-dtheme="warm"]{--bg:#f3ead8;--rail:#ebe0c8;--surface:#faf4e6;--surface
 .hcard:hover{border-color:var(--line-2)}
 .hcard .t{display:flex;align-items:center;gap:var(--s2);font-weight:700;overflow-wrap:anywhere}
 .hcard .t i{width:8px;height:8px;border-radius:2px;flex:none}
+.qkrow{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2);padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);min-width:0}
+.qkrow .qkl{color:var(--muted);font-size:var(--t1)}
+.qkrow .qkb{display:inline-flex;align-items:center;min-height:32px;padding:0 var(--s3);border:1px solid var(--line-2);border-radius:var(--r-s);color:var(--ink);text-decoration:none;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qkrow .qkb:hover,.qkrow .qkb:focus-visible{border-color:var(--accent)}
+.qkrow .qkhide{margin-left:auto}
+.qslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:var(--s2)}
+.qslots label{display:grid;gap:4px;font-size:var(--t1);color:var(--muted)}
+.qslots select{min-width:0;width:100%}
 .hcard .s{font-size:var(--t1);color:var(--muted)}
 .htry{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface)}
 .htry .w{flex:1 1 240px;min-width:0;display:grid;gap:2px}
@@ -1956,6 +1964,10 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
   #noteBtn .e{width:auto;font-size:22px}
   #noteBtn .label,#noteBtn kbd{display:none}
   .backbar{bottom:calc(var(--tabbar) + var(--s3) + env(safe-area-inset-bottom,0px))}
+  .qkrow{position:fixed;z-index:24;left:max(var(--s2),env(safe-area-inset-left,0px));right:calc(52px + var(--s3) * 2);bottom:calc(var(--tabbar) + var(--s2) + env(safe-area-inset-bottom,0px));flex-wrap:nowrap;overflow-x:auto;padding:var(--s2);box-shadow:0 4px 16px rgba(0,0,0,.35)}
+  .qkrow .qkl,.qkrow .qkhide{display:none}
+  .qkrow .qkb{flex:none}
+  #view:has(.qkrow){padding-bottom:64px}
   #tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;z-index:25;left:0;right:0;bottom:0;height:calc(var(--tabbar) + env(safe-area-inset-bottom,0px));padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:rgba(15,15,17,.96);border-top:1px solid var(--line);backdrop-filter:blur(10px)}
   #tabs a,#tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none;color:var(--muted);font-size:var(--t1);background:none;border:0;cursor:pointer;position:relative;min-width:0}
   #tabs .e{font-size:20px;line-height:1.2}
@@ -7014,6 +7026,8 @@ function settingsView(){
   <section class="card setsec"><h2>Home</h2>
     ${sw("pickup",!homeRowOff("pickup"),"Pick up where you left off","The last 4 screens you opened.")}
     ${sw("try",!homeRowOff("try"),"Try one today","One screen you rarely open, once a day.")}
+    ${sw("quick",!qrOff(),"Quick row","Up to 4 screens at the top of Home, one tap each. On a phone it sits above the bottom tabs.")}
+    ${qrOff()?"":quickSettings()}
   </section>
   <section class="card setsec"><h2>Sound and notifications</h2>
     ${sw("sound",!S.mute,"Sound for new items","A short sound when something new comes in.")}
@@ -7032,6 +7046,7 @@ document.addEventListener("click",e=>{
   const t=e.target.closest?.("[data-setsw]"),u=e.target.closest?.("[data-setunpin]"),c=e.target.closest?.("[data-setclear]"),r=e.target.closest?.("[data-apinreset2]");
   if(t){e.preventDefault();const id=t.dataset.setsw,on=t.getAttribute("aria-checked")!=="true";
     if(id==="pickup"||id==="try"){try{localStorage.setItem("desk-row-"+id,on?"on":"off")}catch(x){}render();return}
+    if(id==="quick"){try{localStorage.setItem("desk-quickrow",on?"on":"off")}catch(x){}render();return}
     if(id==="calm"){document.documentElement.classList.toggle("calm",on);try{localStorage.setItem("desk-calm",on?"1":"0")}catch(x){}render();return}
     if(id==="sound"){S.mute=!on;try{localStorage.setItem("desk-mute",S.mute?"1":"0")}catch(x){}render();return}
     if(id==="auto"){t.dataset.ulay=on?"auto:on":"auto:off";return} // the layout handler below saves it
@@ -7063,6 +7078,43 @@ function tryToday(){
   const day=Math.floor((Date.now()+7*36e5)/864e5); return VIEWS.find(v=>v.id===pool[day%pool.length]);
 }
 const homeRowOff=k=>{try{return localStorage.getItem("desk-row-"+k)==="off"}catch(e){return false}};
+/* Quick row on Home: up to 4 screens, one tap each. Only on this device (desk-quickrow, desk-quickslots). */
+const QR_MAX=4, QR_DEF=[{id:"wifi",label:"QR"},{id:"pc",label:"Info"}], QR_SHORT={wifi:"QR",pc:"Info"};
+function qrParse(raw,valid){ // raw: saved JSON text or null; valid: id -> true if the screen exists
+  let a=null; if(raw!=null){try{a=JSON.parse(raw)}catch(e){a=null}}
+  if(!Array.isArray(a)) a=QR_DEF;
+  const out=[],seen=new Set();
+  for(const x of a){ if(out.length>=QR_MAX) break;
+    const id=x&&typeof x.id==="string"?x.id:""; if(!id||seen.has(id)||!valid(id)) continue;
+    seen.add(id); out.push({id,label:String(x.label||QR_SHORT[id]||id).slice(0,24)}) }
+  return out;
+}
+const qrValid=id=>VIEWS.some(v=>v.id===id)&&!navSets().hid.has(id);
+const qrRaw=()=>{let r=null;try{r=localStorage.getItem("desk-quickslots")}catch(e){}return r};
+const qrSaved=()=>qrParse(qrRaw(),id=>VIEWS.some(v=>v.id===id)); // hidden screens stay saved
+const qrSlots=()=>qrSaved().filter(x=>qrValid(x.id));
+const qrOff=()=>{try{return localStorage.getItem("desk-quickrow")==="off"}catch(e){return false}};
+function quickRow(){
+  if(qrOff()) return ""; const sl=qrSlots(); if(!sl.length) return "";
+  return `<nav class="qkrow" aria-label="Quick row"><span class="qkl">Quick</span>${sl.map(x=>`<a class="qkb" href="#${esc(x.id)}" data-quick="${esc(x.id)}">${esc(x.label)}</a>`).join("")}<button type="button" class="btn sm qkhide" data-qhide>Hide row</button></nav>`;
+}
+function quickSettings(){
+  const sl=qrSlots(), {hid}=navSets(), vs=VIEWS.filter(v=>v.id!=="home"&&!hid.has(v.id)).sort((a,b)=>a.label.localeCompare(b.label));
+  return `<div class="qslots">${[0,1,2,3].map(i=>`<label>Button ${i+1}<select data-qslot="${i}"><option value="">Empty</option>${vs.map(v=>`<option value="${v.id}"${sl[i]?.id===v.id?" selected":""}>${esc(QR_SHORT[v.id]?QR_SHORT[v.id]+" · "+v.label:v.label)}</option>`).join("")}</select></label>`).join("")}</div><p class="sub">Empty buttons are skipped, so the rest move up.</p>`;
+}
+document.addEventListener("click",e=>{
+  if(e.target.closest?.("[data-qhide]")){e.preventDefault();try{localStorage.setItem("desk-quickrow","off")}catch(x){}render();toast("Quick row hidden. Turn it on again in Settings.")}
+},true);
+document.addEventListener("change",e=>{
+  const sel=e.target.closest?.("[data-qslot]"); if(!sel) return;
+  const shown=qrSlots(), saved=qrSaved(), next=[0,1,2,3].map(j=>shown[j]||null), i=+sel.dataset.qslot, id=sel.value;
+  for(let j=0;j<4;j++) if(j!==i&&id&&next[j]?.id===id) next[j]=null; // a screen sits in one slot only
+  next[i]=id?{id,label:QR_SHORT[id]||VIEWS.find(v=>v.id===id)?.label||id}:null;
+  for(const x of saved) if(!qrValid(x.id)&&!next.some(y=>y?.id===x.id)) next.push(x); // keep hidden ones for later
+  const list=next.filter(Boolean); // keep the order, drop empty slots and repeats
+  try{localStorage.setItem("desk-quickslots",JSON.stringify(list))}catch(x){}
+  render();
+});
 function homeRows(){
   const {hid}=navSets(), rec=homeRowOff("pickup")?[]:deskRecent().filter(x=>x.id!=="home"&&!hid.has(x.id)&&VIEWS.some(v=>v.id===x.id)).slice(0,4), t=homeRowOff("try")?null:tryToday();
   if(!rec.length&&!t) return "";
@@ -7158,6 +7210,7 @@ function home(){
     tools:daily.length?`<section><div class="section-title"><span class="e">☀️</span>Daily tools<a href="#tools">All tools →</a></div><div class="tiles mini">${daily.map(tile).join("")}</div></section>`:`<p class="sub" style="margin:0"><a href="#tools" class="more">Open tools →</a></p>`};
   return `
   <header class="head"><div><p class="eyebrow">${d.toLocaleDateString("en-US",{month:"long",day:"numeric",weekday:"long"})} · ${greet}</p></div><button class="btn primary" data-stuck>Stuck? Start with Claude <kbd>G</kbd></button></header>
+  ${quickRow()}
   ${uNotice()}
   ${scLine()}
   ${uniLine(true)}
