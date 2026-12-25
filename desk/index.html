@@ -3159,6 +3159,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"deadlin
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"people",e:"🧑‍🤝‍🧑",label:"People",g:"today"}); // who to ask, who fits an introduction, one person a week to say hi to (desk/people.py) // deadlines found in mail, on the Google calendar "Deadlines" (desk/deadlines.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notes"),0,{id:"reflect",e:"🪞",label:"Reflections",g:"write"}); // late or missed things, written up and published to Rhizome Box (desk/reflect.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"meetcheck",e:"🤝",label:"Meeting check",g:"today"}); // four questions decide whether a meeting earns its place (desk/meetcheck.py)
+VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"day",e:"🕒",label:"Day",g:"today"}); // today's events and tasks on one timeline, Now and Next large (champon adhd-calendar-tasks)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="memolink")+1,0,{id:"money",e:"💰",label:"Money",g:"write"}); // statements stay on this Mac
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="money")+1,0,{id:"screentime",e:"📱",label:"Screen Time",g:"write"});
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="screentime")+1,0,{id:"webhistory",e:"🌐",label:"Web History",g:"write"});
@@ -3427,7 +3428,7 @@ const taskRecord=t=>{const r={id:t.id,title:t.title,status:t.status||"notyet",so
   ["projectId","sectionId","group","desc","estimate","start","dateLabel","by"].forEach(k=>{if(t[k])r[k]=String(t[k])});
   ["cat","genre","tagBy","mergedInto"].forEach(k=>{if(t[k])r[k]=String(t[k])}); if(t.skip&&typeof t.skip==="object")r.skip=t.skip; if(t.tagAt)r.tagAt=+t.tagAt; if(t.krId)r.krId=String(t.krId); if(t.krAt)r.krAt=+t.krAt;
   if(r.status==="dropped")r.droppedAt=t.droppedAt||Date.now();
-  if(t.urgent)r.urgent=true; if(t.asTask)r.asTask=true; if(t.order!=null&&t.order!==""&&!isNaN(+t.order))r.order=+t.order; return r};
+  if(t.urgent)r.urgent=true; if(t.asTask)r.asTask=true; if(dvSlot(t))r.slot=dvSlot(t); if(t.slotAt)r.slotAt=+t.slotAt; if(t.order!=null&&t.order!==""&&!isNaN(+t.order))r.order=+t.order; return r};
 const byDeadline=(a,b)=>(a.deadline??Infinity)-(b.deadline??Infinity)||(b.createdAt||0)-(a.createdAt||0);
 const withDeadline=t=>({...t,deadline:t.due!=null?t.due-LEAD:null});
 /* Calendar events whose title starts with a mark become tasks: "TODO 書類を送る", "【やる】…", "☑ …" */
@@ -5917,6 +5918,219 @@ function calendar(){
   return head+notesHere("calendar")+`<p class="sub" style="margin:0">Events whose title starts with "TODO", "【やる】" or "☑" are tagged as a Task automatically.</p><div class="days">${days.join("")}</div>`;
 }
 
+/* ---------- Day: today's events and tasks on one timeline (2026-12-25, champon adhd-calendar-tasks) ----------
+   Only Now and Next are large. A task dragged (or placed) onto the timeline gets slot {start, min}: Desk only, nothing goes to Google.
+   Events keep Start now / Later (evStart / evLater, Desk-only moves). No red, no streaks. */
+/* dayview-pure:start — no DOM here; desk/tests/test_dayview.py runs this block in node */
+const DV={from:4,to:22,px:1.2,snap:5,minGap:15};
+function dvSlot(t){const s=t&&t.slot;if(!s||typeof s!=="object")return null;const start=+s.start,min=Math.round(+s.min);
+  return isFinite(start)&&start>0&&min>=5&&min<=720?{start,min}:null} // a function, so taskRecord can use it before this line runs
+const dvSnap=(ms,step)=>{const q=(step||DV.snap)*6e4;return Math.round(ms/q)*q};
+const dvEst=t=>{for(const v of [t&&t.estMin,t&&t.estAi]){const n=Math.round(parseInt(v,10));if(n>0)return n}return null}; // estMin 0 means "not set"
+/* events (calEvents() shape) and tasks with a slot that touch [d0,d1) → blocks in time order, side by side when they overlap */
+function dvItems(evs,tasks,d0,d1,name){name=name||(t=>t.title||"");
+  const out=[];
+  (evs||[]).forEach(e=>{if(!e||e.allDay||!(e.startMs<d1&&e.endMs>d0))return;out.push({kind:"event",id:String(e.id),title:e.title||"Event",start:e.startMs,end:Math.max(e.endMs,e.startMs+5*6e4),done:!!e.done,ref:e})});
+  (tasks||[]).forEach(t=>{const s=dvSlot(t);if(!s||t.deleted||!["notyet","doing","done",undefined].includes(t.status))return; /* Not doing, paused and archived leave the timeline */const end=s.start+s.min*6e4;if(!(s.start<d1&&end>d0))return;
+    out.push({kind:"task",id:String(t.id),title:name(t)||"Task",start:s.start,end,done:t.status==="done",ref:t})});
+  out.sort((a,b)=>a.start-b.start||b.end-a.end);
+  let group=[],gEnd=-Infinity;
+  const flush=()=>{const n=group.reduce((m,x)=>Math.max(m,x.lane+1),1);group.forEach(x=>x.lanes=n);group=[]};
+  out.forEach(x=>{if(group.length&&x.start>=gEnd){flush();gEnd=-Infinity}
+    const used=new Set(group.filter(y=>y.end>x.start).map(y=>y.lane));let l=0;while(used.has(l))l++;x.lane=l;group.push(x);gEnd=Math.max(gEnd,x.end)});
+  if(group.length)flush();
+  return out;
+}
+/* Now: the open block running at `now` (the one that started last; an event wins a tie). Next: the first open block that starts after now. */
+function dvNowNext(items,now){
+  const open=(items||[]).filter(x=>!x.done);
+  const cur=open.filter(x=>x.start<=now&&now<x.end).sort((a,b)=>b.start-a.start||(a.kind==="event"?-1:1))[0]||null;
+  const next=open.filter(x=>x.start>now).sort((a,b)=>a.start-b.start||(a.kind==="event"?-1:1))[0]||null;
+  return {now:cur,next};
+}
+/* free time between `from` and `to` that no block covers, gaps of at least minMin minutes */
+function dvGaps(items,from,to,minMin){const need=(minMin??DV.minGap)*6e4;
+  const busy=(items||[]).filter(x=>x.end>from&&x.start<to).map(x=>[Math.max(x.start,from),Math.min(x.end,to)]).sort((a,b)=>a[0]-b[0]);
+  const out=[];let at=from;
+  busy.forEach(([s,e])=>{if(s-at>=need)out.push({start:at,end:s,min:Math.floor((s-at)/6e4)});at=Math.max(at,e)});
+  if(to-at>=need)out.push({start:at,end:to,min:Math.floor((to-at)/6e4)});
+  return out;
+}
+/* one task that fits in `min` minutes: needs a known length; the soonest deadline first, then the shortest */
+function dvFit(tasks,min){
+  return (tasks||[]).filter(t=>{const e=dvEst(t);return e!=null&&e<=min}).sort((a,b)=>(a.deadline??Infinity)-(b.deadline??Infinity)||dvEst(a)-dvEst(b))[0]||null;
+}
+/* top of a time on the timeline, in px, from DV.from o'clock of the day that starts at d0 */
+const dvBase=(d0,h)=>{const d=new Date(d0);d.setHours(h??DV.from,0,0,0);return d.getTime()}; // clock hours, right on a DST day too
+const dvTop=(ms,d0)=>Math.round((ms-dvBase(d0))/6e4*DV.px);
+const dvAt=(px,d0)=>dvBase(d0)+px/DV.px*6e4;
+const dvLeft=ms=>{const m=Math.max(0,Math.round(ms/6e4));return m<60?m+"m":Math.floor(m/60)+"h"+(m%60?" "+m%60+"m":"")};
+/* dayview-pure:end */
+
+const DV_CSS=`<style>
+.dv{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s3)}
+.dvgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:var(--s3);align-items:start}
+@media (max-width:900px){.dvgrid{grid-template-columns:minmax(0,1fr)}.dvside{order:-1}}
+.dvtl{padding:var(--s3);min-width:0}
+.dvtl h2,.dvcard h2{font-size:var(--t3);margin:0}
+.dvtlh{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s2)}
+.dvallday{display:flex;flex-wrap:wrap;gap:var(--s1);margin-bottom:var(--s2)}
+.dvscroll{max-height:70vh;overflow-y:auto;overflow-x:hidden;border-top:1px solid var(--line)}
+.dvlane{position:relative;margin:12px 0 12px 52px}
+.dvhr{position:absolute;left:-52px;right:0;border-top:1px solid var(--line);font-size:var(--t1);color:var(--muted)}
+.dvhr span{position:absolute;top:-8px;left:0;width:44px;background:var(--surface)}
+.dvblk{position:absolute;box-sizing:border-box;border:1px solid var(--line-2);border-left:3px solid var(--blue);border-radius:var(--r-s);background:var(--surface-2);padding:2px 8px;overflow:hidden;cursor:pointer;text-align:left;color:var(--ink);font:inherit;display:flex;gap:var(--s2);justify-content:space-between;align-items:flex-start;min-width:0}
+.dvblk.task{border-left-color:var(--accent)}
+.dvblk.is-now{border-color:var(--accent);background:var(--accent-soft)}
+.dvblk.done,.dvblk.past{opacity:.55}
+.dvblk b{font-size:var(--t2);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.dvblk .sub{white-space:nowrap;flex:none}
+.dvnow{position:absolute;left:-52px;right:0;border-top:2px solid var(--accent);pointer-events:none;z-index:0}
+.dvblk,.dvgap{z-index:1}
+.dvnow span{position:absolute;top:-10px;left:0;background:var(--accent);color:var(--accent-ink);font-size:var(--t1);font-weight:700;padding:0 4px;border-radius:4px}
+.dvdrop{position:absolute;left:0;right:0;border:1px dashed var(--accent);border-radius:var(--r-s);background:var(--accent-soft);pointer-events:none;z-index:2;font-size:var(--t1);padding:2px 8px;box-sizing:border-box}
+.dvgap{position:absolute;left:0;right:0;border:1px dashed var(--line-2);border-radius:var(--r-s);padding:4px 8px;box-sizing:border-box;display:flex;gap:var(--s2);align-items:center;justify-content:space-between;overflow:hidden}
+.dvgap div{flex:1;min-width:0}.dvgap .btn{flex:none}
+.dvgap p{margin:0;font-size:var(--t1);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dvgap p+p{color:var(--ink)}
+.dvside{display:grid;gap:var(--s3);min-width:0}
+.dvcard{padding:var(--s3);display:grid;gap:var(--s2);min-width:0}
+.dvcard.is-now{border-color:var(--accent)}
+.dvcard .dvk{display:flex;justify-content:space-between;gap:var(--s2);font-size:var(--t1);color:var(--muted)}
+.dvbig{font-size:var(--t5);font-weight:700;line-height:1.2;margin:0;overflow-wrap:anywhere}
+.dvin{font-size:var(--t5);font-weight:700;color:var(--accent);line-height:1.2}
+.dvrow{display:flex;gap:var(--s2);flex-wrap:wrap}
+.dvtask{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--s2);align-items:center;min-height:40px;border-top:1px solid var(--line);cursor:grab}
+.dvtask .tt{overflow:hidden;text-overflow:ellipsis}
+.dvtask[draggable=true]:active{cursor:grabbing}
+@media (max-width:700px){.dvscroll{max-height:none}.dv{padding-bottom:80px}.dvblk{flex-direction:column;gap:0}.dvblk.short .sub{display:none}}
+</style>`;
+
+const dvOffset=()=>S.dvDay===1?1:0;
+function dvDay(){const d0=dayStart(startOfDay(Date.now()),dvOffset());return {d0,d1:dayStart(d0,1)}}
+/* tasks to place: Today = Home's Today pick (Due today + Planned today); Tomorrow = planned or due tomorrow. Done ones and ones already on this day's timeline drop out. */
+function dvUnplaced(d0,d1){
+  const onDay=t=>{const s=dvSlot(t);return s&&s.start<d1&&s.start+s.min*6e4>d0};
+  let list;
+  if(!dvOffset()){const {due,plan}=tdTasks();list=[...due.open,...plan.open]}
+  else{const x=new Date(d0),day=`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`;list=S.board.filter(t=>TOPEN.has(t.status)&&t.source!=="daily"&&tWhen(t)===day).sort(byDeadline)}
+  const seen=new Set();return list.filter(t=>!onDay(t)&&!seen.has(t.id)&&seen.add(t.id));
+}
+function dvItemsNow(){const {d0,d1}=dvDay();return dvItems(S.cal?calEvents().map(e=>({...e,done:S.wins.some(w=>w.id===evWinId(e))})):[],S.all||S.board,d0,d1,taskName)}
+function dayView(){
+  const now=Date.now(), {d0,d1}=dvDay(), today=!dvOffset();
+  const items=dvItemsNow(), nn=dvNowNext(items,now), un=dvUnplaced(d0,d1);S.dvKey=(nn.now?.id||"")+"|"+(nn.next?.id||"");
+  const allday=S.cal?calEvents().filter(e=>e.allDay&&e.startMs<d1&&e.endMs>d0):[];
+  const h=(DV.to-DV.from)*60*DV.px;
+  const nowTop=today?dvTop(now,d0):-99;
+  const hours=Array.from({length:DV.to-DV.from+1},(_,i)=>`<div class="dvhr" style="top:${i*60*DV.px}px">${Math.abs(i*60*DV.px-nowTop)<16?"":`<span>${DV.from+i}:00</span>`}</div>`).join(""); // the now label takes the place of an hour label it would cover
+  const range=x=>tdRange(x.start,x.end);
+  const blk=x=>{const top=Math.max(0,dvTop(x.start,d0)), bot=Math.min(h,dvTop(x.end,d0));if(bot<=0||top>=h)return "";
+    const w=100/x.lanes, live=nn.now&&nn.now.id===x.id&&nn.now.kind===x.kind, past=x.end<=now;
+    return `<button class="dvblk ${x.kind}${bot-top<44?" short":""}${live?" is-now":""}${x.done?" done":past?" past":""}" style="top:${top}px;height:${Math.max(18,bot-top-2)}px;left:calc(${x.lane*w}% + 2px);width:calc(${w}% - 4px)" data-dvopen="${esc(x.kind+":"+x.id)}" data-noauto><b>${esc(x.title)}</b><span class="sub">${esc(range(x))}${x.done?" · Done":""}</span></button>`};
+  /* the first free gap after now (or after 8:00 tomorrow) with one task that fits */
+  const from=today?Math.max(dvSnap(now+2*6e4),dvBase(d0)):dvBase(d0,8);
+  const gap=dvGaps(items,from,dvBase(d0,DV.to))[0];
+  const fit=gap&&dvFit(un,Math.min(gap.min,120));
+  const gapHtml=gap&&fit?(()=>{const top=dvTop(gap.start,d0), hh=Math.min(dvTop(gap.end,d0)-top,90);
+    return hh>=50?`<div class="dvgap" style="top:${top+2}px;height:${hh-4}px"><div><p>${esc(range(gap))} · ${esc(fmtMin(gap.min))} free</p><p data-noauto>Fits: ${esc(taskName(fit))} · ${esc(fmtMin(dvEst(fit)))}</p></div><button class="btn sm" data-dvplace="${esc(fit.id)}" data-dvat="${gap.start}">Place here</button></div>`:""})():"";
+  const nowLine=today&&now>=dvBase(d0)&&now<dvBase(d0,DV.to)?`<div class="dvnow" id="dvNow" style="top:${dvTop(now,d0)}px"><span>${esc(fmtTime(now).replace(/ [AP]M$/,""))}</span></div>`:"";
+  const tl=`<section class="card dvtl" aria-label="Timeline"><div class="dvtlh"><h2>Timeline</h2><span class="sub">Blocks show on the Desk only · nothing is written to Google</span></div>
+    ${allday.length?`<div class="dvallday">${allday.map(e=>`<span class="chip" data-noauto>All day · ${esc(e.title)}</span>`).join("")}</div>`:""}
+    <div class="dvscroll" id="dvScroll"><div class="dvlane" id="dvLane" style="height:${h}px">${hours}${gapHtml}${items.map(blk).join("")}${nowLine}</div></div></section>`;
+  /* Now and Next */
+  const card=(label,x,isNow)=>{if(!x)return "";
+    const ev=x.kind==="event", run=ev&&tlRunning().find(r=>r.calEventId===String(x.id));
+    const tail=ev?(x.ref.location?esc(x.ref.location):""):(dvSlot(x.ref)?esc(fmtMin(dvSlot(x.ref).min))+" planned":"");
+    const acts=isNow
+      ?(ev?(run?`<button class="btn sm" data-tlstop="${esc(run.id)}">Stop timer</button>`:"")+`<button class="btn primary" data-dvevdone="${esc(x.id)}">Done</button>`
+          :`<button class="btn primary" data-dvdone="${esc(x.id)}">Done</button><button class="btn" data-dvmore="${esc(x.id)}">+10 min</button>`)
+      :(ev?(today&&LOCALAPI&&!MARK.test(x.title)?`<button class="btn" data-evstart="${esc(x.id)}">Start now</button><button class="btn" data-evlater="${esc(x.id)}">Later</button>`:"")
+          :`<button class="btn" data-dvopen="task:${esc(x.id)}">Change time</button>`);
+    return `<section class="card dvcard${isNow?" is-now":""}" aria-label="${label}"><div class="dvk"><span>${label}${isNow?"":" · "+esc(range(x))}</span><span>${tail}</span></div>
+      <p class="dvbig" data-noauto>${esc(x.title)}</p>
+      ${isNow?`<span class="sub">${ev?"Event":"Task"} · ${esc(range(x))} · <span data-dvleft="${x.end}">${esc(dvLeft(x.end-now))} left</span></span>`:`<span class="dvin">${today?`<span data-dvuntil="${x.start}">in ${esc(dvLeft(x.start-now))}</span>`:esc(fmtTime(x.start))}</span>`}
+      ${acts?`<div class="dvrow">${acts}</div>`:""}</section>`};
+  const nothing=!nn.now&&!nn.next?`<section class="card dvcard"><p class="dvbig">${today?"Nothing else on the timeline":"Nothing planned yet"}</p><span class="sub">Drag a task from the list below onto a time.</span></section>`:"";
+  const list=`<section class="card dvcard" aria-label="Not placed"><div class="dvk"><h2 style="color:var(--ink)">Not placed (${un.length})</h2><span>Drag or press Place</span></div>
+    ${un.length?un.slice(0,12).map(t=>`<div class="dvtask" draggable="true" data-dvdrag="${esc(t.id)}"><button class="tt" data-topen="${esc(t.id)}" data-noauto>${esc(taskName(t))}</button><span class="sub">${dvEst(t)?esc(fmtMin(dvEst(t))):""}</span><button class="btn sm" data-dvplace="${esc(t.id)}">Place</button></div>`).join("")+(un.length>12?`<p class="sub">+${un.length-12} more on Tasks</p>`:"")
+      :`<p class="sub">${today?"Every task for today has a time.":"Nothing planned for tomorrow."}</p>`}</section>`;
+  const label=new Date(d0).toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
+  const head=`<header class="head"><div><p class="eyebrow">${esc(label)}${S.cal?.generated_at?" · Calendar read "+esc(S.cal.generated_at):""}</p><h1>${today?"Day":"Tomorrow"}</h1></div><div class="dvrow"><button class="btn" data-dvday="${today?1:0}">${today?"Tomorrow":"Today"}</button><a class="btn" href="#calendar">7 days</a></div></header>`;
+  const noCal=S.cal?"":`<div class="card empty"><b>No events have arrived yet</b>Tasks still work: drag one onto a time.</div>`;
+  return DV_CSS+`<div class="dv">${head}${noCal}<div class="dvgrid">${tl}<div class="dvside">${today?card("Now",nn.now,true):""}${card("Next",nn.next,false)}${nothing}${list}</div></div></div>`;
+}
+const dvFind=key=>{const [kind,...r]=String(key).split(":"),id=r.join(":");return dvItemsNow().find(x=>x.kind===kind&&x.id===id)};
+async function dvSave(t,slot,extra){try{await store.putTask({...t,...(extra||{}),slot,slotAt:Date.now()});toast(slot?"Placed at "+fmtTime(slot.start):"Taken off the timeline")}catch(e){toast("Could not save. Please try again")}}
+/* confirm where and how long: start time + length (the task's own estimate first) */
+function dvPlace(t,at){if(!t||$("#modal").firstChild)return;
+  const {d0}=dvDay(), cur=dvSlot(t), est=cur?.min||dvEst(t)||30;
+  const start=dvSnap(at||cur?.start||Math.max(Date.now(),dvBase(d0,8)),5), d=new Date(start);
+  const lens=[...new Set([15,25,30,45,60,90,120,est])].sort((a,b)=>a-b);
+  $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop" role="dialog" aria-modal="true" aria-label="Place on the timeline"><div class="top"><h2>Place on the timeline</h2><button class="ibtn" id="xDv" aria-label="Close">✕</button></div>
+    <p class="hint" data-noauto>${esc(taskName(t))}</p>
+    <div class="tduein"><div><label class="sub" for="dvT">Start</label><input type="time" id="dvT" step="300" min="${pad(DV.from)}:00" max="${pad(DV.to-1)}:55" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></div>
+    <div><label class="sub" for="dvL">Length</label><select id="dvL">${lens.map(n=>`<option value="${n}"${n===est?" selected":""}>${esc(fmtMin(n))}</option>`).join("")}</select></div></div>
+    <div class="row"><button class="btn primary" id="dvOk">Place</button>${cur?`<button class="btn" id="dvOff">Take off the timeline</button>`:""}<button class="btn" id="dvNo">Cancel</button></div>
+    <p class="hint">On the Desk only. Google Calendar does not change.</p></div></div>`;
+  const close=()=>{$("#modal").innerHTML=""};$("#xDv").onclick=close;$("#dvNo").onclick=close;$("#scrim").onclick=x=>{if(x.target.id==="scrim")close()};
+  $("#dvOk").onclick=()=>{const [hh,mm]=($("#dvT").value||"").split(":").map(Number);if(!(hh>=0&&mm>=0)){toast("Pick a time");return}
+    const s=new Date(d0);s.setHours(hh,mm,0,0);const min=+$("#dvL").value;
+    if(s.getTime()<dvBase(d0)||s.getTime()+min*6e4>dvBase(d0,DV.to)){toast("Pick a time between "+DV.from+":00 and "+DV.to+":00");return}
+    close();dvSave(t,{start:s.getTime(),min})};
+  if($("#dvOff"))$("#dvOff").onclick=()=>{close();dvSave(t,null)};
+  $("#dvT").focus()}
+/* a placed task: Done, change the time, take it off */
+function dvTaskPop(t){if(!t||$("#modal").firstChild)return;const s=dvSlot(t);
+  $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop" role="dialog" aria-modal="true" aria-label="Task on the timeline"><div class="top"><h2 data-noauto>${esc(taskName(t))}</h2><button class="ibtn" id="xDv" aria-label="Close">✕</button></div>
+    <p class="hint">${s?esc(tdRange(s.start,s.start+s.min*6e4))+" · "+esc(fmtMin(s.min)):""}</p>
+    <div class="row">${t.status==="done"?`<button class="btn" id="dvUndo">Not done</button>`:`<button class="btn primary" id="dvD">Done</button>${t.status==="notyet"?`<button class="btn" data-tlstart="${esc(t.id)}">Start timer</button>`:""}`}<button class="btn" id="dvMove">Change time</button><button class="btn" id="dvOpen">Open task</button></div></div></div>`;
+  const close=()=>{$("#modal").innerHTML=""};$("#xDv").onclick=close;$("#scrim").onclick=x=>{if(x.target.id==="scrim")close()};
+  if($("#dvD"))$("#dvD").onclick=()=>{close();setTaskStatus(t.id,"done")};
+  if($("#dvUndo"))$("#dvUndo").onclick=()=>{close();setTaskStatus(t.id,"notyet")};
+  $("#dvMove").onclick=()=>{close();dvPlace(t)};$("#dvOpen").onclick=()=>{close();openTask(t.id)};
+  $("#modal [data-tlstart]")?.addEventListener("click",()=>{close();startTimer(t.id)})}
+/* an event: title, time, Start now, Later, Done */
+function dvEventPop(e){if(!e||$("#modal").firstChild)return;
+  const today=startOfDay(e.startMs)===startOfDay(Date.now()), done=S.wins.some(w=>w.id===evWinId(e)), run=tlRunning().find(r=>r.calEventId===String(e.id));
+  $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop" role="dialog" aria-modal="true" aria-label="Event"><div class="top"><h2 data-noauto>${esc(e.title||"Event")}</h2><button class="ibtn" id="xDv" aria-label="Close">✕</button></div>
+    <p class="hint" data-noauto>${esc(tdRange(e.startMs,e.endMs))}${e.location?" · "+esc(e.location):""}${e.moved?" · Moved from "+esc(fmtTime(e.moved)):""}</p>
+    <div class="row">${today&&LOCALAPI&&!MARK.test(e.title)&&!done?(run?`<button class="btn" data-tlstop="${esc(run.id)}">Stop timer</button>`:`<button class="btn" id="dvS">Start now</button>`)+`<button class="btn" id="dvL">Later</button>`:""}${done?`<span class="sub">✓ Done</span>`:`<button class="btn primary" id="dvD">Done</button>`}${okUrl(e.url)?`<a class="btn" href="${esc(e.url)}" target="_blank" rel="noopener">Open ↗</a>`:""}</div></div></div>`;
+  const close=()=>{$("#modal").innerHTML=""};$("#xDv").onclick=close;$("#scrim").onclick=x=>{if(x.target.id==="scrim")close()};
+  if($("#dvS"))$("#dvS").onclick=()=>{close();evStart(e)};
+  if($("#dvL"))$("#dvL").onclick=()=>{close();evLater(e)};
+  if($("#dvD"))$("#dvD").onclick=()=>{close();eventWin(e)};
+  $("#modal [data-tlstop]")?.addEventListener("click",()=>{close();stopTimer(run.id)})}
+function wireDv(){
+  const lane=$("#dvLane"), sc=$("#dvScroll");if(!lane)return;
+  const {d0}=dvDay();
+  if(sc){if(S.dvScroll==null)S.dvScroll=Math.max(0,dvTop(dvOffset()?dvBase(d0,8):Math.floor((Date.now()-36e5)/36e5)*36e5,d0)-8); // open near now, then keep the place across redraws
+    sc.scrollTop=S.dvScroll;sc.onscroll=()=>{S.dvScroll=sc.scrollTop}}
+  document.querySelectorAll("#view [data-dvday]").forEach(b=>b.onclick=()=>{S.dvDay=+b.dataset.dvday;S.dvScroll=null;render()});
+  document.querySelectorAll("#view [data-dvopen]").forEach(b=>b.onclick=()=>{const x=dvFind(b.dataset.dvopen);if(!x)return;x.kind==="event"?dvEventPop(x.ref):dvTaskPop(x.ref)});
+  document.querySelectorAll("#view [data-dvplace]").forEach(b=>b.onclick=()=>dvPlace(findTask(b.dataset.dvplace),+b.dataset.dvat||0));
+  document.querySelectorAll("#view [data-dvdone]").forEach(b=>b.onclick=()=>{b.disabled=true;setTaskStatus(b.dataset.dvdone,"done")});
+  document.querySelectorAll("#view [data-dvmore]").forEach(b=>b.onclick=()=>{const t=findTask(b.dataset.dvmore),s=dvSlot(t);if(t&&s){b.disabled=true;dvSave(t,{start:s.start,min:Math.min(720,s.min+10)})}});
+  document.querySelectorAll("#view [data-dvevdone]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.dvevdone);if(e){b.disabled=true;eventWin(e)}});
+  /* drag a task from the list (or a placed task block) onto the timeline: a dashed box shows where, the confirm box opens on drop */
+  let ghost=null;const at=ev=>{const r=lane.getBoundingClientRect();return dvSnap(dvAt(Math.max(0,ev.clientY-r.top),d0),15)};
+  document.querySelectorAll("#view [data-dvdrag]").forEach(el=>{el.ondragstart=ev=>{S.dvDrag=el.dataset.dvdrag;ev.dataTransfer.setData("text/plain",el.dataset.dvdrag);ev.dataTransfer.effectAllowed="move"};el.ondragend=()=>{S.dvDrag=null;ghost?.remove();ghost=null}});
+  document.querySelectorAll("#view .dvblk.task").forEach(el=>{el.draggable=true;el.ondragstart=ev=>{const id=el.dataset.dvopen.slice(5);S.dvDrag=id;ev.dataTransfer.setData("text/plain",id)};el.ondragend=()=>{S.dvDrag=null;ghost?.remove();ghost=null}});
+  lane.ondragover=ev=>{if(!S.dvDrag)return;ev.preventDefault();const t=findTask(S.dvDrag),s=at(ev),min=dvSlot(t)?.min||dvEst(t)||30;
+    if(!ghost){ghost=document.createElement("div");ghost.className="dvdrop";lane.appendChild(ghost)}
+    ghost.style.top=dvTop(s,d0)+"px";ghost.style.height=Math.max(18,min*DV.px)+"px";ghost.textContent=tdRange(s,s+min*6e4)};
+  lane.ondragleave=ev=>{if(ev.target===lane&&ghost){ghost.remove();ghost=null}};
+  lane.ondrop=ev=>{ev.preventDefault();const id=S.dvDrag||ev.dataTransfer.getData("text/plain"),s=at(ev);S.dvDrag=null;ghost?.remove();ghost=null;const t=findTask(id);if(t)dvPlace(t,s)};
+}
+/* a redraw during a drag removes the dragged row, so its own dragend never comes: clear the drag here */
+document.addEventListener("dragend",()=>{S.dvDrag=null;document.querySelector(".dvdrop")?.remove()});document.addEventListener("drop",()=>{setTimeout(()=>{S.dvDrag=null},0)});
+/* keep the now line and Now / Next right while the screen stays open */
+setInterval(()=>{if(viewId()!=="day"||document.hidden||S.dvDrag||$("#modal").firstChild)return;const {d0}=dvDay(),n=$("#dvNow");
+  const nn=dvNowNext(dvItemsNow(),Date.now()), key=(nn.now?.id||"")+"|"+(nn.next?.id||"");
+  if(key!==S.dvKey){S.dvKey=key;render();return}
+  if(n){n.style.top=dvTop(Date.now(),d0)+"px";n.firstChild.textContent=fmtTime(Date.now()).replace(/ [AP]M$/,"")}
+  document.querySelectorAll("[data-dvuntil]").forEach(el=>el.textContent="in "+dvLeft(+el.dataset.dvuntil-Date.now()));document.querySelectorAll("[data-dvleft]").forEach(el=>el.textContent=dvLeft(+el.dataset.dvleft-Date.now())+" left")},30000);
+
 /* ---------- claude log ---------- */
 /* Claude's morning task writes one report per day: what it did, what got better, what is still open, what failed. */
 const LOGBOX=[["done","✅","Done"],["improved","📈","Improved"],["pending","⏳","Pending"],["failed","⚠️","Didn't work out"]];
@@ -6928,14 +7142,14 @@ function navCount(id){
    The rail holds about ten rows: the four daily screens, Pinned, Recent and Projects. Everything else (all 60-odd screens,
    Not tried yet, Rarely used, Hidden, Tools) is one press away in "All screens" (A key), grouped by what you do. */
 const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make & share"],["mac","Money & Mac"],["look","Look back"]];
-const VG_OF={recap:"do",secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
+const VG_OF={recap:"do",day:"do",secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
   agents:"make",heard:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   insights:"look",wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
-const CORE_NAV=["home","tasks","replies","calendar"];
+const CORE_NAV=["home","tasks","replies","calendar","day"];
 VIEWS.push({id:"settings",e:"⚙️",label:"Settings",g:"write"});
 const vDesc=id=>String(FDESC?.[id]||"").split(/[぀-ヿ一-鿿]/)[0].trim().replace(/[;,:]\s*$/,"");
 const navViews=()=>VIEWS.filter(v=>v.g!=="hidden"&&v.g!=="tool"); // Bank, Accounts, Showcase stay out of menus (Tools page and / only)
@@ -8351,6 +8565,8 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="footprint"){fpLoad();$("#view").innerHTML=searchResults()+fpView();wire();wireFp();return}
   if(viewId()==="aitatsuki"){aitLoad();$("#view").innerHTML=searchResults()+aitView();wire();wireAit();return}
   if(viewId()==="secretary"){$("#view").innerHTML=searchResults()+secView();wire();wireSec();return}
+  if(viewId()!=="day"){S.dvScroll=null;S.dvDay=0} // coming back to Day opens today, near now
+  if(viewId()==="day"){$("#view").innerHTML=searchResults()+dayView();wire();wireDv();return}
   if(viewId()==="heard"){ieLoad();ieDraw();return}
   if(viewId()==="agents"){agtLoad();agtDraw();return}
   if(viewId()==="learnvids"){lvLoad();lvDraw();return}
@@ -14090,6 +14306,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   notdoing:"tasks you decided not to do, bring them back やらないリスト",
   genres:"task genres: rename, merge, undo merges ジャンル",
   calendar:"Google Calendar events and task due dates カレンダー 予定",
+  day:"Today on one timeline: events and tasks together, Now and Next large, drag a task onto a time 1日 タイムライン 今 次 時間割 タイムブロック",
   reel:"Reel Kit: edit short vertical videos step by step: transcribe, cut silences, captions, sound effects, music, -14 LUFS, thumbnail; one-video tools: captions SRT, take the sound out, reduce noise 動画編集 リール テロップ 効果音 文字起こし 無音カット ノイズ除去 サムネ",
   people:"people I know: business cards, Facebook friends, Instagram mutuals; who to ask when stuck, who fits an introduction request 人脈 名刺 紹介 友達 相談 誰に聞く",
   deadlines:"deadlines found in mail: reports, exams, paperwork, put on the Deadlines calendar 締め切り 期限 レポート 課題 試験",

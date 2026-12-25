@@ -362,6 +362,16 @@ def keep_anki(col, old, new):
         new["image"] = old["image"]  # the same for the photo card_media.py found
 
 
+def keep_slot(old, new):
+    """Day screen: a page holding an older copy of a task must not erase or bring back its timeline slot (slotAt says which is newer)."""
+    if (old.get("slotAt") or 0) > (new.get("slotAt") or 0):
+        for k in ("slot", "slotAt"):
+            if k in old:
+                new[k] = old[k]
+            else:
+                new.pop(k, None)
+
+
 def note_due_move(old, new):
     """Reflections: a due date pushed later is remembered on the task (dueMoves), whoever saves it. Kept against older pages."""
     moves = list(old.get("dueMoves") or [])
@@ -384,6 +394,7 @@ def upsert(col, doc_id, rec, merge):
                     keep_clear(x, items[i])
                     keep_labels(x, items[i])
                     note_due_move(x, items[i])
+                    keep_slot(x, items[i])
                 keep_kr(col, x, items[i])
                 keep_anki(col, x, items[i])
                 break
