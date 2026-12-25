@@ -29,15 +29,21 @@ button{font:inherit;cursor:pointer}.btn{border:1px solid rgba(255,255,255,.25);b
 .her{background:var(--card);align-self:flex-start}.me{background:#2f6e4b;align-self:flex-end}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.chip{font-size:14px;padding:4px 12px;border-radius:16px;background:var(--card)}
 input{font:inherit;width:100%;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:var(--ink)}
+.minutes{width:100%;max-height:40vh;overflow:auto;text-align:left;white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.5;background:var(--card);padding:8px 16px;border-radius:8px;margin:0}
 @media (max-width:380px){.row,.lbl{gap:48px}}
+/* small keypad phones (about 240x320) */
+@media (max-width:300px){body{padding:8px;font-size:14px}h1{font-size:20px}main{gap:8px}.row,.lbl{gap:24px}.round{width:56px;height:56px;font-size:22px}.lbl span{width:56px}
+  .pulse{width:72px;height:72px;margin:4px 0}.pulse span{width:48px;height:48px}.btn.primary{font-size:16px;padding:8px 16px}.chat{max-height:40vh}}
 </style>
 </head>
 <body>
 <main id="app" aria-live="polite"><p class="sub">Loading…</p></main>
 <script>
 "use strict";
-/* AI Secretary on the iPhone. The Mac thinks (desk/secretary.py); this page listens (Safari's speech recognition),
-   speaks (speechSynthesis) and carries the words through the Worker. The passphrase comes once in the setup link's # part. */
+/* AI Secretary on the phone (iPhone and Android). The cloud thinks (secretary/src/worker.js), so it works while the Mac
+   sleeps; this page listens (the browser's speech recognition), speaks (speechSynthesis) and shows the minutes.
+   Keys for keypad phones: OK / Enter = answer, or talk; Back / Esc = decline, or hang up. The passphrase comes once in the
+   setup link's # part. */
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const m0=location.hash.match(/key=([^&]+)/);if(m0){localStorage.setItem("sec-key",decodeURIComponent(m0[1]));history.replaceState(null,"","/")}
@@ -54,12 +60,12 @@ function home(){
   if(!KEY){app.innerHTML=`<h1>Secretary</h1><p class="why">Open the setup link from the Desk once (Secretary → Use on iPhone).</p>`;return}
   const push="Notification" in window&&Notification.permission==="granted";
   app.innerHTML=`<p class="sub">AI secretary</p><h1>Secretary</h1>
-    <p class="sub" id="macSt">${S.mac==null?"Checking your Mac…":S.mac?"Your Mac is awake.":"Your Mac is asleep. The secretary thinks on the Mac."}</p>
+    <p class="sub" id="macSt">${S.mac==null?"":S.mac?"Your Mac is awake.":"Your Mac is asleep. You can still talk; tasks reach the Desk when it wakes."}</p>
     <button class="btn primary" id="callBtn"${night()?" disabled":""}>Call the secretary</button>
     ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}
     ${standalone()?(push?`<p class="sub">Call alerts are on.</p>`:`<button class="btn" id="pushBtn">Turn on call alerts</button>`):`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`}
     <p class="sub">${esc(S.msg)}</p>`;
-  $("#callBtn").onclick=startCall;$("#pushBtn")?.addEventListener("click",turnOnPush);
+  $("#callBtn").onclick=startCall;S.keys={ok:startCall};$("#pushBtn")?.addEventListener("click",turnOnPush);
 }
 async function turnOnPush(){
   try{if(await Notification.requestPermission()!=="granted")throw new Error("Notifications were not allowed");
@@ -81,6 +87,7 @@ function ringing(r){
     <div class="lbl"><span>Decline</span><span>Accept</span></div><button class="btn" id="later">Later (in 30 min)</button>`;
   const ans=async a=>{stopRing();try{await api("POST",`/api/ring/${r.id}/answer`,{action:a})}catch(e){S.msg=e.message;return home()}
     if(a==="accept"){talk(r.id);send("")}else home()};
+  S.keys={ok:()=>ans("accept"),back:()=>ans("decline")};
   $("#yes").onclick=()=>ans("accept");$("#no").onclick=()=>ans("decline");$("#later").onclick=()=>ans("later");
 }
 async function startCall(){
@@ -88,7 +95,7 @@ async function startCall(){
   try{await api("POST","/api/call",{id})}catch(e){S.msg=e.message;return home()}
   talk(id);send("")
 }
-function talk(id){S.view="talk";S.call={id};S.hist=[];S.after=0;S.added=[];S.t0=Date.now();draw("Connecting…");clearInterval(S.poll);S.poll=setInterval(pollReply,1200)}
+function talk(id){S.keys={ok:()=>S.rec?S.rec.stop():listen(),back:hangUp};S.view="talk";S.call={id};S.hist=[];S.after=0;S.added=[];S.t0=Date.now();draw("Connecting…");clearInterval(S.poll);S.poll=setInterval(pollReply,1200)}
 function draw(st){
   if(S.view!=="talk")return;S.msg=st??S.msg;
   app.innerHTML=`<p class="sub">Secretary</p><div class="chat">${S.hist.slice(-6).map(m=>`<p class="msg ${m.role==="user"?"me":"her"}">${esc(m.content)}</p>`).join("")}</div>
@@ -106,7 +113,7 @@ async function send(text){
 }
 async function pollReply(){
   const id=S.call?.id;if(!id||S.view!=="talk")return;let r;try{r=await api("GET",`/api/call/${id}?after=${S.after}`)}catch(e){return}
-  for(const t of r.turns){S.after=t.n;S.hist.push({role:"assistant",content:t.say});(t.did||[]).forEach(d=>{if(d.kind==="added")S.added.push(d.title)});draw("Speaking…");
+  for(const t of r.turns){S.after=t.n;S.hist.push({role:"assistant",content:t.say});(t.did||[]).forEach(d=>{if(d.kind==="added")S.added.push(d.title);if(d.kind==="claude")S.added.push("Claude: "+d.title)});draw("Speaking…");
     await speak(t.say,t.lang);if(t.end){return ended()}listen()}
 }
 function speak(text,lang){return new Promise(res=>{try{const u=new SpeechSynthesisUtterance(text);u.lang=lang==="en"?"en-US":"ja-JP";u.rate=1;u.onend=res;u.onerror=res;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){res()}})}
@@ -120,16 +127,31 @@ function listen(){
 }
 async function hangUp(){const id=S.call?.id;try{S.rec?.abort()}catch(e){}speechSynthesis.cancel();
   try{await api("POST",`/api/call/${id}/say`,{kind:"hangup",text:"",history:S.hist})}catch(e){}ended()}
-function ended(){clearInterval(S.poll);S.view="end";try{S.rec?.abort()}catch(e){}
-  app.innerHTML=`<p class="sub">Call ended</p><h1>Secretary</h1>${S.added.length?`<div class="chips">${S.added.map(a=>`<span class="chip">+ ${esc(a)}</span>`).join("")}</div>`:""}<button class="btn" id="ok">Close</button>`;
-  $("#ok").onclick=()=>{S.call=null;home()}}
+function ended(){clearInterval(S.poll);S.view="end";S.minutes="";try{S.rec?.abort()}catch(e){}
+  const close=()=>{S.call=null;home()};S.keys={ok:close,back:close};drawEnd();
+  let n=0;const get=async()=>{if(S.view!=="end"||S.minutes||n++>10)return;try{const r=await api("GET",`/api/call/${S.call.id}`);if(r.minutes){S.minutes=r.minutes;return drawEnd()}}catch(e){}setTimeout(get,1500)};get()}
+function drawEnd(){
+  app.innerHTML=`<p class="sub">Call ended</p><h1>Secretary</h1>${S.added.length?`<div class="chips">${S.added.map(a=>`<span class="chip">+ ${esc(a)}</span>`).join("")}</div>`:""}
+    ${S.minutes?`<pre class="minutes">${esc(S.minutes)}</pre><button class="btn" id="copy">Copy minutes</button>`:`<p class="sub">Writing the minutes…</p>`}
+    <button class="btn" id="ok">Close</button>`;
+  $("#ok").onclick=()=>{S.call=null;home()};
+  $("#copy")?.addEventListener("click",async e=>{try{await navigator.clipboard.writeText(S.minutes);e.target.textContent="Copied"}catch(x){e.target.textContent="Couldn't copy"}})}
 async function tick(){
   if(!KEY||document.hidden)return;
   try{const m=await api("GET","/api/mac");if(S.mac!==m.awake){S.mac=m.awake;if(S.view==="home")home()}}catch(e){}
   if(S.view==="home"||S.view==="ring"){try{const {ring}=await api("GET","/api/ring");if(ring)ringing(ring);else if(S.view==="ring"){S.msg="";home()}}catch(e){}}
 }
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
-home();tick();setInterval(tick,3000);document.addEventListener("visibilitychange",tick);
+/* keypad phones: OK / Enter and Back / Esc (not while typing in the box) */
+document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"&&e.key!=="Escape")return;const k=S.keys||{};
+  if((e.key==="Enter"||e.key==="Call"||e.key==="Accept")&&k.ok){e.preventDefault();k.ok()}
+  else if((e.key==="Escape"||e.key==="Backspace"||e.key==="EndCall"||e.key==="GoBack")&&k.back){e.preventDefault();k.back()}});
+/* the notification's Answer / Later buttons (Android) open /?act=… */
+const ACT=new URLSearchParams(location.search).get("act");if(ACT)history.replaceState(null,"","/");
+async function fromNotice(){if(!ACT||!KEY)return;try{const {ring}=await api("GET","/api/ring");if(!ring)return;
+  if(ACT==="answer"){await api("POST",`/api/ring/${ring.id}/answer`,{action:"accept"});talk(ring.id);send("")}
+  else if(ACT==="later"){await api("POST",`/api/ring/${ring.id}/answer`,{action:"later"});S.msg="It will call again in 30 minutes."}}catch(e){S.msg=e.message}if(S.view==="home")home()}
+S.keys={};home();fromNotice();tick();setInterval(tick,3000);document.addEventListener("visibilitychange",tick);
 </script>
 </body>
 </html>

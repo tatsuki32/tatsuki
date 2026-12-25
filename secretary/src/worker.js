@@ -1,16 +1,25 @@
-/* AI Secretary relay: the iPhone web app (public/) and the Mac (desk/secretary.py) talk through here.
-   Every /api/ route but /api/vapid needs the header x-sync-key = the SYNC_KEY secret (the phone keeps it from the one-time
-   setup link's # part). Nothing here thinks: the Mac answers. Pushes carry no payload (no text leaves for Apple's servers):
-   the notification is always "📞 Secretary is calling". D1 keeps only the words of calls from the last day.
+/* AI Secretary in the cloud: https://secretary.tany.im — the phone web app (public/), the relay to the Mac (desk/secretary.py),
+   and the secretary's brain for calls on a phone. A call on the phone is thought here (Claude Haiku through the Anthropic API,
+   the ANTHROPIC_KEY secret, CAP_USD a month), so it works while the Mac sleeps. What the call does (tasks to add, a task's
+   status, requests for Claude Code, the minutes) waits in the outbox until the Mac picks it up. The Mac also sends a snapshot:
+   the secretary's rules, what is stuck, the meetings of the next day, its time zone. When the Mac has not been seen for
+   3 minutes, the Clock (a Durable Object alarm set 3 minutes before each meeting) rings. No cron: the free plan's 5 are used. Pushes carry no payload (nothing about the call goes to Apple
+   or Google): the notification is always "📞 Secretary is calling". D1 forgets calls after a day, the outbox after 30 days.
 
+   Every /api/ route but /api/vapid needs the header x-sync-key = the SYNC_KEY secret.
    Phone:  POST /api/push/subscribe {endpoint}      GET /api/ring            POST /api/ring/:id/answer {action}
            POST /api/call {id}  (he calls)          POST /api/call/:id/say {text, history, kind: say|hangup}
-           GET  /api/call/:id?after=n               GET /api/mac             (is the Mac awake)
-   Mac:    POST /api/ring {id, text}  (ring + push) POST /api/ring/:id/answer {action, by:"mac"}
-           POST /api/mac/poll {talks:{id:lastN}}    POST /api/call/:id/reply {n, say, lang, did, end} */
+           GET  /api/call/:id?after=n  (replies, and the minutes when it ended)            GET /api/mac
+   Mac:    POST /api/ring {id, text, ctx, task}     POST /api/ring/:id/answer {action, by:"mac"}
+           POST /api/mac/poll {ack, snapshot}  -> {ring, outbox, meetRung} */
 const ID = /^c[0-9a-f]{12}$/;
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const now = () => Date.now();
+const clip = (s, n) => String(s ?? "").slice(0, n);
+const one = s => clip(String(s ?? "").replace(/\s+/g, " ").trim(), 2000);
+export const MODEL = "claude-haiku-5-5";
+const PRICE = { in: 0.10 / 1e6, out: 0.50 / 1e6 };  // USD per token, Claude Haiku 5.5 (prompts under 100K tokens)
+const MAC_AWAKE = 60000, MAC_GONE = 180000;
 
 async function same(a, b) {
   const enc = new TextEncoder();
@@ -48,6 +57,14 @@ async function pushAll(env) {
   return sent;
 }
 
+async function kvGet(env, k, dflt = null) {
+  const r = await env.DB.prepare("SELECT v FROM kv WHERE k=?").bind(k).first();
+  if (!r) return dflt;
+  try { return JSON.parse(r.v); } catch (e) { return r.v; }
+}
+const kvPut = (env, k, v) => env.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)").bind(k, JSON.stringify(v)).run();
+const macSeen = async env => +(await kvGet(env, "mac", 0)) || 0;
+
 async function nextN(env, id) {
   const r = await env.DB.prepare("SELECT COALESCE(MAX(n),0) AS n FROM turns WHERE call=?").bind(id).first();
   return (r?.n || 0) + 1;
@@ -57,9 +74,144 @@ async function body(req) {
   try { const v = await req.json(); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
 }
 
-const clip = (s, n) => String(s ?? "").slice(0, n);
+/* his clock, from the time zone the Mac sends (minutes east of UTC) */
+export function localMinutes(t, tzMin) {
+  const d = new Date(t + (tzMin || 0) * 60000);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+export const isNight = (t, tzMin) => { const m = localMinutes(t, tzMin); return m >= 21 * 60 + 30 || m < 4 * 60 + 30; };
 
-export async function api(req, env, path) {
+/* ---------- the brain ---------- */
+
+const FALLBACK_RULES = `You are Tatsuki's AI secretary on a phone call: calm, warm, practical. Speak the language of his last words
+(Japanese by default, friendly です・ます), 1 to 3 short spoken sentences. Never blame. Put actions in the JSON only when he asks.`;
+export const SCHEMA = { type: "object", additionalProperties: false,
+  required: ["say", "add", "done", "drop", "tomorrow", "claude", "end", "summary", "minutes"],
+  properties: { say: { type: "string" }, add: { type: "array", items: { type: "string" } }, done: { type: "array", items: { type: "string" } },
+    drop: { type: "array", items: { type: "string" } }, tomorrow: { type: "array", items: { type: "string" } },
+    claude: { type: "array", items: { type: "string" } }, end: { type: "boolean" }, summary: { type: "string" }, minutes: { type: "string" } } };
+const EMPTY = { say: "", add: [], done: [], drop: [], tomorrow: [], claude: [], end: false, summary: "", minutes: "" };
+
+function fake(messages) {  // FAKE_CLAUDE=1 (tests): a scripted secretary
+  const said = messages.at(-1)?.content || "";
+  if (said.startsWith("(He hung up")) return { ...EMPTY, end: true, summary: "A test call: he hung up.", minutes: "- テストの通話" };
+  if (said.startsWith("(")) return { ...EMPTY, say: "秘書です。何が引っかかっていますか？" };
+  if (/Claude/i.test(said)) return { ...EMPTY, say: "Claude に頼んでおきます。", claude: ["Look into the invoice tool"] };
+  if (/タスク|add/i.test(said)) return { ...EMPTY, say: "タスクに入れました。", add: ["Ask Ken for the numbers"] };
+  if (/切|bye/i.test(said)) return { ...EMPTY, say: "失礼します。", end: true, summary: "A test call.", minutes: "- 決めたこと：Ken に聞く" };
+  return { ...EMPTY, say: "まず5分でできることは何でしょう？" };
+}
+
+export async function ask(env, system, messages) {
+  if (env.FAKE_CLAUDE === "1") return fake(messages);
+  if (!env.ANTHROPIC_KEY) throw new Error("The secretary can't think in the cloud yet (no key)");
+  const month = new Date().toISOString().slice(0, 7);
+  const spent = +(await kvGet(env, "usage:" + month, 0)) || 0;
+  if (spent >= (+env.CAP_USD || 15)) throw new Error("The secretary used this month's budget");
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 1500, system, messages,
+      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } } }) });
+  const res = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Claude is not available (${r.status})`);
+  const u = res.usage || {};
+  const cost = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0)) * PRICE.in + (u.cache_read_input_tokens || 0) * PRICE.in * 0.1 + (u.output_tokens || 0) * PRICE.out;
+  await kvPut(env, "usage:" + month, +(spent + cost).toFixed(6));
+  if (res.stop_reason === "refusal") return { ...EMPTY, say: "すみません、それはお手伝いできません。" };
+  const text = (res.content || []).filter(b => b.type === "text").map(b => b.text).join(" ").trim();
+  try { return { ...EMPTY, ...JSON.parse((text.match(/\{[\s\S]*\}/) || [text])[0]) }; } catch (e) { return { ...EMPTY, say: clip(text, 300) }; }
+}
+
+function history(list) {
+  const out = (Array.isArray(list) ? list : []).slice(-30)
+    .filter(m => m && ["user", "assistant"].includes(m.role) && typeof m.content === "string" && m.content.trim())
+    .map(m => ({ role: m.role, content: clip(m.content, 2000) }));
+  while (out.length && out[0].role !== "user") out.shift();
+  return out;
+}
+
+/* one phone turn: think, keep what was asked for, write the reply (and, at the end, the call into the outbox) */
+export async function think(env, id, text, hist, kind) {
+  const c = await env.DB.prepare("SELECT * FROM calls WHERE id=?").bind(id).first();
+  if (!c) return;
+  const snap = (await kvGet(env, "snapshot", {})) || {};
+  const ctx = c.ctx || snap.self || "He called you himself to talk about what is on his mind.";
+  const system = (snap.rules || FALLBACK_RULES) + "\n\n" + ctx + `\nNow: ${new Date(now() + (snap.tz || 0) * 60000).toISOString().slice(0, 16).replace("T", " ")} on his clock.`;
+  const msgs = history(hist);
+  msgs.push({ role: "user", content: kind === "hangup" ? "(He hung up. Do not speak. Set end true and write the summary and the minutes.)"
+    : one(text) || "(The call just connected. Speak first.)" });
+  let out;
+  try { out = await ask(env, system, msgs); } catch (e) { out = { ...EMPTY, say: kind === "hangup" ? "" : "すみません、今うまく考えられません。" + clip(e.message, 80), end: kind === "hangup" }; }
+  const acts = JSON.parse(c.acts || "{}");
+  for (const k of ["add", "done", "drop", "tomorrow", "claude"]) acts[k] = [...(acts[k] || []), ...(out[k] || []).map(x => clip(x, 300))].slice(0, 10);
+  const end = kind === "hangup" || !!out.end;
+  await env.DB.prepare("UPDATE calls SET acts=?, state=? WHERE id=?").bind(JSON.stringify(acts), end ? "ended" : "talking", id).run();
+  const did = (out.add || []).map(t => ({ kind: "added", title: clip(t, 200) })).concat((out.claude || []).map(t => ({ kind: "claude", title: clip(t, 200) })));
+  if (kind !== "hangup") {
+    const n = await nextN(env, id);
+    await env.DB.prepare("INSERT INTO turns (call, n, role, body, at) VALUES (?, ?, 'assistant', ?, ?)")
+      .bind(id, n, JSON.stringify({ say: clip(out.say, 1000) || "すみません、もう一度お願いします。", lang: /[\u3040-\u30ff\u4e00-\u9fff]/.test(out.say) ? "ja" : "en", did, end }), now()).run();
+  }
+  if (end) {
+    const minutes = clip(out.minutes, 4000), summary = clip(out.summary, 400) || "Hung up.";
+    await env.DB.prepare("UPDATE calls SET minutes=?, summary=? WHERE id=?").bind(minutes, summary, id).run();
+    await env.DB.prepare("INSERT INTO outbox (body, at) VALUES (?, ?)").bind(JSON.stringify({ kind: "call", id, origin: c.origin, text: c.text,
+      task: c.task || "", at: c.at, endedAt: now(), summary, minutes, acts }), now()).run();
+  }
+}
+
+/* ---------- the cron: meetings while the Mac sleeps ---------- */
+
+export async function cron(env, t = now()) {
+  const seen = await macSeen(env);
+  if (t - seen < MAC_GONE) return { rang: 0, why: "The Mac rings" };
+  const snap = (await kvGet(env, "snapshot", {})) || {};
+  if (!snap.at || isNight(t, snap.tz)) return { rang: 0, why: "Night, or no snapshot from the Mac yet" };
+  let rang = 0;
+  for (const m of snap.meetings || []) {
+    const lead = +m.start - t;
+    if (lead <= 120000 || lead > 240000 || !m.id) continue;
+    if (await kvGet(env, "meet:" + m.id)) continue;
+    await kvPut(env, "meet:" + m.id, t);
+    const id = "c" + [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, "0")).join("");
+    const text = `Your meeting "${clip(m.title, 120)}" starts in 3 minutes`;
+    const ctx = `Why you called: ${text}. Remind him in one or two short sentences, cheer him on (がんばって), ask if he needs anything. Keep it very short.`;
+    await env.DB.prepare("INSERT INTO calls (id, origin, state, text, ctx, at) VALUES (?, 'cloud', 'ringing', ?, ?, ?)").bind(id, text, ctx, t).run();
+    await pushAll(env);
+    rang++;
+  }
+  return { rang };
+}
+
+/* the next wake-up: 3 minutes before the next meeting in the snapshot */
+export function nextAlarm(snap, t = now()) {
+  const ats = (snap?.meetings || []).map(m => +m.start - 180000).filter(a => a > t + 5000);
+  return ats.length ? Math.min(...ats) : 0;
+}
+
+export class Clock {
+  constructor(state, env) { this.state = state; this.env = env; }
+  async fetch(req) {
+    const { at } = await req.json().catch(() => ({}));
+    if (+at > 0) await this.state.storage.setAlarm(+at); else await this.state.storage.deleteAlarm();
+    return new Response("ok");
+  }
+  async alarm() {
+    await cron(this.env);
+    const next = nextAlarm(await kvGet(this.env, "snapshot", {}));
+    if (next) await this.state.storage.setAlarm(next);
+  }
+}
+
+async function arm(env, snap) {
+  if (!env.CLOCK) return;
+  try { await env.CLOCK.get(env.CLOCK.idFromName("main")).fetch("https://clock/", { method: "POST", body: JSON.stringify({ at: nextAlarm(snap) }) }); }
+  catch (e) { /* the Mac rings while it is awake anyway */ }
+}
+
+/* ---------- the API ---------- */
+
+export async function api(req, env, path, wait = p => p) {
   const m = req.method;
   if (path === "/api/vapid") return json({ key: env.VAPID_PUBLIC || "" });
   if (!env.SYNC_KEY || !(await same(req.headers.get("x-sync-key") || "", env.SYNC_KEY))) return json({ error: "forbidden" }, 403);
@@ -73,11 +225,12 @@ export async function api(req, env, path) {
   }
   if (path === "/api/ring" && m === "POST") {  // the Mac rings
     if (!ID.test(b.id)) return json({ error: "bad id" }, 400);
-    await env.DB.prepare("INSERT OR REPLACE INTO calls (id, origin, state, text, at) VALUES (?, 'mac', 'ringing', ?, ?)").bind(b.id, clip(b.text, 300), now()).run();
+    await env.DB.prepare("INSERT OR REPLACE INTO calls (id, origin, state, text, ctx, task, at) VALUES (?, 'mac', 'ringing', ?, ?, ?, ?)")
+      .bind(b.id, clip(b.text, 300), clip(b.ctx, 3000), clip(b.task, 60), now()).run();
     return json({ ok: true, pushed: await pushAll(env) });
   }
   if (path === "/api/ring" && m === "GET") {  // the phone: a call ringing now (45 s)
-    const r = await env.DB.prepare("SELECT id, text, state FROM calls WHERE origin='mac' AND state='ringing' AND at>? ORDER BY at DESC LIMIT 1").bind(now() - 45000).first();
+    const r = await env.DB.prepare("SELECT id, text, state FROM calls WHERE origin IN ('mac','cloud') AND state='ringing' AND at>? ORDER BY at DESC LIMIT 1").bind(now() - 45000).first();
     return json({ ring: r || null });
   }
   if ((p = path.match(/^\/api\/ring\/(c[0-9a-f]{12})\/answer$/)) && m === "POST") {
@@ -89,63 +242,64 @@ export async function api(req, env, path) {
       .bind(state, action, by === "mac" ? 1 : 0, p[1]).run();
     return r.meta.changes ? json({ ok: true }) : json({ error: "This call was already answered" }, 409);
   }
-  if (path === "/api/call" && m === "POST") {  // he calls the secretary from the phone
+  if (path === "/api/call" && m === "POST") {  // he calls the secretary from the phone: the cloud thinks, the Mac may sleep
     if (!ID.test(b.id)) return json({ error: "bad id" }, 400);
-    const mac = await env.DB.prepare("SELECT v FROM kv WHERE k='mac'").first();
-    if (!mac || now() - +mac.v > 60000) return json({ error: "Your Mac is asleep or off. The secretary thinks on the Mac." }, 503);
-    await env.DB.prepare("INSERT OR IGNORE INTO calls (id, origin, state, at) VALUES (?, 'phone', 'starting', ?)").bind(b.id, now()).run();
+    const snap = (await kvGet(env, "snapshot", {})) || {};
+    if (snap.at && isNight(now(), snap.tz)) return json({ error: "It's sleep time (21:30–4:30). Talk tomorrow." }, 403);
+    await env.DB.prepare("INSERT OR IGNORE INTO calls (id, origin, state, text, at) VALUES (?, 'phone', 'talking', 'He called you himself', ?)").bind(b.id, now()).run();
     return json({ ok: true });
   }
   if ((p = path.match(/^\/api\/call\/(c[0-9a-f]{12})\/say$/)) && m === "POST") {
     const kind = b.kind === "hangup" ? "hangup" : "say";
-    const hist = Array.isArray(b.history) ? b.history.slice(-30).map(x => ({ role: x?.role === "assistant" ? "assistant" : "user", content: clip(x?.content, 2000) })) : [];
+    const c = await env.DB.prepare("SELECT state FROM calls WHERE id=?").bind(p[1]).first();
+    if (!c || c.state === "ended") return json({ error: "The call is not on" }, 409);
     const n = await nextN(env, p[1]);
-    await env.DB.prepare("INSERT INTO turns (call, n, role, kind, body, at) VALUES (?, ?, 'user', ?, ?, ?)")
-      .bind(p[1], n, kind, JSON.stringify({ text: clip(b.text, 2000), history: hist }), now()).run();
-    return json({ n });
-  }
-  if ((p = path.match(/^\/api\/call\/(c[0-9a-f]{12})\/reply$/)) && m === "POST") {  // the Mac's answer
-    const n = await nextN(env, p[1]);
-    const bodyText = JSON.stringify({ say: clip(b.say, 1000), lang: b.lang === "en" ? "en" : "ja", did: Array.isArray(b.did) ? b.did.slice(0, 10) : [], end: !!b.end, to: +b.n || 0 });
-    await env.DB.prepare("INSERT INTO turns (call, n, role, body, at) VALUES (?, ?, 'assistant', ?, ?)").bind(p[1], n, bodyText, now()).run();
-    if (b.end) await env.DB.prepare("UPDATE calls SET state='ended' WHERE id=?").bind(p[1]).run();
+    await env.DB.prepare("INSERT INTO turns (call, n, role, kind, body, at) VALUES (?, ?, 'user', ?, '{}', ?)").bind(p[1], n, kind, now()).run();
+    await wait(think(env, p[1], b.text, b.history, kind));
     return json({ n });
   }
   if ((p = path.match(/^\/api\/call\/(c[0-9a-f]{12})$/)) && m === "GET") {
     const after = +new URL(req.url).searchParams.get("after") || 0;
     const { results } = await env.DB.prepare("SELECT n, body FROM turns WHERE call=? AND role='assistant' AND n>? ORDER BY n").bind(p[1], after).all();
-    const c = await env.DB.prepare("SELECT state FROM calls WHERE id=?").bind(p[1]).first();
-    return json({ state: c?.state || "", turns: (results || []).map(r => ({ n: r.n, ...JSON.parse(r.body) })) });
+    const c = await env.DB.prepare("SELECT state, minutes, summary FROM calls WHERE id=?").bind(p[1]).first();
+    return json({ state: c?.state || "", minutes: c?.state === "ended" ? c.minutes || "" : "", summary: c?.summary || "",
+      turns: (results || []).map(r => ({ n: r.n, ...JSON.parse(r.body) })) });
   }
   if (path === "/api/mac" && m === "GET") {
-    const mac = await env.DB.prepare("SELECT v FROM kv WHERE k='mac'").first();
-    return json({ seen: mac ? +mac.v : 0, awake: !!mac && now() - +mac.v < 60000 });
+    const seen = await macSeen(env);
+    return json({ seen, awake: now() - seen < MAC_AWAKE });
   }
   if (path === "/api/mac/poll" && m === "POST") {
     const t = now();
-    await env.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('mac', ?)").bind(String(t)).run();
-    if (Math.random() < 0.02) {  // now and then: forget yesterday's words
-      await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000)]);
+    await kvPut(env, "mac", t);
+    if (b.snapshot && typeof b.snapshot === "object") {
+      const s = b.snapshot;
+      const snap = { rules: clip(s.rules, 8000), self: clip(s.self, 3000), tz: Math.max(-840, Math.min(840, +s.tz || 0)),
+        meetings: (Array.isArray(s.meetings) ? s.meetings : []).slice(0, 30).map(x => ({ id: clip(x.id, 200), title: clip(x.title, 200), start: +x.start || 0 })), at: t };
+      await kvPut(env, "snapshot", snap);
+      await arm(env, snap);
+    }
+    if (+b.ack > 0) await env.DB.prepare("DELETE FROM outbox WHERE id<=?").bind(+b.ack).run();
+    if (Math.random() < 0.02) {  // now and then: forget old words
+      await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000),
+        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE k LIKE 'meet:%' AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
     }
     const ring = await env.DB.prepare("SELECT id, answer FROM calls WHERE origin='mac' AND answer<>'' AND delivered=0 ORDER BY at DESC LIMIT 1").first();
     if (ring) await env.DB.prepare("UPDATE calls SET delivered=1 WHERE id=?").bind(ring.id).run();
-    const { results: started } = await env.DB.prepare("SELECT id FROM calls WHERE origin='phone' AND state='starting' AND at>?").bind(t - 120000).all();
-    for (const s of started || []) await env.DB.prepare("UPDATE calls SET state='talking' WHERE id=?").bind(s.id).run();
-    const turns = {};
-    for (const [id, last] of Object.entries(b.talks && typeof b.talks === "object" ? b.talks : {}).slice(0, 5)) {
-      if (!ID.test(id)) continue;
-      const { results } = await env.DB.prepare("SELECT n, kind, body FROM turns WHERE call=? AND role='user' AND n>? ORDER BY n").bind(id, +last || 0).all();
-      turns[id] = (results || []).map(r => ({ n: r.n, kind: r.kind, ...JSON.parse(r.body) }));
-    }
-    return json({ ring: ring || null, started: started || [], turns });
+    const { results: out } = await env.DB.prepare("SELECT id, body FROM outbox ORDER BY id LIMIT 20").all();
+    const { results: rung } = await env.DB.prepare("SELECT k FROM kv WHERE k LIKE 'meet:%'").all();
+    return json({ ring: ring || null, outbox: (out || []).map(r => ({ ...JSON.parse(r.body), oid: r.id })), meetRung: (rung || []).map(r => r.k.slice(5)) });
   }
   return json({ error: "not found" }, 404);
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
-    if (path.startsWith("/api/")) return api(req, env, path);
+    if (path.startsWith("/api/")) return api(req, env, path, p => ctx.waitUntil(p));
     return env.ASSETS.fetch(req);
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cron(env));
   },
 };

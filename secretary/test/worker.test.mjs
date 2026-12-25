@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { api, vapidHeader } from "../src/worker.js";
+import { api, vapidHeader, cron, isNight, nextAlarm } from "../src/worker.js";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -18,7 +18,7 @@ function d1() {
 }
 
 const KEY = "test-pass";
-const env = () => ({ DB: d1(), SYNC_KEY: KEY });
+const env = () => ({ DB: d1(), SYNC_KEY: KEY, FAKE_CLAUDE: "1" });
 const call = async (e, method, path, body, key = KEY) => {
   const r = await api(new Request("https://x" + path, { method, headers: { "x-sync-key": key, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }), e, path.split("?")[0]);
   return { status: r.status, body: await r.json() };
@@ -30,30 +30,60 @@ test("needs the passphrase", async () => {
 
 test("a ring answered on the phone reaches the Mac once", async () => {
   const e = env();
-  assert.equal((await call(e, "POST", "/api/ring", { id: "c0123456789ab", text: "In progress for 4 days" })).status, 200);
+  assert.equal((await call(e, "POST", "/api/ring", { id: "c0123456789ab", text: "In progress for 4 days", ctx: "Why you called: stuck", task: "t1" })).status, 200);
   assert.equal((await call(e, "GET", "/api/ring")).body.ring.id, "c0123456789ab");
   assert.equal((await call(e, "POST", "/api/ring/c0123456789ab/answer", { action: "accept" })).status, 200);
   assert.equal((await call(e, "POST", "/api/ring/c0123456789ab/answer", { action: "decline" })).status, 409);  // first answer wins
-  const p1 = await call(e, "POST", "/api/mac/poll", { talks: {} });
+  const p1 = await call(e, "POST", "/api/mac/poll", {});
   assert.deepEqual(p1.body.ring, { id: "c0123456789ab", answer: "accept" });
-  assert.equal((await call(e, "POST", "/api/mac/poll", { talks: {} })).body.ring, null);
+  assert.equal((await call(e, "POST", "/api/mac/poll", {})).body.ring, null);
   assert.equal((await call(e, "GET", "/api/ring")).body.ring, null);
 });
 
-test("a call he starts on the phone: words go to the Mac and the answer comes back", async () => {
+test("a call on the phone is thought in the cloud, even with the Mac asleep, and lands in the outbox", async () => {
   const e = env();
-  assert.equal((await call(e, "POST", "/api/call", { id: "cabcdefabcdef" })).status, 503);  // the Mac has not been seen
-  await call(e, "POST", "/api/mac/poll", { talks: {} });
-  assert.equal((await call(e, "POST", "/api/call", { id: "cabcdefabcdef" })).status, 200);
+  assert.equal((await call(e, "POST", "/api/call", { id: "cabcdefabcdef" })).status, 200);  // no Mac seen: still fine
   await call(e, "POST", "/api/call/cabcdefabcdef/say", { text: "", history: [] });
-  const p = await call(e, "POST", "/api/mac/poll", { talks: { cabcdefabcdef: 0 } });
-  assert.deepEqual(p.body.started, [{ id: "cabcdefabcdef" }], JSON.stringify(p.body));
-  assert.equal(p.body.turns.cabcdefabcdef[0].n, 1);
-  await call(e, "POST", "/api/call/cabcdefabcdef/reply", { n: 1, say: "秘書です。", lang: "ja", did: [], end: false });
-  const g = await call(e, "GET", "/api/call/cabcdefabcdef?after=0");
-  assert.equal(g.body.turns[0].say, "秘書です。");
-  assert.equal(g.body.turns[0].n, 2);
-  assert.equal((await call(e, "GET", "/api/call/cabcdefabcdef?after=2")).body.turns.length, 0);
+  let g = await call(e, "GET", "/api/call/cabcdefabcdef?after=0");
+  assert.match(g.body.turns[0].say, /秘書/);
+  await call(e, "POST", "/api/call/cabcdefabcdef/say", { text: "Ken に聞くのをタスクに入れて", history: [] });
+  await call(e, "POST", "/api/call/cabcdefabcdef/say", { text: "請求書の道具を Claude に調べてもらって", history: [] });
+  g = await call(e, "GET", "/api/call/cabcdefabcdef?after=0");
+  assert.deepEqual(g.body.turns.map(t => t.did.map(d => d.kind)).flat(), ["added", "claude"]);
+  assert.equal((await call(e, "POST", "/api/mac/poll", {})).body.outbox.length, 0);  // nothing until it ends
+  await call(e, "POST", "/api/call/cabcdefabcdef/say", { kind: "hangup", history: [] });
+  g = await call(e, "GET", "/api/call/cabcdefabcdef");
+  assert.equal(g.body.state, "ended");
+  assert.match(g.body.minutes, /テスト/);
+  const p = await call(e, "POST", "/api/mac/poll", {});
+  assert.equal(p.body.outbox.length, 1);
+  const o = p.body.outbox[0];
+  assert.deepEqual([o.kind, o.id, o.acts.add, o.acts.claude], ["call", "cabcdefabcdef", ["Ask Ken for the numbers"], ["Look into the invoice tool"]]);
+  assert.equal((await call(e, "POST", "/api/mac/poll", { ack: o.oid })).body.outbox.length, 0);  // acked: gone
+  assert.equal((await call(e, "POST", "/api/call/cabcdefabcdef/say", { text: "hi" })).status, 409);
+});
+
+test("the cron rings 3 minutes before a meeting only while the Mac sleeps, once", async () => {
+  const e = env(), t = Date.UTC(2026, 11, 25, 3, 0);  // 10:00 at UTC+7
+  await call(e, "POST", "/api/mac/poll", { snapshot: { rules: "r", tz: 420, meetings: [{ id: "ev1", title: "Client sync", start: t + 180000 }] } });
+  assert.equal((await cron(e, Date.now())).rang, 0);  // the Mac was just seen: the Mac rings
+  await e.DB.prepare("UPDATE kv SET v='1' WHERE k='mac'").run();
+  assert.equal((await cron(e, t)).rang, 1);
+  assert.equal((await cron(e, t + 30000)).rang, 0);  // once
+  const r = await e.DB.prepare("SELECT origin, text FROM calls").first();
+  assert.deepEqual([r.origin, r.text], ["cloud", 'Your meeting "Client sync" starts in 3 minutes']);
+  assert.deepEqual((await call(e, "POST", "/api/mac/poll", {})).body.meetRung, ["ev1"]);
+});
+
+test("the Clock wakes 3 minutes before the next meeting", () => {
+  const t = 1_000_000_000_000;
+  assert.equal(nextAlarm({ meetings: [{ start: t + 600000 }, { start: t + 3600000 }, { start: t + 60000 }] }, t), t + 420000);
+  assert.equal(nextAlarm({ meetings: [] }, t), 0);
+});
+
+test("night is his clock", () => {
+  assert.equal(isNight(Date.UTC(2026, 11, 25, 15, 0), 420), true);   // 22:00 at UTC+7
+  assert.equal(isNight(Date.UTC(2026, 11, 25, 3, 0), 420), false);   // 10:00
 });
 
 test("VAPID header is a valid ES256 JWT", async () => {

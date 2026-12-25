@@ -2970,6 +2970,8 @@ body.sffull{overflow:hidden}
 .rktop{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);margin-bottom:var(--s3)}.rktop h1{margin:0}
 
 /* AI Secretary: the incoming call layer */
+.secmin{white-space:pre-wrap;text-align:left;font-family:inherit;font-size:14px;line-height:1.5;background:rgba(255,255,255,.06);padding:8px 16px;border-radius:8px;margin:8px 0;max-height:40vh;overflow:auto}
+.callbtns2{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #callOv{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 30%,#2c3a35,#101214 70%);color:#f2f2f4;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto}
 #callOv .callin{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
 #callOv .callsub{font-size:14px;color:#a0a1aa;margin:0}
@@ -8465,19 +8467,26 @@ function secView(){
   const rs=(d.reasons||[]).map(r=>`<li>${esc(r.text)}${r.title?` — <b>${esc(r.title)}</b>`:""}</li>`).join("")||"<li>Nothing is stuck right now.</li>";
   const st={ringing:"Ringing",missed:"Missed",declined:"Declined",later:"Later",talking:"On the call",ended:"Talked"};
   const rows=(d.calls||[]).map(c=>`<div class="secrow"><span class="sub">${new Date(c.at*1000).toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit"})} · ${esc(st[c.state]||c.state)}${c.by==="phone"?" · iPhone":""}${c.test?" · test":""}</span>
-    <span>${esc(c.reason?.text||"")}${c.reason?.title?` — ${esc(c.reason.title)}`:""}</span>${c.summary?`<span class="due">${esc(c.summary)}</span>`:""}
-    ${(c.added||[]).map(a=>`<a class="chip" href="#task/${esc(a.id)}">+ ${esc(a.title)}</a>`).join("")}</div>`).join("")||`<p class="due">No calls yet.</p>`;
+    <span>${esc(c.reason?.text||"")}${c.reason?.title&&c.reason?.kind!=="meeting"?` — ${esc(c.reason.title)}`:""}</span>${c.summary?`<span class="due">${esc(c.summary)}</span>`:""}
+    ${(c.added||[]).map(a=>`<a class="chip" href="#task/${esc(a.id)}">+ ${esc(a.title)}</a>`).join("")}
+    ${c.minutes?`<details><summary class="sub">Minutes</summary><pre class="secmin">${esc(c.minutes)}</pre><button class="btn sm" data-seccopy="${esc(c.id)}">Copy</button></details>`:""}</div>`).join("")||`<p class="due">No calls yet.</p>`;
+  const cst={waiting:"Waiting for the Mac to be online",started:"Started in Terminal",failed:"Couldn't start"};
+  const cq=(d.claude||[]).map(x=>`<div class="secrow"><span class="sub">${new Date(x.at*1000).toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit"})} · ${esc(cst[x.state]||x.state)}</span><span>${esc(x.text)}</span></div>`).join("");
+  const mt=(d.meetings||[]).map(m=>`${esc(m.title)} at ${new Date(m.start*1000).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}`).join(" · ");
   return `<div class="secv">${head}
     <section><h2>Now</h2><p>${now} Calls today: ${d.today} of ${s.perDay}.</p><ul class="secrs">${rs}</ul>
       <div class="nsgo"><button class="btn primary" id="secTest">Test call</button></div></section>
     <section><h2>Recent calls</h2>${rows}</section>
+    ${cq?`<section><h2>Asked of Claude on calls</h2>${cq}</section>`:""}
     <section><h2>Settings</h2>
       <label class="sub"><input type="checkbox" id="secOn"${s.on?" checked":""}> Let the secretary call me</label>
       ${sw("stuck","A task in progress for 3 days without a move")}${sw("overdue","A task past its due date")}${sw("replies","Replies still waiting 3 hours after they opened")}${sw("today","At noon, none of today's tasks started")}
       <div class="nsgo"><label class="sub" for="secPer">Calls a day</label><select class="inp" id="secPer">${[1,2,3,4,5].map(n=>`<option${n===s.perDay?" selected":""}>${n}</option>`).join("")}</select>
         <label class="sub" for="secGap">Hours apart</label><select class="inp" id="secGap">${[1,2,3,4].map(n=>`<option value="${n*60}"${n*60===s.gapMin?" selected":""}>${n}</option>`).join("")}</select></div>
-      <label class="sub"><input type="checkbox" id="secPhone"${s.phone?" checked":""}> Ring my iPhone too (the web app)</label>
-      ${d.phone?`<div class="nsgo"><button class="btn" id="secLink">Use on iPhone</button><span class="due" id="secLinkMsg"></span></div>`:`<p class="due">The iPhone app is not set up yet.</p>`}
+      <label class="sub"><input type="checkbox" id="secMeet"${s.meetings!==false?" checked":""}> Call me 3 minutes before a meeting (any day, Mac or phone)</label>${mt?`<p class="due">Next: ${mt}</p>`:""}
+      <label class="sub"><input type="checkbox" id="secPhone"${s.phone?" checked":""}> Ring my phones too (iPhone and Android web app)</label>
+      ${d.phone?`<div class="nsgo"><button class="btn" id="secLink">Use on iPhone</button><span class="due" id="secLinkMsg"></span></div>`:`<p class="due">The phone app is not set up yet.</p>`}
+      <p class="due">On a phone you can talk even while the Mac sleeps. Tasks, requests for Claude and the minutes reach the Desk when it wakes.</p>
       <p class="due">Only Mon, Tue, Thu and Fri, ${s.from}:00–${s.to}:00 on this Mac's clock, while you are using the Mac. Never during a meeting, a recording, Focus, or while Claude is using the Mac.</p></section></div>`;
 }
 function wireSec(){
@@ -8485,6 +8494,8 @@ function wireSec(){
   $("#secTest")?.addEventListener("click",async()=>{try{const {call}=await rflApi("POST","/api/secretary/test",{});secOpen(call.id)}catch(e){alert(e.message)}});
   $("#secOn")?.addEventListener("change",e=>put({on:e.target.checked}));
   $("#secPhone")?.addEventListener("change",e=>put({phone:e.target.checked}));
+  $("#secMeet")?.addEventListener("change",e=>put({meetings:e.target.checked}));
+  document.querySelectorAll("[data-seccopy]").forEach(b=>b.addEventListener("click",()=>{const c=(SEC.d?.calls||[]).find(x=>x.id===b.dataset.seccopy);if(c)secCopy(c.minutes,b)}));
   $("#secPer")?.addEventListener("change",e=>put({perDay:+e.target.value}));
   $("#secGap")?.addEventListener("change",e=>put({gapMin:+e.target.value}));
   document.querySelectorAll("[data-sectrig]").forEach(el=>el.addEventListener("change",()=>put({triggers:{[el.dataset.sectrig]:el.checked}})));
@@ -8526,7 +8537,7 @@ function secDrawTalk(){
   const bub=SEC.hist.slice(-6).map(m=>`<p class="callmsg ${m.role==="user"?"me":"her"}">${esc(m.content)}</p>`).join("");
   const added=(c.added||[]).map(a=>`<span class="chip">+ ${esc(a.title)} <button class="btn sm" data-secundo="${esc(a.id)}" aria-label="Remove ${esc(a.title)}">×</button></span>`).join("");
   SEC.ov.innerHTML=`<div class="callin talk"><p class="callsub"><span id="callTime">0:00</span> · Secretary</p>
-    <div class="callchat" aria-live="polite">${bub}</div>${added?`<div class="calladded"><span class="sub">Added to your tasks</span>${added}</div>`:""}
+    <div class="callchat" aria-live="polite">${bub}</div>${added?`<div class="calladded"><span class="sub">Added to your tasks</span>${added}</div>`:""}${(c.claude||[]).length?`<div class="calladded"><span class="sub">For Claude, after the call</span>${c.claude.map(t=>`<span class="chip">${esc(t.slice(0,80))}</span>`).join("")}</div>`:""}
     <p class="callst" role="status" id="callSt">${esc(SEC.msg)}</p><div class="calllv"><span id="callLv"></span></div>
     <form class="callform" id="callForm"><input class="inp" id="callText" placeholder="Or type here" autocomplete="off" aria-label="Type instead of talking"></form>
     <div class="callbtns"><button class="callb mic${SEC.rec?" on":""}" id="callMic" aria-label="${SEC.rec?"Send what I said":"Talk"}">🎙</button><button class="callb no" id="callEnd" aria-label="Hang up">✕</button></div>
@@ -8581,11 +8592,16 @@ async function secHangUp(){
 function secDrawEnd(text){
   secRingStop();secHush();secMicCancel();SEC.state="";clearInterval(SEC.tick);clearInterval(SEC.poll);if(!SEC.ov)return;
   const added=(SEC.call?.added||[]).map(a=>`<a class="chip" href="#task/${esc(a.id)}">+ ${esc(a.title)}</a>`).join("");
+  const mins=SEC.call?.minutes||"",cl=(SEC.call?.claude||[]).length;
   SEC.ov.innerHTML=`<div class="callin"><p class="callsub">Call ended</p><h2 class="callname">Secretary</h2>${text?`<p class="callwhy">${esc(text)}</p>`:""}${added?`<div class="calladded">${added}</div>`:""}
-    <button class="btn primary" id="callClose">Close</button></div>`;
+    ${mins?`<pre class="secmin">${esc(mins)}</pre>`:""}${cl?`<p class="sub">${cl} request${cl>1?"s":""} for Claude will start in Terminal when the Mac is online.</p>`:""}
+    <div class="callbtns2">${mins?`<button class="btn" id="callCopy">Copy minutes</button>`:""}<button class="btn primary" id="callClose">Close</button></div></div>`;
+  $("#callCopy")?.addEventListener("click",e=>secCopy(mins,e.target));
   $("#callClose").onclick=secClose;$("#callClose").focus();SEC.ov.querySelectorAll("a.chip").forEach(a=>a.addEventListener("click",secClose));
   SEC.d=null;secLoad(true);
 }
+/* the Desk window can't always write the clipboard itself: the server copies (pbcopy), the page tries as a fallback */
+async function secCopy(text,btn){try{await rflApi("POST","/api/secretary/copy",{text});btn.textContent="Copied"}catch(e){try{await navigator.clipboard.writeText(text);btn.textContent="Copied"}catch(x){btn.textContent="Couldn't copy"}}}
 function secClose(){secRingStop();secHush();secMicCancel();clearInterval(SEC.tick);clearInterval(SEC.poll);SEC.state="";SEC.call=null;SEC.t0=0;if(SEC.ov){SEC.ov.remove();SEC.ov=null}SEC.d=null;secLoad(true)}
 /* tatsukidesk://go/call/<id> (the server opens it to ring): the call layer opens over the screen you were on */
 addEventListener("hashchange",e=>{const m=location.hash.match(/^#call\/(c[0-9a-f]{12})$/);

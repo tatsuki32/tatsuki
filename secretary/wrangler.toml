@@ -1,5 +1,6 @@
 # AI Secretary, the iPhone side: https://secretary.tany.im (a web app added to the Home Screen) + the relay to the Mac.
-# The Mac (desk/secretary.py) does the thinking (Claude through Max); this Worker only carries words and sends the push.
+# Calls on a phone are thought here (Claude Haiku, the ANTHROPIC_KEY secret, CAP_USD a month), so they work while the Mac sleeps.
+# Calls on the Mac's Desk window are thought on the Mac (Claude through Max). The Clock (a Durable Object alarm) rings meetings while the Mac sleeps.
 # Setup and deploy: bash desk/secretary_setup.sh   (D1, the secrets SYNC_KEY and VAPID_JWK, then npx wrangler deploy)
 name = "tatsuki-secretary"
 main = "src/worker.js"
@@ -14,5 +15,14 @@ binding = "DB"
 database_name = "tatsuki-secretary"
 database_id = "0e15eb62-2813-4ef9-b465-60703526c5a9"
 
+[[durable_objects.bindings]]
+name = "CLOCK"
+class_name = "Clock"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Clock"]
+
 [vars]
+CAP_USD = "15"
 VAPID_PUBLIC = "BHm7A-Q7j_ZlAekgbWlMfXlM8y-swZn2KJUWDjJc59h9Ky9Gh-NiVSIkePDnKXax8JuxbvjHGA4OKsGqV73Jm-A"

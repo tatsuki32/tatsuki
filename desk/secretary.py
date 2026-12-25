@@ -31,6 +31,9 @@ import json
 import os
 import re
 import secrets
+import shlex
+import socket
+import tempfile
 import subprocess
 import sys
 import threading
@@ -57,7 +60,7 @@ STUCK_DAYS = 3
 REPLIES_HOURS = 3
 TALK_MAX = 30 * 60            # a call longer than this is ended for him
 DEFAULTS = {"on": True, "triggers": {"stuck": True, "overdue": True, "replies": True, "today": True},
-            "perDay": 3, "gapMin": 120, "days": [0, 1, 3, 4], "from": 8, "to": 17, "phone": True, "voice": ""}
+            "perDay": 3, "gapMin": 120, "days": [0, 1, 3, 4], "from": 8, "to": 17, "phone": True, "meetings": True, "voice": ""}
 # tool names that mean a Claude session is moving this Mac's mouse and keys, or his own Chrome
 DRIVE_TOOLS = ("mcp__computer-use__", "mcp__claude-in-chrome__", "mcp__remote-devices__computer")
 DRIVE_SKIP = ("request_access", "list_granted_applications", "tabs_context", "list_connected_browsers", "screenshot", "read_page", "get_page_text", "find")
@@ -107,7 +110,7 @@ def settings():
 
 def put_settings(rec):
     cur = _read(os.path.join(DIR, "settings.json"), {})
-    for k in ("on", "phone"):
+    for k in ("on", "phone", "meetings"):
         if k in rec:
             cur[k] = bool(rec[k])
     for k in ("perDay", "gapMin", "from", "to"):
@@ -481,15 +484,16 @@ def open_window(cid):
         return False
 
 
-def ring(reason, now=None, test=False, ring_window=open_window, notify_mac=show_mac, phone=None):
+def ring(reason, now=None, test=False, ring_window=open_window, notify_mac=show_mac, phone=None, meeting=False):
     """Starts a call: a call record, the Desk window, a notification, the iPhone (when on)."""
     now = now or time.time()
     cid = "c" + secrets.token_hex(6)
     c = {"id": cid, "at": int(now), "reason": reason, "state": "ringing", "test": bool(test), "by": "", "summary": "",
-         "added": [], "changed": [], "origin": "mac"}
+         "added": [], "changed": [], "origin": "mac", "meeting": bool(meeting)}
     with LOCK:
         st = state(now)
-        st.setdefault("calls", []).append({"id": cid, "at": int(now), "test": bool(test)})
+        if not meeting:  # a meeting call is not one of the day's calls
+            st.setdefault("calls", []).append({"id": cid, "at": int(now), "test": bool(test)})
         if (st.get("later") or {}).get("key") == _key(reason):
             st["later"] = None
         _save_state(st)
@@ -563,24 +567,141 @@ def tick(now=None, probe=None, ring_fn=None):
     return {"rang": True, "call": c["id"]}
 
 
+MEET_LEAD = (120, 240)   # a meeting starting 2-4 minutes from now gets its call ("3 minutes before")
+
+
+def meetings(now=None, ahead=MEET_LEAD[1]):
+    """Calendar events with a meeting link (Meet, Zoom...) he made or said yes to, starting within `ahead` seconds."""
+    now = now or time.time()
+    out = []
+    for e in (_read(os.path.join(DATA, "docs", "calendar", "upcoming.json"), {}) or {}).get("events") or []:
+        if e.get("allDay") or not e.get("meet") or e.get("mine") is False or not e.get("id"):
+            continue
+        try:
+            st = datetime.datetime.fromisoformat(e["start"]).timestamp()
+        except (KeyError, ValueError):
+            continue
+        if now < st <= now + ahead:
+            out.append({"id": str(e["id"]), "title": str(e.get("title") or "Meeting")[:200], "start": st})
+    return sorted(out, key=lambda m: m["start"])
+
+
+def _night(now):
+    lt = time.localtime(now)
+    m = lt.tm_hour * 60 + lt.tm_min
+    return m >= 21 * 60 + 30 or m < 4 * 60 + 30
+
+
+def meeting_tick(now=None, ring_fn=None):
+    """3 minutes before a meeting: a call, on any day, used Mac or not, not one of the day's 3. Never at night."""
+    now = now or time.time()
+    if not settings().get("meetings", True) or _night(now):
+        return None
+    st = state(now)
+    rung = set(st.get("meetRung") or [])
+    for m in meetings(now):
+        if now + MEET_LEAD[0] >= m["start"] or m["id"] in rung:
+            continue
+        with LOCK:
+            st = state(now)
+            st["meetRung"] = sorted(set((st.get("meetRung") or []) + [m["id"]]))[-50:]
+            _save_state(st)
+        mins = max(1, round((m["start"] - now) / 60))
+        r = {"kind": "meeting", "taskId": "", "title": m["title"], "days": 0, "eventId": m["id"],
+             "text": f"Your meeting \"{m['title']}\" starts in {mins} minutes"}
+        return (ring_fn or ring)(r, now, meeting=True)
+    return None
+
+
+# ---------- requests for Claude Code (said on a call) ----------
+
+def _claude_path():
+    return os.path.join(DIR, "claude.json")
+
+
+def claude_queue():
+    q = _read(_claude_path(), [])
+    return q if isinstance(q, list) else []
+
+
+def _queue_claude(c):
+    """The requests a call asked Claude for wait here until the Mac is on the internet, then start in Terminal."""
+    reqs = [r for r in c.get("claude") or [] if str(r).strip()]
+    if not reqs:
+        return
+    with LOCK:
+        q = claude_queue()
+        have = {(x.get("call"), x.get("text")) for x in q}
+        for r in reqs:
+            if (c["id"], r) not in have:
+                q.append({"id": "q" + secrets.token_hex(5), "call": c["id"], "text": r, "at": int(time.time()), "state": "waiting"})
+        _write(_claude_path(), q[-100:])
+
+
+def online(host="api.anthropic.com"):
+    try:
+        socket.create_connection((host, 443), timeout=3).close()
+        return True
+    except OSError:
+        return False
+
+
+def start_claude(text):
+    """Terminal + `claude "<the request>"` in the repo. The words go through a private file, never a shell line."""
+    if PORT != 4747:
+        return False
+    repo = os.path.dirname(ROOT)
+    d = tempfile.mkdtemp(prefix="desk-secretary-")  # 0700
+    msg, script = os.path.join(d, "prompt.txt"), os.path.join(d, "start.command")
+    with open(msg, "w", encoding="utf-8") as f:
+        f.write("From a phone call with my AI secretary. Please do this; if it needs my decision, ask me first.\n\n" + text)
+    with open(script, "w", encoding="utf-8") as f:
+        f.write("#!/bin/bash\n"
+                'export PATH="$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:$PATH"\n'
+                f"cd {shlex.quote(repo)} || exit 1\n"
+                f'P="$(cat {shlex.quote(msg)})"\n'
+                f"rm -rf {shlex.quote(d)}\n"
+                'if ! command -v claude >/dev/null; then echo "claude was not found (install Claude Code)"; read -r; exit 1; fi\n'
+                'exec claude "$P"\n')
+    os.chmod(script, 0o700)
+    try:
+        return subprocess.run(["/usr/bin/open", "-a", "Terminal", script], capture_output=True, timeout=15).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def claude_tick(now=None, start=start_claude, is_online=online):
+    """Once a minute: start the waiting requests (one at a time, a minute apart) when the Mac is on the internet. Not at night."""
+    now = now or time.time()
+    q = claude_queue()
+    wait = [x for x in q if x.get("state") == "waiting"]
+    if not wait or _night(now) or not is_online():
+        return None
+    x = wait[0]
+    ok = start(x["text"])
+    with LOCK:
+        q = claude_queue()
+        for y in q:
+            if y["id"] == x["id"]:
+                y.update(state="started" if ok else "failed", startedAt=int(now))
+        _write(_claude_path(), q)
+    return x["id"] if ok else None
+
+
 def watch():
     time.sleep(60)
     while True:
-        try:
-            tick()
-        except Exception as e:  # noqa: BLE001 -- never stop the server's thread
-            print("secretary:", type(e).__name__, e, file=sys.stderr, flush=True)
-        try:
-            relay_poll()
-        except Exception as e:  # noqa: BLE001
-            print("secretary relay:", type(e).__name__, e, file=sys.stderr, flush=True)
-        for _ in range(6):  # the iPhone answers within ~10 s; while a phone call is on, every second
-            time.sleep(10 if not _phone_talks else 1)
-            if _phone_talks:
-                try:
-                    relay_poll()
-                except Exception:  # noqa: BLE001
-                    pass
+        for fn in (meeting_tick, tick, claude_tick):
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001 -- never stop the server's thread
+                print("secretary:", fn.__name__, type(e).__name__, e, file=sys.stderr, flush=True)
+        for _ in range(6):  # the phone answers and the cloud's calls come home within ~10 s
+            try:
+                relay_poll()
+            except Exception as e:  # noqa: BLE001
+                print("secretary relay:", type(e).__name__, e, file=sys.stderr, flush=True)
+            time.sleep(10)
 
 
 # ---------- the talk ----------
@@ -596,14 +717,24 @@ He has ADHD and finds starting hard. You called because something stopped moving
   add: a task ONLY when he clearly asks you to add, note or remember it (タスクに入れて, メモして, add it). Title in short
        clear English starting with a verb, e.g. "Reply to Ken about the invoice". After adding, read the title back.
   done / drop / tomorrow: the task id of the task this call is about, ONLY when he says it is done, he won't do it, or tomorrow.
-- end: true when he says goodbye / 切るね / that's all, or after you said goodbye. Then also write summary.
+  claude: a request for Claude Code ONLY when he asks Claude (or "AI", "you") to do, look into, build, summarize or set up
+       something (Claudeにやって, Claudeに頼んで, 調べといて, この仕組み入れて). Write it as a full, clear instruction in the
+       language he used, with every detail he gave (what, where, why). It runs on his Mac after the call. Say you passed it on.
+- end: true when he says goodbye / 切るね / that's all, or after you said goodbye. Then also write summary and minutes.
 - summary: 1-2 English sentences: what was in the way and what was decided. Empty until the end.
+- minutes: at the end only, the minutes of the call in the language of the call, plain text lines starting with "- ":
+  what he talked about, what was decided, tasks added, requests for Claude, open questions. Keep his own words. Empty until the end.
+- If you called about a meeting: say it starts in 3 minutes and its name, cheer him on (がんばって) in one or two sentences, ask
+  if he needs anything. Very short.
 - No medical, legal or money advice. If he sounds in real danger, tell him gently to reach a person he trusts."""
 
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["say", "add", "done", "drop", "tomorrow", "end", "summary"],
+SCHEMA = {"type": "object", "additionalProperties": False,
+          "required": ["say", "add", "done", "drop", "tomorrow", "claude", "end", "summary", "minutes"],
           "properties": {"say": {"type": "string"}, "add": {"type": "array", "items": {"type": "string"}},
                          "done": {"type": "array", "items": {"type": "string"}}, "drop": {"type": "array", "items": {"type": "string"}},
-                         "tomorrow": {"type": "array", "items": {"type": "string"}}, "end": {"type": "boolean"}, "summary": {"type": "string"}}}
+                         "tomorrow": {"type": "array", "items": {"type": "string"}}, "claude": {"type": "array", "items": {"type": "string"}},
+                         "end": {"type": "boolean"}, "summary": {"type": "string"}, "minutes": {"type": "string"}}}
+EMPTY = {"say": "", "add": [], "done": [], "drop": [], "tomorrow": [], "claude": [], "end": False, "summary": "", "minutes": ""}
 
 
 def _context(c):
@@ -614,6 +745,8 @@ def _context(c):
         if t:
             due = _ms_day(t.get("due"))
             lines.append(f"The task (id {t['id']}): \"{_title(t)}\", status {t.get('status')}" + (f", due {due}" if due else "") + ".")
+    elif r.get("kind") == "meeting":
+        lines.append(f"The meeting: \"{r.get('title', '')}\", starting in about 3 minutes.")
     elif r.get("kind") == "replies":
         lines.append("It is about replies waiting in the Desk's Replies screen. Do not name people; ask which one feels heaviest.")
     now = datetime.datetime.now()
@@ -626,14 +759,17 @@ def _fake(system, messages):
     said = messages[-1]["content"] if messages else ""
     if said.startswith("("):
         if "hung up" in said:
-            return {"say": "", "add": [], "done": [], "drop": [], "tomorrow": [], "end": True, "summary": "A test call: he hung up."}
-        return {"say": "秘書です。進行中のタスクが少し止まっているみたいです。何が引っかかっていますか？", "add": [], "done": [], "drop": [], "tomorrow": [], "end": False, "summary": ""}
+            return {**EMPTY, "end": True, "summary": "A test call: he hung up.", "minutes": "- テストの通話を切った"}
+        return {**EMPTY, "say": "秘書です。進行中のタスクが少し止まっているみたいです。何が引っかかっていますか？"}
+    if re.search(r"claude", said, re.I):
+        return {**EMPTY, "say": "Claude に頼んでおきます。", "claude": ["請求書の道具を調べて、使えそうなものを3つ挙げて"]}
     if re.search(r"タスク|メモ|add", said, re.I):
-        return {"say": "タスクに入れました。「Ask Ken for the numbers」です。", "add": ["Ask Ken for the numbers"], "done": [], "drop": [], "tomorrow": [], "end": False, "summary": ""}
+        return {**EMPTY, "say": "タスクに入れました。「Ask Ken for the numbers」です。", "add": ["Ask Ken for the numbers"]}
     if re.search(r"切|bye|ありがとう", said, re.I):
-        return {"say": "では失礼します。いい一日を。", "add": [], "done": [], "drop": [], "tomorrow": [], "end": True,
-                "summary": "A test call: the proposal waits for numbers; he will ask Ken first."}
-    return {"say": "なるほど。まず5分でできることは何でしょう？", "add": [], "done": [], "drop": [], "tomorrow": [], "end": False, "summary": ""}
+        return {**EMPTY, "say": "では失礼します。いい一日を。", "end": True,
+                "summary": "A test call: the proposal waits for numbers; he will ask Ken first.",
+                "minutes": "- 提案書は数字待ちで止まっていた\n- 決めたこと：まず Ken に数字を聞く\n- 足したタスク：Ask Ken for the numbers"}
+    return {**EMPTY, "say": "なるほど。まず5分でできることは何でしょう？"}
 
 
 def ask_claude(system, messages):
@@ -655,7 +791,7 @@ def ask_claude(system, messages):
     try:
         return json.loads(m.group(0) if m else text)
     except ValueError:
-        return {"say": text[:300], "add": [], "done": [], "drop": [], "tomorrow": [], "end": False, "summary": ""}
+        return {**EMPTY, "say": text[:300]}
 
 
 def _history(history):
@@ -703,8 +839,15 @@ def turn(cid, said, history=None, ask=ask_claude):
             if t:
                 c.setdefault("changed", []).append({"id": tid, "kind": kind})
                 did.append({"kind": kind, "id": tid, "title": _title(t)})
+    for req in (out.get("claude") or [])[:3]:
+        req = str(req or "").strip()[:2000]
+        if req:
+            c.setdefault("claude", []).append(req)
+            did.append({"kind": "claude", "title": req[:200]})
     if out.get("end"):
-        c.update(state="ended", summary=" ".join(str(out.get("summary") or "").split())[:400], endedAt=int(time.time()))
+        c.update(state="ended", summary=" ".join(str(out.get("summary") or "").split())[:400],
+                 minutes=str(out.get("minutes") or "").strip()[:4000], endedAt=int(time.time()))
+        _queue_claude(c)
     save_call(c)
     lang = "ja" if re.search(r"[぀-ヿ一-鿿]", say) else "en"
     return 200, {"say": say, "lang": lang, "did": did, "end": bool(out.get("end")), "call": c}
@@ -715,15 +858,19 @@ def hang_up(cid, history=None, ask=ask_claude):
     c = get_call(cid)
     if c["state"] in ("ended",):
         return 200, {"call": c}
-    summary = ""
+    summary = minutes = ""
     msgs = _history(history)
     if msgs:
-        msgs.append({"role": "user", "content": "(He hung up. Do not speak. Set end true and write the summary.)"})
+        msgs.append({"role": "user", "content": "(He hung up. Do not speak. Set end true and write the summary and the minutes.)"})
         try:
-            summary = " ".join(str(ask(RULES + "\n\n" + _context(c), msgs).get("summary") or "").split())[:400]
+            out = ask(RULES + "\n\n" + _context(c), msgs)
+            summary = " ".join(str(out.get("summary") or "").split())[:400]
+            minutes = str(out.get("minutes") or "").strip()[:4000]
         except SecretaryError:
-            summary = ""
-    c.update(state="ended", summary=summary or c.get("summary") or "Hung up.", endedAt=int(time.time()))
+            pass
+    c.update(state="ended", summary=summary or c.get("summary") or "Hung up.", minutes=minutes or c.get("minutes") or "",
+             endedAt=int(time.time()))
+    _queue_claude(c)
     save_call(c)
     return 200, {"call": c}
 
@@ -745,9 +892,7 @@ def say(text, lang="ja"):
     return reader.speak({"text": text, "lang": lang, "voice": settings()["voice"] or ""})
 
 
-# ---------- the iPhone (secretary/ Worker) ----------
-
-_phone_talks = {}   # call id -> last turn number read from the phone
+# ---------- the phone (secretary/ Worker) ----------
 
 
 def relay_config():
@@ -780,63 +925,98 @@ def relay(method, path, body=None):
 
 
 def phone_ring(c):
-    relay("POST", "/api/ring", {"id": c["id"], "text": (c.get("reason") or {}).get("text") or ""})
+    """The phone rings too. The cloud thinks if he answers there, so it gets the call's context (not the tasks list)."""
+    r = c.get("reason") or {}
+    relay("POST", "/api/ring", {"id": c["id"], "text": r.get("text") or "", "ctx": _context(c), "task": r.get("taskId") or ""})
 
 
 def phone_answer(cid, action):
     relay("POST", f"/api/ring/{cid}/answer", {"action": action, "by": "mac"})
 
 
-def relay_poll(ask=ask_claude):
-    """Every 10 s (every second during a phone call): the Mac's heartbeat; answers given on the phone; a call he
-    started on the phone; his words on the phone -> the secretary's reply back."""
-    got = relay("POST", "/api/mac/poll", {"talks": {k: v for k, v in _phone_talks.items()}})
+SNAP_EVERY = 300
+_last_snap = [0.0]
+
+
+def snapshot(now=None):
+    """What the cloud needs to think and ring while the Mac sleeps: the rules, what is stuck (titles only), the next
+    day's meetings (title and start), his time zone."""
+    now = now or time.time()
+    rs = reasons(now=now)
+    self_ctx = "He called you himself. Things that stopped moving on his Desk: " + "; ".join(
+        f"\"{r.get('title') or ''}\" ({r['text']})" for r in rs[:5]) + "." if rs else "He called you himself to talk about what is on his mind."
+    off = -(time.altzone if time.localtime(now).tm_isdst > 0 else time.timezone) // 60
+    return {"rules": RULES, "self": self_ctx, "tz": off,
+            "meetings": [{"id": m["id"], "title": m["title"], "start": int(m["start"] * 1000)} for m in meetings(now, ahead=DAY)]}
+
+
+def apply_outbox(item):
+    """A call thought in the cloud (on the phone) comes home: its tasks, the call's task, the requests for Claude, the minutes."""
+    if item.get("kind") != "call" or not re.fullmatch(r"c[0-9a-f]{12}", str(item.get("id") or "")):
+        return False
+    cid = item["id"]
+    try:
+        c = get_call(cid)
+    except SecretaryError:
+        c = {"id": cid, "at": int((item.get("at") or time.time() * 1000) / 1000), "test": True, "by": "phone", "added": [], "changed": [],
+             "reason": {"kind": "self", "taskId": "", "title": "", "days": 0, "text": str(item.get("text") or "He called you himself")[:300]}}
+    if c.get("fromCloud"):
+        return False  # already applied
+    acts = item.get("acts") or {}
+    own = (c.get("reason") or {}).get("taskId") or str(item.get("task") or "")
+    for title in (acts.get("add") or [])[:10]:
+        try:
+            t = add_task(title, cid)
+            c.setdefault("added", []).append({"id": t["id"], "title": t["title"]})
+        except SecretaryError:
+            pass
+    tomorrow_noon = int(datetime.datetime.combine(datetime.date.today() + datetime.timedelta(days=1), datetime.time(12)).timestamp() * 1000)
+    for kind, fields in (("done", {"status": "done", "doneAt": int(time.time() * 1000)}),
+                         ("drop", {"status": "dropped", "droppedAt": int(time.time() * 1000)}), ("tomorrow", {"due": tomorrow_noon})):
+        for tid in acts.get(kind) or []:
+            if own and tid == own and change_task(tid, **fields):
+                c.setdefault("changed", []).append({"id": tid, "kind": kind})
+    c["claude"] = [str(x)[:2000] for x in (acts.get("claude") or []) if str(x).strip()][:5]
+    c.update(state="ended", by="phone", summary=str(item.get("summary") or "")[:400], minutes=str(item.get("minutes") or "")[:4000],
+             endedAt=int((item.get("endedAt") or time.time() * 1000) / 1000), fromCloud=True)
+    save_call(c)
+    _queue_claude(c)
+    return True
+
+
+def relay_poll(ask=None, now=None):
+    """Every 10 s: the Mac's heartbeat, a snapshot every 5 minutes, answers given on the phone, and what the calls thought in
+    the cloud did (applied here, then acknowledged)."""
+    now = now or time.time()
+    body = {"ack": state(now).get("ack", 0)}
+    if now - _last_snap[0] > SNAP_EVERY:
+        body["snapshot"] = snapshot(now)
+    got = relay("POST", "/api/mac/poll", body)
     if not got:
         return None
+    if "snapshot" in body:
+        _last_snap[0] = now
     ring_st = got.get("ring") or {}
     if ring_st.get("id") and ring_st.get("answer"):
         try:
             c = get_call(ring_st["id"])
             if c["state"] == "ringing":
                 answer(c["id"], ring_st["answer"], by="phone")
-                if ring_st["answer"] == "accept":
-                    _phone_talks[c["id"]] = 0
         except SecretaryError:
             pass
-    for start in got.get("started") or []:  # "Call the secretary" pressed on the phone (the phone made the id)
-        cid = str(start.get("id") or "")
-        if not re.fullmatch(r"c[0-9a-f]{12}", cid) or os.path.exists(call_path(cid)):
-            continue
-        rs = reasons()
-        r = rs[0] if rs else {"kind": "self", "taskId": "", "title": "", "days": 0, "text": "He called you himself to talk about what is on his mind"}
-        save_call({"id": cid, "at": int(time.time()), "reason": {**r, "text": "He called you himself. " + r["text"]} if rs else r,
-                   "state": "talking", "test": True, "by": "phone", "summary": "", "added": [], "changed": [], "origin": "phone",
-                   "answeredAt": int(time.time())})
-        _phone_talks[cid] = 0
-    for cid, turns in (got.get("turns") or {}).items():
-        if cid not in _phone_talks:
-            continue
-        for t in turns:
-            n = int(t.get("n") or 0)
-            if n <= _phone_talks[cid]:
-                continue
-            _phone_talks[cid] = n
-            if t.get("kind") == "hangup":
-                hang_up(cid, t.get("history"), ask)
-                _phone_talks.pop(cid, None)
-                break
-            code, res = turn(cid, t.get("text") or "", t.get("history"), ask)
-            reply = res.get("say") if code == 200 else (res.get("error") or "Something went wrong")
-            relay("POST", f"/api/call/{cid}/reply", {"n": n, "say": reply, "lang": res.get("lang", "ja"),
-                                                     "did": res.get("did") or [], "end": bool(res.get("end"))})
-            if res.get("end"):
-                _phone_talks.pop(cid, None)
-    for cid in list(_phone_talks):
+    top = 0
+    for item in got.get("outbox") or []:
         try:
-            if get_call(cid)["state"] != "talking":
-                _phone_talks.pop(cid, None)
-        except SecretaryError:
-            _phone_talks.pop(cid, None)
+            apply_outbox(item)
+        except Exception as e:  # noqa: BLE001 -- one bad item must not stop the rest
+            print("secretary outbox:", e, file=sys.stderr, flush=True)
+        top = max(top, int(item.get("oid") or 0))
+    with LOCK:
+        st = state(now)
+        if top:
+            st["ack"] = top
+        st["meetRung"] = sorted(set((st.get("meetRung") or []) + [str(x) for x in got.get("meetRung") or []]))[-50:]
+        _save_state(st)
     return got
 
 
@@ -861,7 +1041,8 @@ def view(now=None):
     rs = reasons(now=now, s=s)
     live = next((c for c in calls(5) if c["state"] in ("ringing", "talking")), None)
     return {"settings": s, "why": why, "reasons": rs[:5], "today": len([c for c in st.get("calls") or [] if not c.get("test")]),
-            "calls": calls(15), "live": live, "phone": bool(relay_config() and relay_key())}
+            "calls": calls(15), "live": live, "phone": bool(relay_config() and relay_key()),
+            "claude": claude_queue()[-10:][::-1], "meetings": meetings(now, ahead=DAY)[:3]}
 
 
 def handle(method, parts, rec):
@@ -879,6 +1060,12 @@ def handle(method, parts, rec):
             rs = reasons()
             r = rs[0] if rs else {"kind": "test", "taskId": "", "title": "", "days": 0, "text": "A test call: nothing is stuck right now"}
             return 200, {"call": ring(r, test=True)}
+        if method == "POST" and parts == ["copy"]:
+            text = str(rec.get("text") or "")[:8000]
+            if not text or PORT != 4747:
+                return 400, {"error": "Nothing to copy"}
+            subprocess.run(["/usr/bin/pbcopy"], input=text.encode("utf-8"), timeout=5)
+            return 200, {"ok": True}
         if method == "POST" and parts == ["say"]:
             code, data = say(str(rec.get("text") or ""), str(rec.get("lang") or "ja"))
             return code, data
