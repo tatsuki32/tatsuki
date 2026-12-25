@@ -309,14 +309,14 @@ def change_task(tid, **fields):
     return hit.get("t")
 
 
-def _change(fn):
+def _change(fn, col="tasks"):
     if _store:
         with _store["lock"]:
-            items = _store["load"]("tasks")
+            items = _store["load"](col)
             fn(items)
-            _store["save"]("tasks", items)
+            _store["save"](col, items)
         return
-    path = os.path.join(DATA, "tasks.json")
+    path = os.path.join(DATA, col + ".json")
     with LOCK:
         items = _read(path, [])
         fn(items)
@@ -1039,6 +1039,218 @@ def say(text, lang="ja"):
 # ---------- the phone (secretary/ Worker) ----------
 
 
+# ---------- Calendar: one day as blocks, for secretary/public/cal.html (Dial and Path) ----------
+# Calendar events of today and tomorrow (the Desk's own moves applied), tasks placed on a time (the Day screen's `slot`),
+# breaks added in the app, and a short pool of today's tasks to draw from. The phone gets it inside the snapshot: titles
+# and times only (no location text, no link, no guests). The Mac's own page (http://localhost:4747/cal/) asks here and
+# also gets the event's link. What the page may do: Done, place a task on a time, add a break. Nothing else.
+
+WAKE_MIN, BED_MIN = 4 * 60 + 30, 21 * 60 + 30
+CAL_FIX = re.compile(r"booked|reservation|flight|appointment|interview|exam|deadline|予約|面接|試験|締め?切", re.I)
+CAL_CARE = re.compile(r"walk|\brun\b|stretch|yoga|gym|workout|sleep|wind[- ]down|worry|\bbreak\b|\brest\b|lunch|breakfast|dinner|"
+                      r"\bmeal|shower|bath|meditat|journal|money|散歩|休憩|寝る|ご飯|昼食|夕食|朝食|風呂|瞑想", re.I)
+CAL_ICONS = (("moon", r"sleep|wind[- ]down|bedtime|寝る"), ("cloud", r"worry|心配"), ("sun", r"walk|\brun\b|morning|sunrise|outside|散歩"),
+             ("meal", r"dinner|lunch|breakfast|\bmeal|\beat\b|cafe|restaurant|ご飯|昼食|夕食|朝食"),
+             ("coin", r"money|spend|budget|invoice|\btax|\bpay\b|\bbank|お金|支払"), ("chat", r"repl|message|\bmail|inbox|\bchat|\bdm\b|返信|連絡"),
+             ("phone", r"\bcall\b|phone|contact|電話"), ("camera", r"photo|camera|shoot|\bfilm|\breel|写真|撮影"),
+             ("book", r"\bread|study|learn|lesson|esperanto|english|anki|cards|勉強|読む"),
+             ("laptop", r"write|\bcode|build|draft|\bplan|review|blog|proposal|report|slides|書く"), ("cup", r"\btea\b|coffee|\bbreak\b|\brest\b|休憩"))
+CAL_BREAK_ICONS = ("spark", "cup", "sun")
+CAL_SKIP = re.compile(r"^10 min get ready$", re.I)  # a leftover daily 1:00 AM event he said to leave out (2026-12-25)
+
+
+def cal_kind(title, meet=False, place=False, mine=True):
+    """fix (can't move: a call link, a place, someone else's event, a booking), care (rest, food, sleep), or flex."""
+    if meet or place or mine is False or CAL_FIX.search(title or ""):
+        return "fix"
+    return "care" if CAL_CARE.search(title or "") else "flex"
+
+
+def cal_icon(title, kind, meet=False, place=False):
+    if meet:
+        return "video"
+    for name, pat in CAL_ICONS:
+        if re.search(pat, title or "", re.I):
+            return name
+    return {"fix": "pin" if place else "people", "care": "spark"}.get(kind, "check")
+
+
+def _col(name):
+    if _store:
+        with _store["lock"]:
+            return _store["load"](name)
+    v = _read(os.path.join(DATA, name + ".json"), [])
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def _cal_path():
+    return os.path.join(DIR, "cal.json")
+
+
+def _cal_events():
+    import menubar
+    out = []
+    for e in (_read(os.path.join(DATA, "docs", "calendar", "upcoming.json"), {}) or {}).get("events") or []:
+        if not isinstance(e, dict) or not e.get("id"):
+            continue
+        all_day = bool(e.get("allDay"))
+        s, t = menubar._event_ms(e.get("start"), all_day), menubar._event_ms(e.get("end"), all_day)
+        if s is not None and t is not None:
+            out.append((e, all_day, s, t))
+    return out
+
+
+def _win_id(s):
+    return re.sub(r"[^\w-]", "_", str(s), flags=re.A)[:140]  # winId in index.html
+
+
+def _est(t):
+    for v in (t.get("estMin"), t.get("estAi")):
+        try:
+            n = int(round(float(v)))
+        except (TypeError, ValueError):
+            continue
+        if n > 0:
+            return min(n, 240)
+    return 30
+
+
+def _first(t):
+    c = t.get("clear")
+    return str(c.get("first") or "")[:200] if isinstance(c, dict) and not c.get("titleOff") else ""
+
+
+def day(now=None, local=False):
+    """Today and tomorrow on the Mac's clock, as blocks in time order, plus the pool of today's tasks without a time."""
+    import menubar
+    now = now or time.time()
+    now_ms = int(now * 1000)
+    lt = time.localtime(now)
+    d0 = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000)
+    d2 = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 2, 0, 0, 0, 0, 0, -1)) * 1000)
+    moves = {str(m.get("eventId") or ""): m for m in _col("evmoves")
+             if not m.get("deleted") and isinstance(m.get("start"), (int, float)) and isinstance(m.get("end"), (int, float))}
+    wins = {str(w.get("id")) for w in _col("wins") if not w.get("deleted")}
+    blocks, all_day = [], []
+    for e, whole, s, t in _cal_events():
+        eid, title = str(e["id"])[:200], str(e.get("title") or "Event")[:160]
+        if whole:
+            if s < d2 and t > d0:
+                all_day.append({"t": title, "s": s, "e": t})
+            continue
+        mv = moves.get(eid)
+        if mv:
+            s, t = int(mv["start"]), int(mv["end"])
+        if not (s < d2 and t > d0) or CAL_SKIP.match(title.strip()):
+            continue
+        meet, place = bool(e.get("meet")), bool(str(e.get("location") or "").strip())
+        k = cal_kind(title, meet, place, e.get("mine"))
+        b = {"ref": "event:" + eid, "t": title, "s": s, "e": max(t, s + 5 * 60000), "k": k, "ic": cal_icon(title, k, meet, place),
+             "place": place, "room": meet, "done": _win_id("event-" + eid) in wins}
+        if local and meet and str(e.get("url") or "").startswith("https://"):
+            b["url"] = str(e["url"])[:500]
+        blocks.append(b)
+    tasks = load_tasks()
+    placed = set()
+    for t in tasks:
+        sl = t.get("slot")
+        if t.get("deleted") or not isinstance(sl, dict) or t.get("status") not in ("notyet", "doing", "done", None):
+            continue
+        try:
+            s, mins = int(sl.get("start")), int(round(float(sl.get("min"))))
+        except (TypeError, ValueError):
+            continue
+        if s <= 0 or not 5 <= mins <= 720 or not (s < d2 and s + mins * 60000 > d0):
+            continue
+        title = menubar._name(t)[:160] or "Task"
+        placed.add(str(t["id"]))
+        blocks.append({"ref": "task:" + str(t["id"]), "t": title, "s": s, "e": s + mins * 60000, "k": "flex", "ic": cal_icon(title, "flex"),
+                       "place": False, "room": False, "done": t.get("status") == "done", "first": _first(t)})
+    for b in (_read(_cal_path(), {}) or {}).get("breaks") or []:
+        if isinstance(b, dict) and b.get("s", 0) < d2 and b.get("e", 0) > d0:
+            blocks.append({"ref": "break:" + str(b.get("id")), "t": str(b.get("t") or "Break")[:80], "s": int(b["s"]), "e": int(b["e"]), "k": "care",
+                           "ic": b.get("ic") if b.get("ic") in CAL_BREAK_ICONS else "spark", "place": False, "room": False, "done": bool(b.get("done"))})
+    blocks.sort(key=lambda b: (b["s"], b["e"]))
+    due, plan = menubar.tasks(tasks, now_ms)
+    by_id = {str(t.get("id")): t for t in tasks}
+    pool = []
+    for r in due + plan:
+        t = by_id.get(r["id"]) or {}
+        if r["id"] in placed:
+            continue
+        title = r["title"][:160]
+        pool.append({"id": r["id"], "t": title, "d": _est(t), "ic": cal_icon(title, "flex"), "first": _first(t), "due": r in due})
+    off = -(time.altzone if lt.tm_isdst > 0 else time.timezone) // 60
+    return {"at": now_ms, "tz": off, "d0": d0, "wake": WAKE_MIN, "bed": BED_MIN, "blocks": blocks[:60], "allDay": all_day[:10], "pool": pool[:12]}
+
+
+def _win(wid, kind, title, ref, at, date=None):
+    import menubar
+    wid, ms = _win_id(wid), int(time.time() * 1000)
+
+    def go(items):
+        for w in items:
+            if w.get("id") == wid:
+                if w.get("deleted"):
+                    w.update(deleted=False, updatedAt=ms)
+                return
+        items.append({"id": wid, "kind": kind, "title": str(title or "")[:200], "sub": "", "date": date or menubar._hcmc_day(at), "at": int(at),
+                      "ref": str(ref), "createdAt": ms, "updatedAt": ms, "deleted": False})
+    _change(go, "wins")
+
+
+def apply_cal(item, now=None):
+    """What the Calendar page asked for: done (a task, an event, a break), slot (a task on a time), break. True when it was done."""
+    import menubar
+    ms = int((now or time.time()) * 1000)
+    act = str(item.get("act") or "")
+    if act == "done":
+        kind, _, rid = str(item.get("ref") or "").partition(":")
+        if kind == "task":
+            t = change_task(rid, status="done", doneAt=ms)
+            if t:
+                _win("task-" + rid, "mail" if t.get("source") == "mail" else "task", t.get("title"), rid, ms)
+            return bool(t)
+        if kind == "event":
+            for e, whole, s, t in _cal_events():
+                if str(e["id"]) == rid and not whole:
+                    _win("event-" + rid, "event", e.get("title") or "Event", rid, t, menubar._hcmc_day(s))
+                    return True
+            return False
+        if kind == "break":
+            with LOCK:
+                d = _read(_cal_path(), {}) or {}
+                hit = [b for b in d.get("breaks") or [] if str(b.get("id")) == rid]
+                for b in hit:
+                    b["done"] = True
+                if hit:
+                    _write(_cal_path(), d)
+            return bool(hit)
+        return False
+    try:
+        start, mins = int(item.get("start")), int(round(float(item.get("min"))))
+    except (TypeError, ValueError):
+        return False
+    if not (ms - DAY * 1000 <= start <= ms + 3 * DAY * 1000) or not 5 <= mins <= 720:
+        return False
+    if act == "slot":
+        return bool(change_task(str(item.get("task") or ""), slot={"start": start, "min": mins}, slotAt=ms))
+    if act == "break":
+        bid = str(item.get("id") or "")
+        if not re.fullmatch(r"[a-z0-9]{6,20}", bid):
+            return False
+        with LOCK:
+            d = _read(_cal_path(), {}) or {}
+            br = [b for b in d.get("breaks") or [] if isinstance(b, dict) and b.get("e", 0) > ms - 2 * DAY * 1000]
+            if not any(str(b.get("id")) == bid for b in br):
+                br.append({"id": bid, "t": " ".join(str(item.get("t") or "Break").split())[:80], "s": start, "e": start + mins * 60000,
+                           "ic": item.get("ic") if item.get("ic") in CAL_BREAK_ICONS else "spark"})
+            d["breaks"] = br[-50:]
+            _write(_cal_path(), d)
+        return True
+    return False
+
+
 def relay_config():
     cfg = _read(os.path.join(DIR, "config.json"), {})
     url = str(cfg.get("url") or os.environ.get("SECRETARY_URL") or "").rstrip("/")
@@ -1098,7 +1310,12 @@ def snapshot(now=None):
     calls = len(state(now).get("calls") or [])
     nm = next_morning(now)
     morning = {"at": int(nm * 1000), "date": _day(nm), "ctx": "Why you called: the morning call. It is the morning call. " + morning_plan(nm)} if nm else None
-    return {"rules": RULES, "self": self_ctx, "tz": off, "morning": morning, "today": {"date": day, "done": done[-40:], "calls": calls},
+    try:
+        cal_day = globals()["day"](now)
+    except Exception as e:  # noqa: BLE001 -- the calendar must never stop the calls
+        print("secretary day:", e, file=sys.stderr, flush=True)
+        cal_day = None
+    return {"rules": RULES, "self": self_ctx, "tz": off, "morning": morning, "today": {"date": day, "done": done[-40:], "calls": calls}, "day": cal_day,
             "meetings": [{"id": m["id"], "title": m["title"], "start": int(m["start"] * 1000)} for m in meetings(now, ahead=DAY)]}
 
 
@@ -1160,7 +1377,11 @@ def relay_poll(ask=None, now=None):
     top = 0
     for item in got.get("outbox") or []:
         try:
-            apply_outbox(item)
+            if item.get("kind") == "cal":
+                apply_cal(item)
+                _last_snap[0] = 0  # the phone sees the result on the next beat
+            else:
+                apply_outbox(item)
         except Exception as e:  # noqa: BLE001 -- one bad item must not stop the rest
             print("secretary outbox:", e, file=sys.stderr, flush=True)
         top = max(top, int(item.get("oid") or 0))
@@ -1204,6 +1425,12 @@ def view(now=None):
 def handle(method, parts, rec):
     """/api/secretary/...  (parts after "secretary")"""
     try:
+        if parts[:1] == ["cal"]:  # the Calendar page on this Mac (/cal/): no cloud in between
+            if method == "GET" and len(parts) == 1:
+                return 200, {"day": day(local=True), "acts": [], "local": True}
+            if method == "POST" and parts == ["cal", "act"]:
+                return (200, {"ok": True, "day": day(local=True)}) if apply_cal(rec) else (400, {"error": "That could not be done"})
+            return 404, {"error": "not found"}
         if method == "GET" and not parts:
             return 200, view()
         if method == "GET" and len(parts) == 1 and parts[0] == "phone-link":
@@ -1264,5 +1491,8 @@ if __name__ == "__main__":
         print(json.dumps(reasons(), ensure_ascii=False, indent=1))
     elif cmd == "driving":
         print(claude_driving())
+    elif cmd == "day":
+        d = day(local=True)
+        print(json.dumps({**d, "blocks": len(d["blocks"]), "pool": len(d["pool"]), "allDay": len(d["allDay"])}))
     else:
         print(__doc__)

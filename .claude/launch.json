@@ -437,7 +437,7 @@
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": [
         "-c",
-        "T=/tmp/claude/desk-secretary-test && rm -rf $T && mkdir -p $T/secretary && cd desk && python3 -c \"import json,time;n=int(time.time()*1000);json.dump([{'id':'tsecdemo1','title':'Write the client proposal','status':'doing','createdAt':n-6*86400000,'updatedAt':n-4*86400000,'deleted':False}],open('$T/tasks.json','w'))\" && export DESK_DATA_DIR=$T SECRETARY_DIR=$T/secretary SECRETARY_FAKE=1 && DESK_PORT=${PORT:-4757} exec python3 server.py"
+        "T=/tmp/claude/desk-secretary-test && rm -rf $T && mkdir -p $T/secretary && cd desk && python3 -c \"import json,time;n=int(time.time()*1000);json.dump([{'id':'tsecdemo1','title':'Write the client proposal','status':'doing','createdAt':n-6*86400000,'updatedAt':n-4*86400000,'deleted':False}],open('$T/tasks.json','w'));import sys;sys.path.insert(0,'tests');import cal_fixture;cal_fixture.write('$T')\" && export DESK_DATA_DIR=$T SECRETARY_DIR=$T/secretary SECRETARY_FAKE=1 && DESK_PORT=${PORT:-4757} exec python3 server.py"
       ],
       "port": 4757
     },

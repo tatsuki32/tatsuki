@@ -109,7 +109,7 @@ function home(){
     <button class="btn primary" id="callBtn"${night()?" disabled":""}>Call the secretary</button>
     ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}
     ${standalone()?(push?`<p class="sub">Call alerts are on.</p>`:`<button class="btn" id="pushBtn">Turn on call alerts</button>`):(/Android/i.test(navigator.userAgent)?`<p class="sub">To get calls: Chrome ⋮ (top right) → Add to Home screen or Install app, then open it from the Home screen.</p>`:`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`)}
-    <div class="quick"><button class="btn" id="todayBtn">Today</button><button class="btn" id="linksBtn">My links</button></div>
+    <div class="quick"><a class="btn" id="calBtn" href="/cal.html" style="text-decoration:none">Calendar</a><button class="btn" id="todayBtn">Today</button><button class="btn" id="linksBtn">My links</button></div>
     <p class="sub">${esc(S.msg)}</p>`;
   $("#callBtn").onclick=startCall;S.keys={ok:startCall};$("#pushBtn")?.addEventListener("click",turnOnPush);
   $("#menuBtn").onclick=menu;$("#todayBtn").onclick=today;$("#linksBtn").onclick=()=>links("work");

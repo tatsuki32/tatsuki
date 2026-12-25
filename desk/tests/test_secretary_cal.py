@@ -1,0 +1,147 @@
+"""The Calendar page's day and its three acts (desk/secretary.py: day, apply_cal). Made-up data only."""
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = tempfile.mkdtemp(prefix="seccal-")
+os.environ["DESK_DATA_DIR"] = ROOT
+os.environ["SECRETARY_DIR"] = os.path.join(ROOT, "secretary")
+os.environ["SECRETARY_FAKE"] = "1"
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+import cal_fixture  # noqa: E402
+import secretary  # noqa: E402
+
+if not secretary.DATA.startswith(ROOT):
+    raise SystemExit("test_secretary_cal: the secretary module is bound to another data folder; run this file on its own")
+
+
+def read(name):
+    with open(os.path.join(ROOT, name + ".json")) as f:
+        return json.load(f)
+
+
+class Day(unittest.TestCase):
+    def setUp(self):
+        for n in ("tasks.json", "wins.json", "evmoves.json", os.path.join("secretary", "cal.json")):
+            p = os.path.join(ROOT, n)
+            if os.path.exists(p):
+                os.remove(p)
+        os.makedirs(os.path.join(ROOT, "secretary"), exist_ok=True)
+        # noon of the Mac's day, so "today" never flips during the test
+        self.now = cal_fixture.day0() + 12 * 3600 + 5 * 60
+        cal_fixture.write(ROOT, self.now)
+        self.d0 = int(cal_fixture.day0(self.now) * 1000)
+
+    def day(self, **kw):
+        return secretary.day(self.now, **kw)
+
+    def by_title(self, d, title):
+        return next(b for b in d["blocks"] if b["t"] == title)
+
+    def test_blocks_are_today_and_tomorrow_in_time_order(self):
+        d = self.day()
+        self.assertEqual([b["s"] for b in d["blocks"]], sorted(b["s"] for b in d["blocks"]))
+        titles = [b["t"] for b in d["blocks"]]
+        self.assertIn("Client call", titles)
+        self.assertIn("Saturday morning out (booked)", titles)
+        self.assertNotIn("10 min Get ready", titles)  # the leftover he said to leave out
+        self.assertEqual([a["t"] for a in d["allDay"]], ["Rent due"])
+        self.assertEqual((d["wake"], d["bed"], d["d0"]), (270, 1290, self.d0))
+
+    def test_kinds_and_icons(self):
+        d = self.day()
+        call, dinner, walk, replies = (self.by_title(d, t) for t in ("Client call", "Dinner with a friend (booked)", "Morning walk", "Replies + messages"))
+        self.assertEqual((call["k"], call["ic"], call["room"]), ("fix", "video", True))
+        self.assertEqual((dinner["k"], dinner["ic"], dinner["place"]), ("fix", "meal", True))
+        self.assertEqual((walk["k"], walk["ic"]), ("care", "sun"))
+        self.assertEqual((replies["k"], replies["ic"]), ("flex", "chat"))
+
+    def test_the_phone_gets_no_link_and_no_place_text(self):
+        d = self.day()
+        self.assertNotIn("meet.example", json.dumps(d))
+        self.assertNotIn("Riverside", json.dumps(d))
+        self.assertEqual(self.by_title(self.day(local=True), "Client call")["url"], "https://meet.example/abc-defg-hij")
+
+    def test_a_placed_task_is_a_block_and_leaves_the_pool(self):
+        d = self.day()
+        b = self.by_title(d, "Write the proposal draft")
+        self.assertEqual((b["ref"], b["k"], b["first"], (b["e"] - b["s"]) // 60000), ("task:fxt1", "flex", "Open the outline.", 50))
+        pool = {p["id"]: p for p in d["pool"]}
+        self.assertNotIn("fxt1", pool)
+        self.assertEqual((pool["fxt2"]["d"], pool["fxt2"]["due"], pool["fxt3"]["d"], pool["fxt4"]["d"]), (25, True, 15, 30))
+
+    def test_a_moved_event_shows_at_its_new_time(self):
+        d = self.day()
+        lunch = self.by_title(d, "Lunch")
+        eid = lunch["ref"].split(":", 1)[1]
+        with open(os.path.join(ROOT, "evmoves.json"), "w") as f:
+            json.dump([{"id": "ev-x", "eventId": eid, "start": lunch["s"] + 3600000, "end": lunch["e"] + 3600000, "deleted": False}], f)
+        self.assertEqual(self.by_title(self.day(), "Lunch")["s"], lunch["s"] + 3600000)
+
+    def test_done_on_a_task_closes_it_and_adds_a_win(self):
+        self.assertTrue(secretary.apply_cal({"act": "done", "ref": "task:fxt1"}, self.now))
+        t = next(t for t in read("tasks") if t["id"] == "fxt1")
+        self.assertEqual(t["status"], "done")
+        w = read("wins")
+        self.assertEqual([(x["id"], x["kind"], x["title"]) for x in w], [("task-fxt1", "task", "Write the proposal draft")])
+        self.assertTrue(secretary.apply_cal({"act": "done", "ref": "task:fxt1"}, self.now))  # a second tap adds nothing
+        self.assertEqual(len(read("wins")), 1)
+        self.assertTrue(self.by_title(self.day(), "Write the proposal draft")["done"])
+
+    def test_done_on_an_event_adds_the_same_win_the_desk_writes(self):
+        b = self.by_title(self.day(), "Lunch")
+        self.assertTrue(secretary.apply_cal({"act": "done", "ref": b["ref"]}, self.now))
+        w = read("wins")[0]
+        self.assertEqual((w["kind"], w["title"], w["at"]), ("event", "Lunch", b["e"]))
+        self.assertRegex(w["id"], r"^event-fx4_\d+$")
+        self.assertTrue(self.by_title(self.day(), "Lunch")["done"])
+        self.assertFalse(secretary.apply_cal({"act": "done", "ref": "event:nope"}, self.now))
+
+    def test_slot_puts_a_task_on_a_time(self):
+        start = self.d0 + 13 * 3600000
+        self.assertTrue(secretary.apply_cal({"act": "slot", "task": "fxt2", "start": start, "min": 25}, self.now))
+        t = next(t for t in read("tasks") if t["id"] == "fxt2")
+        self.assertEqual(t["slot"], {"start": start, "min": 25})
+        d = self.day()
+        self.assertEqual(self.by_title(d, "Read chapter 3")["s"], start)
+        self.assertNotIn("fxt2", [p["id"] for p in d["pool"]])
+
+    def test_bad_acts_change_nothing(self):
+        start = self.d0 + 13 * 3600000
+        for bad in ({"act": "slot", "task": "fxt2", "start": start, "min": 2}, {"act": "slot", "task": "fxt2", "start": start + 30 * 86400000, "min": 25},
+                    {"act": "slot", "task": "nope", "start": start, "min": 25}, {"act": "break", "id": "BAD ID", "start": start, "min": 10},
+                    {"act": "delete", "ref": "task:fxt1"}, {"act": "done", "ref": "task:nope"}):
+            self.assertFalse(secretary.apply_cal(bad, self.now), bad)
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "wins.json")))
+
+    def test_a_break_is_kept_once_and_can_be_done(self):
+        start = self.d0 + 14 * 3600000
+        a = {"act": "break", "id": "brk0000001", "t": "Make tea, no phone", "ic": "cup", "start": start, "min": 10}
+        self.assertTrue(secretary.apply_cal(a, self.now))
+        self.assertTrue(secretary.apply_cal(a, self.now))
+        br = [b for b in self.day()["blocks"] if b["ref"].startswith("break:")]
+        self.assertEqual([(b["t"], b["k"], b["ic"], b["done"]) for b in br], [("Make tea, no phone", "care", "cup", False)])
+        self.assertTrue(secretary.apply_cal({"act": "done", "ref": "break:brk0000001"}, self.now))
+        self.assertTrue(next(b for b in self.day()["blocks"] if b["ref"] == "break:brk0000001")["done"])
+
+    def test_the_snapshot_carries_the_day_and_the_page_routes_answer(self):
+        self.assertTrue(secretary.snapshot(self.now)["day"]["blocks"])
+        code, body = secretary.handle("GET", ["cal"], {})
+        self.assertEqual((code, body["local"]), (200, True))
+        b = next(x for x in body["day"]["blocks"] if x["t"] == "Client call")
+        code, body = secretary.handle("POST", ["cal", "act"], {"act": "done", "ref": b["ref"]})
+        self.assertEqual(code, 200)
+        self.assertEqual(secretary.handle("POST", ["cal", "act"], {"act": "nope"})[0], 400)
+
+    def test_the_outbox_sends_calendar_acts_to_apply_cal(self):
+        with open(secretary.__file__) as f:
+            src = f.read()
+        self.assertIn('item.get("kind") == "cal"', src)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -11,7 +11,10 @@
            POST /api/call {id}  (he calls)          POST /api/call/:id/say {text, history, kind: say|hangup}
            GET  /api/call/:id?after=n  (replies, and the minutes when it ended)            GET /api/mac
    Mac:    POST /api/ring {id, text, ctx, task}     POST /api/ring/:id/answer {action, by:"mac"}
-           POST /api/mac/poll {ack, snapshot}  -> {ring, outbox, meetRung} */
+           POST /api/mac/poll {ack, snapshot}  -> {ring, outbox, meetRung}
+   Calendar (public/cal.html, the day as a Dial and a Path): the Mac's snapshot carries `day` (today's and tomorrow's blocks:
+   title, start, end, kind, icon; and a pool of today's tasks). GET /api/cal -> {day, acts, at, mac}. POST /api/cal/act
+   {id, act: done|slot|break, ...} is kept for 2 days (so the page shows it before the Mac wakes) and waits in the outbox. */
 const ID = /^c[0-9a-f]{12}$/;
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const now = () => Date.now();
@@ -80,6 +83,38 @@ export function localMinutes(t, tzMin) {
   return d.getUTCHours() * 60 + d.getUTCMinutes();
 }
 export const isNight = (t, tzMin) => { const m = localMinutes(t, tzMin); return m >= 21 * 60 + 30 || m < 4 * 60 + 30; };
+
+/* ---------- Calendar ---------- */
+
+const CAL_KINDS = ["fix", "flex", "care"];
+const CAL_ICONS = ["sun", "chat", "video", "camera", "check", "cloud", "phone", "meal", "coin", "moon", "book", "laptop", "cup", "spark", "pin", "people"];
+const CAL_REF = /^(event|task|break):[^\s]{1,200}$/;
+const icon = v => CAL_ICONS.includes(v) ? v : "check";
+
+/* the day the Mac sent, cut to what the page shows */
+export function cleanDay(d) {
+  if (!d || typeof d !== "object") return null;
+  const blocks = (Array.isArray(d.blocks) ? d.blocks : []).slice(0, 60).filter(b => b && CAL_REF.test(String(b.ref)) && +b.s > 0 && +b.e > +b.s)
+    .map(b => ({ ref: String(b.ref), t: clip(b.t, 160), s: +b.s, e: +b.e, k: CAL_KINDS.includes(b.k) ? b.k : "flex", ic: icon(b.ic),
+      place: !!b.place, room: !!b.room, done: !!b.done, first: clip(b.first, 200) }));
+  const pool = (Array.isArray(d.pool) ? d.pool : []).slice(0, 12).filter(p => p && p.id)
+    .map(p => ({ id: clip(p.id, 60), t: clip(p.t, 160), d: Math.max(5, Math.min(240, +p.d || 30)), ic: icon(p.ic), first: clip(p.first, 200), due: !!p.due }));
+  const allDay = (Array.isArray(d.allDay) ? d.allDay : []).slice(0, 10).map(a => ({ t: clip(a && a.t, 160), s: +(a && a.s) || 0, e: +(a && a.e) || 0 }));
+  const mins = (v, dflt) => Number.isFinite(+v) && +v >= 0 && +v < 1440 ? +v : dflt;
+  return { at: +d.at || 0, tz: Math.max(-840, Math.min(840, +d.tz || 0)), d0: +d.d0 || 0, wake: mins(d.wake, 270), bed: mins(d.bed, 1290), blocks, pool, allDay };
+}
+
+/* one thing he did on the page: null when it is not one of the three */
+export function cleanAct(b, t = now()) {
+  const id = String(b.id || "");
+  if (!/^[a-z0-9]{6,20}$/.test(id)) return null;
+  if (b.act === "done") return CAL_REF.test(String(b.ref)) ? { id, act: "done", ref: String(b.ref), at: t } : null;
+  const start = +b.start, min = Math.round(+b.min);
+  if (!(start > t - 86400000 && start < t + 3 * 86400000) || !(min >= 5 && min <= 720)) return null;
+  if (b.act === "slot") return b.task ? { id, act: "slot", task: clip(b.task, 60), t: clip(b.t, 160), ic: icon(b.ic), first: clip(b.first, 200), start, min, at: t } : null;
+  if (b.act === "break") return { id, act: "break", t: clip(one(b.t) || "Break", 80), ic: icon(b.ic), start, min, at: t };
+  return null;
+}
 
 /* ---------- the brain ---------- */
 
@@ -241,6 +276,22 @@ export async function api(req, env, path, wait = p => p) {
     const t = now();
     return json({ today: snap.today || null, at: snap.at || 0, meetings: (snap.meetings || []).filter(x => x.start > t).slice(0, 5) });
   }
+  if (path === "/api/cal" && m === "GET") {  // the Calendar page: the day the Mac sent, and what he did since
+    const snap = (await kvGet(env, "snapshot", {})) || {}, seen = await macSeen(env), t = now();
+    const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
+    return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE } });
+  }
+  if (path === "/api/cal/act" && m === "POST") {
+    const t = now(), act = cleanAct(b, t);
+    if (!act) return json({ error: "That could not be done" }, 400);
+    const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
+    if (!acts.some(a => a.id === act.id)) {
+      acts.push(act);
+      await kvPut(env, "calacts", acts.slice(-200));
+      await env.DB.prepare("INSERT INTO outbox (body, at) VALUES (?, ?)").bind(JSON.stringify({ kind: "cal", ...act }), t).run();
+    }
+    return json({ ok: true });
+  }
   if (path === "/api/ring" && m === "POST") {  // the Mac rings
     if (!ID.test(b.id)) return json({ error: "bad id" }, 400);
     await env.DB.prepare("INSERT OR REPLACE INTO calls (id, origin, state, text, ctx, task, at) VALUES (?, 'mac', 'ringing', ?, ?, ?, ?)")
@@ -299,6 +350,7 @@ export async function api(req, env, path, wait = p => p) {
       const td = s.today && typeof s.today === "object" ? s.today : {};
       snap.today = { date: clip(td.date, 10), calls: Math.max(0, +td.calls || 0),
         done: (Array.isArray(td.done) ? td.done : []).slice(-40).map(x => ({ kind: clip(x && x.kind, 20), title: clip(x && x.title, 160) })) };
+      snap.day = cleanDay(s.day);
       await kvPut(env, "snapshot", snap);
       await arm(env, snap);
     }

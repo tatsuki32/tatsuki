@@ -1147,6 +1147,25 @@ class Handler(BaseHTTPRequestHandler):
     ROUTINE_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".png": "image/png",
                      ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
 
+    CAL_FILES = {"": ("cal.html", "text/html; charset=utf-8"), "nunito.woff2": ("nunito.woff2", "font/woff2")}
+
+    def cal_file(self, path):
+        """The Calendar page (secretary/public/cal.html: Dial and Path) at /cal/. Here it asks /api/secretary/cal, so it
+        reads and writes this Desk directly, with no cloud in between. Only the two files it needs are served."""
+        if path == "/cal":
+            self.send_response(301)
+            self.send_header("Location", "/cal/")
+            self.end_headers()
+            return
+        hit = self.CAL_FILES.get(path[len("/cal/"):])
+        if not hit:
+            return self.send(404, {"error": "not found"})
+        try:
+            with open(os.path.join(ROOT, "..", "secretary", "public", hit[0]), "rb") as f:
+                return self.send(200, f.read(), hit[1])
+        except OSError:
+            return self.send(404, {"error": "not found"})
+
     def routine_file(self, path):
         """The Routine app (routine/public) at /routine/. Here it reads and writes this Desk's routines directly.
         Only plain file names in that one folder are served."""
@@ -1197,6 +1216,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.vendor_file(path)
         if path == "/routine" or path.startswith("/routine/"):
             return self.routine_file(path)
+        if path == "/cal" or path.startswith("/cal/"):
+            return self.cal_file(path)
         if path == "/api/routine-link":  # the phone's one-time setup link; the passphrase rides in the # part, never sent to a server
             k = routine_sync.key()
             return self.send(200, {"url": routine_sync.APP + ("#key=" + urllib.parse.quote(k, safe="") if k else ""), "sync": bool(k)})

@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { api, vapidHeader, cron, isNight, nextAlarm } from "../src/worker.js";
+import { api, vapidHeader, cron, isNight, nextAlarm, cleanDay, cleanAct } from "../src/worker.js";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -106,4 +106,49 @@ test("VAPID header is a valid ES256 JWT", async () => {
   const dec = x => Uint8Array.from(atob(x.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - x.length % 4) % 4)), c => c.charCodeAt(0));
   assert.equal(JSON.parse(new TextDecoder().decode(dec(b))).aud, "https://web.push.apple.com");
   assert.ok(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, kp.publicKey, dec(s), new TextEncoder().encode(a + "." + b)));
+});
+
+/* ---------- Calendar ---------- */
+
+const T0 = Date.now();
+const DAY = { at: T0, tz: 420, d0: T0 - 3600000, wake: 270, bed: 1290, allDay: [{ t: "Rest day", s: T0, e: T0 + 86400000 }],
+  blocks: [{ ref: "event:e1", t: "Client call", s: T0 + 600000, e: T0 + 2400000, k: "fix", ic: "video", room: true, url: "https://meet.example/secret" },
+    { ref: "task:t1", t: "Write the draft", s: T0 + 3000000, e: T0 + 4800000, k: "flex", ic: "laptop", first: "Open the note." },
+    { ref: "nope", t: "bad ref", s: 1, e: 2 }, { ref: "event:e2", t: "ends before it starts", s: 5, e: 4 }],
+  pool: [{ id: "t2", t: "Read chapter 3", d: 25, ic: "book", due: true }, { id: "t3", t: "No length", ic: "unknown" }] };
+
+test("the day from the Mac is cut to what the page shows: no link, no bad rows", () => {
+  const d = cleanDay(DAY);
+  assert.deepEqual(d.blocks.map(b => b.ref), ["event:e1", "task:t1"]);
+  assert.equal("url" in d.blocks[0], false);
+  assert.equal(d.blocks[0].room, true);
+  assert.deepEqual(d.pool.map(p => [p.id, p.d, p.ic]), [["t2", 25, "book"], ["t3", 30, "check"]]);
+  assert.equal(cleanDay(null), null);
+});
+
+test("only done, slot and break are acts", () => {
+  assert.equal(cleanAct({ id: "abc123", act: "delete", ref: "task:t1" }), null);
+  assert.equal(cleanAct({ id: "x", act: "done", ref: "task:t1" }), null);
+  assert.equal(cleanAct({ id: "abc123", act: "slot", task: "t2", start: T0 + 10 * 86400000, min: 30 }), null);
+  assert.equal(cleanAct({ id: "abc123", act: "break", start: T0, min: 2 }), null);
+  assert.equal(cleanAct({ id: "abc123", act: "done", ref: "event:e1" }).ref, "event:e1");
+});
+
+test("the Calendar page reads the day and its acts wait for the Mac, once", async () => {
+  const e = env();
+  assert.equal((await call(e, "GET", "/api/cal", null, "wrong")).status, 403);
+  assert.equal((await call(e, "GET", "/api/cal")).body.day, null);
+  await call(e, "POST", "/api/mac/poll", { snapshot: { rules: "r", tz: 420, meetings: [], day: DAY } });
+  let r = (await call(e, "GET", "/api/cal")).body;
+  assert.equal(r.day.blocks.length, 2);
+  assert.equal(r.mac.awake, true);
+  assert.equal((await call(e, "POST", "/api/cal/act", { id: "done0001", act: "done", ref: "task:t1" })).status, 200);
+  assert.equal((await call(e, "POST", "/api/cal/act", { id: "done0001", act: "done", ref: "task:t1" })).status, 200);  // a second tap
+  assert.equal((await call(e, "POST", "/api/cal/act", { id: "slot0001", act: "slot", task: "t2", t: "Read chapter 3", start: T0 + 6000000, min: 25 })).status, 200);
+  assert.equal((await call(e, "POST", "/api/cal/act", { id: "bad", act: "done", ref: "task:t1" })).status, 400);
+  r = (await call(e, "GET", "/api/cal")).body;
+  assert.deepEqual(r.acts.map(a => a.act), ["done", "slot"]);
+  const got = (await call(e, "POST", "/api/mac/poll", {})).body;
+  assert.deepEqual(got.outbox.map(o => [o.kind, o.act]), [["cal", "done"], ["cal", "slot"]]);
+  assert.equal((await call(e, "POST", "/api/mac/poll", { ack: got.outbox.at(-1).oid })).body.outbox.length, 0);
 });
