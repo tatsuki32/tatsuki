@@ -33,3 +33,7 @@
 - Mac のどのアプリの上でも：`TatsukiWords`（`desk/app/floatwords.swift`、`bash desk/floatwords-setup.sh`）。画面全体の透明な窓に `/floatwords-overlay.html`、ポインタが窓の上のときだけクリックを受ける。前のアプリがブラウザ・Desk・tafer・通話・ロックなら出さない。surface `mac`。
 - 確かめたこと：試験の Desk で6窓・重なり0。Mac アプリが本物の回（18語）を取った。画面上の見た目とクリックの通り抜けは、スクリーンショットが auto mode に止められて未確認。
 - Site Timer 0.8.4。Chrome の再読み込みは本人待ち。
+
+## 4回目（同じ日）
+- 消えるまで1分（`seconds` 60）。3語全部に答えたら先に消えるのは今までどおり。
+- 一番下の窓が切れて答えられなかった：意味を開くと窓が伸びて画面の外へ出ていた。置くときに伸びる分（1.3倍）を取っておき、伸びたら上へずらす（`keepIn`）。Mac アプリは画面の `visibleFrame`（メニューバーと Dock を除く）だけを覆う（版2）。
