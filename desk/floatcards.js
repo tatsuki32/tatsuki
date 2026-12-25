@@ -28,9 +28,11 @@
   const LANGS = { en: "English", ru: "Russian", eo: "Esperanto", de: "German", sr: "Serbian", es: "Spanish", fr: "French",
     vi: "Vietnamese", ja: "Japanese", zh: "Chinese", ko: "Korean", it: "Italian", pt: "Portuguese", ar: "Arabic", uk: "Ukrainian",
     tok: "Toki Pona" };
+  // every popup of a round gets its own colour (a fun mix; the text on the colour band stays dark for contrast)
+  const COLORS = ["#ff7a7a", "#ffb35c", "#ffd84d", "#5fd39a", "#4fc3d9", "#6d9bff", "#b48cff", "#ff8ccf"];
   const STEP_TEXT = ["10 min", "1 hour", "4 hours", "1 day", "3 days", "7 days"];
   const CSS = `
-:host{all:initial;--fw-bg:#26282d;--fw-bg2:#30323a;--fw-ink:#f2f2f4;--fw-muted:#a0a1aa;--fw-line:#3b3d45;--fw-accent:#e2b866}
+:host{all:initial;--fw-c:#e2b866;--fw-bg:#26282d;--fw-bg2:#30323a;--fw-ink:#f2f2f4;--fw-muted:#a0a1aa;--fw-line:#3b3d45;--fw-accent:#e2b866}
 .fw{position:fixed;z-index:2147483000;width:min(248px,calc(100vw - 32px));box-sizing:border-box;cursor:default;
   font:14px/1.4 -apple-system,BlinkMacSystemFont,system-ui,"Helvetica Neue","Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;
   color:var(--fw-ink);background:var(--fw-bg);border:1px solid var(--fw-line);border-radius:12px;
@@ -38,8 +40,13 @@
   transition:opacity .25s ease,transform .45s cubic-bezier(.34,1.56,.64,1)}
 .fw.in{opacity:1;transform:none}
 .fw.out{opacity:0;transform:translateY(-12px) scale(.96);transition:opacity 1s ease,transform 1.2s ease}
-.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 -8px 0 0}
-.lbl{font-size:12px;color:var(--fw-muted);letter-spacing:.02em}
+.fw{border-color:var(--fw-c);border-width:2px;overflow:hidden}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-8px -16px 4px;padding:4px 8px 4px 16px;
+  background:var(--fw-c);color:#1c1d21}
+.lbl{font-size:12px;font-weight:700;letter-spacing:.02em}
+.top .x{color:#1c1d21}
+.top .x:hover,.top .x:focus-visible{background:rgba(0,0,0,.12);color:#1c1d21}
+.term{color:var(--fw-c)}
 .x{all:unset;cursor:pointer;color:var(--fw-muted);font-size:14px;line-height:1;width:24px;height:24px;display:grid;place-items:center;border-radius:8px}
 .x:hover,.x:focus-visible{background:var(--fw-bg2);color:var(--fw-ink)}
 .w{padding:6px 0;border-top:1px solid var(--fw-line)}
@@ -49,7 +56,8 @@
 .term{font-size:18px;font-weight:700;overflow-wrap:anywhere}
 .lang{font-size:12px;color:var(--fw-muted)}
 .ipa{font-size:14px;color:var(--fw-muted)}
-.m{font-size:14px;overflow-wrap:anywhere;margin-top:4px;padding:4px 8px;border-radius:8px;background:var(--fw-bg2);
+.m{font-size:14px;overflow-wrap:anywhere;margin-top:4px;padding:4px 8px;border-radius:8px;
+  background:color-mix(in srgb,var(--fw-c) 16%,var(--fw-bg2));
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   transition:filter .3s ease,color .3s ease}
 .m .en{color:var(--fw-muted)}
@@ -60,13 +68,15 @@
 .w.shown .m{-webkit-line-clamp:4}
 button.k{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:4px 12px;min-height:24px;border-radius:999px;
   border:1px solid var(--fw-line);color:var(--fw-ink);text-align:center}
-button.k.ok{border-color:var(--fw-accent);color:var(--fw-accent)}
+button.k.ok{border-color:var(--fw-c);background:var(--fw-c);color:#1c1d21}
+button.k.ok:hover,button.k.ok:focus-visible{background:var(--fw-c);filter:brightness(1.1)}
 button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
 .done{font-size:12px;color:var(--fw-muted)}
 .cheer{width:min(288px,calc(100vw - 32px))}
 .cheer .big{font-size:20px;font-weight:700;margin:4px 0 0}
 .cheer .nums{display:flex;gap:16px;margin:8px 0 4px}
-.cheer .n{font-size:28px;font-weight:700;color:var(--fw-accent);line-height:1.1}
+.cheer .n{font-size:28px;font-weight:700;line-height:1.1}
+.cheer .nums>div:nth-child(1) .n{color:#ffd84d}.cheer .nums>div:nth-child(2) .n{color:#5fd39a}.cheer .nums>div:nth-child(3) .n{color:#ff8ccf}
 .cheer .u{font-size:12px;color:var(--fw-muted)}
 @media (prefers-reduced-motion:reduce){.fw,.fw.out{transform:none!important;transition:opacity .3s ease!important}}`;
 
@@ -93,13 +103,14 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
     }
 
     // one popup: its own shadow host, its own timer (paused while the pointer is on it)
-    function makePop(html, cls, ms, onTick) {
+    function makePop(html, cls, ms, onTick, color) {
       const host = document.createElement("div");
       host.setAttribute("data-floatwords", "");
       if (cfg.tokens) host.style.cssText = "--fw-bg:var(--surface,#26282d);--fw-bg2:var(--surface-2,#30323a);--fw-ink:var(--ink,#f2f2f4);--fw-muted:var(--muted,#a0a1aa);--fw-line:var(--line,#3b3d45);--fw-accent:var(--accent,#e2b866)";
       const root = host.attachShadow({ mode: "open" });
       root.innerHTML = `<style>${CSS}</style><div class="fw ${cls}" role="status" aria-live="polite">${html}</div>`;
       const box = root.querySelector(".fw");
+      box.style.setProperty("--fw-c", color || COLORS[Math.floor(Math.random() * COLORS.length)]);
       const pop = { host, root, box, left: ms, total: ms, paused: false, tick: 0 };
       box.addEventListener("mouseenter", () => { pop.paused = true; });
       box.addEventListener("mouseleave", () => { pop.paused = false; });
@@ -136,25 +147,38 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       pops.slice().forEach(p => closePop(p, fade));
     }
 
-    // a random free spot that stays on screen and does not cover another popup of this round
+    // the screen is split into a grid (3 x 2 for 6 popups) and the cells shuffled each round; each popup drops at a
+    // random spot inside its own cell, so they look scattered but never pile up. Narrow screens just stack lower.
+    let cells = [];
+    function layout(n) {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * vw / Math.max(vh, 1))))), rows = Math.ceil(n / cols);
+      cells = [];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push({ c, r, cols, rows });
+      cells.sort(() => Math.random() - .5);
+    }
     function place(box) {
-      const vw = window.innerWidth, vh = window.innerHeight, w = box.offsetWidth || 232, h = box.offsetHeight || 140;
-      const low = bottom() || 16;
-      let best = null;
-      for (let i = 0; i < 40; i++) {
-        const x = Math.round(16 + Math.random() * Math.max(0, vw - w - 32));
-        const y = Math.round(16 + Math.random() * Math.max(0, vh - h - low - 16));
-        const hit = placed.filter(p => x < p.x + p.w + 8 && p.x < x + w + 8 && y < p.y + p.h + 8 && p.y < y + h + 8).length;
-        if (!best || hit < best.hit) best = { x, y, hit };
-        if (!hit) break;
+      const vw = window.innerWidth, vh = window.innerHeight, w = box.offsetWidth || 248, h = box.offsetHeight || 300;
+      const low = bottom() || 16, top = 16, H = Math.max(h, vh - low - top);
+      const cell = cells.shift();
+      let x, y;
+      if (cell) {
+        const cw = (vw - 32) / cell.cols, ch = H / cell.rows;
+        x = 16 + cell.c * cw + Math.random() * Math.max(0, cw - w);
+        y = top + cell.r * ch + Math.random() * Math.max(0, ch - h);
+      } else {
+        x = 16 + Math.random() * Math.max(0, vw - w - 32);
+        y = top + Math.random() * Math.max(0, H - h);
       }
-      box.style.left = best.x + "px"; box.style.top = best.y + "px";
-      const spot = { x: best.x, y: best.y, w, h };
+      x = Math.round(Math.min(Math.max(8, x), Math.max(8, vw - w - 8)));
+      y = Math.round(Math.min(Math.max(8, y), Math.max(8, vh - h - 8)));
+      box.style.left = x + "px"; box.style.top = y + "px";
+      const spot = { x, y, w, h };
       placed.push(spot);
       return spot;
     }
 
-    function groupPop(words, seconds) {
+    function groupPop(words, seconds, color) {
       const rows = words.map((c, k) => `<div class="w" data-k="${k}">
         <div class="t"><span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span><span class="lang">${esc(LANGS[c.lang] || c.lang)}</span></div>
         ${c.ipa ? `<div class="ipa">/${esc(String(c.ipa).replace(/^[\/\[\s]+|[\/\]\s]+$/g, ""))}/</div>` : ""}
@@ -163,7 +187,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
           <button class="k" data-act="known" title="I know this: it will not float again">Got it</button></div></div>`).join("");
       const html = `<div class="top"><span class="lbl">Say the meaning, then tap</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}`;
       const ms = (seconds || 45) * 1000;
-      const pop = makePop(html, "", ms, p => { if (p.left <= p.total * 0.6) p.root.querySelectorAll(".w").forEach(w => w.classList.add("shown")); });
+      const pop = makePop(html, "", ms, p => { if (p.left <= p.total * 0.6) p.root.querySelectorAll(".w").forEach(w => w.classList.add("shown")); }, color);
       pop.box.setAttribute("aria-label", "Words to learn");
       pop.root.querySelectorAll(".w").forEach(w => {
         const c = words[Number(w.dataset.k)];
@@ -184,11 +208,12 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
     function showCheer(c) {
       if (pops.length) return;
       placed = [];
+      layout(1);
       makePop(`<div class="top"><span class="lbl">Floating words</span><button class="x" aria-label="Close" title="Close">✕</button></div>
         <div class="big">${esc(c.text || "Nice work.")}</div>
         <div class="nums"><div><div class="n">${Number(c.today) || 0}</div><div class="u">words today</div></div>
           <div><div class="n">${Number(c.month) || 0}</div><div class="u">words this month</div></div>
-          ${c.ok ? `<div><div class="n">${Number(c.ok)}</div><div class="u">OK today</div></div>` : ""}</div>`, "cheer", 7000);
+          ${c.ok ? `<div><div class="n">${Number(c.ok)}</div><div class="u">OK today</div></div>` : ""}</div>`, "cheer", 7000, null, "#ffd84d");
     }
 
     function show(data) {
@@ -200,8 +225,10 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       cheerNext = data.cheer || null;
       const per = Math.max(1, Number(data.per) || 3), groups = [];
       for (let i = 0; i < cards.length; i += per) groups.push(cards.slice(i, i + per));
+      const palette = COLORS.slice().sort(() => Math.random() - .5);  // a different mix each round
+      layout(groups.length);
       groups.forEach((g, i) => {
-        const t = setTimeout(() => { waits = waits.filter(x => x !== t); groupPop(g, data.seconds); }, i * GAP);
+        const t = setTimeout(() => { waits = waits.filter(x => x !== t); groupPop(g, data.seconds, palette[i % palette.length]); }, i * GAP);
         waits.push(t);
       });
     }
