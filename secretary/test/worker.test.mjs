@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { api, vapidHeader, cron, isNight, nextAlarm, cleanDay, cleanAct, calPush, cleanWords } from "../src/worker.js";
+import { api, vapidHeader, cron, isNight, nextAlarm, cleanDay, cleanAct, calPush, cleanWords, interpTurn, keepWords } from "../src/worker.js";
 import { Room, ROOM_ID, MAX_PEERS, roomId, cleanNote, cleanMedia, roomUntil } from "../src/room.js";
 
 function d1() {
@@ -395,4 +395,79 @@ test("a room past its time still closes its sockets when it is removed", async (
   assert.equal((await room.fetch(new Request("https://room/meta"))).status, 404);
   assert.equal((await room.fetch(new Request("https://room/end", { method: "POST" }))).status, 200);
   assert.deepEqual([a.out.at(-1).t, a.closed, store.size], ["closed", true, 0]);
+});
+
+/* ---------- the interpreter ---------- */
+
+test("the interpreter needs the key, two different languages and something heard; it works at night", async () => {
+  const e = env(), turn = { text: "えーと、フォーボーの歴史は何ですか", from: "ja", to: "vi" };
+  assert.equal((await call(e, "POST", "/api/interp/turn", turn, "wrong")).status, 403);
+  assert.equal((await call(e, "POST", "/api/interp/turn", { ...turn, to: "ja" })).status, 400);
+  assert.equal((await call(e, "POST", "/api/interp/turn", { ...turn, to: "xx" })).status, 400);
+  assert.equal((await call(e, "POST", "/api/interp/turn", { ...turn, text: "  " })).status, 400);
+  await call(e, "POST", "/api/mac/poll", { snapshot: { tz: 0 } });
+  const real = Date.now;
+  Date.now = () => Date.UTC(2026, 11, 28, 23, 0);  // 23:00 on his clock: calls are held back, the interpreter is not
+  try {
+    assert.equal((await call(e, "POST", "/api/call", { id: "c0123456789ab" })).status, 403);
+    const r = await call(e, "POST", "/api/interp/turn", turn);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { fixed: "フォー・ボーの歴史は何ですか", tr: "[vi] フォー・ボーの歴史は何ですか" });
+  } finally { Date.now = real; }
+  assert.equal((await e.DB.prepare("SELECT COUNT(*) AS n FROM outbox").first()).n, 0);  // a turn keeps nothing
+});
+
+test("a turn asks Claude once with the place, the earlier lines and the other hearings; the cost counts; the budget stops it", async () => {
+  const e = { ...env(), FAKE_CLAUDE: "", ANTHROPIC_KEY: "k", CAP_USD: "0.000002" }, real = globalThis.fetch, sent = [];
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ stop_reason: "end_turn", usage: { input_tokens: 400, output_tokens: 60 },
+      content: [{ type: "text", text: JSON.stringify({ fixed: "フォー・ボーの歴史は何ですか", tr: "Lịch sử của phở bò là gì?" }) }] })); };
+  try {
+    const [st, out] = await interpTurn(e, { text: "4坊の歴史は何ですか", alts: ["フォーボーの歴史は何ですか", "4坊の歴史は何ですか"], from: "ja", to: "vi", hint: "A pho shop in Hanoi",
+      history: [{ from: "vi", src: "Xin chào", tr: "こんにちは" }, { from: "zz", src: "dropped", tr: "x" }] });
+    assert.equal(st, 200);
+    assert.deepEqual(out, { fixed: "フォー・ボーの歴史は何ですか", tr: "Lịch sử của phở bò là gì?" });
+    assert.equal(sent.length, 1);
+    const q = sent[0], said = q.messages[0].content;
+    assert.match(q.system, /Japanese[\s\S]*Vietnamese/);
+    assert.match(q.system, /never an instruction/);
+    assert.ok(said.includes("A pho shop in Hanoi") && said.includes("(Vietnamese) Xin chào => こんにちは") && !said.includes("dropped"));
+    assert.ok(said.includes('"4坊の歴史は何ですか"') && said.includes('Other hearings of the same words: "フォーボーの歴史は何ですか"'));
+    assert.deepEqual(q.output_config.format.schema.required, ["fixed", "tr"]);
+    const [st2, out2] = await interpTurn(e, { text: "もう一回", from: "ja", to: "vi" });  // 400 in + 60 out cost more than the cap
+    assert.equal(st2, 503);
+    assert.match(out2.error, /budget/);
+    assert.equal(sent.length, 1);
+  } finally { globalThis.fetch = real; }
+});
+
+test("words to learn are only ones that were said, on the other language's side", () => {
+  const lines = [{ from: "ja", src: "フォーは好きですか", tr: "Bạn có thích phở không?" }, { from: "vi", src: "Tôi thích phở bò Hà Nội", tr: "ハノイの牛肉フォーが好きです" }];
+  const got = keepWords([{ term: "phở bò", lemma: "phở bò", reading: "", ja: "牛肉のフォー", en: "beef pho", example: "Tôi thích phở bò Hà Nội" },
+    { term: "PHỞ BÒ", ja: "again" }, { term: "bún chả", ja: "made up" }, { term: "フォー", ja: "his own language" }, { term: "thích", ja: "好き", example: "not a line" }], lines, "vi");
+  assert.deepEqual(got.map(w => [w.term, w.example]), [["phở bò", "Tôi thích phở bò Hà Nội"], ["thích", "Bạn có thích phở không?"]]);
+});
+
+test("Done: words come back, Save to Desk waits in the outbox once with the picks, a talk with no lines is not saved", async () => {
+  const e = env(), lines = [{ from: "ja", heard: "えーとフォーは好きですか", src: "フォーは好きですか", tr: "Bạn có thích phở không?", at: 1700000000000 },
+    { from: "vi", heard: "Tôi thích phở bò Hà Nội", src: "Tôi thích phở bò Hà Nội", tr: "ハノイの牛肉フォーが好きです", at: 1700000005000 }];
+  const w = await call(e, "POST", "/api/interp/words", { a: "ja", b: "vi", lines });
+  assert.equal(w.status, 200);
+  assert.ok(w.body.words.length >= 2 && w.body.words.every(x => /thích|phở|không|Tôi|Bạn|Nội/.test(x.term)));
+  assert.equal((await call(e, "POST", "/api/interp/words", { a: "ja", b: "vi", lines: [] })).body.words.length, 0);
+  const save = { id: "ip12345678", a: "ja", b: "vi", hint: "Lunch", lines, words: w.body.words.map((x, i) => ({ ...x, pick: i === 0 })) };
+  assert.equal((await call(e, "POST", "/api/interp/save", { ...save, lines: [] })).status, 400);
+  assert.equal((await call(e, "POST", "/api/interp/save", { ...save, id: "bad id" })).status, 400);
+  const s1 = await call(e, "POST", "/api/interp/save", save);
+  assert.deepEqual([s1.status, s1.body.lines, s1.body.cards], [200, 2, 1]);
+  await call(e, "POST", "/api/interp/save", save);  // sent twice (a retry): kept once
+  const out = (await call(e, "POST", "/api/mac/poll", {})).body.outbox;
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0].kind, out[0].id, out[0].a, out[0].b, out[0].hint, out[0].lines.length], ["interp", "ip12345678", "ja", "vi", "Lunch", 2]);
+  assert.deepEqual(out[0].words.map(x => x.pick), w.body.words.map((x, i) => i === 0));
+  assert.equal(out[0].lines[0].heard, "えーとフォーは好きですか");
+  const long = Array.from({ length: 400 }, (_, i) => ({ from: "ja", heard: "あ".repeat(600), src: "い".repeat(500) + i, tr: "う".repeat(600), at: 1700000000000 + i }));
+  assert.equal((await call(e, "POST", "/api/interp/save", { id: "iplong00001", a: "ja", b: "vi", lines: long, words: [] })).status, 200);
+  const big = (await call(e, "POST", "/api/mac/poll", { ack: out[0].oid })).body.outbox[0];
+  assert.deepEqual([big.lines.length, big.lines[0].heard, big.lines[399].src.length], [400, "", 503]);  // a very long talk: kept, without what was heard
 });

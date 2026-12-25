@@ -20,7 +20,9 @@ Kept: desk/data/secretary/ (SECRETARY_DIR)
   settings.json   on, triggers, perDay, gapMin, days, from, to, phone, voice
   state.json      calls today, snoozes, declined task ids of the day
   calls/<id>.json one call: at, reason, task, state ringing|missed|declined|later|talking|ended, summary, added[], by
-Never the audio, never the words of the talk: only the summary and the tasks it added.
+  interp/<id>.json one talk from the phone's Interpreter (two languages): every line (heard, put right, translated), the words
+Never the audio, never the words of a call: only the summary and the tasks it added. A talk from the Interpreter is the
+one thing kept word for word, and only when he pressed "Save to Desk" on the phone (apply_interp).
 
   python3 desk/secretary.py plan        why it would or would not ring now
   python3 desk/secretary.py reasons     what it would call about
@@ -1361,6 +1363,119 @@ def apply_outbox(item):
     return True
 
 
+# ---------- the Interpreter's talks (saved on the phone, kept here) ----------
+
+INTERP_ID = re.compile(r"[a-z0-9]{6,20}")
+INTERP_LANGS = {"ja": "Japanese", "en": "English", "vi": "Vietnamese", "ru": "Russian", "zh": "Chinese", "zh-TW": "Chinese (Taiwan)", "ko": "Korean",
+                "fr": "French", "de": "German", "es": "Spanish", "it": "Italian", "pt": "Portuguese", "th": "Thai", "id": "Indonesian",
+                "ar": "Arabic", "hi": "Hindi", "tr": "Turkish", "uk": "Ukrainian", "pl": "Polish", "nl": "Dutch", "sv": "Swedish",
+                "sr": "Serbian", "hr": "Croatian"}  # the same list as secretary/src/worker.js
+INTERP_LINES = 400
+
+
+def _interp_path(tid):
+    if not INTERP_ID.fullmatch(str(tid or "")):
+        raise SecretaryError("no such talk")
+    return os.path.join(DIR, "interp", tid + ".json")
+
+
+def _one(v, n):
+    return " ".join(str(v or "").split())[:n]
+
+
+def apply_interp(item, now=None):
+    """A talk from the phone's Interpreter comes home, once: the talk into interp/<id>.json, the words he ticked into cards
+    (source "interpreter", on to Anki like every card), the other words into lookups (via "interpreter"). The line a word
+    came from is the card's context, never its example: an example may end up on a public words page, a talk never does."""
+    try:
+        path = _interp_path(item.get("id"))
+    except SecretaryError:
+        return False
+    a, b = str(item.get("a") or ""), str(item.get("b") or "")
+    if a not in INTERP_LANGS or b not in INTERP_LANGS or a == b or os.path.exists(path):
+        return False
+    ms = int((now or time.time()) * 1000)
+    lines = [{"from": str(x.get("from")), "heard": _one(x.get("heard"), 600), "src": _one(x.get("src"), 600), "tr": _one(x.get("tr"), 1200),
+              "at": int(x.get("at") or 0)} for x in (item.get("lines") or [])[:INTERP_LINES]
+             if isinstance(x, dict) and x.get("from") in INTERP_LANGS and _one(x.get("src"), 600)]
+    if not lines:
+        return False
+    started = int(item.get("startedAt") or lines[0]["at"] or ms)
+    day = datetime.date.fromtimestamp(started / 1000).isoformat()
+    words = []
+    for w in (item.get("words") or [])[:12]:
+        term = _one(w.get("term"), 60) if isinstance(w, dict) else ""
+        if term and term.lower() not in {x["term"].lower() for x in words}:
+            words.append({"term": term, "lemma": _one(w.get("lemma"), 60) or term, "reading": _one(w.get("reading"), 80), "ja": _one(w.get("ja"), 120),
+                          "en": _one(w.get("en"), 120), "example": _one(w.get("example"), 600), "pick": bool(w.get("pick"))})
+    import cards
+    picked = [w for w in words if w["pick"]]
+
+    def to_cards(items):
+        for w in picked:
+            info = {"lemma": w["lemma"], "meaning_ja": w["ja"], "meaning_en": w["en"], "ipa": w["reading"]}
+            have = cards.find_same(items, w["term"], w["lemma"], b)
+            if have:
+                have["lookups"] = int(have.get("lookups") or 0) + 1
+                if (have.get("enrich") or {}).get("state") != "ok":
+                    cards.apply_info(have, info)
+                have.update(status="active", updatedAt=ms)
+            else:
+                have = cards.apply_info(cards.new_card(w["term"], b, w["example"], {"kind": "interpreter", "ref": item["id"]},
+                                                       {"id": "", "title": "Interpreter", "chapter": day}), info)
+                items.append(have)
+            w["cardId"] = have["id"]
+    if picked:
+        _change(to_cards, "cards")
+    rest = [w for w in words if not w["pick"]]
+
+    def to_lookups(items):
+        have = {x.get("id") for x in items}
+        for n, w in enumerate(rest):
+            lid = f"{item['id']}-w{n}"
+            if lid not in have:
+                key = (b.split("-")[0].lower() + ":" + w["term"].lower())  # translate.key_of
+                items.append({"id": lid, "text": w["term"], "from": b, "to": "ja" if w["ja"] else "en", "result": w["ja"] or w["en"], "at": ms,
+                              "via": "interpreter", "key": key, "word": True, "lemma": w["lemma"], "engine": "claude",
+                              "info": {"lemma": w["lemma"], "pos": "", "gloss": w["en"], "reading": w["reading"], "examples": []}, "updatedAt": ms})
+    if rest:
+        _change(to_lookups, "lookups")
+    _write(path, {"id": item["id"], "a": a, "b": b, "hint": _one(item.get("hint"), 200), "startedAt": started,
+                  "endedAt": int(item.get("endedAt") or ms), "savedAt": ms, "lines": lines, "words": words})
+    if picked and PORT == 4747:
+        try:
+            import anki
+            anki.kick()  # on to Anki within seconds when it is open
+        except Exception:  # noqa: BLE001 -- the cards are in; Anki's own loop picks them up within the minute
+            pass
+    return True
+
+
+def interp_talks(limit=20):
+    """The saved talks, newest first: when, the two languages, how many lines and words (not the words themselves)."""
+    out = []
+    for f in glob.glob(os.path.join(DIR, "interp", "*.json")):
+        t = _read(f, None)
+        if isinstance(t, dict) and t.get("id") and not t.get("deleted"):
+            out.append({"id": t["id"], "a": t.get("a"), "b": t.get("b"), "hint": t.get("hint", ""), "at": int(t.get("startedAt") or 0),
+                        "lines": len(t.get("lines") or []), "cards": len([w for w in t.get("words") or [] if w.get("pick")])})
+    return sorted(out, key=lambda t: -t["at"])[:limit]
+
+
+def interp_talk(tid):
+    t = _read(_interp_path(tid), None)
+    if not isinstance(t, dict) or t.get("deleted"):
+        raise SecretaryError("no such talk")
+    return t
+
+
+def interp_remove(tid):
+    """He deleted a talk: its words go, the id stays so the same talk is not taken in twice. The cards stay."""
+    t = interp_talk(tid)
+    _write(_interp_path(tid), {"id": t["id"], "deleted": True, "savedAt": t.get("savedAt"), "removedAt": int(time.time() * 1000)})
+    return True
+
+
 def relay_poll(ask=None, now=None):
     """Every 10 s: the Mac's heartbeat, a snapshot every 5 minutes, answers given on the phone, and what the calls thought in
     the cloud did (applied here, then acknowledged)."""
@@ -1391,6 +1506,8 @@ def relay_poll(ask=None, now=None):
                 import floatcards
                 floatcards.phone_acts(item.get("acts"))
                 _last_snap[0] = 0
+            elif item.get("kind") == "interp":  # a talk he saved in the phone's Interpreter
+                apply_interp(item)
             else:
                 apply_outbox(item)
         except Exception as e:  # noqa: BLE001 -- one bad item must not stop the rest
@@ -1429,7 +1546,7 @@ def view(now=None):
     live = next((c for c in calls(5) if c["state"] in ("ringing", "talking")), None)
     return {"settings": s, "why": why, "reasons": rs[:5], "today": len([c for c in st.get("calls") or [] if not c.get("test")]),
             "calls": calls(15), "live": live, "phone": bool(relay_config() and relay_key()),
-            "claude": claude_queue()[-10:][::-1], "meetings": meetings(now, ahead=DAY)[:3],
+            "claude": claude_queue()[-10:][::-1], "meetings": meetings(now, ahead=DAY)[:3], "talks": interp_talks(20),
             "nextMorning": int(next_morning(now))}
 
 
@@ -1475,6 +1592,12 @@ def handle(method, parts, rec):
                 return 200, {"day": day(local=True), "acts": [], "local": True}
             if method == "POST" and parts == ["cal", "act"]:
                 return (200, {"ok": True, "day": day(local=True)}) if apply_cal(rec) else (400, {"error": "That could not be done"})
+            return 404, {"error": "not found"}
+        if parts[:1] == ["interp"]:  # the talks saved from the phone's Interpreter
+            if method == "GET" and len(parts) == 2:
+                return 200, {"talk": interp_talk(parts[1])}
+            if method == "POST" and len(parts) == 3 and parts[2] == "remove":
+                return 200, {"ok": interp_remove(parts[1]), "talks": interp_talks(20)}
             return 404, {"error": "not found"}
         if method == "GET" and not parts:
             return 200, view()
