@@ -46,6 +46,11 @@ input[type=text]{display:block;width:100%;height:52px;margin-top:4px;padding:0 1
 .btn{width:100%;height:52px;margin-top:12px;border-radius:18px;border:2px solid #E4E1EC;background:#fff;box-shadow:0 4px 0 #E4E1EC;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--ink);text-decoration:none}
 .btn.primary{background:var(--yel);border-color:var(--yel-lip);box-shadow:0 4px 0 var(--yel-lip);font-size:18px}
 .btn[disabled]{opacity:.5}
+.mc{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;font-weight:800;color:var(--ink2);line-height:1.3}
+.lvl{flex:none;width:72px;height:12px;border-radius:6px;background:#EFEBE2;overflow:hidden}
+.lvl i{display:block;height:100%;width:0;background:#6FD9A8;border-radius:6px;transition:width .1s}
+.mc.ok{color:#147A50}
+select.dev{display:block;width:100%;height:44px;margin-top:8px;padding:0 12px;border-radius:14px;border:2px solid #E4E1EC;background:#fff;font:800 13px "Nunito","Hiragino Maru Gothic ProN",system-ui,sans-serif;color:var(--ink)}
 .hint{margin-top:12px;font-size:13px;font-weight:800;color:var(--ink2);line-height:1.4}
 
 /* in the call */
@@ -60,6 +65,8 @@ input[type=text]{display:block;width:100%;height:52px;margin-top:4px;padding:0 1
 .lab{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);display:flex;align-items:center;gap:4px;padding:2px 8px;border-radius:10px;background:rgba(34,35,58,.72);font-size:13px;font-weight:900}
 .lab .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lab svg.i{width:16px;height:16px;color:#FFD8BD}
+.tile.talk::after{content:"";position:absolute;inset:0;border:4px solid #6FD9A8;border-radius:inherit;pointer-events:none;z-index:2}
+.cb.live{box-shadow:0 0 0 4px #6FD9A8}
 .tile .st{position:absolute;left:8px;right:8px;top:8px;font-size:13px;font-weight:800;color:var(--soft);text-align:center}
 .tile .hear{position:absolute;inset:auto 8px 40px;height:36px;border-radius:12px;border:0;background:var(--yel);color:var(--ink);font-size:13px;font-weight:900}
 #share{position:relative;flex:1;min-height:0;border-radius:20px;background:#15162A;overflow:hidden}
@@ -115,6 +122,8 @@ body.sharing .tile .st{display:none}
   <h1 id="pName">&nbsp;</h1>
   <div class="prev novid mine" id="pPrev"><video id="pVid" autoplay playsinline muted></video><div class="face" id="pFace"></div></div>
   <div class="row"><button class="tg" id="pMic" aria-pressed="true"></button><button class="tg" id="pCam" aria-pressed="true"></button></div>
+  <div class="mc" id="pMc" hidden><span class="lvl"><i id="pLvl"></i></span><span id="pLvlT">Say something. The bar moves when the mic hears you.</span></div>
+  <select class="dev" id="pDev" hidden aria-label="Microphone"></select>
   <label for="nm">Your name</label>
   <input type="text" id="nm" maxlength="40" autocomplete="name" enterkeyhint="go" autocapitalize="words">
   <button class="btn primary" id="join" disabled>Join</button>
@@ -170,7 +179,18 @@ const hasA=()=>!!(S.local&&S.local.getAudioTracks().length);
 const hasV=()=>!!(S.local&&S.local.getVideoTracks().length);
 const media=()=>({mic:S.mic&&hasA(),cam:S.cam&&hasV(),camId:S.local?S.local.id:"",screenId:S.screen?S.screen.id:""});
 const send=m=>{if(S.ws&&S.ws.readyState===1)S.ws.send(JSON.stringify(m))};
-const line=t=>{$("#line").textContent=t||"";clearTimeout(line.t);if(t)line.t=setTimeout(()=>{$("#line").textContent=""},6000)};
+const line=t=>{$("#line").textContent=t||"";clearTimeout(line.t);if(t)line.t=setTimeout(()=>{$("#line").textContent=""},9000)};
+const tell=t=>{if(S.view==="pre")$("#pHint").textContent=t;else line(t)};  // a reason he can read, wherever he is
+/* why a camera or microphone did not start, in words he can act on */
+function whyNot(what,e){
+  const n=e&&e.name||"",sys=/system/i.test(e&&e.message||"");
+  const t=n==="NotAllowedError"||n==="SecurityError"?(sys?" is turned off for this browser in the device's privacy settings. Turn it on there, then reload."
+      :" is not allowed for this site yet. Open the icon left of the address, allow the "+what+", then reload.")
+    :n==="NotFoundError"||n==="DevicesNotFoundError"?" was not found on this device."
+    :n==="NotReadableError"||n==="TrackStartError"||n==="AbortError"?" could not be opened. Another app may be using it."
+    :" could not be started.";
+  return "The "+what+t+(n?" ("+n+")":"");
+}
 function show(v){S.view=v;for(const id of ["pre","call","end"])$("#"+id).hidden=id!==v;document.body.classList.toggle("in",v==="call")}
 
 /* ---------- made-up picture (tests and the demo) ---------- */
@@ -182,24 +202,65 @@ function fakeStream(label,c,wide){
 }
 
 /* ---------- my camera and microphone ---------- */
-async function getLocal(){
+const VID={width:{ideal:640},height:{ideal:360},frameRate:{ideal:24},facingMode:"user"};
+const micId=()=>{try{return localStorage.getItem("call-mic")||""}catch(e){return ""}};
+const AUD=()=>({echoCancellation:true,noiseSuppression:true,...(micId()?{deviceId:{exact:micId()}}:{})});
+async function grab(kind){  // one device at a time, so one that fails does not take the other down with it
+  const md=navigator.mediaDevices;
+  try{return (await md.getUserMedia(kind==="audio"?{audio:AUD()}:{video:VID})).getTracks()[0]}
+  catch(e){
+    if(kind==="audio"&&micId()&&/Overconstrained|NotFound/.test(e.name)){try{localStorage.removeItem("call-mic")}catch(e2){}return (await md.getUserMedia({audio:AUD()})).getTracks()[0]}  // the microphone he picked last time is gone
+    throw e;
+  }
+}
+function getLocal(){return S.getting||(S.getting=getLocal0().finally(()=>{S.getting=null}))}
+async function getLocal0(){
   if(FAKE){S.local=fakeStream(S.name||"You",colorOf("me"));return}
   const md=navigator.mediaDevices;
   if(!md||!md.getUserMedia){S.local=null;S.mic=S.cam=false;S.why="This browser can't use a camera or microphone here. You can still listen and chat.";return}
-  try{S.local=await md.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:24},facingMode:"user"}})}
+  S.why="";
+  try{S.local=await md.getUserMedia({audio:AUD(),video:VID})}
   catch(e){
-    try{S.local=await md.getUserMedia({audio:true});S.cam=false;S.why="No camera found or allowed. The others will hear you."}
-    catch(e2){S.local=null;S.mic=S.cam=false;S.why="The camera and microphone are not allowed yet. Allow them in the browser, or join to listen and chat."}
+    const st=new MediaStream(),why=[];
+    for(const [k,w] of [["audio","microphone"],["video","camera"]]){try{st.addTrack(await grab(k))}catch(e2){why.push(whyNot(w,e2))}}
+    S.local=st.getTracks().length?st:null;S.mic=hasA();S.cam=hasV();
+    S.why=why.join(" ")+(S.local?"":" You can still join to listen and chat.");
   }
+  meterOn();listMics();
 }
 async function addKind(kind){  // he joined without it and now turns it on
   try{
-    const s=FAKE?fakeStream(S.name||"You",colorOf("me")):await navigator.mediaDevices.getUserMedia(kind==="audio"?{audio:true}:{video:{width:{ideal:640},height:{ideal:360},facingMode:"user"}});
-    const tr=(kind==="audio"?s.getAudioTracks():s.getVideoTracks())[0];if(!tr)return false;
-    if(!S.local)S.local=new MediaStream();S.local.addTrack(tr);
+    const tr=FAKE?(kind==="audio"?null:fakeStream(S.name||"You",colorOf("me")).getVideoTracks()[0]):await grab(kind);if(!tr)return false;
+    if(!S.local)S.local=new MediaStream();S.local.addTrack(tr);S.fresh=true;
     for(const P of S.peers.values())if(P.pc)P.pc.addTrack(tr,S.local);
+    if(kind==="audio"){meterOn();listMics()}
+    S.why="";if(S.view==="pre")$("#pHint").textContent="Up to 5 people. Nothing is recorded by this page.";
     return true;
-  }catch(e){line(kind==="audio"?"The microphone is not allowed in this browser.":"The camera is not allowed in this browser.");return false}
+  }catch(e){tell(whyNot(kind==="audio"?"microphone":"camera",e));return false}
+}
+/* is the microphone hearing him? A level from his own track: the bar before joining, a green edge on his tile in the call */
+const AC=window.AudioContext||window.webkitAudioContext;
+function meterOn(){
+  try{if(S.src)S.src.disconnect()}catch(e){}S.src=S.an=null;
+  const tr=S.local&&S.local.getAudioTracks()[0];if(!tr||!AC)return;
+  try{if(!S.ac)S.ac=new AC();if(S.ac.state==="suspended")S.ac.resume().catch(()=>{});
+    S.src=S.ac.createMediaStreamSource(new MediaStream([tr]));S.an=S.ac.createAnalyser();S.an.fftSize=512;S.src.connect(S.an);S.buf=new Uint8Array(S.an.fftSize)}catch(e){S.an=null}
+}
+function myLevel(){if(!S.an||!S.mic)return 0;S.an.getByteTimeDomainData(S.buf);let m=0;for(const v of S.buf){const d=Math.abs(v-128);if(d>m)m=d}return m/128}
+function peerLevel(P){try{const r=P.pc.getReceivers().find(x=>x.track&&x.track.kind==="audio"),ss=r&&r.getSynchronizationSources()[0];return ss&&ss.audioLevel||0}catch(e){return 0}}
+async function listMics(){  // more than one microphone (a headset, a virtual one): let him pick before joining
+  const sel=$("#pDev");
+  try{
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput"&&d.deviceId&&d.deviceId!=="default"&&d.deviceId!=="communications"&&d.label);
+    const tr=S.local&&S.local.getAudioTracks()[0],cur=tr&&tr.getSettings().deviceId||"";
+    sel.textContent="";for(const d of ds){const o=document.createElement("option");o.value=d.deviceId;o.textContent="Mic: "+d.label;o.selected=d.deviceId===cur;sel.appendChild(o)}
+    sel.hidden=!(tr&&ds.length>1);
+  }catch(e){sel.hidden=true}
+}
+async function pickMic(id){
+  try{localStorage.setItem("call-mic",id)}catch(e){}
+  try{const nt=await grab("audio"),old=S.local.getAudioTracks();old.forEach(t=>{S.local.removeTrack(t);t.stop()});S.local.addTrack(nt);nt.enabled=S.mic;S.heard=false;meterOn();drawPre()}
+  catch(e){tell(whyNot("microphone",e))}
 }
 async function toggle(kind){
   const key=kind==="audio"?"mic":"cam",has=kind==="audio"?hasA():hasV();
@@ -230,7 +291,7 @@ function mkPeer(info){
   const pc=P.pc=new RTCPeerConnection({iceServers:S.ice});
   pc.onnegotiationneeded=async()=>{try{P.making=true;await pc.setLocalDescription();send({t:"sig",to:P.id,data:{description:pc.localDescription}})}catch(e){}finally{P.making=false}};
   pc.onicecandidate=e=>{if(e.candidate)send({t:"sig",to:P.id,data:{candidate:e.candidate}})};
-  pc.ontrack=e=>{const st=e.streams[0];if(!st)return;P.streams.set(st.id,st);st.onremovetrack=()=>{if(!st.getTracks().length)P.streams.delete(st.id);draw()};draw()};
+  pc.ontrack=e=>{const st=e.streams[0];if(!st)return;P.fresh=true;P.streams.set(st.id,st);st.onremovetrack=()=>{if(!st.getTracks().length)P.streams.delete(st.id);draw()};draw()};
   pc.onconnectionstatechange=()=>{if(pc.connectionState==="failed"){try{pc.restartIce()}catch(e){}}if(pc.connectionState==="connected")tune();draw()};
   let any=false;
   for(const st of [S.local,S.screen])if(st)for(const tr of st.getTracks()){pc.addTrack(tr,st);any=true}
@@ -261,11 +322,12 @@ function tune(){  // five people each send four pictures: keep each one small
 function tileFor(id){
   let t=S.tiles.get(id);if(t)return t;
   t=document.createElement("div");t.className="tile novid";t.dataset.id=id;
-  t.innerHTML=`<video autoplay playsinline></video><div class="face">${face(colorOf(id))}</div><div class="st"></div><div class="lab"><span class="nm"></span><span class="mut" hidden>${icon("mic-off")}</span></div>`;
+  t.innerHTML=`<video autoplay playsinline muted></video><div class="face">${face(colorOf(id))}</div><div class="st"></div><div class="lab"><span class="nm"></span><span class="mut" hidden>${icon("mic-off")}</span></div>`;
   S.tiles.set(id,t);return t;
 }
-function setVideo(v,st,muted){
-  if(v.srcObject!==st){v.srcObject=st||null;v.muted=!!muted;
+function setVideo(v,st,muted,again){
+  if(v.srcObject!==st||again){v.muted=!!muted;if(again)v.srcObject=null;v.srcObject=st||null;
+    if(st&&muted)v.play().catch(()=>{});
     if(st&&!muted)v.play().catch(()=>{const t=v.closest(".tile");if(!t||t.querySelector(".hear"))return;const b=document.createElement("button");b.className="hear";b.textContent="Tap to hear";b.onclick=()=>{v.play().catch(()=>{});b.remove()};t.appendChild(b)})}
 }
 const camOf=P=>P.streams.get(P.media.camId)||[...P.streams.values()].find(s=>s.id!==P.media.screenId)||null;
@@ -276,7 +338,7 @@ function draw(){
   ids.forEach((id,i)=>{
     const t=tileFor(id),me=id==="me",P=me?null:S.peers.get(id),v=t.querySelector("video");
     const st=me?S.local:camOf(P),m=me?media():P.media;
-    setVideo(v,st,me);
+    setVideo(v,st,me,me?S.fresh:P.fresh);if(P)P.fresh=false;
     t.classList.toggle("mine",me);
     const on=!!(m.cam&&st&&st.getVideoTracks().length);
     t.classList.toggle("vid",on);t.classList.toggle("novid",!on);
@@ -286,6 +348,7 @@ function draw(){
     t.querySelector(".st").textContent=me||cs==="connected"?"":cs==="failed"||cs==="disconnected"?"Can't connect yet. Trying again…":"Connecting…";
     if(grid.children[i]!==t)grid.insertBefore(t,grid.children[i]||null);
   });
+  S.fresh=false;
   const sharer=S.screen?{name:"You",st:S.screen,me:true}:[...S.peers.values()].map(P=>({name:P.name,st:P.media.screenId&&P.streams.get(P.media.screenId)})).find(x=>x.st);
   const sh=$("#share");sh.hidden=!sharer;document.body.classList.toggle("sharing",!!sharer);
   if(sharer){const v=sh.querySelector("video");if(v.srcObject!==sharer.st){v.srcObject=sharer.st;v.muted=true;v.play().catch(()=>{})}sh.querySelector(".nm").textContent=sharer.me?"You are sharing your screen":sharer.name+" is sharing";$("#pop").hidden=true}
@@ -300,7 +363,8 @@ function draw(){
 function btn(b,ic,on,word){b.innerHTML=icon(on?ic:ic+"-off");b.classList.toggle("off",!on);b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",(on?"Turn off the ":"Turn on the ")+word)}
 function drawPre(){
   const p=$("#pPrev"),on=S.cam&&hasV();p.classList.toggle("vid",on);p.classList.toggle("novid",!on);
-  if($("#pVid").srcObject!==S.local)$("#pVid").srcObject=S.local;
+  if($("#pVid").srcObject!==S.local||S.fresh){const v=$("#pVid");v.muted=true;v.srcObject=null;v.srcObject=S.local;if(S.local)v.play().catch(()=>{});S.fresh=false}
+  const mc=$("#pMc"),live=S.mic&&hasA();mc.hidden=!live;if(!live)$("#pDev").hidden=true;
   const tg=(b,ic,o,w)=>{b.innerHTML=icon(o?ic:ic+"-off")+"<span>"+w+(o?" on":" off")+"</span>";b.classList.toggle("off",!o);b.setAttribute("aria-pressed",o)};
   tg($("#pMic"),"mic",S.mic&&hasA(),"Mic");tg($("#pCam"),"cam",on,"Camera");
   if(S.why)$("#pHint").textContent=S.why;
@@ -368,7 +432,7 @@ async function join(){
   S.name=$("#nm").value.replace(/\s+/g," ").trim().slice(0,40);if(!S.name){$("#nm").focus();return}
   try{localStorage.setItem("call-name",S.name)}catch(e){}
   $("#join").disabled=true;S.left=false;S.tries=0;
-  if(!S.local&&!S.why)await getLocal();
+  if(S.getting)await S.getting;else if(!S.local&&!S.why)await getLocal();
   try{S.lock=await navigator.wakeLock.request("screen")}catch(e){}
   if(DEMO)return demo();
   connect();
@@ -411,6 +475,7 @@ $("#join").onclick=join;
 $("#nm").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("#join").disabled)join()});
 $("#pMic").onclick=async()=>{if(!hasA()){if(await addKind("audio"))S.mic=true}else{S.mic=!S.mic;S.local.getAudioTracks().forEach(t=>t.enabled=S.mic)}drawPre()};
 $("#pCam").onclick=async()=>{if(!hasV()){if(await addKind("video"))S.cam=true}else{S.cam=!S.cam;S.local.getVideoTracks().forEach(t=>t.enabled=S.cam)}drawPre()};
+$("#pDev").onchange=e=>pickMic(e.target.value);
 $("#bMic").onclick=()=>toggle("audio");
 $("#bCam").onclick=()=>toggle("video");
 $("#bShare").onclick=share;
@@ -427,6 +492,18 @@ setInterval(()=>{
   if(end>t&&t>=start-600000){$("#cTime").textContent=Math.ceil((end-t)/60000)+" min left";return}
   const s=Math.max(0,Math.floor((t-S.joinedAt)/1000));$("#cTime").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
 },1000);
+setInterval(()=>{
+  const lv=myLevel(),talk=lv>0.05;
+  if(S.view==="pre"){
+    if(talk)S.heard=true;
+    $("#pLvl").style.width=Math.min(100,Math.round(lv*260))+"%";
+    $("#pMc").classList.toggle("ok",!!S.heard);$("#pLvlT").textContent=S.heard?"The mic hears you.":"Say something. The bar moves when the mic hears you.";
+  }else if(S.view==="call"){
+    const me=S.tiles.get("me");if(me)me.classList.toggle("talk",talk);$("#bMic").classList.toggle("live",talk);
+    for(const P of S.peers.values()){const t=S.tiles.get(P.id);if(t&&P.pc)t.classList.toggle("talk",!!P.media.mic&&peerLevel(P)>0.02)}
+  }
+},120);
+for(const ev of ["pointerdown","keydown"])addEventListener(ev,()=>{if(S.ac&&S.ac.state==="suspended")S.ac.resume().catch(()=>{})},true);  // iPhone starts the meter only after a tap
 /* keypad phones and keyboards: arrows move, M microphone, V camera, C chat, Back closes the chat */
 document.addEventListener("keydown",ev=>{
   const typing=ev.target.matches&&ev.target.matches("input,textarea");
