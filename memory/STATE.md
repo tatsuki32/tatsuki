@@ -1,5 +1,5 @@
 # 今の状態（STATE）
-最終更新：2026-12-18（タブ・検索・勉強時間・ホームのまとめ）
+最終更新：2026-12-25（Calendar の作り直し：質問とデザイン3案）
 ## 進行中の作業
 - Desk は Mac 専用（データは非公開リポジトリに15分ごとに保管）。本線は main に一本化（2026-11-09）：`desk/page-cards`・プロジェクト・持ち物・Mac だけにあった変更を全部 main に入れ、Mac は main で `desk/pull.sh` が5分ごとに取り込む。 Desk のタブ（2026-11-21、main 入り。⌘T・⌘W は本人確認待ち。記録 `memory/episodic/sessions/2026-11-21-desk-tabs.md`）。
 - 作りたい機能リスト（全11件）：全部 main にマージ済み（tatsuki32/tatsuki#9）。使ってみて直す段階。③ は `/recap`。⑦ ペルソナは仮の設定。
@@ -29,6 +29,7 @@
 - タブ50枚と自動で閉じる・検索の候補とあいまい一致・Mac の勉強時間・ホームのまとめ8枚（2026-12-18）：main に。本物のデータで本人の確認待ち。記録 `memory/episodic/sessions/2026-12-18-tabs-search-summary.md`。
 - Desk の Claude を Max へ（`desk/claude_max.py`）・データを全部保管へ（2026-12-18）：main に。本人が `bash desk/claude_max_setup.sh` で鍵を入れるまで AI の機能は止まる。記録 `memory/episodic/sessions/2026-12-18-claude-max-backup.md`。
 - 楽天アフィリエイト（ROOM 含む）をお金の画面へ（`desk/rakuten_aff.py`、毎週月曜 6:00 に Chrome で読む、2026-12-20）：main に。12月分は手で入れた。初回の自動の読み取りと計測IDの登録は確認待ち。記録 `memory/episodic/sessions/2026-12-20-rakuten-affiliate.md`。
+- Calendar（ADHD カレンダー）の作り直し（2026-12-25）：未決の9つに本人が答え、デザイン3案の動く見本を作った。本人の選択待ち。次は要件定義。記録 `memory/episodic/sessions/2026-12-25-calendar-rebuild-pick.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。
