@@ -39,8 +39,8 @@ class ScreenNudge(unittest.TestCase):
         d = self.m.clean_settings({})
         self.assertEqual((d["graySecs"], d["critters"], d["critterSecs"], d["flockMax"], d["meow"]), (15, True, 10, 150, True))
         self.assertEqual(self.m.clean_settings({"flockMax": 999})["flockMax"], 150)
-        s = self.m.clean_settings({"graySecs": 2, "critterSecs": 30, "critters": False})
-        self.assertEqual((s["graySecs"], s["critters"], s["critterSecs"]), (15, False, 30))
+        s = self.m.clean_settings({"graySecs": 0, "critterSecs": 30, "critters": False, "escalate": False})
+        self.assertEqual((s["graySecs"], s["critters"], s["critterSecs"], s["escalate"]), (0, False, 30, False))
 
     def test_settings_are_checked(self):
         s = self.m.clean_settings({"steps": [10, 5, 15], "days": [0, 9], "from": -1, "escapeMin": 30, "on": "yes"})

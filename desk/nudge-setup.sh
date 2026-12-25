@@ -17,7 +17,7 @@ APP="$HOME/Applications/TatsukiNudge.app"
 BIN="$APP/Contents/MacOS/TatsukiNudge"
 DATA="$DESK/data/glance/nudge"
 UID_="$(id -u)"
-VERSION=9
+VERSION=10
 
 stop() {
   launchctl bootout "gui/$UID_/$LABEL" 2>/dev/null || true
