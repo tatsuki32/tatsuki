@@ -168,31 +168,92 @@ class Calls(Base):
 
 
 class Phone(Base):
-    def test_a_call_from_the_phone_is_answered_through_the_relay(self):
+    def test_a_call_thought_in_the_cloud_comes_home(self):
+        write_tasks([{"id": "a", "title": "Write the proposal", "status": "doing", "updatedAt": 1}])
         sent = []
-        replies = [{"started": [{"id": "cabcabcabcabc"}], "turns": {}},
-                   {"turns": {"cabcabcabcabc": [{"n": 1, "kind": "say", "text": "", "history": []}]}},
-                   {"turns": {"cabcabcabcabc": [{"n": 3, "kind": "hangup", "text": "", "history": [{"role": "user", "content": "x"}]}]}}]
+        item = {"oid": 7, "kind": "call", "id": "cabcabcabcabc", "origin": "phone", "text": "He called you himself", "task": "a",
+                "at": int(time.time() * 1000), "endedAt": int(time.time() * 1000), "summary": "Talked.", "minutes": "- 決めたこと：Ken に聞く",
+                "acts": {"add": ["Ask Ken for the numbers"], "done": ["a", "zz"], "claude": ["Look into invoice tools"]}}
+        replies = [{"ring": None, "outbox": [item], "meetRung": ["ev9"]}, {"ring": None, "outbox": [], "meetRung": []}]
 
         def fake(method, path, body=None):
             sent.append((path, body))
-            return replies.pop(0) if path == "/api/mac/poll" else {}
+            return replies.pop(0)
         old = secretary.relay
         secretary.relay = fake
         try:
-            ask = lambda system, msgs: {"say": "秘書です。", "add": [], "done": [], "drop": [], "tomorrow": [], "end": False, "summary": "Talked."}
-            for _ in range(3):
-                secretary.relay_poll(ask)
+            secretary.relay_poll()
+            secretary.relay_poll()
         finally:
             secretary.relay = old
-        reply = [b for p, b in sent if p.endswith("/reply")]
-        self.assertEqual(reply[0]["say"], "秘書です。")
-        self.assertEqual(secretary.get_call("cabcabcabcabc")["state"], "ended")
-        self.assertNotIn("cabcabcabcabc", secretary._phone_talks)
+        self.assertIn("snapshot", sent[0][1])
+        self.assertIn("rules", sent[0][1]["snapshot"])
+        self.assertEqual(sent[1][1]["ack"], 7)
+        c = secretary.get_call("cabcabcabcabc")
+        self.assertEqual((c["state"], c["minutes"]), ("ended", "- 決めたこと：Ken に聞く"))
+        tasks = {t["id"]: t for t in json.load(open(os.path.join(TMP, "tasks.json")))}
+        self.assertEqual(tasks["a"]["status"], "done")
+        self.assertTrue(any(t.get("title") == "Ask Ken for the numbers" for t in tasks.values()))
+        self.assertEqual([q["text"] for q in secretary.claude_queue()], ["Look into invoice tools"])
+        self.assertFalse(secretary.apply_outbox(item))  # not twice
+        self.assertIn("ev9", secretary.state()["meetRung"])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class Meetings(Base):
+    def write_cal(self, start, **kw):
+        os.makedirs(os.path.join(TMP, "docs", "calendar"), exist_ok=True)
+        ev = {"id": "ev1", "title": "Client sync", "start": datetime.datetime.fromtimestamp(start).astimezone().isoformat(),
+              "allDay": False, "meet": True, "mine": True, **kw}
+        with open(os.path.join(TMP, "docs", "calendar", "upcoming.json"), "w") as f:
+            json.dump({"events": [ev]}, f)
+
+    def test_three_minutes_before_once_and_not_a_day_call(self):
+        now = at(2026, 12, 23, 10)  # a Wednesday: rest days don't matter for meetings
+        self.write_cal(now + 180)
+        rang = []
+        ring = lambda r, now, meeting=False: rang.append((r, meeting)) or {"id": "x"}
+        secretary.meeting_tick(now, ring)
+        secretary.meeting_tick(now + 30, ring)
+        self.assertEqual(len(rang), 1)
+        self.assertEqual(rang[0][0]["kind"], "meeting")
+        self.assertTrue(rang[0][1])
+        self.assertIn("Client sync", rang[0][0]["text"])
+
+    def test_not_at_night_not_without_a_link(self):
+        rang = []
+        ring = lambda r, now, meeting=False: rang.append(r) or {"id": "x"}
+        night = at(2026, 12, 24, 22)
+        self.write_cal(night + 180)
+        secretary.meeting_tick(night, ring)
+        day = at(2026, 12, 24, 10)
+        self.write_cal(day + 180, meet=False)
+        secretary.meeting_tick(day, ring)
+        self.assertEqual(rang, [])
+
+    def test_ring_for_a_meeting_is_not_counted(self):
+        r = {"kind": "meeting", "taskId": "", "title": "X", "days": 0, "text": "Your meeting"}
+        secretary.ring(r, at(2026, 12, 24, 10), ring_window=lambda c: True, notify_mac=lambda *a: True, phone=lambda c: None, meeting=True)
+        self.assertEqual(secretary.state(at(2026, 12, 24, 10)).get("calls") or [], [])
+
+
+class ClaudeRequests(Base):
+    def test_minutes_and_requests_from_a_desk_call(self):
+        c = secretary.ring({"kind": "test", "taskId": "", "title": "", "days": 0, "text": "t"}, time.time(), test=True,
+                           ring_window=lambda c: True, notify_mac=lambda *a: True, phone=lambda c: None)
+        secretary.answer(c["id"], "accept")
+        out = {**secretary.EMPTY, "say": "頼んでおきます。", "claude": ["Summarize this week's invoices"]}
+        code, res = secretary.turn(c["id"], "Claude にやって", [], lambda s, m: out)
+        self.assertEqual(res["did"][0]["kind"], "claude")
+        self.assertEqual(secretary.claude_queue(), [])  # waits until the call ends
+        end = {**secretary.EMPTY, "say": "失礼します。", "end": True, "summary": "ok", "minutes": "- 請求書のまとめを Claude に頼んだ"}
+        secretary.turn(c["id"], "切るね", [], lambda s, m: end)
+        self.assertEqual(secretary.get_call(c["id"])["minutes"], "- 請求書のまとめを Claude に頼んだ")
+        started = []
+        self.assertIsNone(secretary.claude_tick(at(2026, 12, 24, 23), lambda t: started.append(t) or True, lambda: True))  # night
+        self.assertIsNone(secretary.claude_tick(at(2026, 12, 24, 10), lambda t: started.append(t) or True, lambda: False))  # offline
+        self.assertTrue(secretary.claude_tick(at(2026, 12, 24, 10), lambda t: started.append(t) or True, lambda: True))
+        self.assertEqual(started, ["Summarize this week's invoices"])
+        self.assertEqual(secretary.claude_queue()[0]["state"], "started")
 
 
 class FocusSession(unittest.TestCase):
@@ -219,3 +280,7 @@ class FocusSession(unittest.TestCase):
 
     def test_no_focusblock(self):
         self.assertFalse(secretary.focus_session("http://127.0.0.1:9/api/state"))
+
+
+if __name__ == "__main__":
+    unittest.main()
