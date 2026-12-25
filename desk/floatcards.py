@@ -48,7 +48,16 @@ DEFAULTS = {"on": True, "every": 2, "count": 3, "groups": 4, "seconds": 60, "lan
 EVERY = (1, 2, 3, 5, 10, 15, 30, 60, 120)  # minutes between rounds
 SECONDS = (8, 10, 15, 20, 30, 45, 60, 90)
 GROUPS = (1, 2, 3, 4, 5, 6, 7, 8)  # popups in one round  # how long a round stays on screen
-STEPS = (10 * 60, 3600, 4 * 3600, 86400, 3 * 86400, 7 * 86400)  # OK: when the word comes back, in seconds
+STEPS = (10 * 60, 3600, 4 * 3600, 86400, 3 * 86400, 7 * 86400, 21 * 86400, 60 * 86400)  # when the word comes back, in seconds
+# How well he knows a word, from his own answer (the 4 buttons):
+#   know   = I know it, 100%           -> never again
+#   mostly = I know it, but not surely -> starts at 3 days
+#   seen   = seen it, forgot the meaning -> starts at 4 hours
+#   new    = never met it              -> starts at 10 minutes (spaced repetition from the bottom)
+# A word that comes back is graded again: "mostly" climbs one step, "seen" drops back to 4 hours at most, "new" starts over.
+GRADES = ("new", "seen", "mostly", "know")
+LEARNED = ("known", "done")  # Know it, or climbed every step: learned, never floats again
+GRADE_BASE = {"new": 0, "seen": 2, "mostly": 4}
 COOLDOWN = 2 * 3600  # a word shown and left alone waits this long
 SLACK = 5  # a surface that asks a few seconds early still gets the round
 UNTIL = 4 * 60 + 30  # the night ends at 4:30 (the same as bedtime.py)
@@ -195,7 +204,7 @@ def pick(cards, words, n=3, langs=None, now=None, rnd=None, lang_at=None):
     back, due, rest = [], [], []
     for c in candidates(cards, langs):
         w = words.get(c["id"]) or {}
-        if w.get("state") == "known":
+        if w.get("state") in LEARNED:  # learned words drop out for good
             continue
         if w.get("state") == "learning" and (w.get("due") or 0) <= now:
             back.append((w.get("due") or 0, c))
@@ -277,21 +286,30 @@ POS = ("noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunc
 
 def wants_fill(card, fill):
     """Every word needs a fill entry with a definition (it also brings IPA, Japanese and the part of speech)."""
-    return not (fill.get(card["id"]) or {}).get("def")
+    f = fill.get(card["id"]) or {}
+    return not f.get("def") or "other" not in f
 
 
 FILL_BATCH = 50
 FILL_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"], "properties": {"items": {
     "type": "array", "items": {"type": "object", "additionalProperties": False,
-                               "required": ["id", "ipa", "ja", "def", "pos"],
+                               "required": ["id", "ipa", "ja", "def", "pos", "other"],
                                "properties": {"id": {"type": "string"}, "ipa": {"type": "string"}, "ja": {"type": "string"},
-                                              "def": {"type": "string"}, "pos": {"type": "string", "enum": list(POS)}}}}}}
+                                              "def": {"type": "string"}, "pos": {"type": "string", "enum": list(POS)},
+                                              "other": {"type": "object", "additionalProperties": False,
+                                                        "required": ["pos", "def", "ja"],
+                                                        "properties": {"pos": {"type": "string", "enum": list(POS) + [""]},
+                                                                       "def": {"type": "string"}, "ja": {"type": "string"}}}}}}}}
 FILL_SYSTEM = ("You help a Japanese learner of languages. For each word give its IPA (broad, with the stress mark ˈ, "
                "no slashes; the usual pronunciation of that language, American for English) and a short natural Japanese "
                "meaning (a few words, like a dictionary), its part of speech, and a short definition IN ENGLISH the way a "
                "learner's English-English dictionary explains it (one sentence, simple words, no translation, never "
                "repeating the word itself; for a phrase or greeting, say when it is used). Keep the id. If the word "
-               "already has a Japanese meaning, repeat it.")
+               "already has a Japanese meaning, repeat it. In `other`, give ONE other common meaning only when it is "
+               "clearly different from the first (another part of speech with another sense, or an unrelated sense, like "
+               "English 'company': a business / being with someone) - with its part of speech, a one-sentence English "
+               "definition and a short Japanese meaning. Not a synonym, not a small nuance. When there is none, leave "
+               "all three fields empty.")
 
 
 def ask_fill(items, opener=None, timeout=90):
@@ -321,8 +339,19 @@ def ask_fill(items, opener=None, timeout=90):
     return {str(g.get("id")): {"ipa": " ".join(str(g.get("ipa") or "").strip("/[] ").split())[:120],
                                "ja": " ".join(str(g.get("ja") or "").split())[:120],
                                "def": " ".join(str(g.get("def") or "").split())[:240],
-                               "pos": g.get("pos") if g.get("pos") in POS else ""}
+                               "pos": g.get("pos") if g.get("pos") in POS else "",
+                               "other": _other(g.get("other"))}
             for g in got if isinstance(g, dict) and g.get("id") in wanted}
+
+
+def _other(o):
+    """The second meaning from Claude, cleaned; {} when there is none."""
+    if not isinstance(o, dict):
+        return {}
+    d, ja = " ".join(str(o.get("def") or "").split())[:240], " ".join(str(o.get("ja") or "").split())[:120]
+    if not d or not ja:
+        return {}
+    return {"pos": o.get("pos") if o.get("pos") in POS else "", "def": d, "ja": ja}
 
 
 def fill_pass(cards, ask=None, limit=FILL_BATCH):
@@ -344,6 +373,7 @@ def fill_pass(cards, ask=None, limit=FILL_BATCH):
             if g:
                 old = fill.get(c["id"]) or {}
                 fill[c["id"]] = {k: g.get(k) or old.get(k) or "" for k in ("ipa", "ja", "def", "pos")}
+                fill[c["id"]]["other"] = g.get("other") or {}
         _write("fill.json", fill)
     return len(got)
 
@@ -377,7 +407,37 @@ def public(card, w=None, fill=None):
     return {"id": card["id"], "term": " ".join(str(card.get("term") or "").split()), "lang": card.get("lang") or "",
             "ipa": ipa.strip("/ "), "meaning": ja or en, "meaningEn": en if ja else "",
             "def": f.get("def") or en or "", "tip": tip[:200], "pos": str(card.get("pos") or "").strip().lower()[:20] or f.get("pos") or "",
+            "other": f.get("other") or {}, "voice": card.get("lang") in VOICE,
             "learning": w.get("state") == "learning", "step": w.get("step", -1)}
+
+
+# ---------- the voice (English is American, and Russian) ----------
+
+VOICE = {"en": "en_US", "ru": "ru_"}
+
+
+def speak(text, lang):
+    """GET /api/floatcards/speak?lang=en|ru&text=… -> (200, m4a) from the Mac's best voice (en: an American one).
+    Made once per word and kept in voice/."""
+    text = " ".join(str(text or "").split())[:80]
+    if lang not in VOICE or not text:
+        return 400, {"error": "bad request"}
+    import hashlib
+    path = _path(os.path.join("voice", hashlib.sha1(f"{lang}:{text}".encode()).hexdigest()[:20] + ".m4a"))
+    if os.path.exists(path):
+        with open(path, "rb") as f:
+            return 200, f.read()
+    import reader
+    vs = [v for v in reader.voices() if v["lang"].startswith(VOICE[lang]) and not reader.NOVELTY.match(v["name"])]
+    vs.sort(key=lambda v: reader.voice_rank(v["name"]))
+    code, body = reader.speak({"text": text, "lang": lang, "rate": 0.9, "voice": vs[0]["name"] if vs else ""})
+    if code == 200 and len(body) < 2000:  # an empty sound (no voice could speak): never keep it
+        return 500, {"error": "no sound"}
+    if code == 200:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(body)
+    return code, body
 
 
 # ---------- the round ----------
@@ -491,7 +551,7 @@ def tally(now=None):
                     seen_month.add(e.get("card"))
                     if d == day:
                         seen_day.add(e.get("card"))
-                elif e.get("act") == "ok" and d == day:
+                elif e.get("act") in ("ok", "new", "seen", "mostly") and d == day:
                     ok_day.add(e.get("card"))
     except OSError:
         pass
@@ -502,9 +562,13 @@ PRAISE = ("Nice work.", "Keep it rolling.", "Your brain is soaking it up.", "Sma
           "That's how languages stick.", "Good stuff.")
 
 
+def learned_count():
+    return sum(1 for w in _read("words.json", {}).values() if w.get("state") in LEARNED)
+
+
 def cheer(now=None):
     t = tally(now)
-    return {**t, "text": random.choice(PRAISE)}
+    return {**t, "learned": learned_count(), "text": random.choice(PRAISE)}
 
 
 def quiet_reason(now):
@@ -515,22 +579,39 @@ def quiet_reason(now):
     return ""
 
 
+def next_step(w, what):
+    """The step a word goes to after an answer (None = never again / back to the usual order is decided by the caller)."""
+    prev = w.get("step", -1) if w.get("state") == "learning" else None
+    if what == "ok":  # the old OK (the phone still sends it): one step up
+        return 0 if prev is None else prev + 1
+    base = GRADE_BASE[what]
+    if prev is None:
+        return base
+    if what == "new":
+        return 0
+    if what == "seen":
+        return min(prev + 1, base)
+    return max(prev + 1, base)  # mostly
+
+
 def act(card_id, what, surface="", now=None):
-    """POST /api/floatcards/<id>/ok|known|skip."""
+    """POST /api/floatcards/<id>/new|seen|mostly|know (and the old ok|known|skip)."""
     now = now or now_ms()
-    if what not in ("ok", "known", "skip") or not card_id or len(card_id) > 80:
+    what = "known" if what == "know" else what
+    if what not in ("ok", "known", "skip", "new", "seen", "mostly") or not card_id or len(card_id) > 80:
         return 400, {"error": "bad request"}
     with _lock:
         words = _read("words.json", {})
         w = words.setdefault(card_id, {})
-        if what == "ok":
-            step = (w.get("step", -1) + 1) if w.get("state") == "learning" else 0
+        if what in ("ok", "new", "seen", "mostly"):
+            step = next_step(w, what)
             if step >= len(STEPS):
-                w.update({"state": "done", "step": step, "due": 0})
+                w.update({"state": "done", "step": step, "due": 0, "learnedAt": now})
             else:
                 w.update({"state": "learning", "step": step, "due": now + STEPS[step] * 1000})
+            w["grade"] = what if what != "ok" else "new"
         elif what == "known":
-            w.update({"state": "known", "due": 0})
+            w.update({"state": "known", "due": 0, "grade": "know", "learnedAt": now})
         w["at"] = now
         _write("words.json", words)
         _log(card_id, what, surface if surface in SURFACES else "", now)
@@ -548,8 +629,9 @@ def today(now=None):
                     e = json.loads(line)
                 except ValueError:
                     continue
-                if datetime.fromtimestamp(e.get("at", 0) / 1000).strftime("%Y-%m-%d") == day and e.get("act") in out:
-                    out[e["act"]] += 1
+                a = "ok" if e.get("act") in ("new", "seen", "mostly") else e.get("act")
+                if datetime.fromtimestamp(e.get("at", 0) / 1000).strftime("%Y-%m-%d") == day and a in out:
+                    out[a] += 1
     except OSError:
         pass
     return out
@@ -566,7 +648,7 @@ def view(cards, now=None):
     st = _read("state.json", {})
     return {"settings": settings(), "today": today(now), "langs": langs, "words": len(pool),
             "learning": sum(1 for w in words.values() if w.get("state") == "learning"),
-            "known": sum(1 for w in words.values() if w.get("state") == "known"),
+            "known": sum(1 for w in words.values() if w.get("state") in LEARNED),
             "lastAt": st.get("lastAt") or 0, "surface": st.get("surface") or "", "quiet": quiet_reason(now)}
 
 

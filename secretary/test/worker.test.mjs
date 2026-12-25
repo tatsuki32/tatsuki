@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { api, vapidHeader, cron, isNight, nextAlarm, cleanDay, cleanAct, calPush, cleanWords, interpTurn, keepWords } from "../src/worker.js";
-import { Room, ROOM_ID, MAX_PEERS, roomId, cleanNote, cleanMedia } from "../src/room.js";
+import { Room, ROOM_ID, MAX_PEERS, roomId, cleanNote, cleanMedia, roomUntil } from "../src/room.js";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -249,8 +249,8 @@ test("the app reads the words, and what he pressed waits for the Mac once", asyn
 });
 
 /* ---------- call rooms ---------- */
-function fakeRoom() {  // what the Durable Object runtime gives a Room: sockets that remember an attachment, and a small store
-  const socks = [], store = new Map();
+function fakeRoom(open = true) {  // what the Durable Object runtime gives a Room: sockets that remember an attachment, and a small store
+  const socks = [], store = new Map(open ? [["meta", { id: "rtesttesttesttest", name: "Test", start: 0, end: 0, at: Date.now() }]] : []);
   const ctx = { getWebSockets: () => socks.filter(s => !s.closed), acceptWebSocket: s => socks.push(s),
     storage: { get: async k => store.get(k), put: async (k, v) => { store.set(k, v); }, deleteAll: async () => store.clear() } };
   const room = new Room(ctx, {});
@@ -327,31 +327,74 @@ test("a summary from the Mac reaches the people in the room and the ones who joi
   assert.deepEqual((await (await room.fetch(new Request("https://room/state"))).json()).peers.map(p => p.name), ["A", "B"]);
 });
 
-test("a call link: made once for a block, open to anyone who has it, gone when removed or long after the block", async () => {
-  const e = env(), seen = [];
-  e.ROOM = { idFromName: n => n, get: id => ({ fetch: async (u, init) => { const r = new Request(u, init); seen.push([id, new URL(r.url).pathname, r.headers.get("x-owner")]); return new Response(JSON.stringify({ ok: true, peers: [] }), { headers: { "content-type": "application/json" } }); } }) };
+function fakeRooms() {  // what env.ROOM is: one Room per name, made when first asked for
+  const all = new Map();
+  const of = id => { if (!all.has(id)) all.set(id, fakeRoom(false)); return all.get(id); };
+  return { idFromName: n => n, get: id => ({ fetch: (u, init) => of(id).room.fetch(new Request(u, init)) }), of };
+}
+
+test("a call link: made once for a block, open to anyone who has it, gone when removed; none of it reads the database", async () => {
+  const e = env();
+  e.ROOM = fakeRooms();
+  e.DB = { prepare() { throw new Error("rooms must not touch D1"); } };
   const t = Date.now(), blk = { name: "Planning with Sample Co", ref: "ev1", start: t + 3600000, end: t + 5400000 };
   assert.equal((await call(e, "POST", "/api/rooms", blk, "wrong")).status, 403);
   const made = (await call(e, "POST", "/api/rooms", blk)).body.room;
   assert.match(made.id, ROOM_ID);
   assert.equal((await call(e, "POST", "/api/rooms", { ...blk, name: "Other name" })).body.room.id, made.id);
   assert.equal((await call(e, "POST", "/api/rooms", { name: "Old", ref: "ev0", start: t - 2 * 86400000, end: t - 86400000 })).status, 400);
+  assert.deepEqual((await call(e, "GET", "/api/rooms")).body.rooms.map(r => r.name), ["Planning with Sample Co"]);
   const pub = await call(e, "GET", "/api/room/" + made.id, null, "");  // no key
   assert.equal(pub.status, 200);
   assert.deepEqual([pub.body.name, pub.body.max, Object.keys(pub.body).sort().join()], ["Planning with Sample Co", 5, "end,ice,max,name,start"]);
-  assert.equal((await call(e, "GET", "/api/room/rzzzzzzzzzzzzzzzz", null, "")).status, 404);
+  assert.equal((await call(e, "GET", "/api/room/rzzzzzzzzzzzzzzzz", null, "")).status, 404);  // a well-shaped id nobody made
+  assert.equal((await call(e, "GET", "/api/room/index", null, "")).status, 404);
   assert.equal((await call(e, "GET", "/api/room/" + made.id + "/ws", null, "")).status, 426);  // not a websocket
-  const ws = (q, h = {}) => api(new Request("https://x/api/room/" + made.id + "/ws" + q, { headers: { Upgrade: "websocket", ...h } }), e, "/api/room/" + made.id + "/ws");
-  await ws("", { "x-owner": "1" });  // a guest cannot claim to be the host
+  assert.equal((await call(e, "GET", "/api/room/rzzzzzzzzzzzzzzzz/ws", null, "")).status, 426);
+  const room = e.ROOM.of(made.id).room;
+  assert.equal(await e.ROOM.of("rzzzzzzzzzzzzzzzz").room.admit(""), null);  // nobody gets into a room that was never made
+  assert.deepEqual(await room.admit(""), { owner: false });
+  assert.deepEqual(await room.admit("0".repeat(32)), { owner: false });  // a guessed ticket
   const tk = (await call(e, "POST", `/api/rooms/${made.id}/ticket`, {})).body.ticket;
-  await ws("?t=" + tk);
-  await ws("?t=" + tk);  // a ticket works once
-  assert.deepEqual(seen.map(s => s[2]), [null, "1", null]);
+  assert.match(tk, /^[0-9a-f]{32}$/);
+  assert.deepEqual(await room.admit(tk), { owner: true });
+  assert.deepEqual(await room.admit(tk), { owner: false });  // a ticket works once
+  const old = (await call(e, "POST", `/api/rooms/${made.id}/ticket`, {})).body.ticket;
+  assert.deepEqual(await room.admit(old, Date.now() + 130000), { owner: false });  // and only for two minutes
   assert.equal((await call(e, "POST", `/api/rooms/${made.id}/note`, { kind: "summary", from: 0, to: 5, text: "They said hello." })).status, 200);
   assert.equal((await call(e, "POST", `/api/rooms/${made.id}/note`, { kind: "doc", url: "http://bad" })).status, 400);
+  assert.equal((await call(e, "POST", "/api/rooms/rzzzzzzzzzzzzzzzz/note", { kind: "summary", from: 0, to: 5, text: "x" })).status, 404);
+  assert.equal((await call(e, "GET", `/api/rooms/${made.id}`)).body.notes, 1);
+  assert.equal(await room.meta(roomUntil(made) + 1), null);  // 12 hours after the block it is over by itself
+  assert.equal((await call(e, "POST", `/api/rooms/${made.id}/remove`, {})).status, 200);
+  assert.equal((await call(e, "GET", "/api/room/" + made.id, null, "")).status, 404);
+  assert.equal(await room.admit(""), null);
+  assert.deepEqual((await call(e, "GET", "/api/rooms")).body.rooms, []);
+});
+
+test("removing a call link closes the room first; if that fails the link stays in the list so he can try again", async () => {
+  const e = env();
+  e.ROOM = fakeRooms();
+  const t = Date.now(), made = (await call(e, "POST", "/api/rooms", { name: "Review", ref: "ev2", start: t, end: t + 1800000 })).body.room;
+  const real = e.ROOM.get;
+  e.ROOM.get = id => (id === made.id ? { fetch: async (u, init) => { if (String(u).endsWith("/end")) throw new Error("room unreachable"); return real(id).fetch(u, init); } } : real(id));
+  const r = await call(e, "POST", `/api/rooms/${made.id}/remove`, {});
+  assert.equal(r.status, 502);
+  assert.deepEqual((await call(e, "GET", "/api/rooms")).body.rooms.map(x => x.id), [made.id]);  // still listed: nothing is open that he cannot see
+  e.ROOM.get = real;
   assert.equal((await call(e, "POST", `/api/rooms/${made.id}/remove`, {})).status, 200);
   assert.equal((await call(e, "GET", "/api/room/" + made.id, null, "")).status, 404);
   assert.deepEqual((await call(e, "GET", "/api/rooms")).body.rooms, []);
+});
+
+test("a room past its time still closes its sockets when it is removed", async () => {
+  const { room, sock, say, store } = fakeRoom();
+  const a = sock();
+  await say(a, { t: "hello", name: "A" });
+  store.set("meta", { id: "rtesttesttesttest", name: "Old", start: 1, end: 2, at: 1 });  // ended long ago
+  assert.equal((await room.fetch(new Request("https://room/meta"))).status, 404);
+  assert.equal((await room.fetch(new Request("https://room/end", { method: "POST" }))).status, 200);
+  assert.deepEqual([a.out.at(-1).t, a.closed, store.size], ["closed", true, 0]);
 });
 
 /* ---------- the interpreter ---------- */

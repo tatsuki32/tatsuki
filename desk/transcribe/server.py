@@ -1721,8 +1721,8 @@ class Handler(BaseHTTPRequestHandler):
         data = self.body() if method == 'POST' else None
         req = urllib.request.Request(url, data=data, method=method, headers={'Content-Type': 'application/json'} if data is not None else {})
         try:
-            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5) as r:
-                return self.send_body(r.status, r.read())
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=20) as r:
+                return self.send_body(r.status, r.read(), r.headers.get('Content-Type') or 'application/json; charset=utf-8')
         except urllib.error.HTTPError as e:
             return self.send_body(e.code, e.read())
         except OSError:

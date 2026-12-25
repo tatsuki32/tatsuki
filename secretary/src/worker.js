@@ -23,13 +23,13 @@
    5 people at most. Owner: GET /api/rooms, POST /api/rooms {name, ref, start, end}, POST /api/rooms/:id/ticket (he joins as the host),
    POST /api/rooms/:id/remove, GET /api/rooms/:id (who is in), POST /api/rooms/:id/note {kind: summary|doc, ...} (from the Mac).
    Without the key: GET /api/room/:id -> {name, max, ice} and the WebSocket /api/room/:id/ws. A link stops 12 hours after the
-   block ends (7 days after it was made when it has no end).
+   block ends (7 days after it was made when it has no end). Rooms never touch D1: they live in the Durable Objects' own storage.
    Interpreter (public/interp.html): two people, two languages, one phone. POST /api/interp/turn {text, alts, typed, from, to, hint, history}
    -> {fixed, tr}: what was heard, put right (fillers out, mis-heard words and proper nouns fixed), and its translation, in one
    Claude call. Nothing of a turn is kept here. POST /api/interp/words {a, b, lines} -> {words} (up to 12 to learn, from the other
    language's side). POST /api/interp/save {id, a, b, lines, words} waits in the outbox for the Mac (the talk and the words he
    picked). It works at night too: only calls are held back then. The same monthly budget as the calls. */
-import { Room, ROOM_ID, MAX_PEERS, roomId, cleanNote } from "./room.js";
+import { Room, ROOM_ID } from "./room.js";
 export { Room };
 const ID = /^c[0-9a-f]{12}$/;
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -427,26 +427,21 @@ async function arm(env, snap) {
   catch (e) { /* the Mac rings while it is awake anyway */ }
 }
 
-/* ---------- call rooms ---------- */
-const ROOMS_MAX = 100;
+/* ---------- call rooms (all of it in Durable Objects: src/room.js) ---------- */
 const ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
-export const roomUntil = r => (r.end ? r.end + 12 * 3600000 : r.at + 7 * 86400000);
-const openRooms = async (env, t = now()) => ((await kvGet(env, "rooms", [])) || []).filter(r => roomUntil(r) > t);
 const roomStub = (env, id) => env.ROOM.get(env.ROOM.idFromName(id));
+const lobby = (env, op, b) => roomStub(env, "index").fetch("https://room/index/" + op, b ? { method: "POST", body: JSON.stringify(b) } : undefined);
+const again = async r => json(await r.json().catch(() => ({})), r.status);  // a Durable Object's answer, with this API's headers
 
 async function roomPublic(req, env, id, ws) {
-  const room = ROOM_ID.test(id) ? (await openRooms(env)).find(r => r.id === id) : null;
-  if (!room) return json({ error: "This call link is not open any more." }, 404);
-  if (!ws) return json({ name: room.name, max: MAX_PEERS, start: room.start || 0, end: room.end || 0, ice: ICE });
-  if (req.headers.get("Upgrade") !== "websocket" || !env.ROOM) return json({ error: "expected a websocket" }, 426);
-  const h = new Headers(req.headers), tk = new URL(req.url).searchParams.get("t") || "";
-  h.delete("x-owner");
-  if (/^[0-9a-f]{32}$/.test(tk)) {  // the host's ticket: made with the key a moment ago, good once
-    const k = `ticket:${id}:${tk}`, at = +(await kvGet(env, k, 0)) || 0;
-    if (at) await env.DB.prepare("DELETE FROM kv WHERE k=?").bind(k).run();
-    if (now() - at < 120000) h.set("x-owner", "1");
+  if (!env.ROOM || !ROOM_ID.test(id)) return json({ error: "This call link is not open any more." }, 404);
+  if (ws) {
+    if (req.headers.get("Upgrade") !== "websocket") return json({ error: "expected a websocket" }, 426);
+    const tk = new URL(req.url).searchParams.get("t") || "";
+    return roomStub(env, id).fetch(new Request("https://room/ws" + (/^[0-9a-f]{32}$/.test(tk) ? "?t=" + tk : ""), { headers: req.headers }));
   }
-  return roomStub(env, id).fetch(new Request("https://room/ws", { headers: h }));
+  const r = await roomStub(env, id).fetch("https://room/meta");
+  return r.ok ? json({ ...(await r.json()), ice: ICE }) : again(r);
 }
 
 /* ---------- the API ---------- */
@@ -479,36 +474,27 @@ export async function api(req, env, path, wait = p => p) {
     const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
     return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE }, alerts: await alertMode(env) });
   }
-  if (path === "/api/rooms" && m === "GET") return json({ rooms: await openRooms(env), max: MAX_PEERS });
-  if (path === "/api/rooms" && m === "POST") {  // one link for one block: asking again gives the same one
-    const t = now(), list = await openRooms(env, t);
-    const name = one(b.name).slice(0, 80) || "Call", ref = clip(b.ref, 80), start = Math.round(+b.start) || 0, end = Math.round(+b.end) || 0;
-    if (end && (end <= start || end < t - 12 * 3600000)) return json({ error: "That block is over." }, 400);
-    let room = ref ? list.find(r => r.ref === ref && r.start === start) : null;
-    if (!room) {
-      if (list.length >= ROOMS_MAX) return json({ error: "Too many call links. Remove one first." }, 409);
-      room = { id: roomId(), name, ref, start, end, at: t };
-      await kvPut(env, "rooms", [...list, room]);
+  if (path.startsWith("/api/rooms")) {
+    if (!env.ROOM) return json({ error: "Call rooms are not set up." }, 503);
+    if (path === "/api/rooms" && m === "GET") return again(await lobby(env, "list"));
+    if (path === "/api/rooms" && m === "POST") {
+      const r = await lobby(env, "make", b), d = await r.json();
+      if (r.ok) await roomStub(env, d.room.id).fetch("https://room/init", { method: "POST", body: JSON.stringify(d.room) });
+      return json(d, r.status);
     }
-    return json({ room });
-  }
-  if ((p = path.match(/^\/api\/rooms\/([a-z0-9]{1,40})(?:\/(ticket|remove|note))?$/))) {
-    const list = await openRooms(env), room = list.find(r => r.id === p[1]);
-    if (!room) return json({ error: "no such call link" }, 404);
-    if (!p[2] && m === "GET") return env.ROOM ? roomStub(env, room.id).fetch("https://room/state") : json({ peers: [] });
-    if (p[2] === "ticket" && m === "POST") {
-      const tk = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
-      await kvPut(env, `ticket:${room.id}:${tk}`, now());
-      return json({ ticket: tk });
-    }
-    if (p[2] === "remove" && m === "POST") {
-      await kvPut(env, "rooms", list.filter(r => r.id !== room.id));
-      if (env.ROOM) wait(roomStub(env, room.id).fetch("https://room/end", { method: "POST" }).catch(() => {}));
-      return json({ ok: true });
-    }
-    if (p[2] === "note" && m === "POST") {
-      if (!cleanNote(b)) return json({ error: "bad note" }, 400);
-      return env.ROOM ? roomStub(env, room.id).fetch("https://room/note", { method: "POST", body: JSON.stringify(b) }) : json({ ok: true, peers: 0 });
+    if ((p = path.match(/^\/api\/rooms\/(r[a-z0-9]{16})(?:\/(ticket|remove|note))?$/))) {
+      const stub = roomStub(env, p[1]);
+      if (!p[2] && m === "GET") return again(await stub.fetch("https://room/state"));
+      if (p[2] === "ticket" && m === "POST") return again(await stub.fetch("https://room/ticket", { method: "POST" }));
+      if (p[2] === "remove" && m === "POST") {
+        // close the room first, and only then forget it: if closing fails the link stays in his list, where he can try again
+        let closed = false;
+        try { closed = (await stub.fetch("https://room/end", { method: "POST" })).ok; } catch (e) { /* stays false */ }
+        if (!closed) return json({ error: "The call link could not be closed. It is still open: try again." }, 502);
+        await lobby(env, "remove", { id: p[1] });
+        return json({ ok: true });
+      }
+      if (p[2] === "note" && m === "POST") return again(await stub.fetch("https://room/note", { method: "POST", body: JSON.stringify(b) }));
     }
     return json({ error: "not found" }, 404);
   }
@@ -623,7 +609,7 @@ export async function api(req, env, path, wait = p => p) {
     if (+b.ack > 0) await env.DB.prepare("DELETE FROM outbox WHERE id<=?").bind(+b.ack).run();
     if (Math.random() < 0.02) {  // now and then: forget old words
       await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000),
-        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'meet:%' OR k LIKE 'morning:%' OR k LIKE 'calpush:%' OR k LIKE 'ticket:%') AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
+        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'meet:%' OR k LIKE 'morning:%' OR k LIKE 'calpush:%') AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
     }
     const ring = await env.DB.prepare("SELECT id, answer FROM calls WHERE origin='mac' AND answer<>'' AND delivered=0 ORDER BY at DESC LIMIT 1").first();
     if (ring) await env.DB.prepare("UPDATE calls SET delivered=1 WHERE id=?").bind(ring.id).run();

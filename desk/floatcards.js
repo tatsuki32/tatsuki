@@ -2,8 +2,10 @@
    A round is `groups` popups (4) of `per` words (3): they pop up one after another ("pon pon pon") at random spots
    that do not overlap, and fade. Recall first: each word shows with its language, part of speech and IPA; the
    meaning stays hidden until he taps (never by itself). Tap 1: a short English definition (an English-English
-   dictionary). Tap 2: the Japanese meaning. Later taps switch between the two. Then OK (learn it: it comes back)
-   / Got it (never again), word by word. A popup goes once its words are all answered, or when its time is up.
+   dictionary). Tap 2: the Japanese meaning. Later taps switch between the two. A clearly different second meaning
+   (English "company": a business / being with someone) shows under it. Then he says how well he knew it, word by
+   word: Know it (never again) / Not sure (back in 3 days) / Forgot it (4 hours) / New to me (10 minutes, then
+   spaced repetition). English and Russian words have a speaker button (English in an American voice). A popup goes once its words are all answered, or when its time is up.
    Every 3rd round the server adds `cheer`: after the words fade, a short note of praise (today / this month).
    One file for every surface: the Desk page, the Transcribe page and the Site Timer extension (a copy).
 
@@ -16,6 +18,8 @@
      always: true                                    // optional; ask even without page focus (the Mac app's overlay)
      onRects(rects)                                  // optional; where the popups are now, [{x,y,w,h}] (the Mac app
                                                      // lets clicks through everywhere else)
+     speak: "server" | "browser"                     // optional; the Mac's voice from /api/floatcards/speak (default
+                                                     // on the Desk's own pages) or the browser's (default with request)
    })
 
    Only a page that is in front and visible asks the server, every 30 seconds. The server keeps one clock for
@@ -34,7 +38,12 @@
   const POS_SHORT = { noun: "noun", verb: "verb", adjective: "adj.", adverb: "adv.", pronoun: "pron.", preposition: "prep.",
     conjunction: "conj.", interjection: "interj.", numeral: "num.", particle: "particle", article: "article", affix: "affix",
     phrase: "phrase", sentence: "sentence" };
-  const STEP_TEXT = ["10 min", "1 hour", "4 hours", "1 day", "3 days", "7 days"];
+  const STEP_TEXT = ["10 min", "1 hour", "4 hours", "1 day", "3 days", "7 days", "3 weeks", "2 months"];
+  const GRADES = [["know", "Know it", "I know it 100%: it will not float again"],
+    ["mostly", "Not sure", "I know it but not surely: back in a few days"],
+    ["seen", "Forgot it", "I have seen it but forgot the meaning: back in a few hours"],
+    ["new", "New to me", "I never met it: back in 10 minutes, then less and less often"]];
+  const SPEAKER = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 6h2.5L8 3v10L4.5 10H2z"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9"/></svg>`;
   const CSS = `
 :host{all:initial;--fw-c:#e2b866;--fw-bg:#26282d;--fw-bg2:#30323a;--fw-ink:#f2f2f4;--fw-muted:#a0a1aa;--fw-line:#3b3d45;--fw-accent:#e2b866}
 .fw{position:fixed;z-index:2147483000;width:min(248px,calc(100vw - 32px));box-sizing:border-box;cursor:default;
@@ -74,10 +83,16 @@
   background:var(--fw-c);color:#1c1d21;vertical-align:1px}
 .pos{font-size:12px;color:var(--fw-c);font-style:italic}
 .hint{font-size:12px;color:var(--fw-muted)}
-.b{display:none;gap:8px;margin-top:8px;align-items:center}
-.w.s1 .b,.w.s2 .b{display:flex}
+.b{display:none;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px;align-items:center}
+.w.s1 .b,.w.s2 .b{display:grid}
+.b .done{grid-column:1/-1}
+.alt{display:none;font-size:12px;color:var(--fw-muted);margin-top:4px;overflow-wrap:anywhere}
+.alt b{color:var(--fw-ink);font-weight:700}
+.w.s1 .alt.d,.w.s2 .alt.j{display:block}
+.say{all:unset;cursor:pointer;color:var(--fw-c);width:24px;height:24px;display:inline-grid;place-items:center;border-radius:8px;align-self:center}
+.say:hover,.say:focus-visible{background:var(--fw-bg2)}
 .w.s1 .m,.w.s2 .m{-webkit-line-clamp:4}
-button.k{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:4px 12px;min-height:24px;border-radius:999px;
+button.k{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:4px 8px;min-height:24px;border-radius:999px;
   border:1px solid var(--fw-line);color:var(--fw-ink);text-align:center}
 button.k.ok{border-color:var(--fw-c);background:var(--fw-c);color:#1c1d21}
 button.k.ok:hover,button.k.ok:focus-visible{background:var(--fw-c);filter:brightness(1.1)}
@@ -101,6 +116,25 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
     }).then(r => r.ok ? r.json() : null));
     const skip = cfg.skip || (() => false);
     const bottom = cfg.bottom || (() => 16);
+    const speakMode = cfg.speak || (cfg.request ? "browser" : "server");
+    let audio = null;
+    function say(c) {
+      const lang = c.lang === "ru" ? "ru" : "en";
+      if (speakMode === "server") {
+        try { if (audio) audio.pause(); } catch (e) {}
+        audio = new Audio(`/api/floatcards/speak?lang=${lang}&text=${encodeURIComponent(c.term)}`);
+        audio.play().catch(() => browserSay(c.term, lang));
+      } else browserSay(c.term, lang);
+    }
+    function browserSay(text, lang) {
+      if (!window.speechSynthesis) return;
+      const want = lang === "ru" ? "ru" : "en-US";
+      const vs = speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith(want));
+      const best = vs.find(v => /google|premium|enhanced|samantha|milena/i.test(v.name)) || vs[0];
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === "ru" ? "ru-RU" : "en-US"; u.rate = 0.9; if (best) u.voice = best;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }
     let pops = [], timer = 0, cheerNext = null, placed = [], waits = [], rectTimer = 0;
 
     function rects() {
@@ -200,11 +234,11 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
 
     function groupPop(words, seconds, color) {
       const rows = words.map((c, k) => `<div class="w" data-k="${k}">
-        <div class="t"><span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span><span class="lang">${esc(LANGS[c.lang] || c.lang)}</span>${c.pos ? `<span class="pos">${esc(POS_SHORT[c.pos] || c.pos)}</span>` : ""}</div>
+        <div class="t"><span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span>${c.voice ? `<button class="say" title="Listen${c.lang === "en" ? " (American)" : ""}" aria-label="Listen">${SPEAKER}</button>` : ""}<span class="lang">${esc(LANGS[c.lang] || c.lang)}</span>${c.pos ? `<span class="pos">${esc(POS_SHORT[c.pos] || c.pos)}</span>` : ""}</div>
         ${c.ipa ? `<div class="ipa">/${esc(String(c.ipa).replace(/^[\/\[\s]+|[\/\]\s]+$/g, ""))}/</div>` : ""}
         <div class="m" title="Tap: English, tap again: Japanese"><span class="d"><span class="tag">EN</span>${esc(c.def || c.meaningEn || c.meaning)}</span><span class="j"><span class="tag">JA</span>${esc(c.meaning)}${c.meaningEn ? ` <span class="en">· ${esc(c.meaningEn)}</span>` : ""}${c.tip ? `<br><span class="en">${esc(c.tip)}</span>` : ""}</span></div>
-        <div class="b"><button class="k ok" data-act="ok" title="I want to learn this: it comes back a few more times">OK</button>
-          <button class="k" data-act="known" title="I know this: it will not float again">Got it</button></div></div>`).join("");
+        ${c.other && c.other.def ? `<div class="alt d"><b>Also${c.other.pos ? ` (${esc(POS_SHORT[c.other.pos] || c.other.pos)})` : ""}:</b> ${esc(c.other.def)}</div><div class="alt j"><b>Also${c.other.pos ? ` (${esc(POS_SHORT[c.other.pos] || c.other.pos)})` : ""}:</b> ${esc(c.other.ja)}</div>` : ""}
+        <div class="b">${GRADES.map(([a, label, tip], i) => `<button class="k${i === 3 ? " ok" : ""}" data-act="${a}" title="${esc(tip)}">${label}</button>`).join("")}</div></div>`).join("");
       const html = `<div class="top"><span class="lbl">Recall it, then tap</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}`;
       const ms = (seconds || 60) * 1000;
       const pop = makePop(html, "", ms, null, color);  // the meaning opens only when he taps the word (never by itself)
@@ -212,6 +246,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       pop.root.querySelectorAll(".w").forEach(w => {
         const c = words[Number(w.dataset.k)];
         w.addEventListener("click", e => {
+          if (e.target.closest(".say")) { say(c); return; }
           if (e.target.closest("button")) return;
           if (w.classList.contains("s1")) { w.classList.replace("s1", "s2"); }           // English -> Japanese
           else if (w.classList.contains("s2")) { w.classList.replace("s2", "s1"); }      // and back
@@ -224,8 +259,8 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
           row.innerHTML = `<span class="done">Saving…</span>`;
           let r = null;
           try { r = await request("POST", `/api/floatcards/${encodeURIComponent(c.id)}/${act}`, { surface }); } catch (e) { r = null; }
-          row.innerHTML = `<span class="done">${!r ? "Could not save" : act === "known" ? "Won't show again"
-            : r.state === "done" ? "Learned. Back to the usual order" : `Back in ${STEP_TEXT[r.step] || "a while"}`}</span>`;
+          row.innerHTML = `<span class="done">${!r ? "Could not save" : act === "know" ? "Won't show again"
+            : r.state === "done" ? "Learned! It won't float again" : `Back in ${STEP_TEXT[r.step] || "a while"}`}</span>`;
           w.classList.add("gone");
           if (!pop.root.querySelector(".w:not(.gone)")) setTimeout(() => closePop(pop, true), 1200);
         });
@@ -240,7 +275,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
         <div class="big">${esc(c.text || "Nice work.")}</div>
         <div class="nums"><div><div class="n">${Number(c.today) || 0}</div><div class="u">words today</div></div>
           <div><div class="n">${Number(c.month) || 0}</div><div class="u">words this month</div></div>
-          ${c.ok ? `<div><div class="n">${Number(c.ok)}</div><div class="u">OK today</div></div>` : ""}</div>`, "cheer", 7000, null, "#ffd84d");
+          ${c.learned ? `<div><div class="n">${Number(c.learned)}</div><div class="u">words learned</div></div>` : c.ok ? `<div><div class="n">${Number(c.ok)}</div><div class="u">answered today</div></div>` : ""}</div>`, "cheer", 7000, null, "#ffd84d");
     }
 
     function show(data) {
