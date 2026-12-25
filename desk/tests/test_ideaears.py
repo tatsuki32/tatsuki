@@ -53,7 +53,10 @@ class IdeaEars(unittest.TestCase):
         self.assertIsNone(self.m.mock_file(x["id"], "../ideas.json"))
         self.m.notify_pass()
         self.m.notify_pass()
-        self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 1)
+        sent = [r for r in self.log() if r["kind"] == "notify"]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["hash"], "heard/" + x["id"])       # a click opens this idea
+        self.assertTrue(sent[0]["title"].startswith("💡 Mocks ready"))
         self.m.notify_pass(time.time() + 400)    # not seen after five minutes: once more, then quiet
         self.m.notify_pass(time.time() + 900)
         self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 2)
@@ -152,6 +155,17 @@ class IdeaEars(unittest.TestCase):
         self.m._hear_chunk(self.m.listening())
         self.assertEqual(len(self.m.ideas()), 1)
 
+
+    def test_wrap_up_makes_doc_and_one_mail(self):
+        L = self.m.start(minutes=60)
+        folder = os.path.join(self.m.SESS, L["id"])
+        with open(os.path.join(folder, "transcript.txt"), "w") as f:
+            f.write("Desk を軽くしてほしい。")
+        w = self.m.wrap_up(L["id"])
+        self.assertTrue(w["mailed"])
+        self.assertIn("docs.google.com", w["doc"]["url"])
+        self.m.wrap_up(L["id"])                                   # done once
+        self.assertEqual(sum(1 for r in self.log() if r["kind"] == "mail"), 1)
 
 if __name__ == "__main__":
     unittest.main()
