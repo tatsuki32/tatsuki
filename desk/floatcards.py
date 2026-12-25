@@ -14,7 +14,7 @@ three places. A surface only asks while it is in front and visible. Surfaces: th
   longest ago first, then round and round), so a big deck (Esperanto) does not crowd out the rest and the 3 words
   of one popup are in 3 languages when there are 3.
 - Every 3rd round (CHEER_EVERY) also carries a short note of praise: words met today and this month, OKs today.
-- Recall first: a popup shows the word and its IPA; the meaning stays hidden until he taps it (or a while passes).
+- Recall first: a popup shows the word and its IPA; the meaning stays hidden until he taps it (never by itself).
 - Every word shows IPA and a Japanese meaning. Esperanto and Toki Pona IPA comes from their spelling rules (ipa_for);
   English, Russian, Serbian... IPA and missing Japanese are asked of Claude (Haiku, through Max) 40 words at a time
   by fill_pass and kept in desk/data/floatcards/fill.json. Only the word, its language and its meanings are sent.

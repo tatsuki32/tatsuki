@@ -1,7 +1,7 @@
 /* Tatsuki's Desk — Floating words (desk/floatcards.py).
    A round is `groups` popups (6) of `per` words (3): they pop up one after another ("pon pon pon") at random spots
    that do not overlap, and fade. Recall first: each word shows with its IPA; its meaning (Japanese, then English)
-   stays hidden until he taps the word, or until 40% of the popup's time has passed. Then OK (learn it: it comes back)
+   stays hidden until he taps the word (it never opens by itself). Then OK (learn it: it comes back)
    / Got it (never again), word by word. A popup goes once its words are all answered, or when its time is up.
    Every 3rd round the server adds `cheer`: after the words fade, a short note of praise (today / this month).
    One file for every surface: the Desk page, the Transcribe page and the Site Timer extension (a copy).
@@ -196,7 +196,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
           <button class="k" data-act="known" title="I know this: it will not float again">Got it</button></div></div>`).join("");
       const html = `<div class="top"><span class="lbl">Say the meaning, then tap</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}`;
       const ms = (seconds || 60) * 1000;
-      const pop = makePop(html, "", ms, p => { if (p.left <= p.total * 0.6) p.root.querySelectorAll(".w").forEach(w => w.classList.add("shown")); }, color);
+      const pop = makePop(html, "", ms, null, color);  // the meaning opens only when he taps the word (never by itself)
       pop.box.setAttribute("aria-label", "Words to learn");
       pop.root.querySelectorAll(".w").forEach(w => {
         const c = words[Number(w.dataset.k)];
