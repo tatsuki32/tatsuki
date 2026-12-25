@@ -193,3 +193,29 @@ class Phone(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FocusSession(unittest.TestCase):
+    def _serve(self, body):
+        import http.server, threading, json as _j
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                b = _j.dumps(body).encode()
+                self.send_response(200); self.end_headers(); self.wfile.write(b)
+            def log_message(self, *a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_port}/api/state"
+
+    def test_all_day_schedules_do_not_count(self):
+        url = self._serve({"active": {"active": True, "sources": [{"type": "schedule", "name": "All day"}]}})
+        self.assertFalse(secretary.focus_session(url))
+
+    def test_started_session_counts(self):
+        url = self._serve({"active": {"active": True, "sources": [{"type": "schedule"}, {"type": "session"}]}})
+        self.assertTrue(secretary.focus_session(url))
+
+    def test_no_focusblock(self):
+        self.assertFalse(secretary.focus_session("http://127.0.0.1:9/api/state"))
