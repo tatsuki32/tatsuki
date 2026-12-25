@@ -35,7 +35,9 @@ CALLS = ('com.google.Chrome', 'com.brave.Browser', 'com.apple.Safari', 'com.appl
          'org.mozilla.firefox', 'us.zoom.', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.apple.avconferenced', 'Cisco-Systems.Spark')
 # meeting apps: their using the mic is a call by itself. A browser needs a meeting site in front as well.
 CALL_APPS = ('us.zoom.', 'com.microsoft.teams', 'com.apple.FaceTime', 'com.apple.avconferenced', 'Cisco-Systems.Spark')
-MEET_SITES = ('meet.google.com', 'zoom.us', 'teams.microsoft.com', 'teams.live.com', 'webex.com', 'whereby.com')
+# secretary.tany.im is his own call room (Tab Watch logs the host only, so the interpreter page there counts too)
+MEET_SITES = ('meet.google.com', 'zoom.us', 'teams.microsoft.com', 'teams.live.com', 'webex.com', 'whereby.com',
+              'secretary.tany.im')
 ADHOC = 'adhoc'      # the skip key after a call without an event was stopped or discarded
 APP = os.environ.get('TRANSCRIBE_WATCH_APP') or os.path.expanduser('~/Applications/TatsukiMeetWatch.app')
 BIN = os.path.join(APP, 'Contents', 'MacOS', 'TatsukiMeetWatch')

@@ -145,6 +145,11 @@ class AutoRecord(unittest.TestCase):
         self.tab('us02web.zoom.us')
         self.assertEqual(self.run_until_started(), 'started')
 
+    def test_his_own_call_room_is_a_meeting_site(self):
+        self.mic('com.google.Chrome.helper')
+        self.tab('secretary.tany.im')
+        self.assertEqual(self.run_until_started(), 'started')
+
     def test_calls_can_be_switched_off(self):
         self.a.act({'op': 'set', 'calls': False})
         self.assertFalse(self.a.view()['calls'])
