@@ -1056,6 +1056,18 @@ def handle(method, parts, rec):
             return 200, view()
         if method == "GET" and len(parts) == 1 and parts[0] == "phone-link":
             return phone_link()
+        if method == "GET" and parts == ["phone-qr"]:
+            code, d = phone_link()
+            if code != 200:
+                return code, d
+            import utilities
+            return 200, {"rows": ["".join(map(str, r)) for r in utilities.qr_matrix(d["url"])]}
+        if method == "POST" and parts == ["phone-copy"]:
+            code, d = phone_link()
+            if code != 200 or PORT != 4747:
+                return code if code != 200 else 400, d
+            subprocess.run(["/usr/bin/pbcopy"], input=d["url"].encode(), timeout=5)
+            return 200, {"ok": True}
         if method == "GET" and len(parts) == 1:
             return 200, {"call": get_call(parts[0])}
         if method in ("PUT", "POST") and parts == ["settings"]:

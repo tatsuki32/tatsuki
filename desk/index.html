@@ -2995,6 +2995,7 @@ body.sffull{overflow:hidden}
 
 /* AI Secretary: the incoming call layer */
 .secmin{white-space:pre-wrap;text-align:left;font-family:inherit;font-size:14px;line-height:1.5;background:rgba(255,255,255,.06);padding:8px 16px;border-radius:8px;margin:8px 0;max-height:40vh;overflow:auto}
+.secqr{width:240px;max-width:100%;height:auto;display:block;margin:8px 0;border-radius:8px}
 .callbtns2{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 #callOv{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle at 50% 30%,#2c3a35,#101214 70%);color:#f2f2f4;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto}
 #callOv .callin{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
@@ -8511,7 +8512,7 @@ function secView(){
         <label class="sub" for="secGap">Hours apart</label><select class="inp" id="secGap">${[1,2,3,4].map(n=>`<option value="${n*60}"${n*60===s.gapMin?" selected":""}>${n}</option>`).join("")}</select></div>
       <label class="sub"><input type="checkbox" id="secMeet"${s.meetings!==false?" checked":""}> Call me 3 minutes before a meeting (any day, Mac or phone)</label>${mt?`<p class="due">Next: ${mt}</p>`:""}
       <label class="sub"><input type="checkbox" id="secPhone"${s.phone?" checked":""}> Ring my phones too (iPhone and Android web app)</label>
-      ${d.phone?`<div class="nsgo"><button class="btn" id="secLink">Use on iPhone</button><span class="due" id="secLinkMsg"></span></div>`:`<p class="due">The phone app is not set up yet.</p>`}
+      ${d.phone?`<div class="nsgo"><button class="btn" id="secLink">Set up a phone (QR)</button><button class="btn" id="secCopyLink">Copy link</button><span class="due" id="secLinkMsg"></span></div><div id="secQr"></div>`:`<p class="due">The phone app is not set up yet.</p>`}
       <p class="due">On a phone you can talk even while the Mac sleeps. Tasks, requests for Claude and the minutes reach the Desk when it wakes.</p>
       <p class="due">Only Mon, Tue, Thu and Fri, ${s.from}:00–${s.to}:00 on this Mac's clock, while you are using the Mac. Never during a meeting, a recording, Focus, or while Claude is using the Mac.</p></section></div>`;
 }
@@ -8525,7 +8526,13 @@ function wireSec(){
   $("#secPer")?.addEventListener("change",e=>put({perDay:+e.target.value}));
   $("#secGap")?.addEventListener("change",e=>put({gapMin:+e.target.value}));
   document.querySelectorAll("[data-sectrig]").forEach(el=>el.addEventListener("change",()=>put({triggers:{[el.dataset.sectrig]:el.checked}})));
-  $("#secLink")?.addEventListener("click",async()=>{try{const {url}=await rflApi("GET","/api/secretary/phone-link");await navigator.clipboard.writeText(url);$("#secLinkMsg").textContent="Link copied. Open it once on your iPhone, then Share → Add to Home Screen."}catch(e){$("#secLinkMsg").textContent=e.message}});
+  $("#secLink")?.addEventListener("click",async()=>{const box=$("#secQr");if(box.innerHTML){box.innerHTML="";return}
+    try{const {rows}=await rflApi("GET","/api/secretary/phone-qr"),n=rows.length,q=4;let r="";
+      rows.forEach((row,y)=>{for(let x=0;x<n;x++)if(row[x]==="1")r+=`<rect x="${x+q}" y="${y+q}" width="1" height="1"/>`});
+      box.innerHTML=`<svg class="secqr" viewBox="0 0 ${n+2*q} ${n+2*q}" role="img" aria-label="Setup QR code for your phone" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">${r}</g></svg>
+        <p class="due">Scan it with the phone's camera (or Google Lens in Chrome) and open the link in Chrome or Safari. Then: Chrome ⋮ → Add to Home screen (iPhone: Share → Add to Home Screen), open it from there and tap Turn on call alerts. The code holds your passphrase: don't share it.</p>`}
+    catch(e){$("#secLinkMsg").textContent=e.message}});
+  $("#secCopyLink")?.addEventListener("click",async()=>{try{await rflApi("POST","/api/secretary/phone-copy",{});$("#secLinkMsg").textContent="Link copied."}catch(e){$("#secLinkMsg").textContent=e.message}});
 }
 /* the ringtone: two tones together (like a phone), 2 s on, 2 s off, made here (no sound file) */
 function secRingStart(){
