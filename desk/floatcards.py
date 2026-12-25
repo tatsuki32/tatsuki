@@ -53,7 +53,7 @@ COOLDOWN = 2 * 3600  # a word shown and left alone waits this long
 SLACK = 5  # a surface that asks a few seconds early still gets the round
 UNTIL = 4 * 60 + 30  # the night ends at 4:30 (the same as bedtime.py)
 RECORDING = 30  # audio written this recently means Transcribe is recording
-SURFACES = ("desk", "transcribe", "chrome", "mac")
+SURFACES = ("desk", "transcribe", "chrome", "mac", "phone")
 CHEER_EVERY = 3  # every 3rd round ends with a note of praise
 _lock = threading.Lock()
 
@@ -420,6 +420,56 @@ def next_round(cards, surface="desk", now=None, force=False, quiet=None):
     if rounds % CHEER_EVERY == 0:
         out["cheer"] = cheer(now)
     return out
+
+
+# ---------- the phone (the Secretary web app) ----------
+# The phone cannot ask this Mac, so the Mac hands it the next words ahead of time (inside the Secretary's snapshot) and the
+# phone runs its own clock while the app is open. What it showed and what he pressed comes back later, in one go.
+
+PHONE_POOL = 40
+
+
+def phone_pool(cards, n=PHONE_POOL, now=None):
+    """The next n words, best first, in the same order the Desk would show them. Nothing is marked as shown here."""
+    now = now or now_ms()
+    s = settings()
+    if not s["on"]:
+        return {"on": False, "every": s["every"], "cards": []}
+    with _lock:
+        words = _read("words.json", {})
+        st = _read("state.json", {})
+    lang_at = dict(st.get("langAt")) if isinstance(st.get("langAt"), dict) else {}
+    fill = _fill()
+    return {"on": True, "every": s["every"],
+            "cards": [public(c, words.get(c["id"]), fill) for c in pick(cards, words, n, s["langs"], now, lang_at=lang_at)]}
+
+
+def phone_acts(acts, now=None):
+    """What the phone showed and what he pressed there: [{c: card id, a: show|ok|known, at: ms}]. Returns how many counted."""
+    now = now or now_ms()
+    done = 0
+    for a in (acts if isinstance(acts, list) else [])[:200]:
+        if not isinstance(a, dict):
+            continue
+        cid, what = str(a.get("c") or ""), a.get("a")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid) or what not in ("show", "ok", "known"):
+            continue
+        try:
+            at = int(a.get("at"))
+        except (TypeError, ValueError):
+            at = now
+        at = at if now - 3 * 86400000 <= at <= now else now
+        if what == "show":
+            with _lock:
+                words = _read("words.json", {})
+                w = words.setdefault(cid, {})
+                w["lastShown"], w["shows"] = max(at, w.get("lastShown") or 0), (w.get("shows") or 0) + 1
+                _write("words.json", words)
+                _log(cid, "show", "phone", at)
+        else:
+            act(cid, what, "phone", at)
+        done += 1
+    return done
 
 
 def tally(now=None):

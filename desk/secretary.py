@@ -1315,7 +1315,14 @@ def snapshot(now=None):
     except Exception as e:  # noqa: BLE001 -- the calendar must never stop the calls
         print("secretary day:", e, file=sys.stderr, flush=True)
         cal_day = None
+    try:  # Floating words on the phone: the next words to show while the app is open (desk/floatcards.py)
+        import floatcards
+        words = floatcards.phone_pool(_col("cards"), now=int(now * 1000))
+    except Exception as e:  # noqa: BLE001
+        print("secretary words:", e, file=sys.stderr, flush=True)
+        words = None
     return {"rules": RULES, "self": self_ctx, "tz": off, "morning": morning, "today": {"date": day, "done": done[-40:], "calls": calls}, "day": cal_day,
+            "words": words,
             "meetings": [{"id": m["id"], "title": m["title"], "start": int(m["start"] * 1000)} for m in meetings(now, ahead=DAY)]}
 
 
@@ -1380,6 +1387,10 @@ def relay_poll(ask=None, now=None):
             if item.get("kind") == "cal":
                 apply_cal(item)
                 _last_snap[0] = 0  # the phone sees the result on the next beat
+            elif item.get("kind") == "words":  # what the phone showed, and OK / Got it pressed there
+                import floatcards
+                floatcards.phone_acts(item.get("acts"))
+                _last_snap[0] = 0
             else:
                 apply_outbox(item)
         except Exception as e:  # noqa: BLE001 -- one bad item must not stop the rest

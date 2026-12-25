@@ -14,7 +14,11 @@
            POST /api/mac/poll {ack, snapshot}  -> {ring, outbox, meetRung}
    Calendar (public/cal.html, the day as a Dial and a Path): the Mac's snapshot carries `day` (today's and tomorrow's blocks:
    title, start, end, kind, icon; and a pool of today's tasks). GET /api/cal -> {day, acts, at, mac}. POST /api/cal/act
-   {id, act: done|slot|break, ...} is kept for 2 days (so the page shows it before the Mac wakes) and waits in the outbox. */
+   {id, act: done|slot|break, ...} is kept for 2 days (so the page shows it before the Mac wakes) and waits in the outbox.
+   Calendar alerts (off | fix | all, PUT /api/cal/alerts): 10 minutes before a block (25 before one with a place: "Leave in 10 min")
+   the phones get a push. A push carries no text, so the service worker asks GET /api/notice what to show. Never at night.
+   Floating words (public/words.js): the snapshot carries `words` (the next words to learn, from the Desk's cards).
+   GET /api/words -> {words, night}. POST /api/words/act {id, acts:[{c, a: show|ok|known, at}]} waits in the outbox. */
 const ID = /^c[0-9a-f]{12}$/;
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const now = () => Date.now();
@@ -116,6 +120,45 @@ export function cleanAct(b, t = now()) {
   return null;
 }
 
+/* ---------- Calendar alerts ---------- */
+
+const CAL_ALERTS = ["off", "fix", "all"];
+const alertMode = async env => { const v = await kvGet(env, "calalert", "off"); return CAL_ALERTS.includes(v) ? v : "off"; };
+const headsUp = b => b.s - (b.place ? 25 : 10) * 60000;  // with a place: 10 minutes before it is time to leave (15 before the start)
+const alertable = (snap, mode) => mode === "off" ? [] : ((snap && snap.day && snap.day.blocks) || [])
+  .filter(b => !b.done && !b.ref.startsWith("break:") && (mode === "all" || b.k === "fix"));
+const pushKey = b => "calpush:" + b.s + ":" + b.ref;
+
+/* the alerts whose time has come: one push for all of them, each block once */
+export async function calPush(env, snap, t = now()) {
+  const mode = await alertMode(env);
+  if (mode === "off" || !snap || !snap.at || isNight(t, snap.tz)) return 0;
+  const due = alertable(snap, mode).filter(b => headsUp(b) <= t && t < b.s);
+  if (!due.length) return 0;
+  const { results } = await env.DB.prepare("SELECT k FROM kv WHERE k LIKE 'calpush:%'").all();
+  const sent = new Set((results || []).map(r => r.k));
+  const done = new Set(((await kvGet(env, "calacts", [])) || []).filter(a => a.act === "done").map(a => a.ref));
+  const fresh = due.filter(b => !sent.has(pushKey(b)) && !done.has(b.ref)).sort((a, b) => a.s - b.s);
+  if (!fresh.length) return 0;
+  for (const b of fresh) await kvPut(env, pushKey(b), t);
+  const b = fresh[0], leave = b.s - 15 * 60000, mins = x => Math.max(1, Math.round((x - t) / 60000));
+  const title = b.place ? (t >= leave ? "Time to go" : `Leave in ${mins(leave)} min`) : `In ${mins(b.s)} min`;
+  await kvPut(env, "notice", { kind: "cal", title, body: fresh.slice(0, 2).map(x => x.t).join(" · ") + (fresh.length > 2 ? ` +${fresh.length - 2}` : ""), at: t });
+  await pushAll(env);
+  return fresh.length;
+}
+
+/* ---------- Floating words ---------- */
+
+const WORD_ID = /^[A-Za-z0-9_-]{1,80}$/;
+export function cleanWords(w) {
+  if (!w || typeof w !== "object") return null;
+  const cards = (Array.isArray(w.cards) ? w.cards : []).slice(0, 60).filter(c => c && WORD_ID.test(String(c.id)) && c.term)
+    .map(c => ({ id: String(c.id), term: clip(c.term, 120), lang: clip(c.lang, 12), ipa: clip(c.ipa, 120), meaning: clip(c.meaning, 300),
+      def: clip(c.def, 300), tip: clip(c.tip, 200), pos: clip(c.pos, 20) }));
+  return { on: !!w.on, every: Math.max(1, Math.min(120, +w.every || 2)), cards };
+}
+
 /* ---------- the brain ---------- */
 
 const FALLBACK_RULES = `You are Tatsuki's AI secretary on a phone call: calm, warm, practical. Speak the language of his last words
@@ -198,10 +241,11 @@ export async function think(env, id, text, hist, kind) {
 /* ---------- the cron: meetings while the Mac sleeps ---------- */
 
 export async function cron(env, t = now()) {
-  const seen = await macSeen(env);
-  if (t - seen < MAC_GONE) return { rang: 0, why: "The Mac rings" };
   const snap = (await kvGet(env, "snapshot", {})) || {};
-  if (!snap.at || isNight(t, snap.tz)) return { rang: 0, why: "Night, or no snapshot from the Mac yet" };
+  const cal = await calPush(env, snap, t);  // the phone is where calendar alerts go, awake Mac or not
+  const seen = await macSeen(env);
+  if (t - seen < MAC_GONE) return { rang: 0, cal, why: "The Mac rings" };
+  if (!snap.at || isNight(t, snap.tz)) return { rang: 0, cal, why: "Night, or no snapshot from the Mac yet" };
   let rang = 0;
   const mo = snap.morning;
   if (mo && t >= mo.at && t < mo.at + 30 * 60000 && !(await kvGet(env, "morning:" + mo.date))) {
@@ -224,12 +268,13 @@ export async function cron(env, t = now()) {
     await pushAll(env);
     rang++;
   }
-  return { rang };
+  return { rang, cal };
 }
 
-/* the next wake-up: 3 minutes before the next meeting in the snapshot, or the morning call */
-export function nextAlarm(snap, t = now()) {
-  const ats = (snap?.meetings || []).map(m => +m.start - 180000).concat(snap?.morning ? [+snap.morning.at] : []).filter(a => a > t + 5000);
+/* the next wake-up: 3 minutes before the next meeting in the snapshot, the morning call, or the next calendar alert */
+export function nextAlarm(snap, t = now(), mode = "off") {
+  const ats = (snap?.meetings || []).map(m => +m.start - 180000).concat(snap?.morning ? [+snap.morning.at] : [])
+    .concat(alertable(snap, mode).map(headsUp)).filter(a => a > t + 5000);
   return ats.length ? Math.min(...ats) : 0;
 }
 
@@ -242,14 +287,14 @@ export class Clock {
   }
   async alarm() {
     await cron(this.env);
-    const next = nextAlarm(await kvGet(this.env, "snapshot", {}));
+    const next = nextAlarm(await kvGet(this.env, "snapshot", {}), now(), await alertMode(this.env));
     if (next) await this.state.storage.setAlarm(next);
   }
 }
 
 async function arm(env, snap) {
   if (!env.CLOCK) return;
-  try { await env.CLOCK.get(env.CLOCK.idFromName("main")).fetch("https://clock/", { method: "POST", body: JSON.stringify({ at: nextAlarm(snap) }) }); }
+  try { await env.CLOCK.get(env.CLOCK.idFromName("main")).fetch("https://clock/", { method: "POST", body: JSON.stringify({ at: nextAlarm(snap, now(), await alertMode(env)) }) }); }
   catch (e) { /* the Mac rings while it is awake anyway */ }
 }
 
@@ -279,7 +324,36 @@ export async function api(req, env, path, wait = p => p) {
   if (path === "/api/cal" && m === "GET") {  // the Calendar page: the day the Mac sent, and what he did since
     const snap = (await kvGet(env, "snapshot", {})) || {}, seen = await macSeen(env), t = now();
     const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
-    return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE } });
+    return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE }, alerts: await alertMode(env) });
+  }
+  if (path === "/api/cal/alerts" && m === "PUT") {
+    if (!CAL_ALERTS.includes(b.mode)) return json({ error: "bad mode" }, 400);
+    await kvPut(env, "calalert", b.mode);
+    await arm(env, (await kvGet(env, "snapshot", {})) || {});
+    return json({ ok: true, alerts: b.mode });
+  }
+  if (path === "/api/notice" && m === "GET") {  // the service worker, on a push: what is this one about?
+    const t = now();
+    const ring = await env.DB.prepare("SELECT id FROM calls WHERE origin IN ('mac','cloud') AND state='ringing' AND at>? LIMIT 1").bind(t - 45000).first();
+    if (ring) return json({ notice: { kind: "ring" } });
+    const n = await kvGet(env, "notice", null);
+    return json({ notice: n && t - n.at < 10 * 60000 ? n : null });
+  }
+  if (path === "/api/words" && m === "GET") {  // Floating words: the next words, for the app to show while it is open
+    const snap = (await kvGet(env, "snapshot", {})) || {};
+    return json({ words: snap.words || null, at: snap.at || 0, night: !!snap.at && isNight(now(), snap.tz) });
+  }
+  if (path === "/api/words/act" && m === "POST") {
+    const t = now(), id = String(b.id || "");
+    const acts = (Array.isArray(b.acts) ? b.acts : []).slice(0, 40).filter(a => a && WORD_ID.test(String(a.c)) && ["show", "ok", "known"].includes(a.a))
+      .map(a => ({ c: String(a.c), a: a.a, at: +a.at > t - 3 * 86400000 && +a.at <= t ? +a.at : t }));
+    if (!/^[a-z0-9]{6,20}$/.test(id) || !acts.length) return json({ error: "bad request" }, 400);
+    const seen = (await kvGet(env, "wordacts", [])) || [];
+    if (!seen.includes(id)) {
+      await kvPut(env, "wordacts", [...seen, id].slice(-40));
+      await env.DB.prepare("INSERT INTO outbox (body, at) VALUES (?, ?)").bind(JSON.stringify({ kind: "words", id, acts }), t).run();
+    }
+    return json({ ok: true });
   }
   if (path === "/api/cal/act" && m === "POST") {
     const t = now(), act = cleanAct(b, t);
@@ -351,13 +425,15 @@ export async function api(req, env, path, wait = p => p) {
       snap.today = { date: clip(td.date, 10), calls: Math.max(0, +td.calls || 0),
         done: (Array.isArray(td.done) ? td.done : []).slice(-40).map(x => ({ kind: clip(x && x.kind, 20), title: clip(x && x.title, 160) })) };
       snap.day = cleanDay(s.day);
+      snap.words = cleanWords(s.words);
       await kvPut(env, "snapshot", snap);
+      await calPush(env, snap, t);  // an event made a moment ago may already be inside its 10 minutes
       await arm(env, snap);
     }
     if (+b.ack > 0) await env.DB.prepare("DELETE FROM outbox WHERE id<=?").bind(+b.ack).run();
     if (Math.random() < 0.02) {  // now and then: forget old words
       await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000),
-        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'meet:%' OR k LIKE 'morning:%') AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
+        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'meet:%' OR k LIKE 'morning:%' OR k LIKE 'calpush:%') AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
     }
     const ring = await env.DB.prepare("SELECT id, answer FROM calls WHERE origin='mac' AND answer<>'' AND delivered=0 ORDER BY at DESC LIMIT 1").first();
     if (ring) await env.DB.prepare("UPDATE calls SET delivered=1 WHERE id=?").bind(ring.id).run();

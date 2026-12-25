@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { api, vapidHeader, cron, isNight, nextAlarm, cleanDay, cleanAct } from "../src/worker.js";
+import { api, vapidHeader, cron, isNight, nextAlarm, cleanDay, cleanAct, calPush, cleanWords } from "../src/worker.js";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -151,4 +151,98 @@ test("the Calendar page reads the day and its acts wait for the Mac, once", asyn
   const got = (await call(e, "POST", "/api/mac/poll", {})).body;
   assert.deepEqual(got.outbox.map(o => [o.kind, o.act]), [["cal", "done"], ["cal", "slot"]]);
   assert.equal((await call(e, "POST", "/api/mac/poll", { ack: got.outbox.at(-1).oid })).body.outbox.length, 0);
+});
+
+/* ---------- Calendar alerts ---------- */
+
+// 10:00 at UTC+7 on a fixed day, so "night" never gets in the way
+const A0 = Date.UTC(2026, 11, 28, 3, 0), MINUTE = 60000;
+const alertDay = () => ({ at: A0, tz: 420, d0: A0 - 10 * 3600000, wake: 270, bed: 1290, pool: [], allDay: [], blocks: [
+  { ref: "event:call", t: "Client call", s: A0 + 30 * MINUTE, e: A0 + 60 * MINUTE, k: "fix", ic: "video", room: true },
+  { ref: "event:dinner", t: "Dinner (booked)", s: A0 + 120 * MINUTE, e: A0 + 180 * MINUTE, k: "fix", ic: "meal", place: true },
+  { ref: "task:t1", t: "Write the draft", s: A0 + 70 * MINUTE, e: A0 + 100 * MINUTE, k: "flex", ic: "laptop" },
+  { ref: "event:old", t: "Finished one", s: A0 + 200 * MINUTE, e: A0 + 230 * MINUTE, k: "fix", ic: "pin", done: true }] });
+async function withDay(mode) {
+  const e = env();
+  await call(e, "POST", "/api/mac/poll", { snapshot: { rules: "r", tz: 420, meetings: [], day: alertDay() } });
+  if (mode) assert.equal((await call(e, "PUT", "/api/cal/alerts", { mode })).status, 200);
+  const snap = JSON.parse((await e.DB.prepare("SELECT v FROM kv WHERE k='snapshot'").first()).v);
+  return { e, snap };
+}
+const notice = async e => (await call(e, "GET", "/api/notice")).body.notice;
+
+test("calendar alerts are off until he turns them on, and only the three modes exist", async () => {
+  const { e, snap } = await withDay();
+  assert.equal((await call(e, "GET", "/api/cal")).body.alerts, "off");
+  assert.equal(await calPush(e, snap, A0 + 21 * MINUTE), 0);
+  assert.equal((await call(e, "PUT", "/api/cal/alerts", { mode: "loud" })).status, 400);
+  assert.equal((await call(e, "PUT", "/api/cal/alerts", { mode: "all" })).body.alerts, "all");
+  assert.equal((await call(e, "GET", "/api/cal")).body.alerts, "all");
+});
+
+test("a can't-move block alerts 10 minutes before, once; one with a place says when to leave", async () => {
+  const { e, snap } = await withDay("fix");
+  assert.equal(await calPush(e, snap, A0 + 19 * MINUTE), 0);             // 11 minutes before: not yet
+  assert.equal(await notice(e), null);
+  assert.equal(await calPush(e, snap, A0 + 20 * MINUTE), 1);
+  assert.deepEqual((({ kind, title, body }) => ({ kind, title, body }))((await call(e, "GET", "/api/notice")).body.notice), { kind: "cal", title: "In 10 min", body: "Client call" });
+  assert.equal(await calPush(e, snap, A0 + 22 * MINUTE), 0);             // once
+  assert.equal(await calPush(e, snap, A0 + 61 * MINUTE), 0);             // the flexible task at 70 is not a can't-move block
+  assert.equal(await calPush(e, snap, A0 + 95 * MINUTE), 1);             // dinner at 120, with a place: 25 minutes before
+  assert.equal((await call(e, "GET", "/api/notice")).body.notice.title, "Leave in 10 min");
+  assert.equal(await calPush(e, snap, A0 + 195 * MINUTE), 0);            // a finished block never alerts
+});
+
+test("in the mode for everything a placed task alerts too; done on the phone silences it; never at night", async () => {
+  const { e, snap } = await withDay("all");
+  assert.equal(await calPush(e, snap, A0 + 60 * MINUTE), 1);
+  assert.equal((await call(e, "GET", "/api/notice")).body.notice.body, "Write the draft");
+  const b = await withDay("fix");
+  await call(b.e, "POST", "/api/cal/act", { id: "done0002", act: "done", ref: "event:call" });
+  assert.equal(await calPush(b.e, b.snap, A0 + 20 * MINUTE), 0);
+  const n = await withDay("all");
+  const night = { ...n.snap, day: { ...n.snap.day, blocks: [{ ref: "event:late", t: "Late thing", s: A0 + 12 * 3600000 + 30 * MINUTE, e: A0 + 13 * 3600000, k: "fix", ic: "pin" }] } };
+  assert.equal(isNight(A0 + 12 * 3600000 + 25 * MINUTE, 420), true);     // 22:25
+  assert.equal(await calPush(n.e, night, A0 + 12 * 3600000 + 25 * MINUTE), 0);
+});
+
+test("the clock wakes for the next alert, the cron sends it with the Mac awake, a ringing call comes first", async () => {
+  const { e, snap } = await withDay("fix");
+  assert.equal(nextAlarm(snap, A0), 0);
+  assert.equal(nextAlarm(snap, A0, "fix"), A0 + 20 * MINUTE);
+  assert.equal(nextAlarm(snap, A0 + 21 * MINUTE, "fix"), A0 + 95 * MINUTE);
+  assert.equal(nextAlarm(snap, A0 + 21 * MINUTE, "all"), A0 + 60 * MINUTE);
+  await e.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('mac', ?)").bind(JSON.stringify(A0 + 20 * MINUTE)).run();  // the Mac was just seen
+  const r = await cron(e, A0 + 20 * MINUTE);
+  assert.deepEqual([r.rang, r.cal], [0, 1]);
+  assert.equal((await call(e, "GET", "/api/notice")).body.notice.kind, "cal");
+  await call(e, "POST", "/api/ring", { id: "c0123456789ab", text: "x", ctx: "y", task: "" });
+  assert.equal((await call(e, "GET", "/api/notice")).body.notice.kind, "ring");
+});
+
+/* ---------- Floating words ---------- */
+
+const WORDS = { on: true, every: 2, cards: [{ id: "w1", term: "saluton", lang: "eo", ipa: "saˈluton", meaning: "konnichiwa", def: "a greeting", pos: "interjection", learning: true, step: 2 },
+  { id: "bad id", term: "x" }, { id: "w2", term: "", lang: "en" }, { id: "w3", term: "thorough", lang: "en", ipa: "x", meaning: "m", def: "d", tip: "t", pos: "adjective" }] };
+
+test("the words from the Mac are cut to what the app shows", () => {
+  const w = cleanWords(WORDS);
+  assert.deepEqual(w.cards.map(c => c.id), ["w1", "w3"]);
+  assert.deepEqual(Object.keys(w.cards[0]).sort(), ["def", "id", "ipa", "lang", "meaning", "pos", "term", "tip"]);
+  assert.equal(cleanWords(null), null);
+});
+
+test("the app reads the words, and what he pressed waits for the Mac once", async () => {
+  const e = env();
+  assert.equal((await call(e, "GET", "/api/words")).body.words, null);
+  await call(e, "POST", "/api/mac/poll", { snapshot: { rules: "r", tz: 420, meetings: [], words: WORDS } });
+  const r = (await call(e, "GET", "/api/words")).body;
+  assert.deepEqual([r.words.on, r.words.every, r.words.cards.length, typeof r.night], [true, 2, 2, "boolean"]);
+  const acts = [{ c: "w1", a: "show", at: Date.now() - 1000 }, { c: "w1", a: "ok", at: Date.now() }, { c: "w3", a: "delete" }, { c: "bad id", a: "ok" }];
+  assert.equal((await call(e, "POST", "/api/words/act", { id: "round00001", acts })).status, 200);
+  assert.equal((await call(e, "POST", "/api/words/act", { id: "round00001", acts })).status, 200);  // sent twice by a retry
+  assert.equal((await call(e, "POST", "/api/words/act", { id: "round00002", acts: [{ c: "w3", a: "delete" }] })).status, 400);
+  assert.equal((await call(e, "POST", "/api/words/act", { id: "x", acts })).status, 400);
+  const out = (await call(e, "POST", "/api/mac/poll", {})).body.outbox;
+  assert.deepEqual(out.map(o => [o.kind, o.acts.map(a => a.c + ":" + a.a).join(",")]), [["words", "w1:show,w1:ok"]]);
 });

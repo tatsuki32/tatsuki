@@ -74,10 +74,14 @@ async function menu(){
   S.view="menu";const sub=await pushSub();
   app.innerHTML=`${LIZ("small")}<h1>Menu</h1><div class="list">
     ${standalone()?`<button class="btn" id="mAlert">Call alerts: ${sub?"On — tap to turn off":"Off — tap to turn on"}</button>`:""}
+    <button class="btn" id="mWords">Words to learn: ${window.Words&&Words.isOn()?"On — tap to turn off":"Off — tap to turn on"}</button>
+    ${window.Words&&Words.isOn()?`<button class="btn" id="mWordsNow">Show words now</button>`:""}
     <button class="btn" id="mToday">Today</button><button class="btn" id="mLinks">My links (QR)</button>
     ${night()?"":`<button class="btn" id="mCall">Call the secretary</button>`}</div>${back()}<p class="sub">${esc(S.msg)}</p>`;
   $("#mAlert")?.addEventListener("click",async()=>{if(sub){try{await api("POST","/api/push/unsubscribe",{endpoint:sub.endpoint});await sub.unsubscribe();S.msg="Call alerts are off."}catch(e){S.msg=e.message}menu()}else turnOnPush()});
   $("#mToday").onclick=today;$("#mLinks").onclick=()=>links("work");$("#mCall")?.addEventListener("click",startCall);wireBack();
+  $("#mWords").onclick=()=>{if(window.Words){Words.set(!Words.isOn());S.msg=Words.isOn()?"Words are on: four words every couple of minutes while this app is open.":"Words are off."}menu()};
+  $("#mWordsNow")?.addEventListener("click",()=>Words.now());
 }
 async function today(){
   S.view="today";app.innerHTML=`${LIZ("small think")}<h1>Today</h1><p class="sub">Loading…</p>${back()}`;wireBack();
@@ -199,6 +203,8 @@ async function fromNotice(){if(!ACT||!KEY)return;try{const {ring}=await api("GET
   if(ACT==="answer"){await api("POST",`/api/ring/${ring.id}/answer`,{action:"accept"});talk(ring.id);send("")}
   else if(ACT==="later"){await api("POST",`/api/ring/${ring.id}/answer`,{action:"later"});S.msg="It will call again in 30 minutes."}}catch(e){S.msg=e.message}if(S.view==="home")home()}
 S.keys={};home();fromNotice();tick();setInterval(tick,3000);document.addEventListener("visibilitychange",tick);
+window.wordsBusy=()=>["ring","talk","end"].includes(S.view);  // no words over a call (words.js)
 </script>
+<script src="/words.js"></script>
 </body>
 </html>

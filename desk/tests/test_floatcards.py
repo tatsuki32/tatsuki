@@ -179,6 +179,33 @@ class Act(Base):
         self.assertEqual(fc.act("a", "delete", now=NOW)[0], 400)
 
 
+class Phone(Base):
+    def test_pool_is_the_desks_order_and_marks_nothing(self):
+        fc.act("d", "ok", now=NOW - 11 * MIN)        # an OK word whose time has come goes first
+        fc.act("g", "known", now=NOW)                # never again
+        p = fc.phone_pool(CARDS, now=NOW)
+        ids = [c["id"] for c in p["cards"]]
+        self.assertEqual((p["on"], p["every"], ids[0]), (True, 2, "d"))
+        self.assertEqual(sorted(ids), ["a", "b", "c", "d"])
+        self.assertTrue({"term", "lang", "ipa", "meaning", "def", "pos"} <= set(p["cards"][0]))
+        self.assertNotIn("lastShown", fc._read("words.json", {}).get("a", {}))
+
+    def test_pool_is_empty_when_the_feature_is_off(self):
+        fc.put_settings({"on": False})
+        self.assertEqual(fc.phone_pool(CARDS, now=NOW), {"on": False, "every": 2, "cards": []})
+
+    def test_what_the_phone_did_comes_back(self):
+        n = fc.phone_acts([{"c": "a", "a": "show", "at": NOW - 5 * MIN}, {"c": "a", "a": "ok", "at": NOW - 4 * MIN},
+                           {"c": "b", "a": "show", "at": NOW - 5 * MIN}, {"c": "b", "a": "known", "at": NOW - 4 * MIN},
+                           {"c": "c", "a": "show"}, {"c": "bad id!", "a": "ok"}, {"c": "c", "a": "delete"}, "junk"], now=NOW)
+        w = fc._read("words.json", {})
+        self.assertEqual(n, 5)
+        self.assertEqual((w["a"]["state"], w["a"]["due"], w["a"]["lastShown"]), ("learning", NOW - 4 * MIN + 10 * MIN, NOW - 5 * MIN))
+        self.assertEqual((w["b"]["state"], w["c"]["lastShown"], w["c"]["shows"]), ("known", NOW, 1))
+        ids = [c["id"] for c in fc.phone_pool(CARDS, now=NOW)["cards"]]
+        self.assertEqual(sorted(ids), ["d", "g"])  # a waits for its step, b is known, c was just shown
+
+
 class Night(unittest.TestCase):
     def test_bedtime_to_half_past_four(self):
         at = 21 * 60 + 30
