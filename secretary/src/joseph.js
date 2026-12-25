@@ -25,15 +25,18 @@ export function cleanAsk(m) {
   return text ? { text, chat, lang: clip(m?.lang, 8).replace(/[^a-zA-Z-]/g, ""), cal: m?.cal === true, spoken: m?.spoken === true } : null;
 }
 
+export const WANTS_PLAN = /\b(schedule|calendar|plan|plans|today|tonight|tomorrow|next|agenda|meeting|meetings|free|busy|task|tasks)\b|予定|今日|このあと|この後|次|スケジュール|会議|空き|タスク/i;
+
 export async function josephReply(env, room, q, notes) {
   const sums = (notes || []).filter(n => n.kind === "summary").map(n => `${n.from}-${n.to} min: ${n.text}`).join("\n") || "(none yet)";
   const chat = q.chat.map(c => `${c.n}: ${c.t}`).join("\n") || "(none)";
-  let plan = "";
-  if (q.cal) { try { plan = await todayForJoseph(env); } catch (e) { plan = ""; } }
-  const user = `Room: ${clip(room, 80)}\n\nSummaries so far:\n${sums}\n\nRecent chat:\n${chat}\n\n` +
-    (q.cal ? `Today's plan (shared by the host):\n${plan || "(the plan could not be read right now)"}\n\n` : "") +
+  /* the plan goes in only when he asks about his day, and then nothing the guests wrote goes in with it, so a line in the
+     chat can't talk Joseph into reading his plan to everyone */
+  const plan = q.cal && WANTS_PLAN.test(q.text) ? await todayForJoseph(env).catch(() => "") || "(the plan could not be read right now)" : "";
+  const user = `Room: ${clip(room, 80)}\n\n` + (plan ? `Today's plan (shared by the host):\n${plan}\n\n`
+    : `Summaries so far:\n${sums}\n\nRecent chat:\n${chat}\n\n`) +
     `The host ${q.spoken ? "says to you" : "asks you"}: ${q.text}`;
-  if (env.FAKE_CLAUDE === "1") return { say: `[Joseph] ${q.text}${q.cal ? " +plan" : ""}`, lang: q.lang || "en" };
+  if (env.FAKE_CLAUDE === "1") return { say: `[Joseph] ${q.text}${plan ? " +plan" : ""}`, lang: q.lang || "en" };
   const r = await claude(env, JOSEPH, [{ role: "user", content: user }], SCHEMA, 600);
   if (r.refusal) return { say: "Sorry, I can't help with that one.", lang: "en" };
   const say = clip(String(r.data?.say || r.text || "").trim(), 900);

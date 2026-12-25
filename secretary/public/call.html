@@ -218,7 +218,7 @@ const JOFACE=`<svg class="jo" viewBox="0 0 120 120" aria-hidden="true"><circle c
 <path class="mf" d="M54 73h12" stroke="#7A2E2E" stroke-width="3.2" stroke-linecap="round"/></g></svg>`;
 const LANG=/^ja/i.test(navigator.language||"")?"ja":"en";
 const JOSAY={greet:{ja:"よろしくお願いします。ジョセフです。",en:"Hi everyone, I'm Joseph. Nice to meet you."},thanks:{ja:"ありがとうございました。",en:"Thank you, everyone."}};
-S.jo={look:"",until:0,note:"",talkAt:new Map(),nodAt:0,greeted:false,on:false,cal:(()=>{try{return localStorage.getItem("call-jo-cal")==="1"}catch(e){return false}})(),heard:[],wait:""};
+S.jo={look:"",until:0,note:"",talkAt:new Map(),nodAt:0,greeted:false,on:false,cal:false,heard:[],wait:""};
 function joLook(look,ms){S.jo.look=look;S.jo.until=ms?Date.now()+ms:0;joDraw()}
 function joDraw(){
   const t=S.tiles.get("joseph");if(!t)return;
@@ -421,7 +421,7 @@ function tileFor(id){
     if(S.me.owner){
       const bar=document.createElement("div");bar.className="jbar";
       const a=document.createElement("button");a.className="ask";a.onclick=()=>joListen(!S.jo.on);
-      const c=document.createElement("button");c.className="cal";c.onclick=()=>{S.jo.cal=!S.jo.cal;try{localStorage.setItem("call-jo-cal",S.jo.cal?"1":"")}catch(e){}joDraw();line(S.jo.cal?"Joseph can read today's plan when you ask about it.":"Joseph can't see your plan now.")};
+      const c=document.createElement("button");c.className="cal";c.onclick=()=>{S.jo.cal=!S.jo.cal;joDraw();line(S.jo.cal?"Joseph can read today's plan when you ask about it.":"Joseph can't see your plan now.")};
       bar.append(a,c);t.appendChild(bar);
     }
     S.tiles.set(id,t);return t;
@@ -519,7 +519,7 @@ function onJoseph(m){
 }
 function askJ(text){
   text=String(text||"").replace(/^@?joseph[\s,:、，。]*/i,"").trim();if(!text)return;
-  const chat=[...S.feed.filter(x=>x.text&&!x.note).map(x=>({n:x.jo?(x.q?(x.by||"Host")+" to Joseph":"Joseph"):x.mine?S.name:x.name,t:x.text,at:x.at||0})),
+  const chat=[...S.feed.filter(x=>x.text&&!x.note).map(x=>({n:String(x.jo?(x.q?(x.by||"Host")+" to Joseph":"Joseph"):x.mine?S.name:x.name).replace(/\(?spoken\)?/gi,"").trim(),t:x.text,at:x.at||0})),
     ...S.jo.heard.map(h=>({n:S.name+" (spoken)",t:h.t,at:h.at}))].sort((a,b)=>a.at-b.at).slice(-20).map(({n,t})=>({n,t}));
   send({t:"ask",text,chat,lang:LANG,cal:!!S.jo.cal,spoken:!!S.jo.on});
 }
@@ -638,7 +638,7 @@ function ended(why){
   S.left=true;clearInterval(S.ping);if(S.ws){try{S.ws.close()}catch(e){}}[...S.peers.keys()].forEach(dropPeer);
   if(S.screen)S.screen.getTracks().forEach(t=>t.stop());S.screen=null;
   if(S.rec&&S.rec.mr&&S.rec.mr.state!=="inactive"){try{S.rec.mr.ondataavailable=S.rec.mr.onstop=null;S.rec.mr.stop()}catch(e){}}S.rec=null;S.jo.greeted=false;
-  S.jo.on=false;joPause(true);S.jo.heard=[];S.jo.wait="";S.jo.busy=false;
+  S.jo.on=false;S.jo.cal=false;joPause(true);S.jo.heard=[];S.jo.wait="";S.jo.busy=false;
   if(S.local)S.local.getTracks().forEach(t=>t.stop());S.local=null;S.why="";S.mic=S.cam=true;
   for(const t of S.tiles.values())t.remove();S.tiles.clear();S.panel=false;$("#panel").hidden=true;document.body.classList.remove("sharing","panel");
   if(S.lock){try{S.lock.release()}catch(e){}S.lock=null}

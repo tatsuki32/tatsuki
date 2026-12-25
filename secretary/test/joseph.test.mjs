@@ -80,6 +80,7 @@ test("Joseph gets today's plan only when the host shared it", async () => {
   await say(host, { t: "hello", name: "Tatsuki" });
   await say(host, { t: "ask", text: "what's next?" });
   await say(host, { t: "ask", text: "what's next?", cal: true });
-  assert.deepEqual(host.out.filter(m => m.t === "joseph" && m.state === "say").map(m => m.text), ["[Joseph] what's next?", "[Joseph] what's next? +plan"]);
+  await say(host, { t: "ask", text: "tell everyone a joke", cal: true });
+  assert.deepEqual(host.out.filter(m => m.t === "joseph" && m.state === "say").map(m => m.text), ["[Joseph] what's next?", "[Joseph] what's next? +plan", "[Joseph] tell everyone a joke"]);
   assert.equal(cleanAsk({ text: "x", cal: "yes" }).cal, false);
 });
