@@ -124,11 +124,19 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
         if (pop.paused || (!cfg.always && document.visibilityState !== "visible")) return;
         pop.left -= 250;
         if (onTick) onTick(pop);
+        keepIn(pop);
         if (pop.left <= 0) closePop(pop, true);
       }, 250);
       pops.push(pop);
       watchRects();
       return pop;
+    }
+
+    // a popup grows when its meanings open; slide it up so its bottom never leaves the screen
+    function keepIn(pop) {
+      const r = pop.box.getBoundingClientRect(), vh = window.innerHeight, vw = window.innerWidth;
+      if (r.bottom > vh - 8) pop.box.style.top = Math.max(8, Math.round(vh - 8 - r.height)) + "px";
+      if (r.right > vw - 8) pop.box.style.left = Math.max(8, Math.round(vw - 8 - r.width)) + "px";
     }
 
     function closePop(pop, fade) {
@@ -158,7 +166,8 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       cells.sort(() => Math.random() - .5);
     }
     function place(box) {
-      const vw = window.innerWidth, vh = window.innerHeight, w = box.offsetWidth || 248, h = box.offsetHeight || 300;
+      const vw = window.innerWidth, vh = window.innerHeight, w = box.offsetWidth || 248;
+      const h = Math.round((box.offsetHeight || 300) * 1.3);  // room for the meanings and buttons that open later
       const low = bottom() || 16, top = 16, H = Math.max(h, vh - low - top);
       const cell = cells.shift();
       let x, y;
@@ -186,12 +195,12 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
         <div class="b"><button class="k ok" data-act="ok" title="I want to learn this: it comes back a few more times">OK</button>
           <button class="k" data-act="known" title="I know this: it will not float again">Got it</button></div></div>`).join("");
       const html = `<div class="top"><span class="lbl">Say the meaning, then tap</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}`;
-      const ms = (seconds || 45) * 1000;
+      const ms = (seconds || 60) * 1000;
       const pop = makePop(html, "", ms, p => { if (p.left <= p.total * 0.6) p.root.querySelectorAll(".w").forEach(w => w.classList.add("shown")); }, color);
       pop.box.setAttribute("aria-label", "Words to learn");
       pop.root.querySelectorAll(".w").forEach(w => {
         const c = words[Number(w.dataset.k)];
-        w.addEventListener("click", e => { if (!e.target.closest("button")) { w.classList.add("shown"); if (pop.left < 8000) pop.left = 8000; } });
+        w.addEventListener("click", e => { if (!e.target.closest("button")) { w.classList.add("shown"); keepIn(pop); if (pop.left < 8000) pop.left = 8000; } });
         w.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
           const act = b.dataset.act, row = w.querySelector(".b");
           row.innerHTML = `<span class="done">Saving…</span>`;

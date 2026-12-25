@@ -15,7 +15,7 @@ LABEL="com.tatsuki.desk.floatwords"
 APP="$HOME/Applications/TatsukiWords.app"
 BIN="$APP/Contents/MacOS/TatsukiWords"
 UID_="$(id -u)"
-VERSION=1
+VERSION=2
 
 stop() {
   launchctl bootout "gui/$UID_/$LABEL" 2>/dev/null || true

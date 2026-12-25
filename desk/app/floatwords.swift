@@ -17,7 +17,7 @@
 import Cocoa
 import WebKit
 
-let VERSION = 1
+let VERSION = 2
 var base = "http://127.0.0.1:4747"
 var argv = CommandLine.arguments.dropFirst().makeIterator()
 while let a = argv.next() { if a == "--url", let u = argv.next() { base = u } }
@@ -52,7 +52,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     func applicationDidFinishLaunching(_ n: Notification) {
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "fw")
-        panel = Panel(contentRect: screenNow().frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = Panel(contentRect: screenNow().visibleFrame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -123,7 +123,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         }
         // follow the pointer to another screen, but only while no popup is up
         if rects.isEmpty {
-            let f = screenNow().frame
+            let f = screenNow().visibleFrame  // without the menu bar and the Dock, so no popup hides under them
             if f != panel.frame { panel.setFrame(f, display: true) }
         }
         pauseItem.title = Date() < pausedUntil ? "Resume" : "Pause for 1 hour"

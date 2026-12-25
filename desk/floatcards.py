@@ -43,7 +43,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DESK_DATA_DIR") or os.path.join(ROOT, "data")
 DIR = os.environ.get("FLOATCARDS_DIR") or os.path.join(DATA, "floatcards")
 
-DEFAULTS = {"on": True, "every": 2, "count": 3, "groups": 6, "seconds": 45, "langs": []}
+DEFAULTS = {"on": True, "every": 2, "count": 3, "groups": 6, "seconds": 60, "langs": []}
 EVERY = (1, 2, 3, 5, 10, 15, 30, 60, 120)  # minutes between rounds
 SECONDS = (8, 10, 15, 20, 30, 45, 60, 90)
 GROUPS = (1, 2, 3, 4, 5, 6, 7, 8)  # popups in one round  # how long a round stays on screen
