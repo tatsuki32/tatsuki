@@ -14,6 +14,7 @@
 #   com.tatsuki.desk.cleanmic    at login: your voice cleaned for calls, as a virtual mic (cleanmic-setup.sh, desk/app/cleanmic.swift)
 #   com.tatsuki.desk.voicetype   at login: hold F5 in any app and talk, the words are typed at the cursor (voicetype-setup.sh, desk/app/voicetype.swift)
 #   com.tatsuki.desk.nudge       always: the screen turns gray on social media and video sites (nudge-setup.sh, desk/app/nudge.swift)
+#   com.tatsuki.desk.floatwords  always: floating words over every app and the desktop (floatwords-setup.sh, desk/app/floatwords.swift)
 #   com.tatsuki.desk.menubar     at login: the next event and task in the menu bar, minutes left (menubar-setup.sh, desk/app/menubar.swift)
 #   com.tatsuki.desk.ideas       at login: Idea Ears' 💡, listen for an hour and the ideas heard (ideas-setup.sh, desk/app/ideas.swift)
 #   com.tatsuki.desk.wifilogin   when the network changes: opens the Wi-Fi sign-in page in Safari if one is needed (wifilogin-setup.sh, which also puts Wi-Fi Login.app on the Desktop)
@@ -250,6 +251,7 @@ fi
 bash "$DESK/menubar-setup.sh" || echo "Menu Bar Next を設置できませんでした（Desk はそのまま使えます）。"
 bash "$DESK/ideas-setup.sh" || echo "Idea Ears を設置できませんでした（Desk はそのまま使えます）。"
 bash "$DESK/nudge-setup.sh" || echo "Screen Nudge を設置できませんでした（Desk はそのまま使えます）。"
+bash "$DESK/floatwords-setup.sh" || echo "Floating words (Mac) を設置できませんでした（Desk はそのまま使えます）。"
 bash "$DESK/cleanmic-setup.sh" || echo "Clean Mic を設置できませんでした（Desk はそのまま使えます）。"
 bash "$DESK/voicetype-setup.sh" || echo "Voice Type を設置できませんでした（Desk はそのまま使えます）。"
 bash "$DESK/wifilogin-setup.sh" || echo "Wi-Fi Login を設置できませんでした（Desk はそのまま使えます）。"

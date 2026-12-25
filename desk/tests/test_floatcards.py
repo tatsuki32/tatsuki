@@ -64,7 +64,7 @@ class Pick(Base):
 
 class Round(Base):
     def test_one_clock_for_every_surface(self):
-        fc.put_settings({"count": 3})
+        fc.put_settings({"count": 3, "groups": 1})
         first = fc.next_round(CARDS, "desk", now=NOW, quiet=QUIET)
         self.assertEqual(len(first["cards"]), 3)
         other = fc.next_round(CARDS, "chrome", now=NOW + 30000, quiet=QUIET)
@@ -82,10 +82,10 @@ class Round(Base):
 
     def test_settings_are_cleaned(self):
         s = fc.put_settings({"every": 7, "seconds": 15, "count": 9, "langs": ["ru", 3, "eo"]})
-        self.assertEqual((s["every"], s["seconds"], s["count"], s["langs"]), (2, 15, 6, ["eo", "ru"]))
+        self.assertEqual((s["every"], s["seconds"], s["count"], s["langs"]), (2, 15, 3, ["eo", "ru"]))
 
     def test_today_counts(self):
-        fc.put_settings({"count": 3})
+        fc.put_settings({"count": 3, "groups": 1})
         fc.next_round(CARDS, now=NOW, quiet=QUIET)
         fc.act("a", "ok", "desk", now=NOW)
         fc.act("b", "known", "desk", now=NOW)
@@ -97,7 +97,7 @@ class Turns(Base):
     def test_languages_take_turns(self):
         big = [card("e%d" % i, "vorto%d" % i, "eo") for i in range(50)] + [card(l + str(i), l + "word" + str(i), l)
                                                                    for l in ("ru", "sr", "de", "en") for i in range(2)]
-        fc.put_settings({"count": 3})
+        fc.put_settings({"count": 3, "groups": 1})
         seen = []
         for i in range(2):
             r = fc.next_round(big, "desk", now=NOW + i * 2 * MIN, quiet=QUIET)
@@ -106,7 +106,7 @@ class Turns(Base):
         self.assertEqual(seen[0] | seen[1], {"eo", "ru", "sr", "de", "en"})  # all five within two rounds
 
     def test_every_third_round_cheers(self):
-        fc.put_settings({"count": 3})
+        fc.put_settings({"count": 3, "groups": 1})
         many = [card("m%d" % i, "w%d" % i, ("eo", "ru", "en")[i % 3]) for i in range(30)]
         rs = [fc.next_round(many, "desk", now=NOW + i * 2 * MIN, quiet=QUIET) for i in range(3)]
         self.assertNotIn("cheer", rs[0])
@@ -114,6 +114,19 @@ class Turns(Base):
         self.assertIn("cheer", rs[2])
         self.assertEqual(rs[2]["cheer"]["today"], rs[2]["cheer"]["month"])
         self.assertEqual(rs[2]["cheer"]["today"], 9)
+
+
+class Groups(Base):
+    def test_eighteen_words_three_languages_per_popup(self):
+        big = [card("%s%d" % (l, i), "%sw%d" % (l, i), l) for l in ("eo", "ru", "en", "tok", "de", "sr")
+               for i in range(40 if l == "eo" else 6)]
+        r = fc.next_round(big, "mac", now=NOW, quiet=QUIET)
+        self.assertEqual((len(r["cards"]), r["per"]), (18, 3))
+        for g in range(6):
+            chunk = r["cards"][g * 3:g * 3 + 3]
+            self.assertEqual(len({c["lang"] for c in chunk}), 3)
+        langs = [c["lang"] for c in r["cards"]]
+        self.assertEqual({l: langs.count(l) for l in set(langs)}, {l: 3 for l in ("eo", "ru", "en", "tok", "de", "sr")})
 
 
 class Fill(Base):

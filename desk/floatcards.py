@@ -3,14 +3,16 @@
 
 Every few minutes (2 by default) one surface — the Desk page, the Transcribe page or Chrome (the Site Timer
 extension) — asks GET /api/floatcards/next. The server keeps ONE clock for all of them: the first surface that asks
-once the gap has passed gets the words (6 by default, each in its own small popup) and the others get nothing, so the same words never show in
-three places. A surface only asks while it is in front and visible.
+once the gap has passed gets the words: `groups` popups (6) of `count` words (3) = 18 by default and the others get nothing, so the same words never show in
+three places. A surface only asks while it is in front and visible. Surfaces: the Desk page, Transcribe, Chrome
+(Site Timer) and the Mac app TatsukiWords (desk/app/floatwords.swift: over every other app and the desktop).
 
 - Words come from the Desk's `cards` (Reader, Translate, lessons; the place before Anki). Nothing is copied:
   this module keeps only its own small notes per card id in desk/data/floatcards/words.json.
 - Order: words he pressed OK on whose time has come -> cards whose FSRS review is due -> the rest, least
-  recently shown first. A card needs a meaning. The words of one round are in different languages when possible,
-  and the languages take turns (least recently shown first), so a big deck (Esperanto) does not crowd out the rest.
+  recently shown first. A card needs a meaning. The words are dealt to the languages in turn (the language shown
+  longest ago first, then round and round), so a big deck (Esperanto) does not crowd out the rest and the 3 words
+  of one popup are in 3 languages when there are 3.
 - Every 3rd round (CHEER_EVERY) also carries a short note of praise: words met today and this month, OKs today.
 - Recall first: a popup shows the word and its IPA; the meaning stays hidden until he taps it (or a while passes).
 - Every word shows IPA and a Japanese meaning. Esperanto and Toki Pona IPA comes from their spelling rules (ipa_for);
@@ -41,15 +43,16 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DESK_DATA_DIR") or os.path.join(ROOT, "data")
 DIR = os.environ.get("FLOATCARDS_DIR") or os.path.join(DATA, "floatcards")
 
-DEFAULTS = {"on": True, "every": 2, "count": 6, "seconds": 25, "langs": []}
+DEFAULTS = {"on": True, "every": 2, "count": 3, "groups": 6, "seconds": 45, "langs": []}
 EVERY = (1, 2, 3, 5, 10, 15, 30, 60, 120)  # minutes between rounds
-SECONDS = (8, 10, 15, 20, 30, 45, 60)  # how long a round stays on screen
+SECONDS = (8, 10, 15, 20, 30, 45, 60, 90)
+GROUPS = (1, 2, 3, 4, 5, 6, 7, 8)  # popups in one round  # how long a round stays on screen
 STEPS = (10 * 60, 3600, 4 * 3600, 86400, 3 * 86400, 7 * 86400)  # OK: when the word comes back, in seconds
-COOLDOWN = 6 * 3600  # a word shown and left alone waits this long
+COOLDOWN = 2 * 3600  # a word shown and left alone waits this long
 SLACK = 5  # a surface that asks a few seconds early still gets the round
 UNTIL = 4 * 60 + 30  # the night ends at 4:30 (the same as bedtime.py)
 RECORDING = 30  # audio written this recently means Transcribe is recording
-SURFACES = ("desk", "transcribe", "chrome")
+SURFACES = ("desk", "transcribe", "chrome", "mac")
 CHEER_EVERY = 3  # every 3rd round ends with a note of praise
 _lock = threading.Lock()
 
@@ -94,7 +97,7 @@ def clean_settings(raw, base=None):
     raw = raw if isinstance(raw, dict) else {}
     if isinstance(raw.get("on"), bool):
         out["on"] = raw["on"]
-    for key, allowed in (("every", EVERY), ("seconds", SECONDS), ("count", (1, 2, 3, 4, 5, 6))):
+    for key, allowed in (("every", EVERY), ("seconds", SECONDS), ("count", (1, 2, 3, 4, 5, 6)), ("groups", GROUPS)):
         v = raw.get(key)
         if v in allowed and not isinstance(v, bool):
             out[key] = v
@@ -207,27 +210,18 @@ def pick(cards, words, n=3, langs=None, now=None, rnd=None, lang_at=None):
             rest.append((w.get("lastShown") or 0, rnd.random(), c))
     order = [c for _, c in sorted(back, key=lambda x: x[0])] + [c for _, c in sorted(due, key=lambda x: x[0])] \
         + [c for *_, c in sorted(rest, key=lambda x: (x[0], x[1]))]
-    chosen, used = [], set()
-    for c in order[:len(back)]:  # OK words whose time has come always go first
-        if len(chosen) < n and c.get("lang") not in used:
-            chosen.append(c)
-            used.add(c.get("lang"))
+    chosen = [c for c in order[:len(back)]][:n]  # OK words whose time has come always go first
     lang_at = lang_at or {}
-    firsts = {}
-    for c in order:  # the best card of each language
-        firsts.setdefault(c.get("lang") or "", c)
-    turn = sorted(firsts, key=lambda lg: (lang_at.get(lg) or 0, rnd.random()))
-    for lg in turn:  # one per language, the language shown longest ago first
-        if len(chosen) >= n:
-            break
-        if lg not in used:
-            chosen.append(firsts[lg])
-            used.add(lg)
-    for c in order:
-        if len(chosen) >= n:
-            break
-        if c not in chosen:
-            chosen.append(c)
+    queues = {}
+    for c in order[len(back):]:  # each language's cards, best first
+        queues.setdefault(c.get("lang") or "", []).append(c)
+    turn = sorted(queues, key=lambda lg: (lang_at.get(lg) or 0, rnd.random()))
+    while len(chosen) < n and any(queues.values()):  # deal round and round, the language shown longest ago first
+        for lg in turn:
+            if len(chosen) >= n:
+                break
+            if queues[lg]:
+                chosen.append(queues[lg].pop(0))
     return chosen
 
 
@@ -390,7 +384,7 @@ def next_round(cards, surface="desk", now=None, force=False, quiet=None):
             return {"cards": [], "why": "wait", "wait": wait // 1000}
         words = _read("words.json", {})
         lang_at = st.get("langAt") if isinstance(st.get("langAt"), dict) else {}
-        chosen = pick(cards, words, s["count"], s["langs"], now, lang_at=lang_at)
+        chosen = pick(cards, words, s["count"] * s["groups"], s["langs"], now, lang_at=lang_at)
         for c in chosen:
             lang_at[c.get("lang") or ""] = now
         rounds = (st.get("rounds") or 0) + (1 if chosen else 0)
@@ -405,7 +399,8 @@ def next_round(cards, surface="desk", now=None, force=False, quiet=None):
             _log(c["id"], "show", surface, now)
         _write("words.json", words)
     fill = _fill()
-    out = {"cards": [public(c, words.get(c["id"]), fill) for c in chosen], "seconds": s["seconds"], "every": s["every"]}
+    out = {"cards": [public(c, words.get(c["id"]), fill) for c in chosen], "seconds": s["seconds"], "every": s["every"],
+           "per": s["count"]}
     if rounds % CHEER_EVERY == 0:
         out["cheer"] = cheer(now)
     return out
@@ -517,7 +512,7 @@ if __name__ == "__main__":
         except (OSError, ValueError):
             all_cards = []
         v = view(all_cards)
-        v["next"] = [public(c, None, _fill()) for c in pick(all_cards, _read("words.json", {}), v["settings"]["count"], v["settings"]["langs"])]
+        v["next"] = [public(c, None, _fill()) for c in pick(all_cards, _read("words.json", {}), v["settings"]["count"] * v["settings"]["groups"], v["settings"]["langs"])]
         print(json.dumps(v, ensure_ascii=False, indent=1))
     else:
         print(__doc__)

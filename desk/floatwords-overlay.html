@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<!-- Tatsuki's Desk — Floating words over every app: the page the Mac app TatsukiWords (desk/app/floatwords.swift)
+     shows in its see-through window. Only the popups are drawn; the app lets clicks through everywhere else.
+     The app sets window.__fwAllowed (false while a browser, the Desk window, a call app or the lock screen is in front). -->
+<html lang="en"><head><meta charset="utf-8"><title>Floating words</title>
+<style>html,body{margin:0;background:transparent;overflow:hidden}</style></head>
+<body><script src="/floatcards.js"></script>
+<script>
+window.__fwAllowed = false;
+const post = r => { try { window.webkit.messageHandlers.fw.postMessage(r); } catch (e) {} };
+window.FW = FloatWords.start({ surface: "mac", always: true, skip: () => !window.__fwAllowed, onRects: post, bottom: () => 24 });
+</script></body></html>

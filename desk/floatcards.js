@@ -1,7 +1,8 @@
 /* Tatsuki's Desk — Floating words (desk/floatcards.py).
-   Words to learn pop up one by one ("pon pon pon"), each in its own small popup at a random spot, and fade.
-   Recall first: a popup shows the word and its IPA; the meaning (Japanese, then English) stays hidden until he taps
-   the popup, or until 40% of its time has passed. Then OK (learn it: it comes back) / Got it (never again).
+   A round is `groups` popups (6) of `per` words (3): they pop up one after another ("pon pon pon") at random spots
+   that do not overlap, and fade. Recall first: each word shows with its IPA; its meaning (Japanese, then English)
+   stays hidden until he taps the word, or until 40% of the popup's time has passed. Then OK (learn it: it comes back)
+   / Got it (never again), word by word. A popup goes once its words are all answered, or when its time is up.
    Every 3rd round the server adds `cheer`: after the words fade, a short note of praise (today / this month).
    One file for every surface: the Desk page, the Transcribe page and the Site Timer extension (a copy).
 
@@ -11,6 +12,9 @@
      skip() -> bool                                  // optional; true = stay quiet now (a dialog is open, ...)
      bottom() -> px                                  // optional; space to keep free at the bottom edge
      tokens: true                                    // optional; take the page's --surface/--ink/... colours
+     always: true                                    // optional; ask even without page focus (the Mac app's overlay)
+     onRects(rects)                                  // optional; where the popups are now, [{x,y,w,h}] (the Mac app
+                                                     // lets clicks through everywhere else)
    })
 
    Only a page that is in front and visible asks the server, every 30 seconds. The server keeps one clock for
@@ -20,14 +24,14 @@
   "use strict";
   if (window.FloatWords) return;
   const POLL = 30000;
-  const GAP = 180; // ms between popups of one round
+  const GAP = 220; // ms between popups of one round
   const LANGS = { en: "English", ru: "Russian", eo: "Esperanto", de: "German", sr: "Serbian", es: "Spanish", fr: "French",
     vi: "Vietnamese", ja: "Japanese", zh: "Chinese", ko: "Korean", it: "Italian", pt: "Portuguese", ar: "Arabic", uk: "Ukrainian",
     tok: "Toki Pona" };
   const STEP_TEXT = ["10 min", "1 hour", "4 hours", "1 day", "3 days", "7 days"];
   const CSS = `
 :host{all:initial;--fw-bg:#26282d;--fw-bg2:#30323a;--fw-ink:#f2f2f4;--fw-muted:#a0a1aa;--fw-line:#3b3d45;--fw-accent:#e2b866}
-.fw{position:fixed;z-index:2147483000;width:min(232px,calc(100vw - 32px));box-sizing:border-box;cursor:default;
+.fw{position:fixed;z-index:2147483000;width:min(248px,calc(100vw - 32px));box-sizing:border-box;cursor:default;
   font:14px/1.4 -apple-system,BlinkMacSystemFont,system-ui,"Helvetica Neue","Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;
   color:var(--fw-ink);background:var(--fw-bg);border:1px solid var(--fw-line);border-radius:12px;
   box-shadow:0 8px 24px rgba(0,0,0,.35);padding:8px 16px 8px;opacity:0;transform:scale(.6);
@@ -38,16 +42,22 @@
 .lbl{font-size:12px;color:var(--fw-muted);letter-spacing:.02em}
 .x{all:unset;cursor:pointer;color:var(--fw-muted);font-size:14px;line-height:1;width:24px;height:24px;display:grid;place-items:center;border-radius:8px}
 .x:hover,.x:focus-visible{background:var(--fw-bg2);color:var(--fw-ink)}
-.term{display:block;font-size:20px;font-weight:700;overflow-wrap:anywhere;margin-top:4px}
+.w{padding:6px 0;border-top:1px solid var(--fw-line)}
+.w:first-of-type{border-top:0;padding-top:4px}
+.w.gone{opacity:.45}
+.t{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.term{font-size:18px;font-weight:700;overflow-wrap:anywhere}
+.lang{font-size:12px;color:var(--fw-muted)}
 .ipa{font-size:14px;color:var(--fw-muted)}
 .m{font-size:14px;overflow-wrap:anywhere;margin-top:4px;padding:4px 8px;border-radius:8px;background:var(--fw-bg2);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   transition:filter .3s ease,color .3s ease}
 .m .en{color:var(--fw-muted)}
-.fw:not(.shown) .m{filter:blur(6px);color:transparent;cursor:pointer;user-select:none}
-.hint{font-size:12px;color:var(--fw-muted);margin-top:4px}
-.fw.shown .hint{display:none}
+.w:not(.shown) .m{filter:blur(6px);color:transparent;cursor:pointer;user-select:none}
+.hint{font-size:12px;color:var(--fw-muted)}
 .b{display:none;gap:8px;margin-top:8px;align-items:center}
-.fw.shown .b{display:flex}
+.w.shown .b{display:flex}
+.w.shown .m{-webkit-line-clamp:4}
 button.k{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:4px 12px;min-height:24px;border-radius:999px;
   border:1px solid var(--fw-line);color:var(--fw-ink);text-align:center}
 button.k.ok{border-color:var(--fw-accent);color:var(--fw-accent)}
@@ -70,7 +80,17 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
     }).then(r => r.ok ? r.json() : null));
     const skip = cfg.skip || (() => false);
     const bottom = cfg.bottom || (() => 16);
-    let pops = [], timer = 0, cheerNext = null, placed = [], waits = [];
+    let pops = [], timer = 0, cheerNext = null, placed = [], waits = [], rectTimer = 0;
+
+    function rects() {
+      if (!cfg.onRects) return;
+      cfg.onRects(pops.map(p => { const r = p.box.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }));
+    }
+    function watchRects() {
+      if (!cfg.onRects) return;
+      clearInterval(rectTimer);
+      rectTimer = setInterval(() => { rects(); if (!pops.length && !waits.length) clearInterval(rectTimer); }, 150);
+    }
 
     // one popup: its own shadow host, its own timer (paused while the pointer is on it)
     function makePop(html, cls, ms, onTick) {
@@ -90,12 +110,13 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       pop.spot = place(box);
       requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
       pop.tick = setInterval(() => {
-        if (pop.paused || document.visibilityState !== "visible") return;
+        if (pop.paused || (!cfg.always && document.visibilityState !== "visible")) return;
         pop.left -= 250;
         if (onTick) onTick(pop);
         if (pop.left <= 0) closePop(pop, true);
       }, 250);
       pops.push(pop);
+      watchRects();
       return pop;
     }
 
@@ -106,6 +127,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       placed = placed.filter(p => p !== pop.spot);
       if (fade) { pop.box.classList.remove("in"); pop.box.classList.add("out"); setTimeout(() => pop.host.remove(), 1200); }
       else pop.host.remove();
+      if (!pops.length) setTimeout(rects, 1300);
       if (!pops.length && !waits.length && cheerNext) { const c = cheerNext; cheerNext = null; setTimeout(() => showCheer(c), fade ? 1200 : 0); }
     }
 
@@ -132,28 +154,30 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       return spot;
     }
 
-    function reveal(pop) { pop.box.classList.add("shown"); }
-
-    function wordPop(c, seconds) {
-      const ipa = c.ipa ? `<div class="ipa">/${esc(String(c.ipa).replace(/^\/|\/$/g, ""))}/</div>` : "";
-      const html = `<div class="top"><span class="lbl">${esc(LANGS[c.lang] || c.lang)}</span><button class="x" aria-label="Close" title="Close">✕</button></div>
-        <span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span>${ipa}
-        <div class="m" title="Tap to see the meaning">${esc(c.meaning)}${c.meaningEn ? ` <span class="en">· ${esc(c.meaningEn)}</span>` : ""}</div>
-        <div class="hint">Say the meaning, then tap</div>
+    function groupPop(words, seconds) {
+      const rows = words.map((c, k) => `<div class="w" data-k="${k}">
+        <div class="t"><span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span><span class="lang">${esc(LANGS[c.lang] || c.lang)}</span></div>
+        ${c.ipa ? `<div class="ipa">/${esc(String(c.ipa).replace(/^[\/\[\s]+|[\/\]\s]+$/g, ""))}/</div>` : ""}
+        <div class="m" title="Say the meaning, then tap">${esc(c.meaning)}${c.meaningEn ? ` <span class="en">· ${esc(c.meaningEn)}</span>` : ""}</div>
         <div class="b"><button class="k ok" data-act="ok" title="I want to learn this: it comes back a few more times">OK</button>
-          <button class="k" data-act="known" title="I know this: it will not float again">Got it</button></div>`;
-      const ms = (seconds || 25) * 1000;
-      const pop = makePop(html, "", ms, p => { if (p.left <= p.total * 0.6) reveal(p); });
-      pop.box.setAttribute("aria-label", `Word to learn: ${c.term}`);
-      pop.box.addEventListener("click", e => { if (!e.target.closest("button")) { reveal(pop); if (pop.left < 6000) pop.left = 6000; } });
-      pop.root.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
-        const act = b.dataset.act, row = pop.root.querySelector(".b");
-        row.innerHTML = `<span class="done">Saving…</span>`;
-        let r = null;
-        try { r = await request("POST", `/api/floatcards/${encodeURIComponent(c.id)}/${act}`, { surface }); } catch (e) { r = null; }
-        row.innerHTML = `<span class="done">${!r ? "Could not save" : act === "known" ? "Won't show again"
-          : r.state === "done" ? "Learned. Back to the usual order" : `Back in ${STEP_TEXT[r.step] || "a while"}`}</span>`;
-        setTimeout(() => closePop(pop, true), 1200);
+          <button class="k" data-act="known" title="I know this: it will not float again">Got it</button></div></div>`).join("");
+      const html = `<div class="top"><span class="lbl">Say the meaning, then tap</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}`;
+      const ms = (seconds || 45) * 1000;
+      const pop = makePop(html, "", ms, p => { if (p.left <= p.total * 0.6) p.root.querySelectorAll(".w").forEach(w => w.classList.add("shown")); });
+      pop.box.setAttribute("aria-label", "Words to learn");
+      pop.root.querySelectorAll(".w").forEach(w => {
+        const c = words[Number(w.dataset.k)];
+        w.addEventListener("click", e => { if (!e.target.closest("button")) { w.classList.add("shown"); if (pop.left < 8000) pop.left = 8000; } });
+        w.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+          const act = b.dataset.act, row = w.querySelector(".b");
+          row.innerHTML = `<span class="done">Saving…</span>`;
+          let r = null;
+          try { r = await request("POST", `/api/floatcards/${encodeURIComponent(c.id)}/${act}`, { surface }); } catch (e) { r = null; }
+          row.innerHTML = `<span class="done">${!r ? "Could not save" : act === "known" ? "Won't show again"
+            : r.state === "done" ? "Learned. Back to the usual order" : `Back in ${STEP_TEXT[r.step] || "a while"}`}</span>`;
+          w.classList.add("gone");
+          if (!pop.root.querySelector(".w:not(.gone)")) setTimeout(() => closePop(pop, true), 1200);
+        });
       });
     }
 
@@ -174,15 +198,17 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       const cards = data.cards || [];
       if (!cards.length) return;
       cheerNext = data.cheer || null;
-      cards.forEach((c, i) => {
-        const t = setTimeout(() => { waits = waits.filter(x => x !== t); wordPop(c, data.seconds); }, i * GAP);
+      const per = Math.max(1, Number(data.per) || 3), groups = [];
+      for (let i = 0; i < cards.length; i += per) groups.push(cards.slice(i, i + per));
+      groups.forEach((g, i) => {
+        const t = setTimeout(() => { waits = waits.filter(x => x !== t); groupPop(g, data.seconds); }, i * GAP);
         waits.push(t);
       });
     }
 
     async function poll(force) {
       if ((pops.length || waits.length) && !force) return;
-      if (!force && (document.visibilityState !== "visible" || !document.hasFocus() || skip())) return;
+      if (!force && (skip() || (!cfg.always && (document.visibilityState !== "visible" || !document.hasFocus())))) return;
       let data = null;
       try { data = await request("GET", `/api/floatcards/next?surface=${encodeURIComponent(surface)}${force ? "&force=1" : ""}`); } catch (e) { data = null; }
       if (data && data.cards && data.cards.length) show(data);

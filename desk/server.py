@@ -1301,6 +1301,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, menubar.state(DATA, load))
         if path == "/api/news/today":  # Sift Daily's headlines, kept by news_sync every 5 minutes
             return self.send(200, news_sync.today())
+        if path == "/floatwords-overlay.html":  # Floating words over every app: the Mac app TatsukiWords shows this page
+            with open(os.path.join(ROOT, "floatwords-overlay.html"), "rb") as f:
+                return self.send(200, f.read(), "text/html; charset=utf-8")
         if path == "/floatcards.js":  # Floating words: the corner card the Desk and Transcribe pages draw
             with open(os.path.join(ROOT, "floatcards.js"), "rb") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
