@@ -56,6 +56,7 @@ STEPS = (10 * 60, 3600, 4 * 3600, 86400, 3 * 86400, 7 * 86400, 21 * 86400, 60 * 
 #   new    = never met it              -> starts at 10 minutes (spaced repetition from the bottom)
 # A word that comes back is graded again: "mostly" climbs one step, "seen" drops back to 4 hours at most, "new" starts over.
 GRADES = ("new", "seen", "mostly", "know")
+LEARNED = ("known", "done")  # Know it, or climbed every step: learned, never floats again
 GRADE_BASE = {"new": 0, "seen": 2, "mostly": 4}
 COOLDOWN = 2 * 3600  # a word shown and left alone waits this long
 SLACK = 5  # a surface that asks a few seconds early still gets the round
@@ -203,7 +204,7 @@ def pick(cards, words, n=3, langs=None, now=None, rnd=None, lang_at=None):
     back, due, rest = [], [], []
     for c in candidates(cards, langs):
         w = words.get(c["id"]) or {}
-        if w.get("state") == "known":
+        if w.get("state") in LEARNED:  # learned words drop out for good
             continue
         if w.get("state") == "learning" and (w.get("due") or 0) <= now:
             back.append((w.get("due") or 0, c))
@@ -561,9 +562,13 @@ PRAISE = ("Nice work.", "Keep it rolling.", "Your brain is soaking it up.", "Sma
           "That's how languages stick.", "Good stuff.")
 
 
+def learned_count():
+    return sum(1 for w in _read("words.json", {}).values() if w.get("state") in LEARNED)
+
+
 def cheer(now=None):
     t = tally(now)
-    return {**t, "text": random.choice(PRAISE)}
+    return {**t, "learned": learned_count(), "text": random.choice(PRAISE)}
 
 
 def quiet_reason(now):
@@ -601,12 +606,12 @@ def act(card_id, what, surface="", now=None):
         if what in ("ok", "new", "seen", "mostly"):
             step = next_step(w, what)
             if step >= len(STEPS):
-                w.update({"state": "done", "step": step, "due": 0})
+                w.update({"state": "done", "step": step, "due": 0, "learnedAt": now})
             else:
                 w.update({"state": "learning", "step": step, "due": now + STEPS[step] * 1000})
             w["grade"] = what if what != "ok" else "new"
         elif what == "known":
-            w.update({"state": "known", "due": 0, "grade": "know"})
+            w.update({"state": "known", "due": 0, "grade": "know", "learnedAt": now})
         w["at"] = now
         _write("words.json", words)
         _log(card_id, what, surface if surface in SURFACES else "", now)
@@ -643,7 +648,7 @@ def view(cards, now=None):
     st = _read("state.json", {})
     return {"settings": settings(), "today": today(now), "langs": langs, "words": len(pool),
             "learning": sum(1 for w in words.values() if w.get("state") == "learning"),
-            "known": sum(1 for w in words.values() if w.get("state") == "known"),
+            "known": sum(1 for w in words.values() if w.get("state") in LEARNED),
             "lastAt": st.get("lastAt") or 0, "surface": st.get("surface") or "", "quiet": quiet_reason(now)}
 
 

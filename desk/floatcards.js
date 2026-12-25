@@ -260,7 +260,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
           let r = null;
           try { r = await request("POST", `/api/floatcards/${encodeURIComponent(c.id)}/${act}`, { surface }); } catch (e) { r = null; }
           row.innerHTML = `<span class="done">${!r ? "Could not save" : act === "know" ? "Won't show again"
-            : r.state === "done" ? "Learned. Back to the usual order" : `Back in ${STEP_TEXT[r.step] || "a while"}`}</span>`;
+            : r.state === "done" ? "Learned! It won't float again" : `Back in ${STEP_TEXT[r.step] || "a while"}`}</span>`;
           w.classList.add("gone");
           if (!pop.root.querySelector(".w:not(.gone)")) setTimeout(() => closePop(pop, true), 1200);
         });
@@ -275,7 +275,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
         <div class="big">${esc(c.text || "Nice work.")}</div>
         <div class="nums"><div><div class="n">${Number(c.today) || 0}</div><div class="u">words today</div></div>
           <div><div class="n">${Number(c.month) || 0}</div><div class="u">words this month</div></div>
-          ${c.ok ? `<div><div class="n">${Number(c.ok)}</div><div class="u">answered today</div></div>` : ""}</div>`, "cheer", 7000, null, "#ffd84d");
+          ${c.learned ? `<div><div class="n">${Number(c.learned)}</div><div class="u">words learned</div></div>` : c.ok ? `<div><div class="n">${Number(c.ok)}</div><div class="u">answered today</div></div>` : ""}</div>`, "cheer", 7000, null, "#ffd84d");
     }
 
     function show(data) {

@@ -213,6 +213,9 @@ class Grades(Base):
         for _ in range(len(fc.STEPS) - 4):
             fc.act("y", "mostly", now=NOW)
         self.assertEqual(fc.act("y", "mostly", now=NOW)[1]["state"], "done")
+        cs = [card("y", "дом"), card("z", "kato", "eo")]
+        self.assertEqual([c["id"] for c in fc.pick(cs, fc._read("words.json", {}), 3, now=NOW + 365 * 86400000)], ["z"])
+        self.assertEqual(fc.learned_count(), 1)
 
     def test_answers_count_today(self):
         fc.act("a", "seen", now=NOW)
