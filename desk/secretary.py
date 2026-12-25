@@ -823,10 +823,80 @@ def claude_tick(now=None, start=start_claude, is_online=online):
     return x["id"] if ok else None
 
 
+# ---------- the call rooms' recordings ----------
+# The host's call page mixes everyone's voice and sends 30-second pieces to the room (secretary/src/room.js). Every 2 minutes
+# the Mac takes each finished recording (the host left, or no piece for 5 minutes), joins the pieces, turns them into m4a with
+# ffmpeg, and hands the file to Transcribe (in-person, split by the number of people). Transcribe and Minutes do the rest:
+# the minutes in the spoken language, the Google Doc and the mail to him. The cloud forgets the pieces once the Mac has them.
+REC_EVERY = 120
+REC_IDLE = 300
+_last_rec = [0.0]
+FFMPEG = os.path.join(ROOT, "omnivoice", "engine", "gsv", "bin", "ffmpeg")
+TRANSCRIBE = os.environ.get("TRANSCRIBE_URL", "http://127.0.0.1:8791")
+
+
+def rec_ready(r, now=None):
+    now = now or time.time() * 1000
+    return bool(r.get("n")) and (r.get("done") or now - (r.get("last") or r.get("at") or 0) > REC_IDLE * 1000)
+
+
+def rec_tick(force=False):
+    if not force and time.time() - _last_rec[0] < REC_EVERY:
+        return []
+    _last_rec[0] = time.time()
+    rooms = (relay("GET", "/api/rooms") or {}).get("rooms") or []
+    took = []
+    for room in rooms:
+        rid = room.get("id") or ""
+        if not ROOM_ID.match(rid):
+            continue
+        got = relay("GET", f"/api/rooms/{rid}/recs") or {}
+        for r in got.get("recs") or []:
+            if not re.fullmatch(r"[a-z0-9]{8,24}", str(r.get("id") or "")) or not rec_ready(r):
+                continue
+            if rec_take(rid, got.get("name") or room.get("name") or "Call", r):
+                relay("POST", f"/api/rooms/{rid}/recs/{r['id']}/done", {})
+                took.append(r["id"])
+    return took
+
+
+def rec_take(rid, name, r):
+    import base64
+    import subprocess
+    import tempfile
+    ext = ".mp4" if "mp4" in str(r.get("mime") or "") else ".webm"
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = os.path.join(tmp, "call" + ext), os.path.join(tmp, "call.m4a")
+        with open(src, "wb") as f:
+            for seq in range(int(r.get("n") or 0)):
+                try:
+                    piece = relay("GET", f"/api/rooms/{rid}/recs/{r['id']}/{seq}") or {}
+                except urllib.error.HTTPError:
+                    continue  # a piece that never arrived: the rest still makes sense
+                f.write(base64.b64decode(piece.get("b64") or ""))
+        if os.path.getsize(src) < 2000:
+            return True  # nothing worth keeping: let the cloud forget it
+        res = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "48k", out],
+                             capture_output=True, timeout=1800)
+        if res.returncode != 0 or not os.path.exists(out):
+            print("secretary rec: ffmpeg", res.stderr[-300:], file=sys.stderr, flush=True)
+            return False
+        when = time.strftime("%m-%d %H:%M", time.localtime((r.get("at") or 0) / 1000))
+        title = f"Call {when} {name}"[:120].replace("/", "-")
+        people = max(2, min(4, int(r.get("people") or 2)))
+        q = urllib.parse.urlencode({"name": title + ".m4a", "language": "auto", "mode": "inperson", "people": str(people)})
+        with open(out, "rb") as f:
+            data = f.read()
+        req = urllib.request.Request(f"{TRANSCRIBE}/api/upload?{q}", data=data, method="POST",
+                                     headers={"Content-Type": "application/octet-stream", "Content-Length": str(len(data))})
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            return resp.status == 200
+
+
 def watch():
     time.sleep(60)
     while True:
-        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick):
+        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick, rec_tick):
             try:
                 fn()
             except Exception as e:  # noqa: BLE001 -- never stop the server's thread

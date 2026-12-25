@@ -101,6 +101,27 @@ body.sharing .tile .st{display:none}
 .send{display:flex;gap:8px;margin-top:8px}
 .send input{margin:0;height:44px;border-radius:14px;font-size:15px}
 .send button{flex:none;height:44px;padding:0 16px;border-radius:14px;border:2px solid var(--yel-lip);background:var(--yel);font-weight:900}
+/* Joseph: the AI in every call. One face, six looks */
+.jt{background:#2A4A63}
+.jt .face svg{width:min(62%,150px)}
+.jo .eh,.jo .eu,.jo .mo,.jo .mf{display:none}
+.jo .head{transform-box:fill-box;transform-origin:50% 80%;transition:transform .3s}
+.jt.listen .head{transform:rotate(-5deg)}
+.jt.think .eo,.jt.think .ms{display:none}.jt.think .eu,.jt.think .mf{display:inline}.jt.think .head{transform:rotate(4deg)}
+.jt.talk .ms{display:none}.jt.talk .mo{display:inline;transform-box:fill-box;transform-origin:center;animation:jaw .22s infinite alternate}
+.jt.smile .eo{display:none}.jt.smile .eh{display:inline}
+.jt.nod .head{animation:nod .7s ease-in-out}
+@keyframes jaw{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+@keyframes nod{0%,100%{transform:none}30%{transform:translateY(5px) rotate(2deg)}60%{transform:translateY(-1px)}}
+.tile .ask{position:absolute;right:8px;top:8px;z-index:3;height:36px;padding:0 12px;border-radius:12px;border:0;background:var(--yel);color:var(--ink);font-size:13px;font-weight:900;box-shadow:0 3px 0 var(--yel-lip)}
+.tile .ask.on{background:#6FD9A8;box-shadow:0 3px 0 #3FA97A}
+body.sharing .tile .ask{display:none}
+.jt .st{top:auto;bottom:40px;color:#fff}
+.msg.jo{background:#E3F0F8}
+.msg.jo small{color:#2A4A63}
+.pill.rec{background:#4A4C72}
+.pill.rec::before{content:"";width:8px;height:8px;border-radius:4px;background:#FFAE7A}
+@media (prefers-reduced-motion:reduce){.jt .head,.jt .mo{animation:none!important;transition:none}}
 @media (min-width:860px){#call{padding-right:8px}body.panel #call{padding-right:368px}#panel{left:auto;top:8px;right:8px;bottom:8px;width:352px;height:auto;border-radius:28px}}
 @media (max-width:359px){.pill.cp span{display:none}.pill{padding:0 8px}.card{padding:12px 8px}.cb{height:44px;border-radius:14px}.bar{gap:4px}h1{font-size:18px}}
 @media (prefers-reduced-motion:reduce){#pop{animation:none}}
@@ -127,11 +148,11 @@ body.sharing .tile .st{display:none}
   <label for="nm">Your name</label>
   <input type="text" id="nm" maxlength="40" autocomplete="name" enterkeyhint="go" autocapitalize="words">
   <button class="btn primary" id="join" disabled>Join</button>
-  <p class="hint" id="pHint">Up to 5 people. Nothing is recorded by this page.</p>
+  <p class="hint" id="pHint">Up to 5 people, plus Joseph, the AI helper. The host records the call to make the minutes.</p>
 </div></main>
 
 <main id="call" hidden>
-  <header class="top"><div class="rn" id="cName"></div><span class="pill" id="cTime">0:00</span><button class="pill cp" id="copy" aria-label="Copy the call link"><svg class="i"><use href="#i-copy"/></svg><span>Copy link</span></button></header>
+  <header class="top"><div class="rn" id="cName"></div><span class="pill rec" id="cRec" hidden>Rec</span><span class="pill" id="cTime">0:00</span><button class="pill cp" id="copy" aria-label="Copy the call link"><svg class="i"><use href="#i-copy"/></svg><span>Copy link</span></button></header>
   <section id="stage">
     <div id="share" hidden><video autoplay playsinline></video><div class="lab"><span class="nm"></span></div></div>
     <div id="grid"></div>
@@ -175,6 +196,42 @@ if(location.hash)history.replaceState(null,"",location.pathname+location.search)
 const icon=n=>`<svg class="i"><use href="#i-${n}"/></svg>`;
 const colorOf=id=>{let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length]};
 const face=c=>`<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="${c}"/><circle cx="23" cy="28" r="3.4" fill="#33354A"/><circle cx="41" cy="28" r="3.4" fill="#33354A"/><path d="M22 39c3 4.4 17 4.4 20 0" fill="none" stroke="#33354A" stroke-width="3.2" stroke-linecap="round"/><circle cx="16" cy="36" r="3.6" fill="#fff" opacity=".45"/><circle cx="48" cy="36" r="3.6" fill="#fff" opacity=".45"/></svg>`;
+/* Joseph's face: a new person (curly hair, round glasses, short beard, teal hoodie). The tile's class picks the look */
+const JOFACE=`<svg class="jo" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="58" fill="#3E6E8E"/>
+<path d="M16 120c4-24 21-35 44-35s40 11 44 35z" fill="#2FB39A"/><path d="M44 88q16 10 32 0" fill="none" stroke="#24917C" stroke-width="4" stroke-linecap="round"/>
+<path d="M51 80h18v9a9 9 0 0 1-18 0z" fill="#E3AE86"/>
+<g class="head"><ellipse cx="33" cy="58" rx="4.5" ry="6.5" fill="#E3AE86"/><ellipse cx="87" cy="58" rx="4.5" ry="6.5" fill="#E3AE86"/>
+<ellipse cx="60" cy="56" rx="27" ry="30" fill="#F2C29B"/>
+<path d="M33 54c-4-22 10-35 27-35 18 0 32 12 27 35-3-8-8-13-14-14-8 6-24 7-35 2-3 3-4 7-5 12z" fill="#3B2A20"/>
+<circle cx="38" cy="30" r="7" fill="#3B2A20"/><circle cx="50" cy="23" r="8" fill="#3B2A20"/><circle cx="64" cy="22" r="8" fill="#3B2A20"/><circle cx="78" cy="27" r="7.5" fill="#3B2A20"/><circle cx="86" cy="38" r="6" fill="#3B2A20"/>
+<path d="M40 70c3 13 11 19 20 19s17-6 20-19c-3 4-8 6-11 6-3-2-6-3-9-3s-6 1-9 3c-3 0-8-2-11-6z" fill="#4A3426"/>
+<path d="M41 44l10-2.5M69 41.5l10 2.5" stroke="#3B2A20" stroke-width="3.6" stroke-linecap="round"/>
+<g class="eo" fill="#2A2233"><circle cx="47" cy="55" r="3.6"/><circle cx="73" cy="55" r="3.6"/></g>
+<g class="eh" fill="none" stroke="#2A2233" stroke-width="3.2" stroke-linecap="round"><path d="M42 57q5-5 10 0M68 57q5-5 10 0"/></g>
+<g class="eu" fill="#2A2233"><circle cx="49" cy="51.5" r="3.6"/><circle cx="75" cy="51.5" r="3.6"/></g>
+<g fill="none" stroke="#2A2233" stroke-width="2.6"><circle cx="47" cy="55" r="9.5"/><circle cx="73" cy="55" r="9.5"/><path d="M56.5 54h7M37.5 53l-4-1M82.5 53l4-1"/></g>
+<circle cx="40" cy="66" r="3.8" fill="#FF9F8A" opacity=".45"/><circle cx="80" cy="66" r="3.8" fill="#FF9F8A" opacity=".45"/>
+<path class="ms" d="M52 72q8 6.5 16 0" fill="none" stroke="#7A2E2E" stroke-width="3.2" stroke-linecap="round"/>
+<ellipse class="mo" cx="60" cy="73" rx="5.5" ry="4.5" fill="#7A2E2E"/>
+<path class="mf" d="M54 73h12" stroke="#7A2E2E" stroke-width="3.2" stroke-linecap="round"/></g></svg>`;
+const LANG=/^ja/i.test(navigator.language||"")?"ja":"en";
+const JOSAY={greet:{ja:"よろしくお願いします。ジョセフです。",en:"Hi everyone, I'm Joseph. Nice to meet you."},thanks:{ja:"ありがとうございました。",en:"Thank you, everyone."}};
+S.jo={look:"",until:0,note:"",talkAt:new Map(),nodAt:0,greeted:false};
+function joLook(look,ms){S.jo.look=look;S.jo.until=ms?Date.now()+ms:0;joDraw()}
+function joDraw(){
+  const t=S.tiles.get("joseph");if(!t)return;
+  for(const c of ["listen","think","talk","smile","nod"])t.classList.toggle(c,S.jo.look===c);
+  t.querySelector(".st").textContent=S.jo.note;
+}
+/* Joseph speaks through each browser's own voice, in the answer's language */
+function joSpeak(text,lang){
+  const sy=window.speechSynthesis;if(!sy||!text)return;
+  try{
+    const u=new SpeechSynthesisUtterance(text),l=(lang||LANG).toLowerCase(),vs=sy.getVoices().filter(v=>v.lang.toLowerCase().startsWith(l.slice(0,2)));
+    u.lang=vs[0]?vs[0].lang:l;if(vs.length)u.voice=vs.find(v=>/natural|premium|enhanced|google/i.test(v.name))||vs[0];u.rate=1.02;
+    u.onstart=()=>joLook("talk");u.onend=u.onerror=()=>{if(S.jo.look==="talk")joLook("",0)};sy.speak(u);
+  }catch(e){}
+}
 const hasA=()=>!!(S.local&&S.local.getAudioTracks().length);
 const hasV=()=>!!(S.local&&S.local.getVideoTracks().length);
 const media=()=>({mic:S.mic&&hasA(),cam:S.cam&&hasV(),camId:S.local?S.local.id:"",screenId:S.screen?S.screen.id:""});
@@ -235,7 +292,7 @@ async function addKind(kind){  // he joined without it and now turns it on
     if(!S.local)S.local=new MediaStream();S.local.addTrack(tr);S.fresh=true;
     for(const P of S.peers.values())if(P.pc)P.pc.addTrack(tr,S.local);
     if(kind==="audio"){meterOn();listMics()}
-    S.why="";if(S.view==="pre")$("#pHint").textContent="Up to 5 people. Nothing is recorded by this page.";
+    S.why="";if(S.view==="pre")$("#pHint").textContent="Up to 5 people, plus Joseph, the AI helper. The host records the call to make the minutes.";
     return true;
   }catch(e){tell(whyNot(kind==="audio"?"microphone":"camera",e));return false}
 }
@@ -350,6 +407,12 @@ function tune(){  // five people each send four pictures: keep each one small
 /* ---------- drawing ---------- */
 function tileFor(id){
   let t=S.tiles.get(id);if(t)return t;
+  if(id==="joseph"){
+    t=document.createElement("div");t.className="tile novid jt";t.dataset.id=id;
+    t.innerHTML=`<div class="face">${JOFACE}</div><div class="st"></div><div class="lab"><span class="nm">Joseph · AI</span></div>`;
+    if(S.me.owner){const b=document.createElement("button");b.className="ask";b.textContent="Ask Joseph";b.setAttribute("aria-label","Ask Joseph by voice");b.onclick=askVoice;t.appendChild(b)}
+    S.tiles.set(id,t);return t;
+  }
   t=document.createElement("div");t.className="tile novid";t.dataset.id=id;
   t.innerHTML=`<video autoplay playsinline muted></video><div class="face">${face(colorOf(id))}</div><div class="st"></div><div class="lab"><span class="nm"></span><span class="mut" hidden>${icon("mic-off")}</span></div>`;
   S.tiles.set(id,t);return t;
@@ -362,10 +425,12 @@ function setVideo(v,st,muted,again){
 const camOf=P=>P.streams.get(P.media.camId)||[...P.streams.values()].find(s=>s.id!==P.media.screenId)||null;
 function draw(){
   if(S.view!=="call")return;
-  const grid=$("#grid"),ids=["me",...S.order.filter(id=>S.peers.has(id))];
+  const grid=$("#grid"),people=["me",...S.order.filter(id=>S.peers.has(id))],ids=[...people,"joseph"];
   for(const [id,t] of S.tiles)if(!ids.includes(id)){t.remove();S.tiles.delete(id)}
   ids.forEach((id,i)=>{
-    const t=tileFor(id),me=id==="me",P=me?null:S.peers.get(id),v=t.querySelector("video");
+    const t=tileFor(id);
+    if(id==="joseph"){if(grid.children[i]!==t)grid.insertBefore(t,grid.children[i]||null);joDraw();return}
+    const me=id==="me",P=me?null:S.peers.get(id),v=t.querySelector("video");
     const st=me?S.local:camOf(P),m=me?media():P.media;
     setVideo(v,st,me,me?S.fresh:P.fresh);if(P)P.fresh=false;
     t.classList.toggle("mine",me);
@@ -382,9 +447,12 @@ function draw(){
   const sh=$("#share");sh.hidden=!sharer;document.body.classList.toggle("sharing",!!sharer);
   if(sharer){const v=sh.querySelector("video");if(v.srcObject!==sharer.st){v.srcObject=sharer.st;v.muted=true;v.play().catch(()=>{})}sh.querySelector(".nm").textContent=sharer.me?"You are sharing your screen":sharer.name+" is sharing";$("#pop").hidden=true}
   else sh.querySelector("video").srcObject=null;
-  const n=ids.length,st=$("#stage"),tall=st.clientHeight>st.clientWidth;
+  const n=ids.length,st=$("#stage"),tall=st.clientHeight>st.clientWidth,h=people.length;
   grid.style.setProperty("--c",tall?(n<=2?1:2):(n===1?1:n===2||n===4?2:3));
-  $("#cName").textContent=(S.room&&S.room.name||"Call")+" · "+n+(n===1?" person":" people");
+  if(document.body.classList.contains("sharing"))grid.style.gridTemplateColumns="repeat("+Math.max(5,n)+",minmax(0,1fr))";else grid.style.gridTemplateColumns="";
+  $("#cName").textContent=(S.room&&S.room.name||"Call")+" · "+h+(h===1?" person":" people");
+  $("#cRec").hidden=!(S.rec||[...S.peers.values()].some(P=>P.owner));
+  if(S.rec)recWire();
   btn($("#bMic"),"mic",media().mic,"microphone");btn($("#bCam"),"cam",media().cam,"camera");
   $("#bShare").classList.toggle("on",!!S.screen);$("#bShare").setAttribute("aria-pressed",!!S.screen);
   $("#nUnread").hidden=!S.unread;$("#nUnread").textContent=S.unread;
@@ -406,6 +474,7 @@ function drawFeed(){
     const d=document.createElement("div"),sm=document.createElement("small");d.appendChild(sm);
     if(x.note&&x.note.kind==="summary"){d.className="msg sum";sm.textContent="Summary · "+span(x.note);d.appendChild(document.createTextNode(x.note.text));if(x.note.lang)d.lang=x.note.lang}
     else if(x.note){d.className="msg sum";sm.textContent="Minutes";const a=document.createElement("a");a.href=x.note.url;a.target="_blank";a.rel="noopener";a.textContent="Open the minutes doc";d.appendChild(a)}
+    else if(x.jo){d.className="msg jo";sm.textContent=x.q?(x.by||"Host")+" asked Joseph":"Joseph · AI";d.appendChild(document.createTextNode(x.text));if(x.lang)d.lang=x.lang}
     else{d.className="msg"+(x.mine?" me":"");sm.textContent=x.mine?"You":x.name;d.appendChild(document.createTextNode(x.text))}
     f.appendChild(d);
   }
@@ -423,6 +492,71 @@ function addNote(n,quiet){
 }
 function panel(open){S.panel=open;$("#panel").hidden=!open;document.body.classList.toggle("panel",open);if(open){S.unread=0;$("#pop").hidden=true;drawFeed();if(matchMedia("(min-width:860px)").matches)$("#msg").focus();else $("#pClose").focus()}else $("#bChat").focus();draw()}
 
+/* ---------- Joseph ---------- */
+function greet(){  // once the call has two people, Joseph says hello on every screen
+  if(S.jo.greeted||S.peers.size<1)return;S.jo.greeted=true;
+  joLook("smile",2500);setTimeout(()=>joSpeak(JOSAY.greet[LANG],LANG),600);
+}
+function onJoseph(m){
+  if(m.state==="thinking"){S.feed.push({jo:true,q:true,by:m.by,text:m.q});S.jo.note="Thinking…";joLook("think");}
+  else if(m.state==="say"){S.feed.push({jo:true,text:m.text,lang:m.lang});S.jo.note="";joLook("",0);joSpeak(m.text,m.lang);if(!S.panel)S.unread++;
+    const p=$("#pop");if(!document.body.classList.contains("sharing")&&!S.panel){p.textContent="";const c=document.createElement("div");c.className="cap";c.textContent="Joseph";const t=document.createElement("p");t.textContent=m.text;if(m.lang)t.lang=m.lang;p.append(c,t);p.hidden=false;clearTimeout(S.popT);S.popT=setTimeout(()=>{p.hidden=true},20000)}}
+  else if(m.state==="error"){S.jo.note="";joLook("",0);line(m.text||"Joseph can't answer right now.")}
+  drawFeed();draw();
+}
+function askJ(text){
+  text=String(text||"").replace(/^@?joseph[\s,:、，。]*/i,"").trim();if(!text)return;
+  const chat=S.feed.filter(x=>x.text&&!x.note).slice(-20).map(x=>({n:x.jo?(x.q?(x.by||"Host")+" to Joseph":"Joseph"):x.mine?S.name:x.name,t:x.text}));
+  send({t:"ask",text,chat,lang:LANG});
+}
+/* the host holds a short question by voice (the browser's own speech recognition); without it, the chat box opens */
+function askVoice(){
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition,b=S.tiles.get("joseph")&&S.tiles.get("joseph").querySelector(".ask");
+  if(S.heard2){try{S.heard2.stop()}catch(e){}return}
+  if(!R){panel(true);$("#msg").value="@Joseph ";$("#msg").focus();return}
+  const r=new R();r.lang=LANG==="ja"?"ja-JP":"en-US";r.interimResults=false;r.maxAlternatives=1;S.heard2=r;
+  if(b){b.classList.add("on");b.textContent="Listening… tap to stop"}S.jo.note="Listening to you…";joLook("listen");
+  let said="";r.onresult=e=>{said=[...e.results].map(x=>x[0].transcript).join(" ")};
+  r.onerror=e=>{if(e.error==="not-allowed")line("Speech recognition is not allowed here. Type to Joseph in the chat instead.")};
+  r.onend=()=>{S.heard2=null;if(b){b.classList.remove("on");b.textContent="Ask Joseph"}S.jo.note="";joLook("",0);if(said.trim())askJ(said);else if(!S.jo.note)line("Joseph didn't catch that. Try again, or type in the chat.")};
+  try{r.start()}catch(e){S.heard2=null;panel(true);$("#msg").value="@Joseph ";$("#msg").focus()}
+}
+
+/* ---------- the host's recording: everyone's voice, mixed on the host's own screen, sent in 30-second pieces ---------- */
+function recStart(){
+  if(!S.me.owner||S.rec||!window.MediaRecorder||!AC||DEMO)return;
+  try{
+    if(!S.ac)S.ac=new AC();if(S.ac.state==="suspended")S.ac.resume().catch(()=>{});
+    const dest=S.ac.createMediaStreamDestination(),mime=["audio/webm;codecs=opus","audio/mp4","audio/webm"].find(t=>MediaRecorder.isTypeSupported(t))||"";
+    S.rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),seq:0,dest,srcs:new Map(),q:[],mime:"",people:1};
+    recWire();
+    const mr=new MediaRecorder(dest.stream,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:32000});S.rec.mime=mr.mimeType||mime;S.rec.mr=mr;
+    mr.ondataavailable=e=>{if(e.data&&e.data.size)recPush(e.data,false)};
+    mr.onstop=()=>recPush(null,true);
+    mr.start(30000);draw();
+  }catch(e){S.rec=null;console.warn("recorder",e&&e.message)}
+}
+function recWire(){  // every voice in the call, once each: mine and each person's
+  const R=S.rec;if(!R)return;const tracks=[];
+  if(S.local)tracks.push(...S.local.getAudioTracks());
+  for(const P of S.peers.values())for(const st of P.streams.values())tracks.push(...st.getAudioTracks());
+  R.people=Math.max(R.people,S.peers.size+1);
+  for(const tr of tracks)if(!R.srcs.has(tr.id)){try{const src=S.ac.createMediaStreamSource(new MediaStream([tr]));src.connect(R.dest);R.srcs.set(tr.id,src)}catch(e){}}
+}
+function recPush(blob,final){
+  const R=S.rec;if(!R)return;const seq=R.seq++;
+  const put=b64=>{R.q.push({seq,b64,final});recFlush()};
+  if(!blob)return put("");
+  const fr=new FileReader();fr.onload=()=>put(String(fr.result).split(",")[1]||"");fr.readAsDataURL(blob);
+}
+function recFlush(){const R=S.rec;if(!R||!S.ws||S.ws.readyState!==1)return;for(const x of R.q)if(!x.sent){x.sent=1;send({t:"rec",id:R.id,seq:x.seq,b64:x.b64,mime:R.mime,people:R.people,final:x.final})}}
+function recAck(m){const R=S.rec;if(R&&m.id===R.id)R.q=R.q.filter(x=>x.seq!==m.seq)}
+function recStop(){  // the host leaves: the last piece goes out before the line closes (up to 3 s)
+  const R=S.rec;if(!R||!R.mr||R.mr.state==="inactive")return Promise.resolve();
+  return new Promise(res=>{const t0=Date.now();try{R.mr.stop()}catch(e){return res()}
+    const w=setInterval(()=>{if(!R.q.length||Date.now()-t0>3000){clearInterval(w);res()}},150)});
+}
+
 /* ---------- the room ---------- */
 async function ticket(){
   if(hashTicket){const t=hashTicket;hashTicket="";return t}
@@ -433,7 +567,7 @@ async function ticket(){
 async function connect(){
   const tk=await ticket();
   const ws=S.ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/room/"+ROOM+"/ws"+(tk?"?t="+tk:""));
-  ws.onopen=()=>send({t:"hello",name:S.name,media:media()});
+  ws.onopen=()=>{send({t:"hello",name:S.name,media:media()});if(S.rec)S.rec.q.forEach(x=>{x.sent=0})};
   ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}on(m)};
   ws.onclose=ev=>{
     if(S.ws!==ws)return;clearInterval(S.ping);[...S.peers.keys()].forEach(dropPeer);
@@ -448,12 +582,16 @@ function on(m){
     S.me={id:m.you,owner:!!m.owner};S.tries=0;if(!S.joinedAt)S.joinedAt=Date.now();
     S.feed=S.feed.filter(x=>!x.note);(m.notes||[]).forEach(n=>addNote(n,true));
     show("call");line("");(m.peers||[]).forEach(mkPeer);draw();drawFeed();$("#bMic").focus({preventScroll:true});
-  }else if(m.t==="join"){mkPeer(m.peer);line(m.peer.name+" joined");tune();draw()}
+    if(S.me.owner){if(!S.tiles.get("joseph").querySelector(".ask")){S.tiles.get("joseph").remove();S.tiles.delete("joseph");draw()}recStart();recFlush()}
+    greet();
+  }else if(m.t==="join"){mkPeer(m.peer);line(m.peer.name+" joined");tune();draw();greet()}
   else if(m.t==="leave"){const P=S.peers.get(m.id);if(P){line(P.name+" left");dropPeer(m.id);tune();draw()}}
   else if(m.t==="sig")onSig(m.from,m.data);
   else if(m.t==="media"){const P=S.peers.get(m.id);if(P){P.media=m.media||{};draw()}}
   else if(m.t==="chat"){const mine=m.id===S.me.id;S.feed.push({name:m.name,text:m.text,mine});if(!S.panel&&!mine)S.unread++;drawFeed();draw()}
   else if(m.t==="note"&&m.note)addNote(m.note);
+  else if(m.t==="joseph")onJoseph(m);
+  else if(m.t==="recok")recAck(m);
   else if(m.t==="full")ended("full");
   else if(m.t==="closed")ended("closed");
 }
@@ -469,6 +607,7 @@ async function join(){
 function ended(why){
   S.left=true;clearInterval(S.ping);if(S.ws){try{S.ws.close()}catch(e){}}[...S.peers.keys()].forEach(dropPeer);
   if(S.screen)S.screen.getTracks().forEach(t=>t.stop());S.screen=null;
+  if(S.rec&&S.rec.mr&&S.rec.mr.state!=="inactive"){try{S.rec.mr.ondataavailable=S.rec.mr.onstop=null;S.rec.mr.stop()}catch(e){}}S.rec=null;S.jo.greeted=false;
   if(S.local)S.local.getTracks().forEach(t=>t.stop());S.local=null;S.why="";S.mic=S.cam=true;
   for(const t of S.tiles.values())t.remove();S.tiles.clear();S.panel=false;$("#panel").hidden=true;document.body.classList.remove("sharing","panel");
   if(S.lock){try{S.lock.release()}catch(e){}S.lock=null}
@@ -511,9 +650,11 @@ $("#bShare").onclick=share;
 $("#bChat").onclick=()=>panel(!S.panel);
 $("#pClose").onclick=()=>panel(false);
 $("#pop").onclick=()=>panel(true);
-$("#bLeave").onclick=()=>ended("left");
+$("#bLeave").onclick=async()=>{if(S.peers.size)joSpeak(JOSAY.thanks[LANG],LANG);$("#bLeave").disabled=true;await recStop();$("#bLeave").disabled=false;ended("left")};
 $("#again").onclick=()=>location.reload();
-$("#sendF").onsubmit=e=>{e.preventDefault();const t=$("#msg").value.trim();if(!t)return;$("#msg").value="";if(DEMO)on({t:"chat",id:"me",name:S.name,text:t});else send({t:"chat",text:t})};
+$("#sendF").onsubmit=e=>{e.preventDefault();const t=$("#msg").value.trim();if(!t)return;$("#msg").value="";
+  if(S.me.owner&&/^@?joseph[\s,:、，]/i.test(t)){if(DEMO)onJoseph({state:"say",text:"I'm Joseph. In a real call I'd answer that.",lang:"en"});else askJ(t);return}
+  if(DEMO)on({t:"chat",id:"me",name:S.name,text:t});else send({t:"chat",text:t})};
 $("#copy").onclick=async()=>{const u=location.origin+"/j/"+ROOM;try{await navigator.clipboard.writeText(u);line("Link copied. Anyone with it can join.")}catch(e){line(u)}};
 if(!FAKE&&!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia))$("#bShare").hidden=true;
 setInterval(()=>{
@@ -529,16 +670,27 @@ setInterval(()=>{
     $("#pMc").classList.toggle("ok",!!S.heard);$("#pLvlT").textContent=S.heard?"The mic hears you.":"Say something. The bar moves when the mic hears you.";
   }else if(S.view==="call"){
     const me=S.tiles.get("me");if(me)me.classList.toggle("talk",talk);$("#bMic").classList.toggle("live",talk);
-    for(const P of S.peers.values()){const t=S.tiles.get(P.id);if(t&&P.pc)t.classList.toggle("talk",!!P.media.mic&&peerLevel(P)>0.02)}
+    const now=Date.now();let anyone=talk;
+    for(const P of S.peers.values()){const t=S.tiles.get(P.id),on=!!P.media.mic&&P.pc&&peerLevel(P)>0.02;if(t&&P.pc)t.classList.toggle("talk",on);anyone=anyone||on;joNod(P.id,on,now)}
+    joNod("me",talk,now);
+    if(S.jo.until&&now>S.jo.until)joLook("",0);
+    if(!S.jo.look&&anyone)joLook("listen");else if(S.jo.look==="listen"&&!anyone&&!S.heard2)joLook("",0);
   }
 },120);
+/* someone talked for a while and stopped: Joseph nods (no AI, just the sound level), at most every 3 s */
+function joNod(id,on,now){
+  const a=S.jo.talkAt;
+  if(on){if(!a.has(id))a.set(id,now);return}
+  const at=a.get(id);if(at===undefined)return;a.delete(id);
+  if(now-at>1200&&now-S.jo.nodAt>3000&&(!S.jo.look||S.jo.look==="listen")){S.jo.nodAt=now;joLook("nod",700)}
+}
 for(const ev of ["pointerdown","keydown"])addEventListener(ev,()=>{if(S.ac&&S.ac.state==="suspended")S.ac.resume().catch(()=>{})},true);  // iPhone starts the meter only after a tap
 /* keypad phones and keyboards: arrows move, M microphone, V camera, C chat, Back closes the chat */
 document.addEventListener("keydown",ev=>{
   const typing=ev.target.matches&&ev.target.matches("input,textarea");
   if(["Escape","GoBack"].includes(ev.key)||(ev.key==="Backspace"&&!typing)){if(S.panel){ev.preventDefault();panel(false)}return}
   if(typing&&!["ArrowUp","ArrowDown"].includes(ev.key))return;
-  if(S.view==="call"&&!ev.metaKey&&!ev.ctrlKey&&!ev.altKey){const k=ev.key.toLowerCase();if(k==="m"){toggle("audio");return}if(k==="v"){toggle("video");return}if(k==="c"){panel(!S.panel);ev.preventDefault();return}}
+  if(S.view==="call"&&!ev.metaKey&&!ev.ctrlKey&&!ev.altKey){const k=ev.key.toLowerCase();if(k==="m"){toggle("audio");return}if(k==="v"){toggle("video");return}if(k==="c"){panel(!S.panel);ev.preventDefault();return}if(k==="j"&&S.me.owner){askVoice();ev.preventDefault();return}}
   if(!["ArrowDown","ArrowUp","ArrowLeft","ArrowRight"].includes(ev.key))return;
   const root=S.panel?$("#panel"):$("#"+S.view);
   const f=[...root.querySelectorAll("button,input,a[href]")].filter(b=>b.offsetParent!==null&&!b.disabled&&(S.panel||!$("#panel").contains(b)));if(!f.length)return;

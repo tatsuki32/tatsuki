@@ -193,7 +193,7 @@ function fake(messages) {  // FAKE_CLAUDE=1 (tests): a scripted secretary
 }
 
 /* one Claude call with a JSON answer: the month's budget, the cost, the text. Throws when it can't be asked. */
-async function claude(env, system, messages, schema, maxTokens = 1500) {
+export async function claude(env, system, messages, schema, maxTokens = 1500) {
   if (!env.ANTHROPIC_KEY) throw new Error("The secretary can't think in the cloud yet (no key)");
   const month = new Date().toISOString().slice(0, 7);
   const spent = +(await kvGet(env, "usage:" + month, 0)) || 0;
@@ -505,6 +505,12 @@ export async function api(req, env, path, wait = p => p) {
       const r = await lobby(env, "make", b), d = await r.json();
       if (r.ok) await roomStub(env, d.room.id).fetch("https://room/init", { method: "POST", body: JSON.stringify(d.room) });
       return json(d, r.status);
+    }
+    if ((p = path.match(/^\/api\/rooms\/(r[a-z0-9]{16})\/recs(?:\/([a-z0-9]{8,24})\/(\d{1,4}|done))?$/))) {  // the Mac takes the host's recordings
+      const stub = roomStub(env, p[1]);
+      if (!p[2] && m === "GET") return again(await stub.fetch("https://room/recs"));
+      if (p[3] === "done" && m === "POST") return again(await stub.fetch("https://room/recdone", { method: "POST", body: JSON.stringify({ id: p[2] }) }));
+      if (p[3] && p[3] !== "done" && m === "GET") return again(await stub.fetch(`https://room/rec?id=${p[2]}&seq=${p[3]}`));
     }
     if ((p = path.match(/^\/api\/rooms\/(r[a-z0-9]{16})(?:\/(ticket|remove|note))?$/))) {
       const stub = roomStub(env, p[1]);

@@ -6,9 +6,12 @@
    Everything about a room lives in its own object's storage (what it is called and until when, the host's tickets, the notes),
    and the list of his rooms lives in one more object named "index": no D1, so a call never waits on the database.
    A room that was never made, or whose time is over, answers 404 to everyone. */
+import { cleanAsk, josephReply } from "./joseph.js";
 export const MAX_PEERS = 5;
 export const ROOM_ID = /^r[a-hjkmnp-z2-9]{16}$/;
-const NOTES_MAX = 40, ROOMS_MAX = 100;
+const NOTES_MAX = 40, ROOMS_MAX = 100, ASKS_PER_HOUR = 40;
+/* the host's page records everyone's voice for the minutes: 30-second pieces, kept here until the Mac takes them */
+const REC_ID = /^[a-z0-9]{8,24}$/, REC_PIECES = 720, REC_B64 = 700000;
 const GONE = () => Response.json({ error: "This call link is not open any more." }, { status: 404 });
 /* a link stops 12 hours after its block ends; one without an end, 7 days after it was made */
 export const roomUntil = r => (r.end ? r.end + 12 * 3600000 : r.at + 7 * 86400000);
@@ -127,15 +130,32 @@ export class Room {
       this.cast({ t: "note", note: n });
       return Response.json({ ok: true, peers: this.joined().length });
     }
+    if (path === "/recs") {  // the Mac: which recordings wait here
+      return Response.json({ name: meta.name, recs: (await this.ctx.storage.get("recs")) || [] });
+    }
+    if (path === "/rec") {
+      const id = url.searchParams.get("id") || "", seq = Math.round(+url.searchParams.get("seq"));
+      if (!REC_ID.test(id) || !(seq >= 0 && seq < REC_PIECES)) return Response.json({ error: "bad piece" }, { status: 400 });
+      const b64 = await this.ctx.storage.get(`rec:${id}:${seq}`);
+      return b64 ? Response.json({ b64 }) : Response.json({ error: "no such piece" }, { status: 404 });
+    }
+    if (path === "/recdone" && post) {  // the Mac has it: forget it here
+      const b = await req.json().catch(() => ({})), recs = (await this.ctx.storage.get("recs")) || [], r = recs.find(x => x.id === b.id);
+      if (!r) return Response.json({ ok: true });
+      await this.ctx.storage.delete(Array.from({ length: r.n }, (_, i) => `rec:${r.id}:${i}`).slice(0, 128));
+      for (let i = 128; i < r.n; i += 128) await this.ctx.storage.delete(Array.from({ length: Math.min(128, r.n - i) }, (_, k) => `rec:${r.id}:${i + k}`));
+      await this.ctx.storage.put("recs", recs.filter(x => x.id !== b.id));
+      return Response.json({ ok: true });
+    }
     if (path === "/state") return Response.json({ peers: this.joined().map(s => { const w = this.who(s); return { name: w.name, owner: !!w.owner }; }), notes: (await this.notes()).length });
     return GONE();
   }
 
   async webSocketMessage(ws, raw) {
-    if (typeof raw !== "string" || raw.length > 20000) return;
+    const me = this.who(ws);
+    if (typeof raw !== "string" || raw.length > (me.owner ? REC_B64 + 2000 : 20000)) return;  // only the host sends recording pieces
     let m;
     try { m = JSON.parse(raw); } catch (e) { return; }
-    const me = this.who(ws);
     if (m?.t === "hello") {
       if (me.name) return;
       if (this.joined(ws).length >= MAX_PEERS) {
@@ -161,7 +181,49 @@ export class Room {
     } else if (m?.t === "chat") {
       const text = clip(String(m.text ?? "").trim(), 1000);
       if (text) this.cast({ t: "chat", id: me.id, name: me.name, text, at: Date.now() });
+    } else if (m?.t === "ask" && me.owner) {
+      await this.askJoseph(ws, me, m);
+    } else if (m?.t === "rec" && me.owner) {
+      await this.recPiece(ws, m);
     } else if (m?.t === "ping") ws.send('{"t":"pong"}');
+  }
+
+  /* the host asked Joseph: one at a time, 40 an hour, and everyone sees the question, the thinking and the answer */
+  async askJoseph(ws, me, m) {
+    const q = cleanAsk(m), t = Date.now();
+    if (!q) return;
+    const tell = (text) => { try { ws.send(JSON.stringify({ t: "joseph", state: "error", text })); } catch (e) { /* gone */ } };
+    if (this.busy && t - this.busy < 60000) return tell("Joseph is still answering the last question.");
+    const asks = ((await this.ctx.storage.get("asks")) || []).filter(x => t - x < 3600000);
+    if (asks.length >= ASKS_PER_HOUR) return tell("Joseph has answered a lot this hour. Try again a little later.");
+    await this.ctx.storage.put("asks", [...asks, t]);
+    this.busy = t;
+    this.cast({ t: "joseph", state: "thinking", q: q.text, by: me.name });
+    try {
+      const meta = await this.meta(), a = await josephReply(this.env, meta?.name || "Call", q, await this.notes());
+      this.cast({ t: "joseph", state: "say", text: a.say, lang: a.lang, q: q.text, by: me.name, at: Date.now() });
+    } catch (e) {
+      this.cast({ t: "joseph", state: "error", text: "Joseph can't answer right now. " + clip(e?.message || "", 120) });
+    } finally { this.busy = 0; }
+  }
+
+  /* one 30-second piece of the host's recording (base64). The list says how far each recording got and whether it ended */
+  async recPiece(ws, m) {
+    const id = String(m.id || ""), seq = Math.round(+m.seq), b64 = typeof m.b64 === "string" ? m.b64 : "";
+    if (!REC_ID.test(id) || !(seq >= 0 && seq < REC_PIECES) || b64.length > REC_B64 || !/^[A-Za-z0-9+/=]*$/.test(b64.slice(0, 200))) return;
+    const recs = (await this.ctx.storage.get("recs")) || [];
+    let r = recs.find(x => x.id === id);
+    if (!r) {
+      if (recs.length >= 20) return;
+      r = { id, at: Date.now(), mime: clip(m.mime, 60).replace(/[^\w/;=.,+ -]/g, ""), n: 0, done: false, people: 1 };
+      recs.push(r);
+    }
+    if (b64) { await this.ctx.storage.put(`rec:${id}:${seq}`, b64); r.n = Math.max(r.n, seq + 1); }
+    r.last = Date.now();
+    r.people = Math.max(r.people || 1, Math.min(6, Math.round(+m.people) || 1), this.joined().length);
+    if (m.final) r.done = true;
+    await this.ctx.storage.put("recs", recs);
+    try { ws.send(JSON.stringify({ t: "recok", id, seq })); } catch (e) { /* gone */ }
   }
 
   gone(ws) {
