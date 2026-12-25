@@ -63,7 +63,7 @@ function home(){
     <p class="sub" id="macSt">${S.mac==null?"":S.mac?"Your Mac is awake.":"Your Mac is asleep. You can still talk; tasks reach the Desk when it wakes."}</p>
     <button class="btn primary" id="callBtn"${night()?" disabled":""}>Call the secretary</button>
     ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}
-    ${standalone()?(push?`<p class="sub">Call alerts are on.</p>`:`<button class="btn" id="pushBtn">Turn on call alerts</button>`):`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`}
+    ${standalone()?(push?`<p class="sub">Call alerts are on.</p>`:`<button class="btn" id="pushBtn">Turn on call alerts</button>`):(/Android/i.test(navigator.userAgent)?`<p class="sub">To get calls: Chrome ⋮ (top right) → Add to Home screen or Install app, then open it from the Home screen.</p>`:`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`)}
     <p class="sub">${esc(S.msg)}</p>`;
   $("#callBtn").onclick=startCall;S.keys={ok:startCall};$("#pushBtn")?.addEventListener("click",turnOnPush);
 }
