@@ -111,6 +111,24 @@ export class Room {
       pair[1].serializeAttachment({ id: pid(), owner: who.owner, name: "" });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
+    if (path === "/recs") {  // the Mac: which recordings wait here
+      const mm = await this.ctx.storage.get("meta");
+      return Response.json({ name: mm?.name || "Call", recs: (await this.ctx.storage.get("recs")) || [] });
+    }
+    if (path === "/rec") {
+      const id = url.searchParams.get("id") || "", seq = Math.round(+url.searchParams.get("seq"));
+      if (!REC_ID.test(id) || !(seq >= 0 && seq < REC_PIECES)) return Response.json({ error: "bad piece" }, { status: 400 });
+      const b64 = await this.ctx.storage.get(`rec:${id}:${seq}`);
+      return b64 ? Response.json({ b64 }) : Response.json({ error: "no such piece" }, { status: 404 });
+    }
+    if (path === "/recdone" && post) {  // the Mac has it: forget it here
+      const b = await req.json().catch(() => ({})), recs = (await this.ctx.storage.get("recs")) || [], r = recs.find(x => x.id === b.id);
+      if (!r) return Response.json({ ok: true });
+      await this.ctx.storage.delete(Array.from({ length: r.n }, (_, i) => `rec:${r.id}:${i}`).slice(0, 128));
+      for (let i = 128; i < r.n; i += 128) await this.ctx.storage.delete(Array.from({ length: Math.min(128, r.n - i) }, (_, k) => `rec:${r.id}:${i + k}`));
+      await this.ctx.storage.put("recs", recs.filter(x => x.id !== b.id));
+      return Response.json({ ok: true });
+    }
     const meta = await this.meta();
     if (!meta) return GONE();
     if (path === "/meta") return Response.json({ name: meta.name, max: MAX_PEERS, start: meta.start || 0, end: meta.end || 0 });
@@ -129,23 +147,6 @@ export class Room {
       await this.ctx.storage.put("notes", list.slice(-NOTES_MAX));
       this.cast({ t: "note", note: n });
       return Response.json({ ok: true, peers: this.joined().length });
-    }
-    if (path === "/recs") {  // the Mac: which recordings wait here
-      return Response.json({ name: meta.name, recs: (await this.ctx.storage.get("recs")) || [] });
-    }
-    if (path === "/rec") {
-      const id = url.searchParams.get("id") || "", seq = Math.round(+url.searchParams.get("seq"));
-      if (!REC_ID.test(id) || !(seq >= 0 && seq < REC_PIECES)) return Response.json({ error: "bad piece" }, { status: 400 });
-      const b64 = await this.ctx.storage.get(`rec:${id}:${seq}`);
-      return b64 ? Response.json({ b64 }) : Response.json({ error: "no such piece" }, { status: 404 });
-    }
-    if (path === "/recdone" && post) {  // the Mac has it: forget it here
-      const b = await req.json().catch(() => ({})), recs = (await this.ctx.storage.get("recs")) || [], r = recs.find(x => x.id === b.id);
-      if (!r) return Response.json({ ok: true });
-      await this.ctx.storage.delete(Array.from({ length: r.n }, (_, i) => `rec:${r.id}:${i}`).slice(0, 128));
-      for (let i = 128; i < r.n; i += 128) await this.ctx.storage.delete(Array.from({ length: Math.min(128, r.n - i) }, (_, k) => `rec:${r.id}:${i + k}`));
-      await this.ctx.storage.put("recs", recs.filter(x => x.id !== b.id));
-      return Response.json({ ok: true });
     }
     if (path === "/state") return Response.json({ peers: this.joined().map(s => { const w = this.who(s); return { name: w.name, owner: !!w.owner }; }), notes: (await this.notes()).length });
     return GONE();
@@ -209,6 +210,8 @@ export class Room {
 
   /* one 30-second piece of the host's recording (base64). The list says how far each recording got and whether it ended */
   async recPiece(ws, m) {
+    const meta = await this.meta();
+    if (!meta) return;  // the link closed: take nothing more
     const id = String(m.id || ""), seq = Math.round(+m.seq), b64 = typeof m.b64 === "string" ? m.b64 : "";
     if (!REC_ID.test(id) || !(seq >= 0 && seq < REC_PIECES) || b64.length > REC_B64 || !/^[A-Za-z0-9+/=]*$/.test(b64.slice(0, 200))) return;
     const recs = (await this.ctx.storage.get("recs")) || [];
@@ -223,7 +226,16 @@ export class Room {
     r.people = Math.max(r.people || 1, Math.min(6, Math.round(+m.people) || 1), this.joined().length);
     if (m.final) r.done = true;
     await this.ctx.storage.put("recs", recs);
+    /* whatever the Mac has not taken is gone a day after the link closes */
+    const wipe = roomUntil(meta) + 86400000;
+    if ((await this.ctx.storage.getAlarm?.()) !== wipe) await this.ctx.storage.setAlarm?.(wipe);
     try { ws.send(JSON.stringify({ t: "recok", id, seq })); } catch (e) { /* gone */ }
+  }
+
+  async alarm() {  // a day after the link closed: forget every recording piece still here
+    const recs = (await this.ctx.storage.get("recs")) || [];
+    for (const r of recs) for (let i = 0; i < r.n; i += 128) await this.ctx.storage.delete(Array.from({ length: Math.min(128, r.n - i) }, (_, k) => `rec:${r.id}:${i + k}`));
+    await this.ctx.storage.delete("recs");
   }
 
   gone(ws) {

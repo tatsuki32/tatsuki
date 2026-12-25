@@ -58,3 +58,18 @@ test("the host's recording pieces are kept, listed, read back and forgotten; a g
   assert.equal(store.has("rec:abcdefgh12:0"), false);
   assert.deepEqual(store.get("recs"), []);
 });
+
+test("recording pieces are wiped a day after the link closes, and none are taken once it has closed", async () => {
+  const { room, sock, say, store } = fakeRoom();
+  let alarm = 0; room.ctx.storage.setAlarm = async t => { alarm = t; }; room.ctx.storage.getAlarm = async () => alarm;
+  const host = sock(true);
+  await say(host, { t: "hello", name: "Tatsuki" });
+  await say(host, { t: "rec", id: "abcdefgh12", seq: 0, b64: "QUJD" });
+  assert.ok(alarm > Date.now() + 86400000);
+  await room.alarm();
+  assert.equal(store.has("rec:abcdefgh12:0"), false);
+  assert.equal(store.has("recs"), false);
+  store.set("meta", { id: "rtesttesttesttest", name: "Old", start: 0, end: Date.now() - 48 * 3600000, at: 0 });
+  await say(host, { t: "rec", id: "abcdefgh13", seq: 0, b64: "QUJD" });
+  assert.equal(store.has("rec:abcdefgh13:0"), false);
+});
