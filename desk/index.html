@@ -2016,6 +2016,30 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
 .agtduty ul{margin:var(--s2) 0 0;padding-left:1.2em}
 .agtb{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:var(--s2) 0;color:var(--ink);font-size:var(--t2);cursor:pointer;overflow-wrap:anywhere}
 .agtb small{display:block;font-size:var(--t1);color:var(--muted)}
+.ie{display:grid;gap:var(--s4)}
+.iebar{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.iebar .on{color:var(--accent);font-weight:700}
+.ielist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:var(--s3)}
+.iec{display:block;text-decoration:none;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:0;color:var(--ink);cursor:pointer;overflow:hidden}
+.iec img,.iec .ieno{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;background:var(--surface-2)}
+.iec .ieno{display:grid;place-items:center;color:var(--muted);font-size:var(--t1)}
+.iec div{padding:var(--s2) var(--s3) var(--s3)}
+.iec b{display:block;font-size:var(--t2);overflow-wrap:anywhere}
+.iec small{color:var(--muted);font-size:var(--t1)}
+.iemocks{display:flex;gap:var(--s3);overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:var(--s2)}
+.iemock{flex:0 0 min(100%,760px);scroll-snap-align:start;margin:0}
+.iemock img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.iemock figcaption{font-size:var(--t1);color:var(--muted);padding:var(--s1) 0}
+.iemock form{display:flex;gap:var(--s2)}
+.iemock input{flex:1;font-size:16px}
+.ieq{border-left:3px solid var(--accent);padding-left:var(--s3);margin:0;color:var(--ink)}
+.ieres{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:var(--s3)}
+.ieres section{background:var(--surface);border-radius:8px;padding:var(--s3)}
+.ieres h3{margin:0 0 var(--s1);font-size:var(--t2)}
+.ieres p{margin:0;font-size:var(--t2);overflow-wrap:anywhere}
+.iespec{width:100%;min-height:320px;font:var(--t2)/1.6 ui-monospace,Menlo,monospace;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:var(--s3)}
+.ieacts{display:flex;flex-wrap:wrap;gap:var(--s2)}
+
 .agtb:hover{color:var(--accent)}
 .agtb.new{font-weight:700}
 .agtread{background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r);padding:var(--s4);min-width:0;overflow-wrap:anywhere}
@@ -3047,7 +3071,7 @@ S.projects=[];S.sections=[];S.okrs=[];S.krOpen={};S.projFilter="all";S.pDone=fal
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const okUrl=u=>/^(https:\/\/|file:\/\/|#)/.test(u||"");
-const viewId=()=>{const h=(location.hash||"").slice(1);if(h==="mail")return "tasks";if(h==="inbox")return "presents";if(/^project\//.test(h))return "project";if(/^minutes\//.test(h))return "minutes";if(/^people\//.test(h))return "people";if(/^meetcheck\//.test(h))return "meetcheck";if(/^reflect\//.test(h))return "reflect";if(/^forms\//.test(h))return "forms";if(/^task\//.test(h))return "tasks";if(/^concept\//.test(h))return "translate";if(/^langmap[\/?]/.test(h)||/^language\//.test(h))return "langmap";if(/^reader\//.test(h))return "reader";if(/^words\//.test(h))return "words";if(h==="cards/review")return "cards";return VIEWS.some(v=>v.id===h&&v.g!=="hidden")?h:"home"}; // the morning mail screen moved into the tasks
+const viewId=()=>{const h=(location.hash||"").slice(1);if(h==="mail")return "tasks";if(h==="inbox")return "presents";if(/^project\//.test(h))return "project";if(/^minutes\//.test(h))return "minutes";if(/^people\//.test(h))return "people";if(/^heard\//.test(h))return "heard";if(/^meetcheck\//.test(h))return "meetcheck";if(/^reflect\//.test(h))return "reflect";if(/^forms\//.test(h))return "forms";if(/^task\//.test(h))return "tasks";if(/^concept\//.test(h))return "translate";if(/^langmap[\/?]/.test(h)||/^language\//.test(h))return "langmap";if(/^reader\//.test(h))return "reader";if(/^words\//.test(h))return "words";if(h==="cards/review")return "cards";return VIEWS.some(v=>v.id===h&&v.g!=="hidden")?h:"home"}; // the morning mail screen moved into the tasks
 const viewLabel=id=>(VIEWS.find(v=>v.id===id)||{}).label||id;
 /* Old mail data has Japanese topics: keep those titles in Japanese, new ones in English */
 const JA_RE=/[ぁ-んァ-ン一-龥]/;
@@ -3065,6 +3089,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="followups")+1,0,{id:"mailcl
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="heritage")+1,0,{id:"translate",e:"🔤",label:"Translate",g:"read"}); // translate inside Desk; every lookup kept, one meaning across languages (desk/translate.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"words",e:"📒",label:"Words",g:"read"}); // every word looked up or put in Anki, per language; Rhizome Box word pages (desk/words.py)
 if(LOCALAPI) VIEWS.push({id:"secretary",e:"📞",label:"Secretary",g:"today"}); // AI Secretary: calls when a task stopped moving (desk/secretary.py)
+if(LOCALAPI) VIEWS.push({id:"heard",e:"💡",label:"Ideas heard",g:"write"}); // Idea Ears: ideas heard while talking -> research, spec, mock screens, Build (desk/ideaears.py)
 if(LOCALAPI) VIEWS.push({id:"agents",e:"🍜",label:"Agents",g:"write"}); // pick from 100 roles; meeting prep, lead finder and watchman always on duty (desk/team.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="words")+1,0,{id:"learnvids",e:"🎬",label:"Learn videos",g:"read"}); // YouTube to learn from: summary by Gemini first, Watch after (desk/learnvid.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"langmap",e:"🗺️",label:"Language Map",g:"read"}); // every country and its languages, regions and peoples, with my learned words (desk/langmap.py)
@@ -6763,7 +6788,7 @@ const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make
 const VG_OF={secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
-  agents:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
+  agents:"make",heard:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   insights:"look",wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
@@ -6993,7 +7018,7 @@ function home(){
   ${uniLine(true)}
   ${mdlLine()}
   ${mtgHomeLine()}
-  ${agtHome()}${secHome()}
+  ${agtHome()}${ieHome()}${secHome()}
   ${rflHome()}
   ${pplHome()}
   ${summaryTiles()}
@@ -8128,6 +8153,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="footprint"){fpLoad();$("#view").innerHTML=searchResults()+fpView();wire();wireFp();return}
   if(viewId()==="aitatsuki"){aitLoad();$("#view").innerHTML=searchResults()+aitView();wire();wireAit();return}
   if(viewId()==="secretary"){$("#view").innerHTML=searchResults()+secView();wire();wireSec();return}
+  if(viewId()==="heard"){ieLoad();ieDraw();return}
   if(viewId()==="agents"){agtLoad();agtDraw();return}
   if(viewId()==="learnvids"){lvLoad();lvDraw();return}
   if(viewId()==="gallery"){if($("#phkView")){renderNav();return}$("#view").innerHTML=searchResults()+PHK_CSS+`<div class="phk money"><h1>Photo Picker</h1><div id="phkView"><p class="phk-empty">Loading…</p></div></div>`;wire();phkLoad();return}
@@ -8671,6 +8697,102 @@ function wireAgt(){
     if(x&&!x.seen){try{await api("PUT","/api/team/briefs/"+encodeURIComponent(id),{seen:true});x.seen=true;agtDraw()}catch(e){}}});
   $("#agtAsk").onsubmit=async e=>{e.preventDefault();const q=a.ask.trim();if(!q){toast("Write what you want done first");$("#agtText").focus();return}
     try{await api("POST","/api/claude",{cmd:"/team",arg:(a.pick.length?a.pick.join(", ")+" :: ":"")+q});a.msg="Your team is starting in Terminal.";a.ask="";a.pick=[];agtDraw()}catch(err){a.msg="Could not open Terminal.";agtDraw()}};
+}
+/* Idea Ears (desk/ideaears.py): press 💡 in the menu bar (or here) to listen for an hour; meetings are heard on their own.
+   Every idea said out loud is researched, written up as a spec and drawn as mock screens; Build gives it its own Claude Code talk. */
+S.ie={d:null,at:0,busy:false,err:false,f:"waiting",msg:""};
+const IE_REC={build:"Build",use:"Use existing",park:"Park a week",skip:"Skip"};
+const IE_ST={new:"Waiting to research",working:"Researching and drawing…",ready:"Ready",seen:"Ready",building:"Building",built:"Built",used:"Using existing",parked:"Parked",skipped:"Skipped",error:"Could not finish"};
+async function ieLoad(force){
+  if(!LOCALAPI||S.ie.busy||(!force&&S.ie.d&&Date.now()-S.ie.at<8000))return;
+  S.ie.busy=true;S.ie.at=Date.now();
+  try{const v=await api("GET","/api/ideaears"),same=JSON.stringify(v)===JSON.stringify(S.ie.d);S.ie.d=v;S.ie.err=false;S.ie.busy=false;
+    if(!same&&viewId()==="heard"&&!document.activeElement?.closest?.(".ie form,.ie textarea"))ieDraw();else if(!same&&viewId()==="home")render()}
+  catch(e){S.ie.busy=false;const was=S.ie.err;S.ie.err=true;if(!was&&viewId()==="heard")ieDraw()}
+  if(viewId()==="heard")setTimeout(()=>ieLoad(),10000);
+}
+function ieHome(){
+  if(!LOCALAPI)return "";if(!S.ie.d){ieLoad();return ""}
+  const n=S.ie.d.waiting,L=S.ie.d.listening;
+  const t=[L?`Listening for ideas · ${Math.ceil(L.left/60)} min left`:"",n?`${n} idea${n>1?"s":""} ready to build`:""].filter(Boolean);
+  return t.length?`<p class="sub"><a href="#heard">${t.join(" · ")} →</a></p>`:"";
+}
+const ieImg=(x,n)=>`/ideaears-mocks/${encodeURIComponent(x.id)}/${n}.png?v=${x.updated||0}`;
+async function iePost(path,body,method){
+  const r=await fetch("/api/ideaears/"+path,{method:method||"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Could not do that");return j;
+}
+function ieBar(){
+  const d=S.ie.d,L=d.listening;
+  return `<div class="iebar">${L?`<span class="on">● Listening · ${Math.ceil(L.left/60)} min left · ${L.found} idea${L.found===1?"":"s"}</span><button class="btn" data-ie="stop">Stop</button><button class="btn" data-ie="extend">+1 hour</button>`
+    :d.night?`<span class="due">Off at night (21:30–4:30)</span>`:`<button class="btn primary" data-ie="start">Listen for an hour</button><span class="due">or press 💡 in the menu bar · ⌃⌥I</span>`}
+    <label class="due"><input type="checkbox" id="ieMeet" ${d.settings.meetings?"checked":""}> Listen in meetings automatically</label>${d.meeting?`<span class="due">· in a meeting now</span>`:""}</div>`;
+}
+function ieList(){
+  const d=S.ie.d,f=S.ie.f,groups={waiting:["new","working","ready","seen","error"],building:["building","built"],later:["parked","used","skipped"],all:null};
+  const rows=d.ideas.filter(x=>!x.deleted&&(!groups[f]||groups[f].includes(x.status)));
+  const n=k=>d.ideas.filter(x=>!x.deleted&&(!groups[k]||groups[k].includes(x.status))).length;
+  const chip=(k,l)=>`<button class="chip" data-ief="${k}" aria-pressed="${f===k}">${l} (${n(k)})</button>`;
+  return `<div class="chips">${chip("waiting","Waiting")}${chip("building","Building")}${chip("later","Parked and skipped")}${chip("all","All")}</div>
+    <div class="ielist">${rows.map(x=>{const first=(x.screens||[]).find(s=>s.ok);
+      return `<a class="iec" href="#heard/${esc(x.id)}">${first?`<img src="${ieImg(x,String(first.n).padStart(2,"0"))}" alt="" loading="lazy">`:`<span class="ieno">${esc(IE_ST[x.status]||"")}</span>`}
+      <div><b>${esc(x.title)}</b><small>${esc(IE_ST[x.status]||x.status)}${x.research?.recommend&&["ready","seen"].includes(x.status)?" · "+esc(IE_REC[x.research.recommend]):""} · ${esc(new Date(x.at*1000).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}</small></div></a>`}).join("")||`<p class="due">No ideas here yet. Talk with 💡 on, or type one below.</p>`}</div>`;
+}
+function ieOne(x){
+  const r=x.research||{},sc=x.screens||[],busy=["new","working"].includes(x.status);
+  const figs=sc.map(s=>`<figure class="iemock">${s.ok?`<img src="${ieImg(x,String(s.n).padStart(2,"0"))}" alt="${esc(s.title)}">`:`<div class="iec"><span class="ieno">${busy?"Drawing…":"Could not draw this one"}</span></div>`}
+      <figcaption>${s.n}. ${esc(s.title)} (${esc(s.device)}) — ${esc(s.what)}</figcaption>
+      <form data-ieredraw="${s.n}"><input placeholder="Change this screen…" aria-label="Change screen ${s.n}" maxlength="600"><button class="btn sm">Redraw</button></form></figure>`).join("");
+  const sys=x.systemOk?`<figure class="iemock"><img src="${ieImg(x,"system-1")}" alt="System diagram"><figcaption>How it works</figcaption>
+      <form data-ieredraw="0"><input placeholder="Change the diagram…" aria-label="Change the diagram" maxlength="600"><button class="btn sm">Redraw</button></form></figure>`:"";
+  const acts=x.status==="building"||x.status==="built"?`<button class="btn primary" data-ieact="talk">Open talk</button><button class="btn" data-ieset="built">Mark built</button>`
+    :`<button class="btn primary" data-ieact="build" ${busy?"disabled":""}>Build</button><button class="btn" data-ieset="used">Use existing</button><button class="btn" data-ieset="parked">Park a week</button><button class="btn" data-ieset="skipped">Skip</button>`;
+  return `<p><a href="#heard">← All ideas</a></p><h1>${esc(x.title)}</h1>
+    <p class="due">${esc(IE_ST[x.status]||x.status)}${r.recommend?` · Claude recommends: <b>${esc(IE_REC[r.recommend])}</b> — ${esc(r.why||"")}`:""}</p>
+    <div class="ieacts">${acts}<button class="btn" data-ieact="redo">Research again</button></div>${S.ie.msg?`<p class="due" role="status">${esc(S.ie.msg)}</p>`:""}
+    <blockquote class="ieq">“${esc(x.quote)}”<br><small class="due">${esc(new Date(x.at*1000).toLocaleString("en-US"))}${x.from?.startsWith("meeting:")?" · in a meeting":x.from==="typed"?" · typed":""}</small></blockquote>
+    ${(x.more||[]).length?`<section><h2>Said again later</h2><ul>${x.more.map(m=>`<li>“${esc(m.quote)}”</li>`).join("")}</ul></section>`:""}
+    ${sc.length||sys?`<section><h2>Mock screens</h2><div class="iemocks" id="ieMocks" tabindex="0" aria-label="Mock screens, scroll sideways">${figs}${sys}</div>
+      <div class="ieacts"><button class="btn sm" data-iescroll="-1" aria-label="Previous screen">‹ Previous</button><button class="btn sm" data-iescroll="1" aria-label="Next screen">Next ›</button></div></section>`:busy?`<p class="due">Researching and drawing the screens. This takes a few minutes.</p>`:""}
+    ${r.desk?`<section><h2>What Claude found</h2><div class="ieres">
+      <section><h3>In the Desk already?</h3><p>${esc(r.desk)}</p></section>
+      <section><h3>Already out there</h3>${(r.existing||[]).length?`<ul>${r.existing.map(e=>`<li><a href="${esc(/^https?:\/\//.test(e.url)?e.url:"#")}" target="_blank" rel="noopener">${esc(e.name)}</a> — ${esc(e.note)}</li>`).join("")}</ul>`:`<p>Nothing close found.</p>`}</section>
+      <section><h3>How to build it</h3><p>${esc(r.how)}</p><p class="due">${esc(r.effort)} · ${esc(r.cost)}</p></section>
+      <section><h3>Work?</h3><p>${r.work?"Yes":"Not really"}${r.plan?" — "+esc(r.plan):""}</p></section>
+      <section><h3>The other side</h3><p>${esc(r.against)}</p></section></div></section>`:""}
+    ${x.spec?`<section><h2>Spec</h2><textarea class="iespec" id="ieSpec" aria-label="Spec">${esc(x.spec)}</textarea><p class="due">Saved when you click away. Build uses this text.</p></section>`:""}
+    ${x.error?`<p class="due">${esc(x.error)}</p>`:""}`;
+}
+function ieView(){
+  const d=S.ie.d,head=`<h1>Ideas heard</h1><p class="due">Talk with 💡 on. Every thing you say you want to make is researched, written up and drawn. Nothing is built until you press Build.</p>`;
+  if(!d)return `<div class="ie">${head}<p class="due">${S.ie.err?"Could not load. Restarting the server may help.":"Loading…"}</p></div>`;
+  const id=(location.hash.match(/^#heard\/(i[0-9a-f]{12})$/)||[])[1],x=id&&d.ideas.find(y=>y.id===id);
+  if(x)return `<div class="ie">${ieOne(x)}</div>`;
+  return `<div class="ie">${head}${ieBar()}${ieList()}
+    <form class="agtask" id="ieType"><h2>Type an idea</h2><textarea id="ieText" maxlength="4000" placeholder="I want to make…" aria-label="Type an idea"></textarea><div class="agtgo"><button class="btn" type="submit">Add</button></div></form></div>`;
+}
+function ieDraw(){$("#view").innerHTML=searchResults()+ieView();wire();wireIe()}
+function wireIe(){
+  const v=$("#view"),d=S.ie.d;if(!d)return;
+  const id=(location.hash.match(/^#heard\/(i[0-9a-f]{12})$/)||[])[1];
+  const go=async(fn,ok)=>{try{await fn();if(ok)toast(ok);S.ie.at=0;await ieLoad(true);ieDraw()}catch(e){toast(e.message||"Could not do that")}};
+  v.querySelectorAll("[data-ie]").forEach(b=>b.onclick=()=>go(()=>iePost(b.dataset.ie,b.dataset.ie==="extend"?{minutes:60}:{})));
+  $("#ieMeet")&&($("#ieMeet").onchange=e=>go(()=>iePost("settings",{meetings:e.target.checked},"PUT")));
+  v.querySelectorAll("[data-ief]").forEach(b=>b.onclick=()=>{S.ie.f=b.dataset.ief;ieDraw()});
+  $("#ieType")&&($("#ieType").onsubmit=e=>{e.preventDefault();const t=$("#ieText").value.trim();if(!t)return;
+    go(()=>iePost("heard",{text:t}).then(j=>{if(!j.ideas.length)throw new Error("No idea to make found in that text")}),"Added. Researching now")});
+  if(!id)return;
+  const x=d.ideas.find(y=>y.id===id);if(!x)return;
+  if(x.status==="ready")iePost("ideas/"+id,{status:"seen"},"PUT").catch(()=>{});
+  v.querySelectorAll("[data-ieact]").forEach(b=>b.onclick=()=>{const a=b.dataset.ieact;
+    S.ie.msg=a==="build"?"Starting its own Claude Code talk in Terminal…":"";
+    go(()=>iePost("ideas/"+id+"/"+a).finally(()=>{S.ie.msg=""}),a==="build"?"Building in its own Terminal tab":a==="redo"?"Researching again":null)});
+  v.querySelectorAll("[data-ieset]").forEach(b=>b.onclick=()=>go(()=>iePost("ideas/"+id,{status:b.dataset.ieset},"PUT"),"Saved"));
+  v.querySelectorAll("[data-ieredraw]").forEach(f=>f.onsubmit=e=>{e.preventDefault();const note=f.querySelector("input").value.trim();if(!note)return;
+    go(()=>iePost("ideas/"+id+"/redraw",{n:+f.dataset.ieredraw,note}),"Redrawing that screen. It takes about a minute")});
+  v.querySelectorAll("[data-iescroll]").forEach(b=>b.onclick=()=>{const m=$("#ieMocks");m&&m.scrollBy({left:+b.dataset.iescroll*m.clientWidth,behavior:"smooth"})});
+  $("#ieMocks")&&($("#ieMocks").onkeydown=e=>{if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();e.stopPropagation();$("#ieMocks").scrollBy({left:(e.key==="ArrowRight"?1:-1)*$("#ieMocks").clientWidth,behavior:"smooth"})}});
+  $("#ieSpec")&&($("#ieSpec").onblur=e=>{if(e.target.value!==x.spec)go(()=>iePost("ideas/"+id,{spec:e.target.value},"PUT"),"Spec saved")});
 }
 /* Learn videos (desk/learnvid.py): Claude finds videos for a topic, or you paste one YouTube link.
    The summary (Gemini, in Japanese) comes first; the player loads only on Watch. While a video plays, a redraw from
@@ -11971,7 +12093,9 @@ function glNudgeSet(){
     `<div class="mchecks"><label class="mcheck"><input type="checkbox" data-gnon ${s.on?"checked":""}><span>On</span></label><label class="mcheck"><input type="checkbox" data-gntitles ${s.checkTitles?"checked":""}><span>Check what I read: Claude sorts the titles of pages I stay on (30 s or more)</span></label></div>`+
     `<p class="ntgrp">Days</p><div class="gndays">${GNDAYS.map((l,i)=>`<button class="btn" data-gnday="${i}" aria-pressed="${s.days.includes(i)}">${l}</button>`).join("")}</div>`+
     `<p class="ntgrp">When (Mac clock)</p><div class="mform nttimes"><label>From<input type="time" data-gntime="from" value="${ntHM(Math.min(s.from,1439))}"></label><label>To<input type="time" data-gntime="to" value="${ntHM(Math.min(s.to,1439))}"></label></div>`+
-    `<p class="ntgrp">Minutes on Not work before…</p><div class="mform nttimes">${num(0,"Gray",s.steps[0],1,120)}${num(1,"Frame and bar",s.steps[1],1,120)}${num(2,"Dim",s.steps[2],1,120)}</div>`+
+    `<p class="ntgrp">Gray and flying creatures</p><div class="mchecks"><label class="mcheck"><input type="checkbox" data-gncrit ${s.critters?"checked":""}><span>While it is gray, a pegasus, a winged zebra or a dragon flies across the screen</span></label></div>`+
+    `<div class="mform nttimes">${num("graySecs","Seconds before gray",s.graySecs,5,3600)}${num("critterSecs","Seconds between creatures",s.critterSecs,5,600)}</div>`+
+    `<p class="ntgrp">Minutes on Not work before…</p><div class="mform nttimes">${num(1,"Frame and bar",s.steps[1],1,120)}${num(2,"Dim",s.steps[2],1,120)}</div>`+
     `<p class="ntgrp">Break button on the bar</p><div class="mform nttimes">${num("escapeMin","Minutes",s.escapeMin,1,60)}${num("escapePerHour","Times an hour",s.escapePerHour,0,6)}</div>`+
     `<p class="sub">Counts as Not work: what is set to Not work under Apps, plus YouTube, TikTok, Instagram, Facebook, X, Threads, Reddit and other video sites, plus pages whose titles Claude found to be a waste. Set one to Work under Apps to leave it out. The color comes back about 2 seconds after you switch to something else.</p>`);
 }
@@ -11998,6 +12122,7 @@ function wireGlNudge(){
     await glSend("POST","/api/glance/nudge"+what,{},what==="test"?"Watch the screen for 15 seconds":"Screen nudge is running");b.disabled=false});
   each("[data-gnon]",c=>c.onchange=()=>gnSave({on:c.checked}));
   each("[data-gntitles]",c=>c.onchange=()=>gnSave({checkTitles:c.checked}));
+  each("[data-gncrit]",c=>c.onchange=()=>gnSave({critters:c.checked}));
   each("[data-gnwork]",b=>b.onclick=()=>glSend("PUT","/api/glance/nudgetitle",{key:b.dataset.gnwork,v:"work"},"Got it. That page won't count"));
   each("[data-gnday]",b=>b.onclick=()=>{const i=+b.dataset.gnday,d=new Set(S.glNudge.settings.days);d.has(i)?d.delete(i):d.add(i);gnSave({days:[...d].sort()})});
   each("[data-gntime]",c=>c.onchange=()=>{const [h,m]=c.value.split(":").map(Number);if(!isNaN(h))gnSave({[c.dataset.gntime]:h*60+(m||0)})});
@@ -13774,7 +13899,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   poststats:"Post Stats: views, likes, comments and replies of my own posts on Instagram, Threads, note, the blog and short links, yesterday and the last 7 or 30 days 投稿 閲覧数 いいね コメント 反応 インサイト",followers:"Instagram followers, fans, who does not follow back, unfollowers, CSV, look up an ID インスタ フォロワー 管理 ファン 片思い",site:"tany.im company site visitors, inquiries, search, SEO, heat map アクセス解析 サイト 計測",
   screentime:"time spent in apps and sites スクリーンタイム",pc:"running apps, memory and CPU, close apps PC メモリ",
   reader:"read a book or pasted text with read-aloud, tap a word for its meaning and add it to Anki 読む 本 リーダー 読み上げ 洋書 epub",cards:"words on their way to Anki, Anki status, send to Anki, flashcards 暗記カード 単語 Anki アンキ 単語帳 復習",
-  agents:"Agents: pick up to 5 of 100 roles (sales, content, clients, money, build, research...) or let Claude pick; meeting briefs, new leads, stopped jobs エージェント 名簿 チーム 選ぶ 待機 会議の準備 案件探し 見張り",learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",gallery:"Photo Picker: swipe the small-camera photos in or out of the blog photo record, write a memo, publish 写真 選ぶ スワイプ ブログ 旅の記録 アルバム エレコム",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
+  heard:"Ideas heard (Idea Ears): press the light bulb in the menu bar to listen for an hour, or meetings; ideas you say become a researched spec with mock screens, then Build starts Claude Code アイデア 録音 聞き取り 要件定義 モック 作る 秘書",agents:"Agents: pick up to 5 of 100 roles (sales, content, clients, money, build, research...) or let Claude pick; meeting briefs, new leads, stopped jobs エージェント 名簿 チーム 選ぶ 待機 会議の準備 案件探し 見張り",learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",gallery:"Photo Picker: swipe the small-camera photos in or out of the blog photo record, write a memo, publish 写真 選ぶ スワイプ ブログ 旅の記録 アルバム エレコム",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
   log:"Claude's daily work report Claude Log 日報",timelog:"time tracking 時間",tools:"all tools as cards ツール",
   lifeos:"Life OS small tools ライフOS",gear:"belongings list, export 持ち物",usage:"which parts of Desk you use 使い方",
   utilities:"QR code, character count, URL shortener, PDF compression 小さな道具 QR 文字数 短縮 PDF圧縮",

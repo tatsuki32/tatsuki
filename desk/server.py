@@ -47,6 +47,7 @@ def gallery():  # Tany Blog's photo record (desk/blog_gallery.py), loaded when f
 
 import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
 import secretary  # AI Secretary: a phone-call screen when a task stopped moving (desk/secretary.py)
+import ideaears  # Idea Ears: ideas heard while he talks -> research, spec, mock screens, Build (desk/ideaears.py)
 import team  # Agents: the roster of 100 roles, meeting prep, lead finder, watchman (desk/team.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
@@ -1375,6 +1376,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, netspeed.view())
         if path == "/api/secretary" or path.startswith("/api/secretary/"):  # AI Secretary: state, one call, the iPhone link
             return self.send(*secretary.handle("GET", path.split("/")[3:], {}))
+        if path == "/api/ideaears" or path.startswith("/api/ideaears/"):  # Idea Ears: listening, the ideas, the menu bar's answer
+            return self.send(*ideaears.handle("GET", path.split("/")[3:], {}))
+        if path.startswith("/ideaears-mocks/"):  # Idea Ears: a mock screen of an idea (PNG made on this Mac)
+            bits = path.split("/")
+            p = ideaears.mock_file(bits[2], bits[3]) if len(bits) == 4 else None
+            if not p:
+                return self.send(404, {"error": "no such file"})
+            with open(p, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path == "/api/team":  # Agents: the roster, the briefs and what looks stopped (desk/team.py)
             return self.send(200, team.view())
         if path == "/api/learnvids":  # Learn videos: the list and each summary (desk/learnvid.py)
@@ -1815,6 +1833,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(405, {"error": "not allowed"})
         if urlsplit(self.path).path == "/api/posts" or urlsplit(self.path).path.startswith("/api/posts/"):
             return self.posts_write(method, urlsplit(self.path).path.split("/")[3:])
+        if urlsplit(self.path).path.startswith("/api/ideaears/"):  # Idea Ears: listen, stop, Build, Open talk, redraw a screen
+            if self.headers.get("Content-Length") not in (None, "0") and not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            try:
+                rec = self.body() if self.headers.get("Content-Length") not in (None, "0") else {}
+            except (ValueError, json.JSONDecodeError):
+                return self.send(400, {"error": "bad json"})
+            return self.send(*ideaears.handle(method, urlsplit(self.path).path.split("/")[3:], rec))
         if urlsplit(self.path).path.startswith("/api/secretary/"):  # AI Secretary: answer, talk, hang up, settings, test call
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2582,6 +2608,7 @@ if __name__ == "__main__":
         threading.Thread(target=tz_follow.watch, daemon=True).start()
         threading.Thread(target=study_notify.watch, daemon=True).start()  # Study Focus: a notification at each break and focus
         threading.Thread(target=music.watch, daemon=True).start()  # Study Focus: one song of the day from the next country
+        threading.Thread(target=ideaears.watch, daemon=True).start()  # Idea Ears: the 💡 hour, meetings' words, research and mocks, notifications
         threading.Thread(target=team.watch, daemon=True).start()  # Agents: the watchman every hour, a brief before a client meeting
         threading.Thread(target=learnvid.watch, daemon=True).start()  # Learn videos: summaries cut off by a restart, or waiting while Gemini was busy
         threading.Thread(target=blog_admin.blog_note.watch, daemon=True).start()  # note: the trailer of each new blog post, published by Desk (desk/blog_note.py)
