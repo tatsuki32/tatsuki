@@ -1554,7 +1554,7 @@ button.mhbar[data-mdrillcat]{cursor:pointer}
 .evdone{white-space:nowrap}
 .evmoved{white-space:nowrap;font-size:12px}
 .evwrap>.btn,.evwrap>.tlclock{flex:none}
-@media (max-width:700px){.evwrap{flex-wrap:wrap;padding-bottom:var(--s2)}.evwrap>.ev{flex-basis:100%}.evwrap>.evmoved,.evwrap>.btn:first-of-type{margin-left:var(--s3)}}
+@media (max-width:700px){.evwrap{flex-wrap:wrap;padding-bottom:var(--s2)}.evwrap>.ev{flex-basis:100%}.evwrap>.evmoved,.evwrap>.btn:first-of-type{margin-left:var(--s3)}.evwrap>.ev~a.btn{margin-left:0}}
 
 /* ---------- calendar ---------- */
 .days{display:grid;gap:var(--s3)}
@@ -3197,7 +3197,7 @@ async function loadApiMemos(){try{
   S.line=await api("GET","/api/line").catch(()=>({}));lineAlert();
   S.ig=await api("GET","/api/instagram").catch(()=>({}));
   S.replyWin=((await api("GET","/api/replywin").catch(()=>[]))||[]).find(x=>x&&x.id==="state")||{};
-  S.genres=await api("GET","/api/genres").catch(()=>S.genres||[]);S.ttypes=await api("GET","/api/tasktypes").catch(()=>S.ttypes||[]);S.mprops=await api("GET","/api/mergeprops").catch(()=>S.mprops||[]);S.timelog=await api("GET","/api/timelog").catch(()=>S.timelog||[]);S.evmoves=await api("GET","/api/evmoves").catch(()=>S.evmoves||[]);S.genrelog=await api("GET","/api/genrelog").catch(()=>S.genrelog||[]);S.typeprops=await api("GET","/api/typeprops").catch(()=>S.typeprops||[]);
+  S.genres=await api("GET","/api/genres").catch(()=>S.genres||[]);S.ttypes=await api("GET","/api/tasktypes").catch(()=>S.ttypes||[]);S.mprops=await api("GET","/api/mergeprops").catch(()=>S.mprops||[]);S.timelog=await api("GET","/api/timelog").catch(()=>S.timelog||[]);S.evmoves=await api("GET","/api/evmoves").catch(()=>S.evmoves||[]);S.calls=await api("GET","/api/calls").catch(()=>S.calls||[]);S.genrelog=await api("GET","/api/genrelog").catch(()=>S.genrelog||[]);S.typeprops=await api("GET","/api/typeprops").catch(()=>S.typeprops||[]);
   await cdLoad();
   S.habits=habits.filter(h=>!h.deleted);S.wins=wins.filter(w=>!w.deleted);S.presents=presents.filter(p=>!p.deleted);S.memos=memos.filter(m=>!m.deleted&&!m.movedTo);S.dues=duesById(dues);S.tasks=tasks.filter(t=>!t.deleted);S.prompts=promptsById(prompts);S.wnotes=notes.filter(n=>!n.deleted);render();absorbMemos()}catch(e){toast("Cannot reach the Desk server. Is it running?")}}
 const promptsById=list=>Object.fromEntries(list.filter(p=>p&&p.id&&!p.deleted).map(p=>[p.id,p]));
@@ -5881,6 +5881,87 @@ function evLater(e){if($("#modal").firstChild)return;const now=Date.now(),base=M
   $("#evSet").onclick=()=>{const ms=new Date($("#evAt").value).getTime();if(isNaN(ms)){toast("Pick a time");return}close();evMoveTo(e,ms)};
   if($("#evBack"))$("#evBack").onclick=()=>{close();evMoveBack(e)};
   document.querySelector("[data-evto]")?.focus()}
+/* ---------- My call link (2026-12-25, champon own-call-link): a Jitsi room per Calendar event instead of Google Meet.
+   Collection calls (doc call-<event id>): eventId, title, room, url, password, createdAt, noteId, deleted. Desk never writes to Google:
+   the owner pastes the link into the event by hand. Join opens the room in the default browser. After the event, Call note → one Desk note. */
+/* calls-pure:start — no DOM here; desk/tests/test_calls.py runs this block in node */
+const CL_HOST="https://meet.jit.si/";
+const CL_ABC="abcdefghjkmnpqrstuvwxyz23456789";
+const CL_WORDS=["olive","harbor","maple","river","cedar","amber","lotus","pine","coral","delta","ember","fern","glade","honey","indigo","juniper","koala","lemon","mango","nectar","orbit","pebble","quartz","sage","tulip","velvet","willow","yarrow","zephyr","basil","cobalt","dune"];
+const clDocId=id=>"call-"+String(id).replace(/[^\w-]/g,"_").slice(0,120);
+const clUrl=room=>CL_HOST+room;
+const clValid=room=>/^tatsuki-[a-z0-9]{12,40}$/.test(room||"");
+/* bytes: 16 random numbers 0–255 (crypto in the page). 31 letters, no 0/o/1/l/i: 16 of them ≈ 79 bits. */
+function clRoom(bytes){let s="";for(const b of bytes)s+=CL_ABC[b%CL_ABC.length];return "tatsuki-"+s.slice(0,16)}
+function clPass(bytes){const w=i=>CL_WORDS[bytes[i]%CL_WORDS.length];return w(0)+"-"+w(1)+"-"+String(((bytes[2]<<8)|bytes[3])%10000).padStart(4,"0")}
+/* Join turns gold from 10 minutes before the start until the end */
+const clHot=(e,now)=>!e.allDay&&now>=e.startMs-10*60000&&now<e.endMs;
+const CL_PW_LABEL="\nPassword: ";
+const clCopyText=c=>c.url+(c.password?CL_PW_LABEL+c.password:"");
+function clNoteBody(c,memo,details,when,minutesId){
+  const out=[memo.trim()||"(no memo)","",`Event: ${c.title||"Call"} · ${when}`,`Room: ${c.url}`];
+  if(minutesId)out.push(`Minutes: #minutes/${minutesId}`);
+  if(details.trim())out.push("",...details.trim().split("\n"));
+  return out.join("\n")}
+/* calls the Calendar no longer lists (the event's day has passed): last 14 days, newest first, so the note can still be written */
+function clRecent(calls,listedIds,now){return (calls||[]).filter(c=>c&&!c.deleted&&typeof c.endMs==="number"&&c.endMs<now&&c.endMs>now-14*864e5&&!listedIds.has(String(c.eventId)))
+  .sort((a,b)=>b.endMs-a.endMs)}
+/* calls-pure:end */
+const clRand=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)));
+const clAny=e=>(S.calls||[]).find(x=>x.id===clDocId(e.id));
+const clFind=e=>(S.calls||[]).find(x=>x.id===clDocId(e.id)&&!x.deleted&&clValid(x.room));
+async function clPut(id,rec0){const {id:_drop,...rec}=rec0;await api("PUT","/api/calls/"+encodeURIComponent(id),{...rec,updatedAt:Date.now()});
+  S.calls=[...(S.calls||[]).filter(x=>x.id!==id),{id,...rec}]}
+function clActs(e,state){if(!LOCALAPI||e.allDay||MARK.test(e.title))return "";const c=clFind(e);
+  if(!c)return state==="past"?"":`<button class="btn sm" data-clnew="${esc(e.id)}">My call link</button>`;
+  if(state==="past")return `<button class="btn sm" data-clnote="${esc(e.id)}">${c.noteId?"Edit call note":"Call note"}</button>`;
+  return `<a class="btn sm${clHot(e,Date.now())?" primary":""}" href="${esc(clUrl(c.room))}" target="_blank" rel="noopener">Join</a><button class="btn sm" data-clnew="${esc(e.id)}">Call link</button>`}
+async function clCopy(e){const c=clFind(e);if(!c)return;toast(await copyText(clCopyText({...c,url:clUrl(c.room)}))?"Link copied · paste it into the Google event":"Couldn't copy")}
+const clRec=(e,room,password,prev)=>({eventId:String(e.id),title:e.title,startMs:e.startMs,endMs:e.endMs,room,url:clUrl(room),password,createdAt:prev?.createdAt||Date.now(),noteId:prev?.noteId||"",deleted:false});
+async function clCard(e){if($("#modal").firstChild)return;let old=clFind(e);
+  if(!old){/* Pressing My call link saves the room right away, so reopening shows the same one */
+    try{const r=clRec(e,clRoom(clRand(16)),"",clAny(e));await clPut(clDocId(e.id),r);old={id:clDocId(e.id),...r};render()}catch(err){toast("Couldn't save the link");return}}
+  if($("#modal").firstChild)return;
+  const room0=old.room;let room=old.room, pass=old.password||"", passOn=!!old.password;
+  const draw=()=>{$("#clWarn").hidden=room===room0;$("#clRoom").value=room;$("#clLink").textContent=clUrl(room);$("#clPassRow").hidden=!passOn;$("#clPass").value=pass};
+  $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop" role="dialog" aria-modal="true" aria-label="Call link"><div class="top"><h2>Call link</h2><button class="ibtn" id="xCl" aria-label="Close">✕</button></div>
+    <p class="hint" data-noauto>${esc(e.title)} · ${esc(fmtTime(e.startMs))}–${esc(fmtTime(e.endMs))} · Jitsi (meet.jit.si)</p>
+    <label class="sub" for="clRoom">Room name · 16 random characters</label>
+    <div class="row"><input id="clRoom" readonly spellcheck="false" style="flex:1;min-width:0;font-family:ui-monospace,monospace"><button class="btn" id="clRe">Regenerate</button></div>
+    <label class="row sub" style="gap:8px"><input type="checkbox" id="clPassOn"${passOn?" checked":""}> Add a password</label>
+    <div class="row" id="clPassRow"><input id="clPass" spellcheck="false" style="flex:1;min-width:0;font-family:ui-monospace,monospace" aria-label="Password"><button class="btn" id="clPassRe">Regenerate</button></div>
+    <p class="sub" id="clWarn" hidden>New room: anyone with the old link won't find you. Paste the new link into the event.</p><p class="sub">Link anyone can use to join</p><p id="clLink" style="font-family:ui-monospace,monospace;overflow-wrap:anywhere;margin:0"></p>
+    <div class="row"><button class="btn primary" id="clSave">Copy link</button><button class="btn" id="clDel">Delete link</button><button class="btn" id="clCancel">Close</button></div>
+    <p class="hint">Desk never writes to Google. Paste the link into the event's location yourself. Jitsi asks you (the host) to sign in when you join; guests wait until then. A password can't ride in the link: set it in Jitsi's security options after you join, and share it separately.</p></div></div>`;
+  const close=()=>{$("#modal").innerHTML=""};$("#xCl").onclick=close;$("#clCancel").onclick=close;$("#scrim").onclick=x=>{if(x.target.id==="scrim")close()};
+  $("#clRe").onclick=()=>{room=clRoom(clRand(16));draw()};
+  $("#clPassOn").onchange=x=>{passOn=x.target.checked;if(passOn&&!pass)pass=clPass(clRand(4));draw()};
+  $("#clPassRe").onclick=()=>{pass=clPass(clRand(4));draw()};
+  $("#clPass").oninput=x=>{pass=x.target.value.slice(0,60)};
+  $("#clSave").onclick=async()=>{const rec=clRec(e,room,passOn?pass.trim():"",old);const copied=await copyText(clCopyText(rec));
+    try{await clPut(clDocId(e.id),rec);close();toast(copied?"Link copied · paste it into the Google event":"Saved · couldn't copy");render()}catch(err){toast("Couldn't save the link")}};
+  $("#clDel").onclick=async()=>{try{await clPut(clDocId(e.id),{...old,id:undefined,deleted:true});close();toast("Link deleted");render()}catch(err){toast("Couldn't delete it")}};
+  draw();$("#clSave").focus()}
+async function clNote(e){if($("#modal").firstChild)return;let c=clFind(e);if(!c)return;
+  const note=c.noteId&&(S.wnotes||[]).find(n=>n.id===c.noteId&&!n.deleted);
+  const lines=(note?.body||"").split("\n"), memo0=note&&lines[0]!=="(no memo)"?lines[0]:"";
+  const di=lines.indexOf("",2), det0=note&&di>0?lines.slice(di+1).join("\n"):"";
+  const when=new Date(e.startMs).toLocaleDateString("en-US",{month:"short",day:"numeric"})+" · "+fmtTime(e.startMs)+"–"+fmtTime(e.endMs);
+  $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop" role="dialog" aria-modal="true" aria-label="Call note"><div class="top"><h2>Call note</h2><button class="ibtn" id="xCn" aria-label="Close">✕</button></div>
+    <p class="hint" data-noauto>${esc(e.title)} · ${esc(when)}</p>
+    <label class="sub" for="cnMemo">One-line memo for this call</label><input id="cnMemo" maxlength="200" value="${esc(memo0)}">
+    <label class="sub" for="cnDet">Details</label><textarea id="cnDet" rows="5">${esc(det0)}</textarea>
+    <p class="sub" id="cnMin">Looking for minutes…</p>
+    <div class="row"><button class="btn primary" id="cnSave">Save note</button><button class="btn" id="cnCopy">Copy link</button><button class="btn" id="cnCancel">Cancel</button></div></div></div>`;
+  const close=()=>{$("#modal").innerHTML=""};$("#xCn").onclick=close;$("#cnCancel").onclick=close;$("#scrim").onclick=x=>{if(x.target.id==="scrim")close()};
+  $("#cnCopy").onclick=()=>clCopy(e);
+  let minId="";api("GET","/api/minutes").then(list=>{const m=(Array.isArray(list)?list:list?.items||[]).find(x=>x&&!x.deleted&&x.event&&String(x.event.id)===String(e.id));
+    if(!$("#cnMin"))return;if(m){minId=m.id;$("#cnMin").innerHTML=`Recording linked · <a href="#minutes/${esc(m.id)}">Open minutes</a>`}else $("#cnMin").textContent="No minutes linked to this event yet."}).catch(()=>{if($("#cnMin"))$("#cnMin").textContent=""});
+  $("#cnSave").onclick=async()=>{const b=$("#cnSave");if(b.disabled)return;b.disabled=true;const id=c.noteId||"call-note-"+Date.now().toString(36);
+    try{if(!c.noteId){await clPut(c.id,{...c,noteId:id});c={...c,noteId:id}}
+      await store.putNote({id,title:"Call: "+(e.title||"Call")+" ("+new Date(e.startMs).toISOString().slice(0,10)+")",body:clNoteBody({...c,url:clUrl(c.room)},$("#cnMemo").value,$("#cnDet").value,when,minId),createdAt:note?.createdAt,noAuto:true});
+      close();toast("Note saved");render()}catch(err){b.disabled=false;toast("Couldn't save the note")}};
+  $("#cnMemo").focus()}
 const untilChip=ms=>`<span class="until" data-until="${ms}">${untilText(ms-Date.now())}</span>`;
 function evRow(e,ds,win,mtgb){
   const now=Date.now(), de=dayStart(ds,1);
@@ -5894,10 +5975,11 @@ function evRow(e,ds,win,mtgb){
   const acts=win&&LOCALAPI&&!e.allDay&&!MARK.test(e.title)&&!done
     ?(run?`<span class="tlclock sub" data-tlrun="${esc(run.id)}">${tlFmt(tlMs(run))}</span><button class="btn sm" data-tlstop="${esc(run.id)}">Stop</button>`
       :`<button class="btn sm" data-evstart="${esc(e.id)}">Start now</button><button class="btn sm" data-evlater="${esc(e.id)}">Later</button>`):"";
+  const cla=mtgb?clActs(e,state):"";
   const moved=e.moved?`<span class="sub evmoved">Moved from ${esc(fmtTime(e.moved))}</span>`:"";
-  if(mtgb&&LOCALAPI&&!e.allDay&&state!=="past"&&!MARK.test(e.title)) return `<div class="evwrap">${row}${moved}${acts}${done?`<span class="sub evdone">✓ Done</span>`:`<button class="btn sm mtgevb" data-mtgev="${esc(e.id)}">Meeting check</button>`}</div>`;
-  if(!(win&&state==="past"&&!MARK.test(e.title))) return acts||moved?`<div class="evwrap">${row}${moved}${acts}</div>`:row;
-  return `<div class="evwrap">${row}${moved}${acts}${done?`<span class="sub evdone">✓ Done</span>`:`<button class="btn sm" data-winev="${esc(e.id)}">Done</button>`}</div>`;
+  if(mtgb&&LOCALAPI&&!e.allDay&&state!=="past"&&!MARK.test(e.title)) return `<div class="evwrap">${row}${moved}${acts}${cla}${done?`<span class="sub evdone">✓ Done</span>`:`<button class="btn sm mtgevb" data-mtgev="${esc(e.id)}">Meeting check</button>`}</div>`;
+  if(!(win&&state==="past"&&!MARK.test(e.title))) return acts||moved||cla?`<div class="evwrap">${row}${moved}${acts}${cla}</div>`:row;
+  return `<div class="evwrap">${row}${moved}${acts}${cla}${done?`<span class="sub evdone">✓ Done</span>`:`<button class="btn sm" data-winev="${esc(e.id)}">Done</button>`}</div>`;
 }
 function todayEvents(){
   const now=Date.now(), d0=startOfDay(now), d1=dayStart(d0,1);
@@ -5915,7 +5997,9 @@ function calendar(){
   const days=[0,1,2,3,4,5,6].map(i=>{const ds=dayStart(d0,i), de=dayStart(d0,i+1), list=evs.filter(e=>e.startMs<de&&e.endMs>ds);
     const label=new Date(ds).toLocaleDateString("en-US",{month:"short",day:"numeric",weekday:"short"});
     return `<section class="card day ${i===0?"is-today":""}"><h2>${esc(label)}<span class="sub">${i===0?"Today":i===1?"Tomorrow":""}${list.length?" · "+list.length+(list.length===1?" event":" events"):""}</span></h2>${list.map(e=>evRow(e,ds,i===0,true)).join("")||`<div class="ev"><time>—</time><span class="t" style="color:var(--muted);font-weight:500">No events</span></div>`}</section>`});
-  return head+notesHere("calendar")+`<p class="sub" style="margin:0">Events whose title starts with "TODO", "【やる】" or "☑" are tagged as a Task automatically.</p><div class="days">${days.join("")}</div>`;
+  const rc=LOCALAPI?clRecent(S.calls,new Set(evs.map(e=>String(e.id))),Date.now()):[];
+  const recent=rc.length?`<section class="card day"><h2>Recent calls<span class="sub">My call links · last 14 days</span></h2>${rc.map(c=>`<div class="evwrap"><div class="ev past"><time>${esc(new Date(c.startMs).toLocaleDateString("en-US",{month:"short",day:"numeric"}))}</time><span class="t">${esc(c.title||"Call")}</span></div><button class="btn sm" data-clnote="${esc(c.eventId)}">${c.noteId?"Edit call note":"Call note"}</button></div>`).join("")}</section>`:"";
+  return head+notesHere("calendar")+`<p class="sub" style="margin:0">Events whose title starts with "TODO", "【やる】" or "☑" are tagged as a Task automatically.</p><div class="days">${days.join("")}${recent}</div>`;
 }
 
 /* ---------- Day: today's events and tasks on one timeline (2026-12-25, champon adhd-calendar-tasks) ----------
@@ -14031,6 +14115,10 @@ function wire(){
   document.querySelectorAll("[data-mtgev]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.mtgev);if(e)mtgNew(mtgFromEvent(e))});
   document.querySelectorAll("[data-winev]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.winev);if(e){b.disabled=true;eventWin(e)}});
   document.querySelectorAll("[data-evstart]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.evstart);if(e){b.disabled=true;evStart(e)}});
+  const clEv=id=>calEvents().find(x=>String(x.id)===id);
+  document.querySelectorAll("[data-clnew]").forEach(b=>b.onclick=()=>{const e=clEv(b.dataset.clnew);if(e)clCard(e)});
+  document.querySelectorAll("[data-clnote]").forEach(b=>b.onclick=()=>{const id=b.dataset.clnote,c=(S.calls||[]).find(x=>String(x.eventId)===id&&!x.deleted);
+    const e=clEv(id)||(c&&{id,title:c.title,startMs:c.startMs,endMs:c.endMs});if(e)clNote(e)});
   document.querySelectorAll("[data-evlater]").forEach(b=>b.onclick=()=>{const e=calEvents().find(x=>String(x.id)===b.dataset.evlater);if(e)evLater(e)});
   document.querySelectorAll("#view [data-tlstop]").forEach(b=>b.onclick=()=>stopTimer(b.dataset.tlstop));
   document.querySelectorAll("[data-windel]").forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Delete?";return}
