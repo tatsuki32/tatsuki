@@ -230,6 +230,11 @@ class Meetings(Base):
         secretary.meeting_tick(day, ring)
         self.assertEqual(rang, [])
 
+    def test_only_events_marked_his(self):
+        now = at(2026, 12, 24, 10)
+        self.write_cal(now + 180, mine=None)
+        self.assertEqual(secretary.meetings(now), [])
+
     def test_ring_for_a_meeting_is_not_counted(self):
         r = {"kind": "meeting", "taskId": "", "title": "X", "days": 0, "text": "Your meeting"}
         secretary.ring(r, at(2026, 12, 24, 10), ring_window=lambda c: True, notify_mac=lambda *a: True, phone=lambda c: None, meeting=True)
