@@ -912,7 +912,7 @@ class Handler(BaseHTTPRequestHandler):
                 p = urlsplit(self.path).path
                 # and press OK / Got it on a floating word (desk/floatcards.py)
                 return (self.command == "PUT" and re.fullmatch(r"/api/tasks/idea-[a-z0-9]{6,24}", p) is not None) or \
-                    (self.command == "POST" and re.fullmatch(r"/api/floatcards/[A-Za-z0-9_-]{1,80}/(ok|known|skip)", p) is not None)
+                    (self.command == "POST" and re.fullmatch(r"/api/floatcards/[A-Za-z0-9_-]{1,80}/(ok|known|skip|new|seen|mostly|know)", p) is not None)
             if origin == igfans.EXTENSION_ORIGIN:
                 # the Followers side panel may only save the owner's decisions about who to keep
                 return self.command == "POST" and urlsplit(self.path).path == "/api/igfans/cleanup"
@@ -1395,6 +1395,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, anki.status(all_cards))
         if path == "/api/floatcards":  # Floating words: settings, today's counts, languages (desk/floatcards.py)
             return self.send(200, floatcards.view(load_locked("cards")))
+        if path == "/api/floatcards/speak":  # Floating words: the word read aloud (English is American, and Russian)
+            q = parse_qs(urlsplit(self.path).query)
+            code, body = floatcards.speak((q.get("text") or [""])[0], (q.get("lang") or [""])[0])
+            if code != 200:
+                return self.send(code, body)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mp4")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "max-age=86400")
+            self.end_headers()
+            return self.wfile.write(body)
         if path == "/api/floatcards/next":  # one clock for the Desk, Transcribe and Chrome: the first to ask gets the round
             q = parse_qs(urlsplit(self.path).query)
             return self.send(200, floatcards.next_round(load_locked("cards"), (q.get("surface") or ["desk"])[0],
@@ -2390,7 +2401,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad json"})
         if method == "PUT" and step == ["settings"]:
             return self.send(200, floatcards.put_settings(rec))
-        if method == "POST" and len(step) == 2 and step[1] in ("ok", "known", "skip"):
+        if method == "POST" and len(step) == 2 and step[1] in ("ok", "known", "skip", "new", "seen", "mostly", "know"):
             return self.send(*floatcards.act(unquote(step[0]), step[1], str(rec.get("surface") or "")))
         return self.send(404, {"error": "not found"})
 

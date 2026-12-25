@@ -155,6 +155,21 @@ class Fill(Base):
         pub = fc.public(cs[2], None, fc._fill())
         self.assertEqual((pub["meaning"], pub["meaningEn"], pub["ipa"]), ("こんにちは", "Hello", "saˈluton"))
         self.assertEqual((pub["def"], pub["pos"]), ("a word you say when you meet someone", "interjection"))
+        self.assertEqual(pub["other"], {})
+
+    def test_other_meaning_is_kept_and_old_entries_are_asked_again(self):
+        cs = [card("co", "company", "en", ja="会社")]
+        with open(os.path.join(self.dir, "fill.json"), "w") as f:  # filled before `other` existed
+            f.write('{"co": {"ipa": "ˈkʌmpəni", "ja": "会社", "def": "a business", "pos": "noun"}}')
+
+        def ask(items):
+            return {"co": {"ipa": "ˈkʌmpəni", "ja": "会社", "def": "a business", "pos": "noun",
+                           "other": fc._other({"pos": "noun", "def": "being with other people", "ja": "仲間、一緒にいること"})}}
+        self.assertEqual(fc.fill_pass(cs, ask=ask), 1)
+        pub = fc.public(cs[0], None, fc._fill())
+        self.assertEqual(pub["other"]["ja"], "仲間、一緒にいること")
+        self.assertTrue(pub["voice"])
+        self.assertEqual(fc._other({"pos": "", "def": "", "ja": ""}), {})
 
 
 class Tip(Base):
@@ -177,6 +192,37 @@ class Act(Base):
     def test_known_and_bad(self):
         self.assertEqual(fc.act("a", "known", now=NOW)[1]["state"], "known")
         self.assertEqual(fc.act("a", "delete", now=NOW)[0], 400)
+
+
+class Grades(Base):
+    def test_where_each_answer_starts(self):
+        for g, step in (("new", 0), ("seen", 2), ("mostly", 4)):
+            _, w = fc.act(g, g, now=NOW)
+            self.assertEqual((w["state"], w["step"], w["due"]), ("learning", step, NOW + fc.STEPS[step] * 1000))
+        self.assertEqual(fc.act("k", "know", now=NOW)[1]["state"], "known")
+
+    def test_answers_on_a_word_that_comes_back(self):
+        fc.act("x", "mostly", now=NOW)                        # step 4
+        self.assertEqual(fc.act("x", "mostly", now=NOW)[1]["step"], 5)  # better: one step up
+        self.assertEqual(fc.act("x", "seen", now=NOW)[1]["step"], 2)    # forgot again: back to 4 hours
+        self.assertEqual(fc.act("x", "seen", now=NOW)[1]["step"], 2)
+        self.assertEqual(fc.act("x", "new", now=NOW)[1]["step"], 0)     # lost it: start over
+        self.assertEqual(fc.act("x", "seen", now=NOW)[1]["step"], 1)
+
+    def test_mostly_climbs_out(self):
+        for _ in range(len(fc.STEPS) - 4):
+            fc.act("y", "mostly", now=NOW)
+        self.assertEqual(fc.act("y", "mostly", now=NOW)[1]["state"], "done")
+
+    def test_answers_count_today(self):
+        fc.act("a", "seen", now=NOW)
+        fc.act("b", "know", now=NOW)
+        self.assertEqual(fc.today(NOW)["ok"], 1)
+        self.assertEqual(fc.today(NOW)["known"], 1)
+
+    def test_voice_only_english_and_russian(self):
+        self.assertEqual(fc.speak("kato", "eo")[0], 400)
+        self.assertFalse(fc.public(card("b", "kato", "eo"))["voice"])
 
 
 class Phone(Base):
