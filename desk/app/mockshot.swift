@@ -15,12 +15,19 @@ final class Shot: NSObject, WKNavigationDelegate {
         self.size = size
         let conf = WKWebViewConfiguration()
         conf.websiteDataStore = .nonPersistent()
+        conf.defaultWebpagePreferences.allowsContentJavaScript = false   // a mock is a picture: no script runs
         web = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: conf)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         super.init()
         window.contentView = web
         web.navigationDelegate = self
-        web.loadFileURL(input, allowingReadAccessTo: input.deletingLastPathComponent())
+        // no web loads at all (images, fonts, styles included), not only page navigations
+        let rules = "[" + ["^https?:", "^wss?:", "^ftp:"].map { #"{"trigger":{"url-filter":"\#($0)"},"action":{"type":"block"}}"# }.joined(separator: ",") + "]"
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "mockshot-offline", encodedContentRuleList: rules) { list, _ in
+            guard let list = list else { exit(4) }
+            self.web.configuration.userContentController.add(list)
+            self.web.loadFileURL(input, allowingReadAccessTo: input.deletingLastPathComponent())
+        }
     }
 
     // only the page itself and data: URIs; any web address is refused

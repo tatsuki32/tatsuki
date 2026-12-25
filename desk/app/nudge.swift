@@ -6,6 +6,10 @@
 // small bar come up, past steps[2] the screen is dimmed as well. Going back to anything else brings the colour back
 // within about two seconds; the run starts again from 0 after `resetSecs` away from Not work.
 //
+// Fast mode (2026-12-25): the gray comes after `graySecs` seconds (15) instead of steps[0] minutes, and while it is
+// gray a pegasus, a winged zebra or a dragon flies across the screen every `critterSecs` seconds (20). The dragon stops
+// in the middle and spreads its wings for a moment. They let every click through and never cover the whole screen.
+//
 // The frame and the dim let every click through. The bar has two buttons: "Back to work" hides the app in front, and
 // "I need 10 min" pauses the nudge (escapePerHour times an hour). Nothing is ever closed or blocked.
 //
@@ -22,7 +26,7 @@
 //        TatsukiNudge --off                 turn the grayscale filter off and quit (a rescue)
 import Cocoa
 
-let VERSION = 5
+let VERSION = 6
 var dataDir = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 var offOnly = false
@@ -59,6 +63,9 @@ struct Rules {
     var days: Set<Int> = [0, 1, 3, 4]     // Monday = 0
     var from = 240, to = 1200            // minutes of the day, Mac clock
     var steps = [5, 10, 15]              // minutes of Not work before level 1, 2, 3
+    var graySecs = 15                    // seconds before the gray (level 1); steps[0] is the old way, kept as a cap
+    var critters = true                  // a pegasus or a dragon flies across while it is gray
+    var critterSecs = 20
     var resetSecs = 60.0
     var escapeMin = 10
     var escapePerHour = 1
@@ -91,6 +98,9 @@ func loadRules() {
     r.from = j["from"] as? Int ?? r.from
     r.to = j["to"] as? Int ?? r.to
     if let s = j["steps"] as? [Int], s.count == 3 { r.steps = s }
+    r.graySecs = j["graySecs"] as? Int ?? r.graySecs
+    r.critters = j["critters"] as? Bool ?? r.critters
+    r.critterSecs = max(5, j["critterSecs"] as? Int ?? r.critterSecs)
     r.resetSecs = (j["resetSecs"] as? NSNumber)?.doubleValue ?? r.resetSecs
     r.escapeMin = j["escapeMin"] as? Int ?? r.escapeMin
     r.escapePerHour = j["escapePerHour"] as? Int ?? r.escapePerHour
@@ -296,6 +306,125 @@ func layoutShades() {
     }
 }
 
+// ---------- the critters: a pegasus, a winged zebra or a dragon flies across, clicks pass through ----------
+
+final class CritterView: NSView {
+    var body = "🦄", wing = "🪽"
+    var size: CGFloat = 260
+    var flap: CGFloat = 0          // 0…1, how far the wings are up
+    var spread: CGFloat = 0        // 0…1, the dragon's wings wide open
+    var mirror = false
+    override var isFlipped: Bool { false }
+    func glyph(_ s: String, _ pt: CGFloat) -> NSAttributedString {
+        NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: pt)])
+    }
+    override func draw(_ r: NSRect) {
+        NSColor.clear.set()
+        bounds.fill()
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        if mirror { ctx.translateBy(x: bounds.width, y: 0); ctx.scaleBy(x: -1, y: 1) }
+        let c = NSPoint(x: bounds.midX, y: bounds.midY)
+        let wingPt = size * (0.75 + 0.9 * spread)
+        // two wings behind the body: the far one mirrored, both turn with the flap
+        for side in [-1.0, 1.0] as [CGFloat] {
+            ctx.saveGState()
+            ctx.translateBy(x: c.x + side * size * 0.08, y: c.y + size * 0.18)
+            ctx.scaleBy(x: side, y: 1)
+            ctx.rotate(by: (-0.5 + 1.0 * flap) * (1 - spread * 0.6))
+            let g = glyph(wing, wingPt)
+            let gs = g.size()
+            g.draw(at: NSPoint(x: -gs.width * 0.1, y: -gs.height * 0.25))
+            ctx.restoreGState()
+        }
+        let b = glyph(body, size)
+        let bs = b.size()
+        b.draw(at: NSPoint(x: c.x - bs.width / 2, y: c.y - bs.height / 2))
+    }
+}
+
+final class Critter {
+    let window: NSWindow
+    let view: CritterView
+    var t = 0.0
+    let start: NSPoint, end: NSPoint
+    let duration: Double, dragon: Bool
+    var timer: Timer?
+    let screen: NSRect
+
+    init(on s: NSRect) {
+        screen = s
+        let kinds = [("🦄", false), ("🦓", false), ("🐉", true), ("🐲", true)]
+        let k = kinds.randomElement()!
+        dragon = k.1
+        let size = min(s.width, s.height) * (dragon ? 0.34 : 0.28)
+        let box = size * (dragon ? 3.6 : 2.4)
+        view = CritterView(frame: NSRect(x: 0, y: 0, width: box, height: box))
+        view.body = k.0
+        view.size = size
+        window = makeWindow(NSRect(x: 0, y: 0, width: box, height: box), clicks: false)
+        window.contentView = view
+        window.alphaValue = 0.92
+        let fromRight = Bool.random()
+        let y0 = s.minY + s.height * CGFloat.random(in: 0.25...0.7)
+        let y1 = s.minY + s.height * CGFloat.random(in: 0.25...0.7)
+        start = NSPoint(x: fromRight ? s.maxX + box / 2 : s.minX - box / 2, y: y0)
+        end = NSPoint(x: fromRight ? s.minX - box / 2 : s.maxX + box / 2, y: y1)
+        // the emoji look left; flip the view when flying to the right
+        view.mirror = !fromRight
+        duration = dragon ? 7.0 : 4.5
+    }
+
+    func go() {
+        place()
+        window.orderFrontRegardless()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.step() }
+    }
+
+    func step() {
+        t += 1.0 / 30
+        if t >= duration { timer?.invalidate(); window.orderOut(nil); critters.removeAll { $0 === self }; return }
+        view.flap = CGFloat((sin(t * (dragon ? 7 : 11)) + 1) / 2)
+        if dragon {
+            // in for 2.2 s, wings wide in the middle for 2.6 s, out for 2.2 s
+            view.spread = t < 2.2 ? 0 : t < 2.6 ? CGFloat((t - 2.2) / 0.4) : t < 4.4 ? 1 : t < 4.8 ? CGFloat(1 - (t - 4.4) / 0.4) : 0
+            if view.spread > 0 { view.flap = 0.5 + view.flap * 0.15 }
+        }
+        place()
+        view.needsDisplay = true
+    }
+
+    func place() {
+        var p: CGFloat
+        if dragon {
+            p = t < 2.2 ? CGFloat(t / 2.2) * 0.5 : t < 4.8 ? 0.5 : 0.5 + CGFloat((t - 4.8) / 2.2) * 0.5
+        } else {
+            p = CGFloat(t / duration)
+        }
+        let bob = sin(t * 3) * screen.height * 0.04
+        let x = start.x + (end.x - start.x) * p
+        let y = start.y + (end.y - start.y) * p + bob
+        window.setFrameOrigin(NSPoint(x: x - window.frame.width / 2, y: y - window.frame.height / 2))
+    }
+}
+
+var critters: [Critter] = []
+var lastCritter = 0.0
+func sendCritter() {
+    guard let s = NSScreen.main?.frame else { return }
+    let c = Critter(on: s)
+    critters.append(c)
+    c.go()
+}
+/// While it is gray: one creature every critterSecs, the first one right when the gray comes.
+func critterTick(_ level: Int, _ now: Double) {
+    guard level >= 1, rules.critters else { lastCritter = 0; return }
+    if lastCritter == 0 { lastCritter = now - Double(rules.critterSecs) + 1.5 }
+    if now - lastCritter >= Double(rules.critterSecs) {
+        lastCritter = now
+        sendCritter()
+    }
+}
+
 // ---------- the bar ----------
 
 final class Bar: NSObject {
@@ -469,6 +598,7 @@ func tick() {
         let left = rules.demoUntil - now
         let lvl = left > 10 ? 1 : left > 5 ? 2 : 3
         apply(lvl, text: "Test. Gone in \(Int(left)) s.")
+        if rules.critters && critters.isEmpty && left > 13 { sendCritter() }
         writeStatus()
         return
     }
@@ -477,6 +607,7 @@ func tick() {
         flushReads(force: true)
         if state.notSecs > 0 { endRun(now) }
         if state.shown != 0 { apply(0, text: "") }
+        critterTick(0, now)
         writeStatus()
         return
     }
@@ -497,12 +628,14 @@ func tick() {
         if state.awaySecs >= rules.resetSecs { endRun(now) }
     }
     let m = state.notSecs / 60
-    let level = m >= Double(rules.steps[2]) ? 3 : m >= Double(rules.steps[1]) ? 2 : m >= Double(rules.steps[0]) ? 1 : 0
+    let grayAt = min(Double(rules.graySecs), Double(rules.steps[0]) * 60)
+    let level = m >= Double(rules.steps[2]) ? 3 : m >= Double(rules.steps[1]) ? 2 : state.notSecs >= grayAt ? 1 : 0
     state.peak = max(state.peak, level)
     // the colour comes back two seconds after leaving; the run itself is kept for resetSecs
     let show = isNot || state.awaySecs < 2 ? level : 0
     let what = state.genre.isEmpty ? shortName(state.key) : "\(state.genre) (\(shortName(state.key)))"
     apply(show, text: "\(Int(m)) min on \(what)")
+    critterTick(show, now)
     writeStatus()
 }
 

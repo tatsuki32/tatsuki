@@ -52,7 +52,8 @@ SITES = ["youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com
          "tver.jp", "9gag.com", "pinterest.com", "tumblr.com", "bilibili.com", "vk.com", "kick.com"]
 APPS = ["com.valvesoftware.steam", "com.netflix.Netflix", "com.burbn.instagram", "com.atebits.Tweetie2"]
 DAYS = (0, 1, 3, 4)  # Monday = 0. Wednesday, Saturday and Sunday are his rest days (.claude/rules/rest-days.md)
-DEFAULTS = {"checkTitles": True, "on": True, "days": list(DAYS), "from": 4 * 60, "to": 20 * 60, "steps": [5, 10, 15], "escapeMin": 10,
+DEFAULTS = {"checkTitles": True, "on": True, "days": list(DAYS), "from": 4 * 60, "to": 20 * 60, "steps": [5, 10, 15], "graySecs": 15,
+            "critters": True, "critterSecs": 20, "escapeMin": 10,
             "escapePerHour": 1, "resetSecs": 60, "pauseUntil": 0}
 KEEP_EVENTS = 90 * 86400
 
@@ -82,7 +83,7 @@ def clean_settings(raw, base=None):
     out = json.loads(json.dumps(base or DEFAULTS))
     raw = raw if isinstance(raw, dict) else {}
     isint = lambda v: isinstance(v, int) and not isinstance(v, bool)
-    for k in ("on", "checkTitles"):
+    for k in ("on", "checkTitles", "critters"):
         if isinstance(raw.get(k), bool):
             out[k] = raw[k]
     if isinstance(raw.get("days"), list) and all(isint(d) and 0 <= d <= 6 for d in raw["days"]):
@@ -93,6 +94,10 @@ def clean_settings(raw, base=None):
     st = raw.get("steps")
     if isinstance(st, list) and len(st) == 3 and all(isint(x) and 1 <= x <= 120 for x in st) and st[0] < st[1] < st[2]:
         out["steps"] = st
+    if isint(raw.get("graySecs")) and 5 <= raw["graySecs"] <= 3600:
+        out["graySecs"] = raw["graySecs"]
+    if isint(raw.get("critterSecs")) and 5 <= raw["critterSecs"] <= 600:
+        out["critterSecs"] = raw["critterSecs"]
     if isint(raw.get("escapeMin")) and 1 <= raw["escapeMin"] <= 60:
         out["escapeMin"] = raw["escapeMin"]
     if isint(raw.get("escapePerHour")) and 0 <= raw["escapePerHour"] <= 6:
@@ -407,7 +412,8 @@ def view(now=None):
     st = read_json(path("status.json"), {})
     midnight = datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     runs = [e for e in events(now, 1) if e.get("end", 0) >= midnight]
-    gray = sum(max(0, e.get("secs", 0) - s["steps"][0] * 60) for e in runs)
+    gray_at = min(s["graySecs"], s["steps"][0] * 60)
+    gray = sum(max(0, e.get("secs", 0) - gray_at) for e in runs)
     by = {}
     for e in runs:
         k = (e.get("key") or "").split(":", 1)[-1]

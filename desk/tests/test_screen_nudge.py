@@ -35,6 +35,12 @@ class ScreenNudge(unittest.TestCase):
         sites, _, work = self.m.lists({"site:instagram.com": {"c": "work", "by": "claude"}})
         self.assertIn("instagram.com", sites)  # Claude's guess does not take a built-in site off
 
+    def test_fast_gray_and_critters(self):
+        d = self.m.clean_settings({})
+        self.assertEqual((d["graySecs"], d["critters"], d["critterSecs"]), (15, True, 20))
+        s = self.m.clean_settings({"graySecs": 2, "critterSecs": 30, "critters": False})
+        self.assertEqual((s["graySecs"], s["critters"], s["critterSecs"]), (15, False, 30))
+
     def test_settings_are_checked(self):
         s = self.m.clean_settings({"steps": [10, 5, 15], "days": [0, 9], "from": -1, "escapeMin": 30, "on": "yes"})
         self.assertEqual(s["steps"], [5, 10, 15])
@@ -62,7 +68,7 @@ class ScreenNudge(unittest.TestCase):
             f.write("not json\n")
         v = self.m.view(now)
         self.assertEqual(v["today"]["runs"], 1)
-        self.assertEqual(v["today"]["grayS"], 420)
+        self.assertEqual(v["today"]["grayS"], 705)  # gray from 15 s on (graySecs), not 5 min
         self.assertEqual(v["today"]["top"][0][0], "youtube.com")
         self.assertFalse(v["running"])
 
