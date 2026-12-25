@@ -6,7 +6,7 @@
    Everything about a room lives in its own object's storage (what it is called and until when, the host's tickets, the notes),
    and the list of his rooms lives in one more object named "index": no D1, so a call never waits on the database.
    A room that was never made, or whose time is over, answers 404 to everyone. */
-import { cleanAsk, josephReply } from "./joseph.js";
+import { cleanAsk, josephReply, plain } from "./joseph.js";
 export const MAX_PEERS = 5;
 export const ROOM_ID = /^r[a-hjkmnp-z2-9]{16}$/;
 const NOTES_MAX = 40, ROOMS_MAX = 100, ASKS_PER_HOUR = 40;
@@ -164,8 +164,8 @@ export class Room {
         try { ws.close(4001, "full"); } catch (e) { /* gone */ }
         return;
       }
-      me.name = line(String(m.name ?? "").replace(/[\[\]]|\(?\bspoken\b\)?/gi, ""), 40) || "Guest";
-      if (!me.owner && /^joseph\b/i.test(me.name)) me.name = "Guest " + me.name;  // nobody else may pass as Joseph
+      me.name = line(plain(m.name), 40) || "Guest";
+      if (!me.owner && /joseph|ジョセフ/i.test(me.name)) me.name = "Guest";  // nobody else may pass as Joseph (the role in Joseph's prompt is set by code, not by names)
       me.media = cleanMedia(m.media);
       ws.serializeAttachment(me);
       ws.send(JSON.stringify({ t: "welcome", you: me.id, owner: !!me.owner, max: MAX_PEERS, peers: this.joined(ws).map(s => pub(this.who(s))), notes: await this.notes() }));
