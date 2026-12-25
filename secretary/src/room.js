@@ -2,10 +2,16 @@
    This Durable Object only introduces the browsers to each other (WebRTC signalling over a WebSocket) and passes the chat
    and the notes (a summary of each 5 minutes, the link of the minutes doc). Sound and picture never come here: they go
    straight between the browsers. Nothing said in the chat is stored. The notes are kept with the room.
-   A socket's attachment is who it is: {id, owner, name, media}. A socket with no name has not joined yet. */
+   A socket's attachment is who it is: {id, owner, name, media}. A socket with no name has not joined yet.
+   Everything about a room lives in its own object's storage (what it is called and until when, the host's tickets, the notes),
+   and the list of his rooms lives in one more object named "index": no D1, so a call never waits on the database.
+   A room that was never made, or whose time is over, answers 404 to everyone. */
 export const MAX_PEERS = 5;
 export const ROOM_ID = /^r[a-hjkmnp-z2-9]{16}$/;
-const NOTES_MAX = 40;
+const NOTES_MAX = 40, ROOMS_MAX = 100;
+const GONE = () => Response.json({ error: "This call link is not open any more." }, { status: 404 });
+/* a link stops 12 hours after its block ends; one without an end, 7 days after it was made */
+export const roomUntil = r => (r.end ? r.end + 12 * 3600000 : r.at + 7 * 86400000);
 const clip = (s, n) => String(s ?? "").slice(0, n);
 const line = (s, n) => clip(String(s ?? "").replace(/\s+/g, " ").trim(), n);
 const sid = s => (/^[\w{}-]{1,64}$/.test(String(s ?? "")) ? String(s) : "");
@@ -45,10 +51,68 @@ export class Room {
     for (const s of this.joined(but)) { try { s.send(m); } catch (e) { /* that one is gone */ } }
   }
   async notes() { return (await this.ctx.storage.get("notes")) || []; }
+  async meta(t = Date.now()) { const m = await this.ctx.storage.get("meta"); return m && roomUntil(m) > t ? m : null; }
+
+  /* null: no such room. Otherwise whether this one comes in as the host (a ticket made a moment ago, good once) */
+  async admit(ticket, t = Date.now()) {
+    if (!(await this.meta(t))) return null;
+    if (!/^[0-9a-f]{32}$/.test(ticket || "")) return { owner: false };
+    const tk = (await this.ctx.storage.get("tickets")) || {}, at = tk[ticket] || 0;
+    if (at) { delete tk[ticket]; await this.ctx.storage.put("tickets", tk); }
+    return { owner: t - at < 120000 };
+  }
+
+  /* the object named "index": the list of his rooms */
+  async index(op, req) {
+    const t = Date.now(), list = ((await this.ctx.storage.get("rooms")) || []).filter(r => roomUntil(r) > t);
+    if (op === "list") return Response.json({ rooms: list, max: MAX_PEERS });
+    const b = await req.json().catch(() => ({}));
+    if (op === "make") {  // one link for one block: asking again gives the same one
+      const name = line(b.name, 80) || "Call", ref = clip(b.ref, 80), start = Math.round(+b.start) || 0, end = Math.round(+b.end) || 0;
+      if (end && (end <= start || end < t - 12 * 3600000)) return Response.json({ error: "That block is over." }, { status: 400 });
+      let room = ref ? list.find(r => r.ref === ref && r.start === start) : null;
+      if (!room) {
+        if (list.length >= ROOMS_MAX) return Response.json({ error: "Too many call links. Remove one first." }, { status: 409 });
+        room = { id: roomId(), name, ref, start, end, at: t };
+        await this.ctx.storage.put("rooms", [...list, room]);
+      }
+      return Response.json({ room });
+    }
+    if (op === "remove") {
+      await this.ctx.storage.put("rooms", list.filter(r => r.id !== b.id));
+      return Response.json({ ok: true });
+    }
+    return GONE();
+  }
 
   async fetch(req) {
-    const path = new URL(req.url).pathname;
-    if (path === "/note" && req.method === "POST") {
+    const url = new URL(req.url), path = url.pathname, post = req.method === "POST";
+    if (path.startsWith("/index/")) return this.index(path.slice(7), req);
+    if (path === "/init" && post) {  // from the Worker, right after the index made it
+      const b = await req.json().catch(() => ({}));
+      if (ROOM_ID.test(b.id) && !(await this.ctx.storage.get("meta"))) await this.ctx.storage.put("meta", { id: b.id, name: line(b.name, 80) || "Call", start: +b.start || 0, end: +b.end || 0, at: +b.at || Date.now() });
+      return Response.json({ ok: true });
+    }
+    if (path === "/ws") {
+      const who = await this.admit(url.searchParams.get("t"));
+      if (!who) return GONE();
+      if (req.headers.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
+      const pair = new WebSocketPair();
+      this.ctx.acceptWebSocket(pair[1]);
+      pair[1].serializeAttachment({ id: pid(), owner: who.owner, name: "" });
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    const meta = await this.meta();
+    if (!meta) return GONE();
+    if (path === "/meta") return Response.json({ name: meta.name, max: MAX_PEERS, start: meta.start || 0, end: meta.end || 0 });
+    if (path === "/ticket" && post) {
+      const t = Date.now(), tk = Object.fromEntries(Object.entries((await this.ctx.storage.get("tickets")) || {}).filter(([, at]) => t - at < 120000).slice(-20));
+      const ticket = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
+      tk[ticket] = t;
+      await this.ctx.storage.put("tickets", tk);
+      return Response.json({ ticket });
+    }
+    if (path === "/note" && post) {
       const n = cleanNote(await req.json().catch(() => ({})));
       if (!n) return Response.json({ error: "bad note" }, { status: 400 });
       const list = (await this.notes()).filter(x => !(x.kind === n.kind && (n.kind === "doc" || x.from === n.from)));  // a redone summary replaces the first
@@ -58,17 +122,13 @@ export class Room {
       return Response.json({ ok: true, peers: this.joined().length });
     }
     if (path === "/state") return Response.json({ peers: this.joined().map(s => { const w = this.who(s); return { name: w.name, owner: !!w.owner }; }), notes: (await this.notes()).length });
-    if (path === "/end" && req.method === "POST") {  // the link was removed
+    if (path === "/end" && post) {  // the link was removed
       this.cast({ t: "closed" });
       for (const s of this.ctx.getWebSockets()) { try { s.close(4002, "closed"); } catch (e) { /* gone */ } }
       await this.ctx.storage.deleteAll();
       return Response.json({ ok: true });
     }
-    if (req.headers.get("Upgrade") !== "websocket") return new Response("expected a websocket", { status: 426 });
-    const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ id: pid(), owner: req.headers.get("x-owner") === "1", name: "" });
-    return new Response(null, { status: 101, webSocket: pair[0] });
+    return GONE();
   }
 
   async webSocketMessage(ws, raw) {
