@@ -25,7 +25,7 @@ mkdir -p "$AGENTS" "$HOME/Applications"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/ideas.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/App.app/Contents/MacOS"
-swiftc -O -framework Cocoa -framework Carbon -framework UserNotifications "$DESK/app/ideas.swift" -o "$WORK/App.app/Contents/MacOS/TatsukiIdeas"
+swiftc -O -framework Cocoa -framework Carbon "$DESK/app/ideas.swift" -o "$WORK/App.app/Contents/MacOS/TatsukiIdeas"
 cat > "$WORK/App.app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

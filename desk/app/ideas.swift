@@ -6,7 +6,6 @@
 // Desk (tatsukidesk://go/heard/<id>); macOS asks once to allow them. Built and started at login by desk/ideas-setup.sh.
 import Carbon
 import Cocoa
-import UserNotifications
 
 let port = ProcessInfo.processInfo.environment["DESK_PORT"] ?? "4747"
 let base = "http://127.0.0.1:\(port)/api/ideaears"
@@ -27,7 +26,7 @@ func cut(_ s: String, _ n: Int) -> String {
 
 let recName = ["build": "Build?", "use": "use existing", "park": "park a week", "skip": "skip"]
 
-final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
+final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var item: NSStatusItem!
     var hotKey: EventHotKeyRef?
     var listening = false
@@ -52,35 +51,21 @@ final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotific
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in self.fetch() }
         registerHotKey()
-        let nc = UNUserNotificationCenter.current()
-        nc.delegate = self
-        nc.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        if CommandLine.arguments.contains("--pop") {   // try the card: TatsukiIdeas --pop
+            Pop(title: "💡 Mocks ready: test", body: "3 screens drawn · Claude says: Build. Open to see them and press Build.", hash: "heard/test", ears: self).show()
+        }
     }
 
-    /// the Desk's notices: shown once each, then the Desk is told they were shown
+    /// the Desk's notices: each pops up top right with a sound, then the Desk is told it was shown
     func show(_ notices: [[String: Any]]) {
         var keys: [String] = []
         for n in notices {
             guard let key = n["key"] as? String else { continue }
-            let c = UNMutableNotificationContent()
-            c.title = n["title"] as? String ?? "Idea Ears"
-            c.body = n["body"] as? String ?? ""
-            c.userInfo = ["hash": n["hash"] as? String ?? "heard"]
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: key, content: c, trigger: nil))
+            Pop(title: n["title"] as? String ?? "Idea Ears", body: n["body"] as? String ?? "",
+                hash: n["hash"] as? String ?? "heard", ears: self).show()
             keys.append(key)
         }
         if !keys.isEmpty { post("/noticed", ["keys": keys]) }
-    }
-
-    // shown even while this app is "in front", and a click opens that screen of the Desk
-    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
-                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner, .list])
-    }
-    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let item = NSMenuItem(); item.representedObject = r.notification.request.content.userInfo["hash"] as? String ?? "heard"
-        openDesk(item)
-        done()
     }
 
     func registerHotKey() {
@@ -221,6 +206,120 @@ final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotific
     }
 
     @objc func quit() { NSApp.terminate(nil) }
+}
+
+// ---------- our own pop-up (top right, with a sound, gone after 20 s) ----------
+// macOS notifications pile up silently in the Notification Center (or are not allowed at all), so the 💡 app draws its own
+// card: it floats over every app and every desktop, plays a sound, and offers the choice right there. It does not take
+// the keyboard from the app he is in. Hovering stops the 20-second clock.
+
+final class PopView: NSView {
+    var onHover: ((Bool) -> Void)?
+    override func updateTrackingAreas() {
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
+    }
+    override func mouseEntered(with e: NSEvent) { onHover?(true) }
+    override func mouseExited(with e: NSEvent) { onHover?(false) }
+}
+
+final class Pop: NSObject {
+    static var open: [Pop] = []
+    let panel: NSPanel
+    let bar = NSView()
+    var left = 20.0, hover = false, timer: Timer?
+    let target: String, idea: String?
+    weak var ears: Ears?
+
+    init(title: String, body: String, hash: String, ears: Ears) {
+        self.target = hash; self.ears = ears
+        idea = hash.hasPrefix("heard/") ? String(hash.dropFirst(6)) : nil
+        let w: CGFloat = 380, h: CGFloat = 148
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init()
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
+        let v = PopView(frame: NSRect(x: 0, y: 0, width: w, height: h))
+        v.wantsLayer = true
+        v.layer?.backgroundColor = NSColor(red: 0.149, green: 0.157, blue: 0.176, alpha: 1).cgColor   // Desk --surface
+        v.layer?.cornerRadius = 12
+        v.layer?.borderWidth = 1; v.layer?.borderColor = NSColor(red: 0.886, green: 0.722, blue: 0.4, alpha: 0.6).cgColor   // gold
+        v.onHover = { [weak self] on in self?.hover = on }
+        panel.contentView = v
+        let t = NSTextField(labelWithString: title)
+        t.font = .boldSystemFont(ofSize: 14); t.textColor = NSColor(white: 0.95, alpha: 1)
+        t.lineBreakMode = .byTruncatingTail; t.frame = NSRect(x: 16, y: h - 36, width: w - 48, height: 20)
+        let b = NSTextField(wrappingLabelWithString: body)
+        b.font = .systemFont(ofSize: 12); b.textColor = NSColor(white: 0.78, alpha: 1)
+        b.frame = NSRect(x: 16, y: 56, width: w - 32, height: 50); b.maximumNumberOfLines = 3
+        let x = NSButton(title: "×", target: self, action: #selector(close))
+        x.isBordered = false; x.font = .systemFont(ofSize: 16); x.contentTintColor = NSColor(white: 0.6, alpha: 1)
+        x.frame = NSRect(x: w - 32, y: h - 36, width: 24, height: 24)
+        [t, b, x].forEach(v.addSubview)
+        var bx: CGFloat = 16
+        func button(_ s: String, _ sel: Selector, main: Bool) {
+            let gold = NSColor(red: 0.886, green: 0.722, blue: 0.4, alpha: 1)
+            let k = NSButton(title: "", target: self, action: sel)
+            k.isBordered = false; k.wantsLayer = true
+            k.attributedTitle = NSAttributedString(string: s, attributes: [
+                .font: main ? NSFont.boldSystemFont(ofSize: 13) : NSFont.systemFont(ofSize: 13),
+                .foregroundColor: main ? NSColor(red: 0.10, green: 0.08, blue: 0.03, alpha: 1) : NSColor(white: 0.95, alpha: 1)])
+            k.layer?.cornerRadius = 8
+            k.layer?.backgroundColor = main ? gold.cgColor : NSColor.clear.cgColor
+            k.layer?.borderWidth = 1
+            k.layer?.borderColor = main ? gold.cgColor : NSColor(red: 0.30, green: 0.31, blue: 0.35, alpha: 1).cgColor
+            let tw = (s as NSString).size(withAttributes: [.font: NSFont.boldSystemFont(ofSize: 13)]).width
+            k.frame = NSRect(x: bx, y: 14, width: tw + 32, height: 32); bx += k.frame.width + 8
+            v.addSubview(k)
+        }
+        button("Open", #selector(openIt), main: true)
+        if idea != nil { button("Build", #selector(buildIt), main: false) }
+        button("Later", #selector(close), main: false)
+        bar.wantsLayer = true; bar.layer?.backgroundColor = NSColor(red: 0.886, green: 0.722, blue: 0.4, alpha: 0.8).cgColor
+        bar.frame = NSRect(x: 12, y: 4, width: w - 24, height: 2); v.addSubview(bar)
+    }
+
+    func show() {
+        Pop.open.append(self)
+        Pop.layout()
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.2; panel.animator().alphaValue = 1 }
+        (NSSound(named: "Glass") ?? NSSound(named: "Ping"))?.play()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let s = self else { return }
+            if s.hover { return }
+            s.left -= 0.1
+            s.bar.frame.size.width = max(0, (s.panel.frame.width - 24) * CGFloat(s.left / 20))
+            if s.left <= 0 { s.close() }
+        }
+    }
+
+    static func layout() {
+        guard let sc = NSScreen.main?.visibleFrame else { return }
+        var y = sc.maxY - 12
+        for p in open {
+            y -= p.panel.frame.height
+            p.panel.setFrameOrigin(NSPoint(x: sc.maxX - p.panel.frame.width - 12, y: y))
+            y -= 10
+        }
+    }
+
+    @objc func close() {
+        timer?.invalidate(); timer = nil
+        panel.orderOut(nil)
+        Pop.open.removeAll { $0 === self }
+        Pop.layout()
+    }
+    @objc func openIt() {
+        let m = NSMenuItem(); m.representedObject = target
+        ears?.openDesk(m); close()
+    }
+    @objc func buildIt() {
+        let m = NSMenuItem(); m.representedObject = idea
+        ears?.build(m); close()
+    }
 }
 
 let app = NSApplication.shared
