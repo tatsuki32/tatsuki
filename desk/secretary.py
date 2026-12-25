@@ -949,7 +949,14 @@ def snapshot(now=None):
     self_ctx = "He called you himself. Things that stopped moving on his Desk: " + "; ".join(
         f"\"{r.get('title') or ''}\" ({r['text']})" for r in rs[:5]) + "." if rs else "He called you himself to talk about what is on his mind."
     off = -(time.altzone if time.localtime(now).tm_isdst > 0 else time.timezone) // 60
-    return {"rules": RULES, "self": self_ctx, "tz": off,
+    day = time.strftime("%Y-%m-%d", time.localtime(now))
+    wins = _read(os.path.join(DATA, "wins.json"), [])
+    done = [{"kind": str(w.get("kind") or ""), "title": str(w.get("title") or "")[:160]}
+            for w in sorted((w for w in wins if isinstance(w, dict) and w.get("date") == day and not w.get("deleted")), key=lambda w: w.get("at") or 0)
+            if w.get("title")] if isinstance(wins, list) else []
+    calls = sum(1 for c in _read(os.path.join(DIR, "state.json"), {}).get("calls", []) if time.strftime("%Y-%m-%d", time.localtime(c)) == day) \
+        if isinstance(_read(os.path.join(DIR, "state.json"), {}).get("calls"), list) else 0
+    return {"rules": RULES, "self": self_ctx, "tz": off, "today": {"date": day, "done": done[-40:], "calls": calls},
             "meetings": [{"id": m["id"], "title": m["title"], "start": int(m["start"] * 1000)} for m in meetings(now, ahead=DAY)]}
 
 

@@ -7,7 +7,7 @@
    or Google): the notification is always "📞 Secretary is calling". D1 forgets calls after a day, the outbox after 30 days.
 
    Every /api/ route but /api/vapid needs the header x-sync-key = the SYNC_KEY secret.
-   Phone:  POST /api/push/subscribe {endpoint}      GET /api/ring            POST /api/ring/:id/answer {action}
+   Phone:  POST /api/push/subscribe|unsubscribe {endpoint}   GET /api/today      GET /api/ring            POST /api/ring/:id/answer {action}
            POST /api/call {id}  (he calls)          POST /api/call/:id/say {text, history, kind: say|hangup}
            GET  /api/call/:id?after=n  (replies, and the minutes when it ended)            GET /api/mac
    Mac:    POST /api/ring {id, text, ctx, task}     POST /api/ring/:id/answer {action, by:"mac"}
@@ -223,6 +223,15 @@ export async function api(req, env, path, wait = p => p) {
     await env.DB.prepare("INSERT OR REPLACE INTO subs (endpoint, at) VALUES (?, ?)").bind(ep, now()).run();
     return json({ ok: true });
   }
+  if (path === "/api/push/unsubscribe" && m === "POST") {
+    await env.DB.prepare("DELETE FROM subs WHERE endpoint=?").bind(clip(b.endpoint, 1000)).run();
+    return json({ ok: true });
+  }
+  if (path === "/api/today" && m === "GET") {  // the phone's "Today": what the Desk counted as done, and what is next
+    const snap = (await kvGet(env, "snapshot", {})) || {};
+    const t = now();
+    return json({ today: snap.today || null, at: snap.at || 0, meetings: (snap.meetings || []).filter(x => x.start > t).slice(0, 5) });
+  }
   if (path === "/api/ring" && m === "POST") {  // the Mac rings
     if (!ID.test(b.id)) return json({ error: "bad id" }, 400);
     await env.DB.prepare("INSERT OR REPLACE INTO calls (id, origin, state, text, ctx, task, at) VALUES (?, 'mac', 'ringing', ?, ?, ?, ?)")
@@ -276,6 +285,9 @@ export async function api(req, env, path, wait = p => p) {
       const s = b.snapshot;
       const snap = { rules: clip(s.rules, 8000), self: clip(s.self, 3000), tz: Math.max(-840, Math.min(840, +s.tz || 0)),
         meetings: (Array.isArray(s.meetings) ? s.meetings : []).slice(0, 30).map(x => ({ id: clip(x.id, 200), title: clip(x.title, 200), start: +x.start || 0 })), at: t };
+      const td = s.today && typeof s.today === "object" ? s.today : {};
+      snap.today = { date: clip(td.date, 10), calls: Math.max(0, +td.calls || 0),
+        done: (Array.isArray(td.done) ? td.done : []).slice(-40).map(x => ({ kind: clip(x && x.kind, 20), title: clip(x && x.title, 160) })) };
       await kvPut(env, "snapshot", snap);
       await arm(env, snap);
     }

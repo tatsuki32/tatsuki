@@ -426,7 +426,10 @@
     {
       "name": "desk-floatcards-test",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "T=/tmp/claude/desk-floatcards-test && rm -rf $T && mkdir -p $T/transcribe && cp desk/tests/floatcards_cards.json $T/cards.json && (PORT=8789 TRANSCRIBE_DIR=$T/transcribe TRANSCRIBE_TAP_CMD=/usr/bin/true LESSON_FAKE=1 FLOATCARDS_DESK_URL=http://127.0.0.1:4758 python3 desk/transcribe/server.py &) && cd desk && DESK_DATA_DIR=$T TRANSCRIBE_DIR=$T/transcribe ANKI_URL=http://127.0.0.1:9 DESK_PORT=4758 exec python3 server.py"],
+      "runtimeArgs": [
+        "-c",
+        "T=/tmp/claude/desk-floatcards-test && rm -rf $T && mkdir -p $T/transcribe && cp desk/tests/floatcards_cards.json $T/cards.json && (PORT=8789 TRANSCRIBE_DIR=$T/transcribe TRANSCRIBE_TAP_CMD=/usr/bin/true LESSON_FAKE=1 FLOATCARDS_DESK_URL=http://127.0.0.1:4758 python3 desk/transcribe/server.py &) && cd desk && DESK_DATA_DIR=$T TRANSCRIBE_DIR=$T/transcribe ANKI_URL=http://127.0.0.1:9 DESK_PORT=4758 exec python3 server.py"
+      ],
       "port": 4758
     },
     {
@@ -437,6 +440,18 @@
         "T=/tmp/claude/desk-secretary-test && rm -rf $T && mkdir -p $T/secretary && cd desk && python3 -c \"import json,time;n=int(time.time()*1000);json.dump([{'id':'tsecdemo1','title':'Write the client proposal','status':'doing','createdAt':n-6*86400000,'updatedAt':n-4*86400000,'deleted':False}],open('$T/tasks.json','w'))\" && export DESK_DATA_DIR=$T SECRETARY_DIR=$T/secretary SECRETARY_FAKE=1 && DESK_PORT=${PORT:-4757} exec python3 server.py"
       ],
       "port": 4757
+    },
+    {
+      "name": "secretary-static",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4755",
+        "-d",
+        "secretary/public"
+      ],
+      "port": 4755
     }
   ]
 }
