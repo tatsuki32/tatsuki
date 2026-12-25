@@ -209,9 +209,9 @@ function drawChat(){
   const el=$("#chat");if(!el)return;
   if(!S.lines.length){el.innerHTML=`<p class="empty">Tap your language and talk. Then the other person taps theirs.</p>`;return}
   el.innerHTML=S.lines.map((l,i)=>{const mine=l.from===S.a,heard=l.heard&&l.src&&l.heard.replace(/\s+/g,"")!==l.src.replace(/\s+/g,"");
-    const src=S.edit===i?`<form><input type="text" value="${esc(l.src||l.heard)}" lang="${l.from}" aria-label="Correct this line"><button class="btn">OK</button></form>`
-      :`<button class="src" data-act="edit" dir="auto" lang="${l.from}" aria-label="Correct: ${esc(l.src||l.heard)}">${esc(l.src||l.heard)}</button>`;
-    const tr=l.state==="ok"?`<button class="tr" data-act="hear" dir="auto" lang="${l.to}" aria-label="Hear again: ${esc(l.tr)}">${esc(l.tr)}</button>`
+    const src=S.edit===i?`<form><input type="text" value="${esc(l.src||l.heard)}" lang="${esc(l.from)}" aria-label="Correct this line"><button class="btn">OK</button></form>`
+      :`<button class="src" data-act="edit" dir="auto" lang="${esc(l.from)}" aria-label="Correct: ${esc(l.src||l.heard)}">${esc(l.src||l.heard)}</button>`;
+    const tr=l.state==="ok"?`<button class="tr" data-act="hear" dir="auto" lang="${esc(l.to)}" aria-label="Hear again: ${esc(l.tr)}">${esc(l.tr)}</button>`
       :l.state==="wait"?`<p class="wait">Translating…</p>`:`<p class="wait">${esc(l.err||"That didn't work.")}</p><button class="again" data-act="again">Try again</button>`;
     return `<div class="ln ${mine?"me":"her"}" data-i="${i}">${src}${heard&&S.edit!==i?`<p class="heard" dir="auto">${l.typed?"typed":"heard"}: ${esc(l.heard)}</p>`:""}${tr}</div>`}).join("");
   el.scrollTop=el.scrollHeight;

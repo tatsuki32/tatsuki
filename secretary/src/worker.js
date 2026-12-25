@@ -270,7 +270,7 @@ const TURN_SCHEMA = { type: "object", additionalProperties: false, required: ["f
 const WORDS_SCHEMA = { type: "object", additionalProperties: false, required: ["words"], properties: { words: { type: "array", items: {
   type: "object", additionalProperties: false, required: ["term", "lemma", "reading", "ja", "en", "example"],
   properties: { term: { type: "string" }, lemma: { type: "string" }, reading: { type: "string" }, ja: { type: "string" }, en: { type: "string" }, example: { type: "string" } } } } } };
-const WORDS_MAX = 12, LINE_MAX = 600, LINES_MAX = 400;
+const WORDS_MAX = 12, LINE_MAX = 600, LINES_MAX = 400, SAVE_MAX = 600000;  // one D1 row holds 2 MB; a character can be 3 bytes
 
 const turnSystem = (from, to) => `You are a live interpreter for two people talking face to face over one phone. One speaks ${INTERP_LANGS[from]}, the other ${INTERP_LANGS[to]}.
 You get what a speech recogniser heard from the ${INTERP_LANGS[from]} speaker. It can hold mis-heard words, fillers, false starts and wrong proper nouns.
@@ -354,11 +354,15 @@ export async function interpSave(env, b, t = now()) {
   if (!/^[a-z0-9]{6,20}$/.test(id) || !a || !other || a === other || !lines.length) return [400, { error: "Nothing to save." }];
   const picked = new Set((Array.isArray(b.words) ? b.words : []).filter(w => w && w.pick).map(w => one(w.term).toLowerCase()));
   const words = keepWords(b.words, lines, other).map(w => ({ ...w, pick: picked.has(w.term.toLowerCase()) }));
+  const pack = ls => JSON.stringify({ kind: "interp", id, a, b: other, hint: one(b.hint).slice(0, 200),
+    startedAt: +b.startedAt > 0 ? Math.round(+b.startedAt) : lines[0].at || t, endedAt: t, lines: ls, words });
+  let row = pack(lines);
+  if (row.length > SAVE_MAX) row = pack(lines.map(l => ({ ...l, heard: "" })));  // a very long talk: what was heard goes first, the talk itself stays
+  if (row.length > SAVE_MAX) return [413, { error: "This talk is too long to save in one piece." }];
   const seen = (await kvGet(env, "interpsaved", [])) || [];
   if (!seen.includes(id)) {
     await kvPut(env, "interpsaved", [...seen, id].slice(-40));
-    await env.DB.prepare("INSERT INTO outbox (body, at) VALUES (?, ?)").bind(JSON.stringify({ kind: "interp", id, a, b: other, hint: one(b.hint).slice(0, 200),
-      startedAt: +b.startedAt > 0 ? Math.round(+b.startedAt) : lines[0].at || t, endedAt: t, lines, words }), t).run();
+    await env.DB.prepare("INSERT INTO outbox (body, at) VALUES (?, ?)").bind(row, t).run();
   }
   return [200, { ok: true, lines: lines.length, cards: words.filter(w => w.pick).length }];
 }

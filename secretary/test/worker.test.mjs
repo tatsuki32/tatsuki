@@ -423,4 +423,8 @@ test("Done: words come back, Save to Desk waits in the outbox once with the pick
   assert.deepEqual([out[0].kind, out[0].id, out[0].a, out[0].b, out[0].hint, out[0].lines.length], ["interp", "ip12345678", "ja", "vi", "Lunch", 2]);
   assert.deepEqual(out[0].words.map(x => x.pick), w.body.words.map((x, i) => i === 0));
   assert.equal(out[0].lines[0].heard, "えーとフォーは好きですか");
+  const long = Array.from({ length: 400 }, (_, i) => ({ from: "ja", heard: "あ".repeat(600), src: "い".repeat(500) + i, tr: "う".repeat(600), at: 1700000000000 + i }));
+  assert.equal((await call(e, "POST", "/api/interp/save", { id: "iplong00001", a: "ja", b: "vi", lines: long, words: [] })).status, 200);
+  const big = (await call(e, "POST", "/api/mac/poll", { ack: out[0].oid })).body.outbox[0];
+  assert.deepEqual([big.lines.length, big.lines[0].heard, big.lines[399].src.length], [400, "", 503]);  // a very long talk: kept, without what was heard
 });
