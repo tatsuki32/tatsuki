@@ -143,5 +143,51 @@ class Day(unittest.TestCase):
         self.assertIn('item.get("kind") == "cal"', src)
 
 
+
+class Rooms(unittest.TestCase):
+    """The Mac's Calendar page makes and joins call rooms through the Desk: the cloud is a stub here."""
+
+    def setUp(self):
+        self.sent = []
+        self.keep = (secretary.relay, secretary.relay_config, secretary.relay_key)
+        secretary.relay_config = lambda: "https://sec.example"
+        secretary.relay_key = lambda: "k"
+        secretary.relay = self.cloud
+
+    def tearDown(self):
+        secretary.relay, secretary.relay_config, secretary.relay_key = self.keep
+
+    def cloud(self, method, path, body=None):
+        self.sent.append((method, path, body))
+        if path == "/api/rooms" and method == "GET":
+            return {"rooms": [{"id": "rabcdefghjkmnpqrs", "name": "Planning", "ref": "event:e1", "start": 5}]}
+        if path == "/api/rooms":
+            return {"room": {"id": "rabcdefghjkmnpqrs", **body}}
+        if path.endswith("/ticket"):
+            return {"ticket": "0123456789abcdef0123456789abcdef"}
+        return {"ok": True}
+
+    def test_list_make_join_remove(self):
+        code, d = secretary.handle("GET", ["rooms"], {})
+        self.assertEqual((code, d["base"], d["rooms"][0]["ref"]), (200, "https://sec.example", "event:e1"))
+        code, d = secretary.handle("POST", ["rooms"], {"name": "N" * 200, "ref": "event:e1", "start": 5, "end": 9, "extra": "x"})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.sent[-1][2], {"name": "N" * 80, "ref": "event:e1", "start": 5, "end": 9})
+        code, d = secretary.handle("POST", ["rooms", "rabcdefghjkmnpqrs", "ticket"], {})
+        self.assertEqual(d["url"], "https://sec.example/j/rabcdefghjkmnpqrs#t=0123456789abcdef0123456789abcdef")
+        self.assertEqual(secretary.handle("POST", ["rooms", "rabcdefghjkmnpqrs", "remove"], {}), (200, {"ok": True}))
+        self.assertEqual(secretary.handle("POST", ["rooms", "../../x", "ticket"], {})[0], 404)  # only a room id goes into the path
+
+    def test_no_phone_app_or_no_network(self):
+        secretary.relay_key = lambda: ""
+        self.assertEqual(secretary.handle("GET", ["rooms"], {})[0], 400)
+        secretary.relay_key = lambda: "k"
+
+        def down(*a):
+            raise OSError("offline")
+        secretary.relay = down
+        self.assertEqual(secretary.handle("GET", ["rooms"], {}), (502, {"error": "Can't reach the cloud right now."}))
+
+
 if __name__ == "__main__":
     unittest.main()

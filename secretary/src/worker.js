@@ -18,13 +18,20 @@
    Calendar alerts (off | fix | all, PUT /api/cal/alerts): 10 minutes before a block (25 before one with a place: "Leave in 10 min")
    the phones get a push. A push carries no text, so the service worker asks GET /api/notice what to show. Never at night.
    Floating words (public/words.js): the snapshot carries `words` (the next words to learn, from the Desk's cards).
-   GET /api/words -> {words, night}. POST /api/words/act {id, acts:[{c, a: show|ok|known, at}]} waits in the outbox. */
+   GET /api/words -> {words, night}. POST /api/words/act {id, acts:[{c, a: show|ok|known, at}]} waits in the outbox.
+   Call rooms (src/room.js, public/call.html at /j/<room>): he makes a link for a block, anyone with the link enters a name and joins,
+   5 people at most. Owner: GET /api/rooms, POST /api/rooms {name, ref, start, end}, POST /api/rooms/:id/ticket (he joins as the host),
+   POST /api/rooms/:id/remove, GET /api/rooms/:id (who is in), POST /api/rooms/:id/note {kind: summary|doc, ...} (from the Mac).
+   Without the key: GET /api/room/:id -> {name, max, ice} and the WebSocket /api/room/:id/ws. A link stops 12 hours after the
+   block ends (7 days after it was made when it has no end). */
+import { Room, ROOM_ID, MAX_PEERS, roomId, cleanNote } from "./room.js";
+export { Room };
 const ID = /^c[0-9a-f]{12}$/;
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const now = () => Date.now();
 const clip = (s, n) => String(s ?? "").slice(0, n);
 const one = s => clip(String(s ?? "").replace(/\s+/g, " ").trim(), 2000);
-export const MODEL = "claude-haiku-5-5";
+const MODEL = "claude-haiku-5-5";  // not exported: the runtime takes every export of this file for a handler, and a string is not one
 const PRICE = { in: 0.10 / 1e6, out: 0.50 / 1e6 };  // USD per token, Claude Haiku 5.5 (prompts under 100K tokens)
 const MAC_AWAKE = 60000, MAC_GONE = 180000;
 
@@ -163,7 +170,7 @@ export function cleanWords(w) {
 
 const FALLBACK_RULES = `You are Tatsuki's AI secretary on a phone call: calm, warm, practical. Speak the language of his last words
 (Japanese by default, friendly です・ます), 1 to 3 short spoken sentences. Never blame. Put actions in the JSON only when he asks.`;
-export const SCHEMA = { type: "object", additionalProperties: false,
+const SCHEMA = { type: "object", additionalProperties: false,
   required: ["say", "add", "done", "drop", "tomorrow", "claude", "end", "summary", "minutes"],
   properties: { say: { type: "string" }, add: { type: "array", items: { type: "string" } }, done: { type: "array", items: { type: "string" } },
     drop: { type: "array", items: { type: "string" } }, tomorrow: { type: "array", items: { type: "string" } },
@@ -298,11 +305,35 @@ async function arm(env, snap) {
   catch (e) { /* the Mac rings while it is awake anyway */ }
 }
 
+/* ---------- call rooms ---------- */
+const ROOMS_MAX = 100;
+const ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+export const roomUntil = r => (r.end ? r.end + 12 * 3600000 : r.at + 7 * 86400000);
+const openRooms = async (env, t = now()) => ((await kvGet(env, "rooms", [])) || []).filter(r => roomUntil(r) > t);
+const roomStub = (env, id) => env.ROOM.get(env.ROOM.idFromName(id));
+
+async function roomPublic(req, env, id, ws) {
+  const room = ROOM_ID.test(id) ? (await openRooms(env)).find(r => r.id === id) : null;
+  if (!room) return json({ error: "This call link is not open any more." }, 404);
+  if (!ws) return json({ name: room.name, max: MAX_PEERS, start: room.start || 0, end: room.end || 0, ice: ICE });
+  if (req.headers.get("Upgrade") !== "websocket" || !env.ROOM) return json({ error: "expected a websocket" }, 426);
+  const h = new Headers(req.headers), tk = new URL(req.url).searchParams.get("t") || "";
+  h.delete("x-owner");
+  if (/^[0-9a-f]{32}$/.test(tk)) {  // the host's ticket: made with the key a moment ago, good once
+    const k = `ticket:${id}:${tk}`, at = +(await kvGet(env, k, 0)) || 0;
+    if (at) await env.DB.prepare("DELETE FROM kv WHERE k=?").bind(k).run();
+    if (now() - at < 120000) h.set("x-owner", "1");
+  }
+  return roomStub(env, id).fetch(new Request("https://room/ws", { headers: h }));
+}
+
 /* ---------- the API ---------- */
 
 export async function api(req, env, path, wait = p => p) {
   const m = req.method;
   if (path === "/api/vapid") return json({ key: env.VAPID_PUBLIC || "" });
+  const pr = path.match(/^\/api\/room\/([a-z0-9]{1,40})(\/ws)?$/);
+  if (pr && m === "GET") return roomPublic(req, env, pr[1], !!pr[2]);
   if (!env.SYNC_KEY || !(await same(req.headers.get("x-sync-key") || "", env.SYNC_KEY))) return json({ error: "forbidden" }, 403);
   const b = m === "GET" ? {} : await body(req);
   let p;
@@ -325,6 +356,39 @@ export async function api(req, env, path, wait = p => p) {
     const snap = (await kvGet(env, "snapshot", {})) || {}, seen = await macSeen(env), t = now();
     const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
     return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE }, alerts: await alertMode(env) });
+  }
+  if (path === "/api/rooms" && m === "GET") return json({ rooms: await openRooms(env), max: MAX_PEERS });
+  if (path === "/api/rooms" && m === "POST") {  // one link for one block: asking again gives the same one
+    const t = now(), list = await openRooms(env, t);
+    const name = one(b.name).slice(0, 80) || "Call", ref = clip(b.ref, 80), start = Math.round(+b.start) || 0, end = Math.round(+b.end) || 0;
+    if (end && (end <= start || end < t - 12 * 3600000)) return json({ error: "That block is over." }, 400);
+    let room = ref ? list.find(r => r.ref === ref && r.start === start) : null;
+    if (!room) {
+      if (list.length >= ROOMS_MAX) return json({ error: "Too many call links. Remove one first." }, 409);
+      room = { id: roomId(), name, ref, start, end, at: t };
+      await kvPut(env, "rooms", [...list, room]);
+    }
+    return json({ room });
+  }
+  if ((p = path.match(/^\/api\/rooms\/([a-z0-9]{1,40})(?:\/(ticket|remove|note))?$/))) {
+    const list = await openRooms(env), room = list.find(r => r.id === p[1]);
+    if (!room) return json({ error: "no such call link" }, 404);
+    if (!p[2] && m === "GET") return env.ROOM ? roomStub(env, room.id).fetch("https://room/state") : json({ peers: [] });
+    if (p[2] === "ticket" && m === "POST") {
+      const tk = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
+      await kvPut(env, `ticket:${room.id}:${tk}`, now());
+      return json({ ticket: tk });
+    }
+    if (p[2] === "remove" && m === "POST") {
+      await kvPut(env, "rooms", list.filter(r => r.id !== room.id));
+      if (env.ROOM) wait(roomStub(env, room.id).fetch("https://room/end", { method: "POST" }).catch(() => {}));
+      return json({ ok: true });
+    }
+    if (p[2] === "note" && m === "POST") {
+      if (!cleanNote(b)) return json({ error: "bad note" }, 400);
+      return env.ROOM ? roomStub(env, room.id).fetch("https://room/note", { method: "POST", body: JSON.stringify(b) }) : json({ ok: true, peers: 0 });
+    }
+    return json({ error: "not found" }, 404);
   }
   if (path === "/api/cal/alerts" && m === "PUT") {
     if (!CAL_ALERTS.includes(b.mode)) return json({ error: "bad mode" }, 400);
@@ -433,7 +497,7 @@ export async function api(req, env, path, wait = p => p) {
     if (+b.ack > 0) await env.DB.prepare("DELETE FROM outbox WHERE id<=?").bind(+b.ack).run();
     if (Math.random() < 0.02) {  // now and then: forget old words
       await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000),
-        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'meet:%' OR k LIKE 'morning:%' OR k LIKE 'calpush:%') AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
+        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'meet:%' OR k LIKE 'morning:%' OR k LIKE 'calpush:%' OR k LIKE 'ticket:%') AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
     }
     const ring = await env.DB.prepare("SELECT id, answer FROM calls WHERE origin='mac' AND answer<>'' AND delivered=0 ORDER BY at DESC LIMIT 1").first();
     if (ring) await env.DB.prepare("UPDATE calls SET delivered=1 WHERE id=?").bind(ring.id).run();
@@ -450,6 +514,7 @@ export default {
   async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
     if (path.startsWith("/api/")) return api(req, env, path, p => ctx.waitUntil(p));
+    if (/^\/j\/[a-z0-9]{1,40}\/?$/.test(path)) return env.ASSETS.fetch(new Request(new URL("/call", req.url), { headers: req.headers }));  // the call page, whatever the room
     return env.ASSETS.fetch(req);
   },
   async scheduled(event, env, ctx) {

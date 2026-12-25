@@ -87,7 +87,12 @@ a{color:inherit}
 .sh-head{display:flex;gap:12px;align-items:center}
 .sh-rows{margin-top:16px}
 .sh-row{display:flex;align-items:center;gap:12px;padding:10px 12px;background:#F7F5F0;border-radius:16px;margin-top:8px;font-weight:800;line-height:1.3}
-.sh-row span{flex:1}
+.sh-row span{flex:1;min-width:96px}
+.sh-row.call{flex-wrap:wrap}
+.cinp{display:block;width:100%;height:52px;margin-top:16px;padding:0 16px;border-radius:18px;border:2px solid #E4E1EC;background:#fff;font:800 18px "Nunito","Hiragino Maru Gothic ProN",system-ui,sans-serif;color:var(--ink)}
+.cnote{margin-top:8px;font-size:13px;font-weight:800;color:var(--ink2);line-height:1.4}
+.btn.sm.primary{box-shadow:0 3px 0 var(--yel-lip)}
+.btn.quiet{border-color:transparent;box-shadow:none;background:transparent;color:var(--ink2);font-size:13px;height:36px}
 .opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:2px solid #EFEBE2;background:#fff;border-radius:20px;padding:10px;margin-top:10px;box-shadow:0 4px 0 #EFEBE2;font-weight:900;font-size:15px;line-height:1.25}
 .opt:active{transform:translateY(4px);box-shadow:none}
 .opt .nm{flex:1;overflow-wrap:anywhere}
@@ -266,7 +271,7 @@ function compute(){
   const nowM=S.dayIx?-1:realNow();
   EV=merged().filter(b=>b.s<d1&&b.e>d0).map(b=>{const s=Math.max(0,(b.s-d0)/6e4);let e=Math.min(1440,(b.e-d0)/6e4);
     if(b.done&&nowM>=0&&s<=nowM&&e>nowM)e=Math.max(s+5,nowM);  // finished early: the rest of its time is open again
-    return{id:b.ref,t:b.t,k:b.k,ic:b.ic,s,e:Math.max(e,s+5),ms:b.s,room:!!b.room,place:!!b.place,leave:b.place?s-15:undefined,first:b.first||"",url:b.url||"",done:!!b.done}})
+    return{id:b.ref,t:b.t,k:b.k,ic:b.ic,s,e:Math.max(e,s+5),ms:b.s,me:b.e,room:!!b.room,place:!!b.place,leave:b.place?s-15:undefined,first:b.first||"",url:b.url||"",done:!!b.done}})
     .sort((a,b)=>a.s-b.s||a.e-b.e);
 }
 const pool=()=>{const have=new Set(merged().map(b=>b.ref));return((D.day&&D.day.pool)||[]).filter(p=>!have.has("task:"+p.id))};
@@ -439,17 +444,53 @@ function closeSheet(){ov.classList.remove("open");const s=$(".sheet",ov);if(s)s.
 function sheet(html){closeSheet.back=document.activeElement;const s=$(".sheet",ov);if(s)s.remove();ov.classList.add("open");ov.insertAdjacentHTML("beforeend",html);const f=$(".sheet button, .sheet a",ov);if(f&&S.keys)f.focus()}
 function toast(msg){$$(".toast",ov).forEach(x=>x.remove());const d=document.createElement("div");d.className="toast";d.textContent=msg;d.setAttribute("role","status");ov.appendChild(d);setTimeout(()=>d.remove(),2400)}
 function confetti(){if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;const cols=["#A99BFF","#6FD9A8","#FFAE7A","#7CC4FF","#FFD84D","#FF9FB5"];for(let i=0;i<22;i++){const c=document.createElement("i");c.className="cf";c.style.background=cols[i%6];c.style.setProperty("--x",(Math.random()*260-130)+"px");c.style.setProperty("--y",(Math.random()*-260-40)+"px");c.style.setProperty("--r",(Math.random()*540-270)+"deg");ov.appendChild(c);setTimeout(()=>c.remove(),1050)}}
+/* his own call room for a block (public/call.html): a link anyone can join with a name, 5 people at most */
+const callOf=e=>(D.rooms||[]).find(r=>r.ref===e.id&&r.start===e.ms);
+async function rapi(method,path,body){
+  const r=await fetch((LOCAL?"/api/secretary/rooms":"/api/rooms")+path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Can't reach the call rooms right now.");return j;
+}
+async function loadRooms(){if(DEMO)return;try{const r=await rapi("GET","");D.rooms=r.rooms||[];D.base=r.base||location.origin}catch(e){}}
+function openMkCall(id){
+  const e=byId(id);if(!e)return;
+  sheet(`<div class="sheet k-fix" role="dialog" aria-label="Call link"><div class="grab"></div>
+    <div class="sh-head"><span class="bub s">${sk("video",24)}</span><div><div class="cap">Call link · up to 5 people</div><div class="ttl">What guests will see</div></div></div>
+    <input class="cinp" id="callName" maxlength="80" value="${esc(e.t)}" aria-label="Name of the call" enterkeyhint="done">
+    <p class="cnote">Anyone with the link joins by typing a name. The link stops working 12 hours after this block ends.</p>
+    <div class="row-btns"><button class="btn primary" data-mkcall-go="${esc(e.id)}">Create link</button><button class="btn" data-close>Cancel</button></div></div>`);
+}
+async function mkCall(id){
+  const e=byId(id);if(!e)return;const name=($("#callName")||{}).value||e.t,d0=dayStart(S.dayIx);
+  try{
+    const room=DEMO?{id:"rdemodemodemodemo",name,ref:e.id,start:e.ms}:(await rapi("POST","",{name,ref:e.id,start:e.ms,end:e.me||Math.round(d0+e.e*6e4)})).room;
+    D.rooms=[...(D.rooms||[]).filter(r=>r.id!==room.id),room];openEvent(id);toast("Call link made. Copy it for your guests.");
+  }catch(err){toast(err.message)}
+}
+const callUrl=id=>(D.base||location.origin)+"/j/"+id;
+async function copyCall(id){try{await navigator.clipboard.writeText(callUrl(id));toast("Link copied. Anyone with it can join.")}catch(e){toast(callUrl(id))}}
+async function joinCall(id){
+  if(DEMO){location.href="/call.html?demo=1";return}
+  if(!LOCAL){location.href="/j/"+id;return}  // on the phone the call page knows he is the host (it has the key)
+  const w=window.open("","_blank");
+  try{const r=await rapi("POST","/"+id+"/ticket");if(w)w.location=r.url;else location.href=r.url}catch(err){if(w)w.close();toast(err.message)}
+}
+async function rmCall(id){
+  try{if(!DEMO)await rapi("POST","/"+id+"/remove");D.rooms=(D.rooms||[]).filter(r=>r.id!==id);closeSheet();toast("Call link removed. It no longer opens.")}catch(err){toast(err.message)}
+}
 function openEvent(id){
-  const e=byId(id);if(!e)return;const st=stateOf(e,S.now);
+  const e=byId(id);if(!e)return;const st=stateOf(e,S.now),c=callOf(e),canCall=!/^(task|break):/.test(e.id)&&!e.done&&!e.url;
   sheet(`<div class="sheet k-${e.k}" role="dialog" aria-label="${esc(e.t)}"><div class="grab"></div>
     <div class="sh-head"><span class="bub">${sk(e.ic,34)}</span><div><div class="cap">${KL[e.k]} · ${fmt(e.s)} – ${fmt(e.e)}</div><div class="ttl">${esc(e.t)}</div></div></div>
     <div class="sh-rows">
       ${e.room?`<div class="sh-row">${sk("video",24)}<span>${e.url?"Call link":"Has a call link (in the invite)"}</span>${e.url?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">Join</a>`:""}</div>`:""}
+      ${c?`<div class="sh-row call">${sk("video",24)}<span>Your call room</span><button class="btn sm" data-copycall="${c.id}">Copy link</button><button class="btn sm primary" data-joincall="${c.id}">Join</button></div>`
+        :canCall?`<div class="sh-row call">${sk("video",24)}<span>${e.room?"Or use your own call room":"No call link yet"}</span><button class="btn sm" data-mkcall="${esc(e.id)}">Make one</button></div>`:""}
       ${e.place?`<div class="sh-row">${sk("pin",24)}<span>Has a place · leave by ${fmt(e.leave)}</span></div>`:""}
       ${e.first?`<div class="sh-row">${sk("spark",24)}<span>First step: ${esc(e.first)}</span></div>`:""}
       ${e.done?`<div class="sh-row">${sk("check",24)}<span>Done</span></div>`:""}
     </div>
-    <div class="row-btns">${!e.done&&!S.dayIx&&st!=="next"?`<button class="btn primary" data-done="${esc(e.id)}">Done</button>`:""}<button class="btn" data-close>Close</button></div></div>`);
+    <div class="row-btns">${!e.done&&!S.dayIx&&st!=="next"?`<button class="btn primary" data-done="${esc(e.id)}">Done</button>`:""}<button class="btn" data-close>Close</button></div>
+    ${c?`<button class="btn quiet" data-rmcall="${c.id}">Remove the call link</button>`:""}</div>`);
 }
 let pickCtx=null;
 function openPick(mode,at){
@@ -519,6 +560,7 @@ async function load(){
   if(DEMO){if(!D.day)D.day=demoDay();D.at=Date.now();paint();return}
   if(!LOCAL&&!KEY)return;
   try{if(!LOCAL)await flush();const r=await api("GET","");D.day=r.day;D.acts=r.acts||[];D.at=LOCAL?Date.now():r.at||0;D.mac=r.mac||null;D.err="";
+    if(!load.rooms||Date.now()-load.rooms>60000){load.rooms=Date.now();loadRooms()}
     if(!LOCAL&&r.alerts){D.alerts=r.alerts;if(r.alerts!=="off"&&!load.left){load.left=true;leaveKey()}}
     try{localStorage.setItem("cal-day",JSON.stringify({day:D.day,acts:D.acts,at:D.at}))}catch(e){}}
   catch(e){D.err=e.message}
@@ -569,9 +611,14 @@ function setDay(ix){S.dayIx=ix;$$("[data-day]").forEach(b=>b.setAttribute("aria-
 
 document.addEventListener("click",ev=>{
   S.gest=true;
-  const b=ev.target.closest("[data-open],[data-done],[data-pick],[data-close],[data-add],[data-dice],[data-now],button[data-view],[data-day],[data-bell],[data-alert]");
+  const b=ev.target.closest("[data-open],[data-done],[data-pick],[data-close],[data-add],[data-dice],[data-now],button[data-view],[data-day],[data-bell],[data-alert],[data-mkcall],[data-mkcall-go],[data-copycall],[data-joincall],[data-rmcall]");
   if(!b){if(ev.target===ov)closeSheet();return}
   if("bell" in b.dataset)openAlerts();
+  else if(b.dataset.mkcall)openMkCall(b.dataset.mkcall);
+  else if(b.dataset.mkcallGo)mkCall(b.dataset.mkcallGo);
+  else if(b.dataset.copycall)copyCall(b.dataset.copycall);
+  else if(b.dataset.joincall)joinCall(b.dataset.joincall);
+  else if(b.dataset.rmcall)rmCall(b.dataset.rmcall);
   else if(b.dataset.alert)setAlerts(b.dataset.alert);
   else if(b.dataset.done)done(b.dataset.done);
   else if(b.dataset.open)openEvent(b.dataset.open);
@@ -586,9 +633,12 @@ document.addEventListener("click",ev=>{
 /* keypad phones and keyboards */
 document.addEventListener("keydown",ev=>{
   S.keys=true;const open=ov.classList.contains("open");
+  const typing=ev.target.matches&&ev.target.matches("input,textarea");
+  if(typing&&ev.key==="Enter"&&ev.target.id==="callName"){const g=$("[data-mkcall-go]",ov);if(g)g.click();return}
+  if(typing&&!["Escape","GoBack","ArrowUp","ArrowDown"].includes(ev.key))return;
   if(["Escape","Backspace","GoBack","EndCall"].includes(ev.key)){if(open){ev.preventDefault();closeSheet()}return}
   if(!["ArrowDown","ArrowUp","ArrowLeft","ArrowRight"].includes(ev.key))return;
-  const f=$$("button:not([tabindex='-1']),a[href]",open?ov:$("#app")).filter(b=>b.offsetParent!==null&&!(open?false:ov.contains(b)));if(!f.length)return;
+  const f=$$("button:not([tabindex='-1']),a[href],input",open?ov:$("#app")).filter(b=>b.offsetParent!==null&&!(open?false:ov.contains(b)));if(!f.length)return;
   const i=f.indexOf(document.activeElement),d=(ev.key==="ArrowDown"||ev.key==="ArrowRight")?1:-1,n=f[(i+d+f.length)%f.length];
   n.focus();n.scrollIntoView({block:"nearest"});ev.preventDefault();
 });

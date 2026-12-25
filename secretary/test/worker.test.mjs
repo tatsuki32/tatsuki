@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { api, vapidHeader, cron, isNight, nextAlarm, cleanDay, cleanAct, calPush, cleanWords } from "../src/worker.js";
+import { Room, ROOM_ID, MAX_PEERS, roomId, cleanNote, cleanMedia } from "../src/room.js";
 
 function d1() {
   const db = new DatabaseSync(":memory:");
@@ -245,4 +246,110 @@ test("the app reads the words, and what he pressed waits for the Mac once", asyn
   assert.equal((await call(e, "POST", "/api/words/act", { id: "x", acts })).status, 400);
   const out = (await call(e, "POST", "/api/mac/poll", {})).body.outbox;
   assert.deepEqual(out.map(o => [o.kind, o.acts.map(a => a.c + ":" + a.a).join(",")]), [["words", "w1:show,w1:ok"]]);
+});
+
+/* ---------- call rooms ---------- */
+function fakeRoom() {  // what the Durable Object runtime gives a Room: sockets that remember an attachment, and a small store
+  const socks = [], store = new Map();
+  const ctx = { getWebSockets: () => socks.filter(s => !s.closed), acceptWebSocket: s => socks.push(s),
+    storage: { get: async k => store.get(k), put: async (k, v) => { store.set(k, v); }, deleteAll: async () => store.clear() } };
+  const room = new Room(ctx, {});
+  const sock = (owner = false) => {
+    const s = { out: [], closed: false, att: { id: "p" + (socks.length + 1), owner, name: "" },
+      send(m) { if (this.closed) throw new Error("closed"); this.out.push(JSON.parse(m)); }, close() { this.closed = true; },
+      serializeAttachment(a) { this.att = JSON.parse(JSON.stringify(a)); }, deserializeAttachment() { return this.att; } };
+    socks.push(s);
+    return s;
+  };
+  const say = (s, m) => room.webSocketMessage(s, JSON.stringify(m));
+  return { room, sock, say, store };
+}
+
+test("room ids are hard to guess and notes are checked", () => {
+  const ids = new Set(Array.from({ length: 50 }, roomId));
+  assert.equal(ids.size, 50);
+  for (const id of ids) assert.match(id, ROOM_ID);
+  assert.equal(cleanNote({ kind: "summary", from: 0, to: 5, text: " They agreed on the price. " }).text, "They agreed on the price.");
+  assert.equal(cleanNote({ kind: "summary", from: 5, to: 5, text: "x" }), null);
+  assert.equal(cleanNote({ kind: "doc", url: "https://docs.google.com/document/d/abc_DEF-1/edit" }).kind, "doc");
+  assert.equal(cleanNote({ kind: "doc", url: "https://example.com/document/d/abc" }), null);
+  assert.equal(cleanNote({ kind: "doc", url: "https://docs.google.com/document/d/abc\"><script>" }), null);
+  assert.deepEqual(cleanMedia({ mic: 1, camId: "{ab-12}", screenId: "<x>" }), { mic: true, cam: false, camId: "{ab-12}", screenId: "" });
+});
+
+test("people in a room meet each other, pass offers to one person, and chat; nobody hears from someone who has not joined", async () => {
+  const { room, sock, say } = fakeRoom();
+  const a = sock(true), b = sock(), lurker = sock();
+  await say(a, { t: "hello", name: "  Host   Person ", media: { mic: true, cam: true, camId: "s1" } });
+  assert.deepEqual([a.out[0].t, a.out[0].owner, a.out[0].peers.length, a.out[0].max], ["welcome", true, 0, MAX_PEERS]);
+  await say(lurker, { t: "chat", text: "not in yet" });
+  await say(lurker, { t: "sig", to: "p1", data: { x: 1 } });
+  assert.equal(a.out.length, 1);
+  await say(b, { t: "hello", name: "" });
+  assert.deepEqual(b.out[0].peers, [{ id: "p1", name: "Host Person", owner: true, media: { mic: true, cam: true, camId: "s1", screenId: "" } }]);
+  assert.deepEqual(a.out[1], { t: "join", peer: { id: "p2", name: "Guest", owner: false, media: { mic: false, cam: false, camId: "", screenId: "" } } });
+  assert.equal(lurker.out.length, 0);
+  await say(b, { t: "sig", to: "p1", data: { description: { type: "offer" } } });
+  assert.deepEqual(a.out[2], { t: "sig", from: "p2", data: { description: { type: "offer" } } });
+  await say(b, { t: "chat", text: " hi " });
+  assert.equal(a.out[3].text, "hi");
+  assert.equal(b.out[1].name, "Guest");  // the sender sees their own line come back
+  await say(a, { t: "media", media: { mic: false, cam: true, camId: "s1", screenId: "scr" } });
+  assert.deepEqual(b.out[2], { t: "media", id: "p1", media: { mic: false, cam: true, camId: "s1", screenId: "scr" } });
+  await room.webSocketClose(b, 1001);
+  assert.deepEqual(a.out[4], { t: "leave", id: "p2" });
+  await room.webSocketClose(lurker, 1006);  // never joined: nobody is told
+  assert.equal(a.out.length, 5);
+});
+
+test("the sixth person is told the room is full", async () => {
+  const { sock, say } = fakeRoom();
+  for (let i = 0; i < MAX_PEERS; i++) await say(sock(), { t: "hello", name: "P" + i });
+  const six = sock();
+  await say(six, { t: "hello", name: "Six" });
+  assert.deepEqual(six.out, [{ t: "full", max: 5 }]);
+  assert.equal(six.closed, true);
+});
+
+test("a summary from the Mac reaches the people in the room and the ones who join later; a redone one replaces the first", async () => {
+  const { room, sock, say } = fakeRoom();
+  const a = sock();
+  await say(a, { t: "hello", name: "A" });
+  const note = body => room.fetch(new Request("https://room/note", { method: "POST", body: JSON.stringify(body) }));
+  assert.equal((await note({ kind: "summary", from: 0, to: 5, text: "First try" })).status, 200);
+  assert.equal((await note({ kind: "summary", from: 0, to: 5, text: "Better" })).status, 200);
+  assert.equal((await note({ kind: "summary", from: 5, to: 10, text: "Next part" })).status, 200);
+  assert.equal((await note({ kind: "nonsense" })).status, 400);
+  assert.deepEqual(a.out.slice(1).map(m => m.note.text), ["First try", "Better", "Next part"]);
+  const b = sock();
+  await say(b, { t: "hello", name: "B" });
+  assert.deepEqual(b.out[0].notes.map(n => [n.from, n.text]), [[0, "Better"], [5, "Next part"]]);
+  assert.deepEqual((await (await room.fetch(new Request("https://room/state"))).json()).peers.map(p => p.name), ["A", "B"]);
+});
+
+test("a call link: made once for a block, open to anyone who has it, gone when removed or long after the block", async () => {
+  const e = env(), seen = [];
+  e.ROOM = { idFromName: n => n, get: id => ({ fetch: async (u, init) => { const r = new Request(u, init); seen.push([id, new URL(r.url).pathname, r.headers.get("x-owner")]); return new Response(JSON.stringify({ ok: true, peers: [] }), { headers: { "content-type": "application/json" } }); } }) };
+  const t = Date.now(), blk = { name: "Planning with Sample Co", ref: "ev1", start: t + 3600000, end: t + 5400000 };
+  assert.equal((await call(e, "POST", "/api/rooms", blk, "wrong")).status, 403);
+  const made = (await call(e, "POST", "/api/rooms", blk)).body.room;
+  assert.match(made.id, ROOM_ID);
+  assert.equal((await call(e, "POST", "/api/rooms", { ...blk, name: "Other name" })).body.room.id, made.id);
+  assert.equal((await call(e, "POST", "/api/rooms", { name: "Old", ref: "ev0", start: t - 2 * 86400000, end: t - 86400000 })).status, 400);
+  const pub = await call(e, "GET", "/api/room/" + made.id, null, "");  // no key
+  assert.equal(pub.status, 200);
+  assert.deepEqual([pub.body.name, pub.body.max, Object.keys(pub.body).sort().join()], ["Planning with Sample Co", 5, "end,ice,max,name,start"]);
+  assert.equal((await call(e, "GET", "/api/room/rzzzzzzzzzzzzzzzz", null, "")).status, 404);
+  assert.equal((await call(e, "GET", "/api/room/" + made.id + "/ws", null, "")).status, 426);  // not a websocket
+  const ws = (q, h = {}) => api(new Request("https://x/api/room/" + made.id + "/ws" + q, { headers: { Upgrade: "websocket", ...h } }), e, "/api/room/" + made.id + "/ws");
+  await ws("", { "x-owner": "1" });  // a guest cannot claim to be the host
+  const tk = (await call(e, "POST", `/api/rooms/${made.id}/ticket`, {})).body.ticket;
+  await ws("?t=" + tk);
+  await ws("?t=" + tk);  // a ticket works once
+  assert.deepEqual(seen.map(s => s[2]), [null, "1", null]);
+  assert.equal((await call(e, "POST", `/api/rooms/${made.id}/note`, { kind: "summary", from: 0, to: 5, text: "They said hello." })).status, 200);
+  assert.equal((await call(e, "POST", `/api/rooms/${made.id}/note`, { kind: "doc", url: "http://bad" })).status, 400);
+  assert.equal((await call(e, "POST", `/api/rooms/${made.id}/remove`, {})).status, 200);
+  assert.equal((await call(e, "GET", "/api/room/" + made.id, null, "")).status, 404);
+  assert.deepEqual((await call(e, "GET", "/api/rooms")).body.rooms, []);
 });

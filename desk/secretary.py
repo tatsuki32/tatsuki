@@ -1433,9 +1433,43 @@ def view(now=None):
             "nextMorning": int(next_morning(now))}
 
 
+ROOM_ID = re.compile(r"^r[a-hjkmnp-z2-9]{16}$")
+
+
+def rooms_api(method, parts, rec):
+    """Call rooms live in the cloud (secretary/src/room.js). The Calendar page on this Mac asks through here, so the key stays off the page."""
+    base = relay_config()
+    if not base or not relay_key():
+        return 400, {"error": "Set up the phone app first: Secretary, then Use on iPhone."}
+    try:
+        if method == "GET" and not parts:
+            return 200, {"rooms": (relay("GET", "/api/rooms") or {}).get("rooms") or [], "base": base}
+        if method == "POST" and not parts:
+            r = relay("POST", "/api/rooms", {"name": str(rec.get("name") or "")[:80], "ref": str(rec.get("ref") or "")[:80],
+                                             "start": int(rec.get("start") or 0), "end": int(rec.get("end") or 0)}) or {}
+            return 200, {"room": r.get("room"), "base": base}
+        if method == "POST" and len(parts) == 2 and ROOM_ID.match(parts[0]) and parts[1] in ("ticket", "remove"):
+            r = relay("POST", f"/api/rooms/{parts[0]}/{parts[1]}", {}) or {}
+            if parts[1] == "remove":
+                return 200, {"ok": True}
+            tk = str(r.get("ticket") or "")  # he joins as the host: the ticket rides in the link's fragment, good once for 2 minutes
+            return 200, {"url": f"{base}/j/{parts[0]}" + (f"#t={tk}" if re.fullmatch(r"[0-9a-f]{32}", tk) else "")}
+    except urllib.error.HTTPError as e:
+        try:
+            msg = str(json.load(e).get("error") or "")
+        except (ValueError, OSError):
+            msg = ""
+        return (e.code if e.code in (400, 404, 409) else 502), {"error": msg or "The cloud said no."}
+    except (OSError, ValueError, TypeError):
+        return 502, {"error": "Can't reach the cloud right now."}
+    return 404, {"error": "not found"}
+
+
 def handle(method, parts, rec):
     """/api/secretary/...  (parts after "secretary")"""
     try:
+        if parts[:1] == ["rooms"]:
+            return rooms_api(method, parts[1:], rec or {})
         if parts[:1] == ["cal"]:  # the Calendar page on this Mac (/cal/): no cloud in between
             if method == "GET" and len(parts) == 1:
                 return 200, {"day": day(local=True), "acts": [], "local": True}

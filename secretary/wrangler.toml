@@ -9,6 +9,7 @@ routes = [{ pattern = "secretary.tany.im", custom_domain = true }]
 
 [assets]
 directory = "public"
+binding = "ASSETS"  # the Worker hands /j/<room> the call page itself
 
 [[d1_databases]]
 binding = "DB"
@@ -19,9 +20,17 @@ database_id = "0e15eb62-2813-4ef9-b465-60703526c5a9"
 name = "CLOCK"
 class_name = "Clock"
 
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Clock"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Room"]
 
 [vars]
 CAP_USD = "15"
