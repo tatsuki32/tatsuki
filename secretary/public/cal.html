@@ -526,7 +526,7 @@ function head(){
   $("#hup").innerHTML=h?`<div class="hup">${sk("bell",28)}<span>${hupLine(h)}</span></div>`:"";
   if(hk&&hk!==lastHup)chime();lastHup=hk;
   const when=x=>new Date(x).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
-  $("#stale").textContent=DEMO?"A made-up day (demo).":LOCAL?"":!KEY?"":D.err&&!D.day?D.err:!D.day?"Your Mac hasn't sent the plan yet.":Q.length?`${Q.length} waiting to reach your Mac.`:Date.now()-D.at>15*6e4?`Your Mac is asleep. This is the day it sent at ${when(D.at)}.`:"";
+  $("#stale").textContent=DEMO?"A made-up day (demo).":LOCAL?"":!KEY?"":D.err&&!D.day?"Can't reach the plan right now. It will try again in a minute.":D.err?`Can't reach the plan right now. This is the day saved at ${when(D.at)}.`:!D.day?"Your Mac hasn't sent the plan yet.":Q.length?`${Q.length} waiting to reach your Mac.`:Date.now()-D.at>15*6e4?`Your Mac is asleep. This is the day it sent at ${when(D.at)}.`:"";
 }
 function paint(){
   S.now=S.dayIx?-1:realNow();compute();head();

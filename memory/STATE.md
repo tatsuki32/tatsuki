@@ -29,7 +29,7 @@
 - タブ50枚と自動で閉じる・検索の候補とあいまい一致・Mac の勉強時間・ホームのまとめ8枚（2026-12-18）：main に。本物のデータで本人の確認待ち。記録 `memory/episodic/sessions/2026-12-18-tabs-search-summary.md`。
 - Desk の Claude を Max へ（`desk/claude_max.py`）・データを全部保管へ（2026-12-18）：main に。本人が `bash desk/claude_max_setup.sh` で鍵を入れるまで AI の機能は止まる。記録 `memory/episodic/sessions/2026-12-18-claude-max-backup.md`。
 - 楽天アフィリエイト（ROOM 含む）をお金の画面へ（`desk/rakuten_aff.py`、毎週月曜 6:00 に Chrome で読む、2026-12-20）：main に。12月分は手で入れた。初回の自動の読み取りと計測IDの登録は確認待ち。記録 `memory/episodic/sessions/2026-12-20-rakuten-affiliate.md`。
-- Calendar（ADHD カレンダー）の作り直し（2026-12-25）：文字盤と道のデザインに本人の OK。要件定義を書き、第1段「今日を見る」（`secretary/public/cal.html`、Mac は `/cal/`）を main に。スマホで使うには Worker の deploy、Mac は 4747 の再起動が要る（本人の OK 待ち）。実機は未確認。記録 `memory/episodic/sessions/2026-12-25-calendar-stage1.md`。
+- Calendar（ADHD カレンダー）の作り直し（2026-12-25）：文字盤と道のデザインに本人の OK。要件定義を書き、第1段「今日を見る」（`secretary/public/cal.html`、Mac は `/cal/`）を main に。Worker の deploy と 4747 の再起動は済み、Mac の `/cal/` は動作中。スマホ側は Cloudflare の D1 の1日の読み取り上限（原因は Rhizome Box の全件読み）で朝7時まで止まり、未確認。実機も未確認。記録 `memory/episodic/sessions/2026-12-25-calendar-stage1.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。
