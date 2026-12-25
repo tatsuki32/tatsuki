@@ -61,7 +61,7 @@ REPLIES_HOURS = 3
 TALK_MAX = 30 * 60            # a call longer than this is ended for him
 DEFAULTS = {"on": True, "triggers": {"stuck": True, "overdue": True, "replies": True, "today": True},
             "perDay": 3, "gapMin": 120, "days": [0, 1, 3, 4], "from": 8, "to": 17, "phone": True, "meetings": True, "voice": "",
-            "morning": True, "morningAt": "04:45", "morningAll": False}
+            "morning": True, "morningAt": "04:45", "morningAll": False, "reset": True, "resetAt": "14:30"}
 # tool names that mean a Claude session is moving this Mac's mouse and keys, or his own Chrome
 DRIVE_TOOLS = ("mcp__computer-use__", "mcp__claude-in-chrome__", "mcp__remote-devices__computer")
 DRIVE_SKIP = ("request_access", "list_granted_applications", "tabs_context", "list_connected_browsers", "screenshot", "read_page", "get_page_text", "find")
@@ -109,7 +109,17 @@ def settings():
     out["morning"], out["morningAll"] = bool(out["morning"]), bool(out["morningAll"])
     if not _hhmm(out.get("morningAt")):
         out["morningAt"] = DEFAULTS["morningAt"]
+    out["reset"] = bool(out["reset"])
+    if _day_hhmm(out.get("resetAt")) is None:
+        out["resetAt"] = DEFAULTS["resetAt"]
     return out
+
+
+def _day_hhmm(v):
+    """'14:30' -> minutes after midnight, only between 8:00 and 17:00 (work hours)."""
+    m = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(v or ""))
+    mins = int(m.group(1)) * 60 + int(m.group(2)) if m else -1
+    return mins if 8 * 60 <= mins <= 17 * 60 else None
 
 
 def _hhmm(v):
@@ -125,7 +135,11 @@ def put_settings(rec):
         if not _hhmm(rec["morningAt"]):
             return 400, {"error": "Pick a time between 4:30 and 11:00"}
         cur["morningAt"] = str(rec["morningAt"])
-    for k in ("on", "phone", "meetings", "morning", "morningAll"):
+    if "resetAt" in rec:
+        if _day_hhmm(rec["resetAt"]) is None:
+            return 400, {"error": "Pick a time between 8:00 and 17:00"}
+        cur["resetAt"] = str(rec["resetAt"])
+    for k in ("on", "phone", "meetings", "morning", "morningAll", "reset"):
         if k in rec:
             cur[k] = bool(rec[k])
     for k in ("perDay", "gapMin", "from", "to"):
@@ -709,6 +723,29 @@ def morning_tick(now=None, ring_fn=None):
     return (ring_fn or ring)(r, now, free=True)
 
 
+# ---------- the afternoon reset call ----------
+
+RESET_TEXT = ("Time for the afternoon reset. Reset yourself: stand up, drink water, five minutes away from the screen. "
+              "Then reset Claude: save each open chat with /recap and start fresh ones")
+
+
+def reset_tick(now=None, ring_fn=None):
+    """Work days at resetAt (14:30): one call to reset himself and his Claude chats. Not one of the day's 3."""
+    now = now or time.time()
+    s = settings()
+    at = _day_hhmm(s["resetAt"])
+    lt = datetime.datetime.fromtimestamp(now)
+    mins = lt.hour * 60 + lt.minute
+    if not s["reset"] or at is None or lt.weekday() not in s["days"] or not (at <= mins < at + 30) or state(now).get("reset"):
+        return None
+    with LOCK:
+        st = state(now)
+        st["reset"] = True
+        _save_state(st)
+    r = {"kind": "reset", "taskId": "", "title": "Afternoon reset", "days": 0, "text": RESET_TEXT}
+    return (ring_fn or ring)(r, now, free=True)
+
+
 # ---------- requests for Claude Code (said on a call) ----------
 
 def _claude_path():
@@ -787,7 +824,7 @@ def claude_tick(now=None, start=start_claude, is_online=online):
 def watch():
     time.sleep(60)
     while True:
-        for fn in (morning_tick, meeting_tick, tick, claude_tick):
+        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick):
             try:
                 fn()
             except Exception as e:  # noqa: BLE001 -- never stop the server's thread
@@ -851,6 +888,9 @@ def _context(c):
         lines.append(f"The meeting: \"{r.get('title', '')}\", starting in about 3 minutes.")
     elif r.get("kind") == "morning":
         lines.append("It is the morning call. " + str(r.get("plan") or morning_plan()))
+    elif r.get("kind") == "reset":
+        lines.append("It is the afternoon reset call. Keep it short: get him to stand up and take 5 minutes off the screen, "
+                     "then to save his open Claude chats with /recap and start fresh ones. Ask what he will do first after the break.")
     elif r.get("kind") == "replies":
         lines.append("It is about replies waiting in the Desk's Replies screen. Do not name people; ask which one feels heaviest.")
     now = datetime.datetime.now()
