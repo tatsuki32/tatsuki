@@ -30,6 +30,8 @@ button{font:inherit;cursor:pointer}.btn{border:1px solid rgba(255,255,255,.25);b
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.chip{font-size:14px;padding:4px 12px;border-radius:16px;background:var(--card)}
 input{font:inherit;width:100%;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:var(--ink)}
 .minutes{width:100%;max-height:40vh;overflow:auto;text-align:left;white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.5;background:var(--card);padding:8px 16px;border-radius:8px;margin:0}
+.liz{width:120px;height:120px;display:block;overflow:visible}.liz .lz-body{transform-origin:60px 104px;animation:lzbob 2.6s ease-in-out infinite}.liz .lz-eyes{transform-box:fill-box;transform-origin:center;animation:lzblink 4.2s infinite}.liz .lz-look{animation:lzlook 7s ease-in-out infinite}.liz .lz-crest{transform-origin:60px 34px;animation:lzcrest 2.6s ease-in-out infinite}.liz .lz-open{opacity:0}.liz.ring .lz-body{animation:lzhop .55s ease-in-out infinite}.liz.talk .lz-smile{animation:lzshut .32s steps(1) infinite}.liz.talk .lz-open{animation:lzopen .32s steps(1) infinite}.liz.think .lz-look{animation:lzthink 1.6s ease-in-out infinite}@keyframes lzbob{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-3px) scale(1.02,.98)}}@keyframes lzhop{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-10px) rotate(-5deg)}75%{transform:translateY(-10px) rotate(5deg)}}@keyframes lzblink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}@keyframes lzlook{0%,40%,100%{transform:translate(0,0)}50%,60%{transform:translate(-3px,0)}70%,80%{transform:translate(2px,1px)}}@keyframes lzthink{0%,100%{transform:translate(-2px,-3px)}50%{transform:translate(2px,-3px)}}@keyframes lzcrest{0%,100%{transform:rotate(0)}50%{transform:rotate(3deg)}}@keyframes lzopen{0%{opacity:1}50%{opacity:0}}@keyframes lzshut{0%{opacity:0}50%{opacity:1}}@media (prefers-reduced-motion:reduce){.liz *{animation:none!important}}
+.liz.small{width:72px;height:72px}
 @media (max-width:380px){.row,.lbl{gap:48px}}
 /* small keypad phones (about 240x320) */
 @media (max-width:300px){body{padding:8px;font-size:14px}h1{font-size:20px}main{gap:8px}.row,.lbl{gap:24px}.round{width:56px;height:56px;font-size:22px}.lbl span{width:56px}
@@ -45,6 +47,7 @@ input{font:inherit;width:100%;padding:8px 12px;border-radius:8px;border:1px soli
    Keys for keypad phones: OK / Enter = answer, or talk; Back / Esc = decline, or hang up. The passphrase comes once in the
    setup link's # part. */
 const $=s=>document.querySelector(s), app=$("#app");
+const LIZ=(k="")=>'<svg class="liz '+k+'" viewBox="0 0 120 120" aria-hidden="true"><g class="lz-body"><g class="lz-crest" stroke="#1B1B18" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M42 34l6-13 6 11 6-14 6 14 6-11 6 13z" fill="#4E9F5D"/></g><path d="M60 104c-28 0-46-14-46-36 0-22 19-37 46-37s46 15 46 37c0 22-18 36-46 36z" fill="#7FC8B8" stroke="#1B1B18" stroke-width="3.6"/><g fill="#5BAE9D"><circle cx="60" cy="42" r="3.2"/><circle cx="51" cy="47" r="2"/><circle cx="69" cy="47" r="2"/><circle cx="96" cy="74" r="2.6"/><circle cx="24" cy="74" r="2.6"/></g><g class="lz-eyes"><g stroke="#1B1B18" stroke-width="3.4"><ellipse cx="38" cy="58" rx="12" ry="13" fill="#fff"/><ellipse cx="82" cy="58" rx="12" ry="13" fill="#fff"/></g><g class="lz-look"><ellipse cx="40" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><ellipse cx="84" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><circle cx="42.5" cy="55" r="2" fill="#fff"/><circle cx="86.5" cy="55" r="2" fill="#fff"/></g></g><ellipse cx="30" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><ellipse cx="90" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><path class="lz-smile" d="M44 84q16 13 32 0" stroke="#1B1B18" stroke-width="4" stroke-linecap="round" fill="none"/><path class="lz-open" d="M46 82q14 2 28 0q-2 14-14 14t-14-14z" fill="#E0483A" stroke="#1B1B18" stroke-width="3.6" stroke-linejoin="round"/><circle cx="54" cy="73" r="1.8" fill="#1B1B18"/><circle cx="66" cy="73" r="1.8" fill="#1B1B18"/><g stroke="#1B1B18" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 70q0 22 22 25" fill="none"/><rect x="7" y="60" width="11" height="15" rx="5" fill="#E0483A"/><circle cx="38" cy="95" r="4" fill="#F5D34A"/></g></g></svg>';
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const m0=location.hash.match(/key=([^&]+)/);if(m0){localStorage.setItem("sec-key",decodeURIComponent(m0[1]));history.replaceState(null,"","/")}
 const KEY=localStorage.getItem("sec-key")||"";
@@ -59,7 +62,7 @@ function home(){
   S.view="home";stopRing();
   if(!KEY){app.innerHTML=`<h1>Secretary</h1><p class="why">Open the setup link from the Desk once (Secretary → Use on iPhone).</p>`;return}
   const push="Notification" in window&&Notification.permission==="granted";
-  app.innerHTML=`<p class="sub">AI secretary</p><h1>Secretary</h1>
+  app.innerHTML=`${LIZ()}<p class="sub">AI secretary</p><h1>Secretary</h1>
     <p class="sub" id="macSt">${S.mac==null?"":S.mac?"Your Mac is awake.":"Your Mac is asleep. You can still talk; tasks reach the Desk when it wakes."}</p>
     <button class="btn primary" id="callBtn"${night()?" disabled":""}>Call the secretary</button>
     ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}
@@ -82,7 +85,7 @@ function startRing(){try{const ac=new (window.AudioContext||window.webkitAudioCo
 function stopRing(){clearInterval(S.ringT);if(S.ac){S.ac.close().catch(()=>{});S.ac=null}}
 function ringing(r){
   if(S.view==="ring"&&S.call?.id===r.id)return;S.view="ring";S.call={id:r.id};startRing();
-  app.innerHTML=`<p class="sub">Desk · AI secretary</p><h1>Secretary</h1><p class="why">${esc(r.text)}</p><div class="pulse" aria-hidden="true"><span></span></div>
+  app.innerHTML=`<p class="sub">Desk · AI secretary</p><h1>Secretary</h1><p class="why">${esc(r.text)}</p>${LIZ("ring")}
     <div class="row"><button class="round no" id="no" aria-label="Decline">✕</button><button class="round yes" id="yes" aria-label="Accept">✆</button></div>
     <div class="lbl"><span>Decline</span><span>Accept</span></div><button class="btn" id="later">Later (in 30 min)</button>`;
   const ans=async a=>{stopRing();try{await api("POST",`/api/ring/${r.id}/answer`,{action:a})}catch(e){S.msg=e.message;return home()}
@@ -98,7 +101,7 @@ async function startCall(){
 function talk(id){S.keys={ok:()=>S.rec?S.rec.stop():listen(),back:hangUp};S.view="talk";S.call={id};S.hist=[];S.after=0;S.added=[];S.t0=Date.now();draw("Connecting…");clearInterval(S.poll);S.poll=setInterval(pollReply,1200)}
 function draw(st){
   if(S.view!=="talk")return;S.msg=st??S.msg;
-  app.innerHTML=`<p class="sub">Secretary</p><div class="chat">${S.hist.slice(-6).map(m=>`<p class="msg ${m.role==="user"?"me":"her"}">${esc(m.content)}</p>`).join("")}</div>
+  app.innerHTML=`${LIZ("small "+(S.msg==="Speaking…"?"talk":S.msg==="Thinking…"||S.msg==="Connecting…"?"think":""))}<div class="chat">${S.hist.slice(-6).map(m=>`<p class="msg ${m.role==="user"?"me":"her"}">${esc(m.content)}</p>`).join("")}</div>
     ${S.added.length?`<div class="chips">${S.added.map(a=>`<span class="chip">+ ${esc(a)}</span>`).join("")}</div>`:""}
     <p class="sub" role="status">${esc(S.msg)}</p><form id="f" style="width:100%"><input id="t" placeholder="Or type here" autocomplete="off" aria-label="Type instead of talking"></form>
     <div class="row"><button class="round mic${S.rec?" on":""}" id="mic" aria-label="Talk">🎙</button><button class="round no" id="end" aria-label="Hang up">✕</button></div>
@@ -131,7 +134,7 @@ function ended(){clearInterval(S.poll);S.view="end";S.minutes="";try{S.rec?.abor
   const close=()=>{S.call=null;home()};S.keys={ok:close,back:close};drawEnd();
   let n=0;const get=async()=>{if(S.view!=="end"||S.minutes||n++>10)return;try{const r=await api("GET",`/api/call/${S.call.id}`);if(r.minutes){S.minutes=r.minutes;return drawEnd()}}catch(e){}setTimeout(get,1500)};get()}
 function drawEnd(){
-  app.innerHTML=`<p class="sub">Call ended</p><h1>Secretary</h1>${S.added.length?`<div class="chips">${S.added.map(a=>`<span class="chip">+ ${esc(a)}</span>`).join("")}</div>`:""}
+  app.innerHTML=`${LIZ("small")}<p class="sub">Call ended</p><h1>Secretary</h1>${S.added.length?`<div class="chips">${S.added.map(a=>`<span class="chip">+ ${esc(a)}</span>`).join("")}</div>`:""}
     ${S.minutes?`<pre class="minutes">${esc(S.minutes)}</pre><button class="btn" id="copy">Copy minutes</button>`:`<p class="sub">Writing the minutes…</p>`}
     <button class="btn" id="ok">Close</button>`;
   $("#ok").onclick=()=>{S.call=null;home()};
