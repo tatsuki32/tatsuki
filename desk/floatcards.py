@@ -362,15 +362,21 @@ def fill_watch(load_cards, every=600):
         time.sleep(every)
 
 
+TIP = ("発音", "Pronunciation")  # lesson cards keep a pronunciation tip where a meaning would be
+
+
 def public(card, w=None, fill=None):
     ja, en = meaning(card)
+    tip = ""
+    if ja.startswith(TIP):
+        tip, ja = ja, ""
     w = w or {}
     f = (fill or {}).get(card["id"]) or {}
     ja = ja or f.get("ja") or ""
     ipa = str(card.get("ipa") or "").strip() or ipa_for(card.get("term"), card.get("lang")) or f.get("ipa") or ""
     return {"id": card["id"], "term": " ".join(str(card.get("term") or "").split()), "lang": card.get("lang") or "",
             "ipa": ipa.strip("/ "), "meaning": ja or en, "meaningEn": en if ja else "",
-            "def": f.get("def") or en or "", "pos": str(card.get("pos") or "").strip().lower()[:20] or f.get("pos") or "",
+            "def": f.get("def") or en or "", "tip": tip[:200], "pos": str(card.get("pos") or "").strip().lower()[:20] or f.get("pos") or "",
             "learning": w.get("state") == "learning", "step": w.get("step", -1)}
 
 

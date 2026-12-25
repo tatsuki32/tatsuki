@@ -157,6 +157,13 @@ class Fill(Base):
         self.assertEqual((pub["def"], pub["pos"]), ("a word you say when you meet someone", "interjection"))
 
 
+class Tip(Base):
+    def test_lesson_tip_is_not_the_meaning(self):
+        c = {**card("t", "mouth", "en"), "meaning": {"ja": "発音：舌を前歯で挟んで", "en": ""}}
+        pub = fc.public(c, None, {"t": {"ja": "口", "def": "the opening in your face", "ipa": "maʊθ", "pos": "noun"}})
+        self.assertEqual((pub["meaning"], pub["tip"]), ("口", "発音：舌を前歯で挟んで"))
+
+
 class Act(Base):
     def test_ok_steps_then_done(self):
         code, w = fc.act("a", "ok", now=NOW)

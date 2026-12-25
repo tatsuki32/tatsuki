@@ -202,7 +202,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       const rows = words.map((c, k) => `<div class="w" data-k="${k}">
         <div class="t"><span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span><span class="lang">${esc(LANGS[c.lang] || c.lang)}</span>${c.pos ? `<span class="pos">${esc(POS_SHORT[c.pos] || c.pos)}</span>` : ""}</div>
         ${c.ipa ? `<div class="ipa">/${esc(String(c.ipa).replace(/^[\/\[\s]+|[\/\]\s]+$/g, ""))}/</div>` : ""}
-        <div class="m" title="Tap: English, tap again: Japanese"><span class="d"><span class="tag">EN</span>${esc(c.def || c.meaningEn || c.meaning)}</span><span class="j"><span class="tag">JA</span>${esc(c.meaning)}${c.meaningEn ? ` <span class="en">· ${esc(c.meaningEn)}</span>` : ""}</span></div>
+        <div class="m" title="Tap: English, tap again: Japanese"><span class="d"><span class="tag">EN</span>${esc(c.def || c.meaningEn || c.meaning)}</span><span class="j"><span class="tag">JA</span>${esc(c.meaning)}${c.meaningEn ? ` <span class="en">· ${esc(c.meaningEn)}</span>` : ""}${c.tip ? `<br><span class="en">${esc(c.tip)}</span>` : ""}</span></div>
         <div class="b"><button class="k ok" data-act="ok" title="I want to learn this: it comes back a few more times">OK</button>
           <button class="k" data-act="known" title="I know this: it will not float again">Got it</button></div></div>`).join("");
       const html = `<div class="top"><span class="lbl">Recall it, then tap</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}`;
