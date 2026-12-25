@@ -441,7 +441,30 @@ async function roomPublic(req, env, id, ws) {
     return roomStub(env, id).fetch(new Request("https://room/ws" + (/^[0-9a-f]{32}$/.test(tk) ? "?t=" + tk : ""), { headers: req.headers }));
   }
   const r = await roomStub(env, id).fetch("https://room/meta");
-  return r.ok ? json({ ...(await r.json()), ice: ICE }) : again(r);
+  if (!r.ok) return again(r);
+  const meta = await r.json();
+  return json({ ...meta, ice: await iceFor(env, meta.end ? meta.end + 12 * 3600e3 : 0) });
+}
+
+/* Cloudflare's TURN relay for people on different networks (a phone on mobile data and a Mac on Wi-Fi often can't reach each
+   other directly). Short-lived credentials only for an open room, never longer than the link lives or 48 hours. Without the
+   two secrets, or if Cloudflare doesn't answer, it stays STUN only. Port 53 is left out: browsers refuse it and stall. */
+export async function iceFor(env, until, f = fetch) {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return ICE;
+  const left = Math.round(((+until || 0) - Date.now()) / 1000);
+  const ttl = Math.max(3600, Math.min(172800, left > 0 ? left : 7200));
+  try {
+    const r = await f("https://rtc.live.cloudflare.com/v1/turn/keys/" + encodeURIComponent(env.TURN_KEY_ID) + "/credentials/generate-ice-servers", {
+      method: "POST", headers: { Authorization: "Bearer " + env.TURN_KEY_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ ttl })
+    });
+    if (!r.ok) return ICE;
+    const list = ((await r.json()).iceServers || []).map(x => {
+      const urls = (Array.isArray(x.urls) ? x.urls : [x.urls]).filter(u => typeof u === "string" && !/:53(\?|$)/.test(u));
+      return urls.length ? { ...x, urls } : null;
+    }).filter(Boolean);
+    const relays = list.filter(x => x.username && x.credential);
+    return relays.length ? [...ICE, ...relays] : ICE;
+  } catch (e) { return ICE; }
 }
 
 /* ---------- the API ---------- */
