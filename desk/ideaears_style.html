@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- Idea Ears: the look every mock screen copies. The same tokens and parts as Tatsuki's Desk (desk/index.html), with made-up
+     content only. Claude pastes the <style> block into each mock and builds the screen from these classes; the picture of this
+     page (rendered once) goes with it, so the mocks look like the Desk he actually uses. -->
+<style id="desk">
+:root{--bg:#1c1d21;--rail:#18191c;--surface:#26282d;--surface-2:#30323a;--line:#3b3d45;--line-2:#4d5059;--ink:#f2f2f4;--ink-2:#c6c7cd;--muted:#a0a1aa;
+--accent:#e2b866;--accent-soft:rgba(226,184,102,.10);--accent-ink:#1a1408;--red:#f0806f;--red-soft:rgba(240,128,111,.12);--green:#82d09d;--green-soft:rgba(130,208,157,.12);
+--blue:#93b6ff;--blue-soft:rgba(147,182,255,.12);--font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,-apple-system,sans-serif;
+--s1:4px;--s2:8px;--s3:16px;--s4:24px;--s5:40px;--t1:12px;--t2:14px;--t3:16px;--t4:20px;--t5:28px;--r:12px;--r-s:8px;
+--vg-do:#c2872b;--vg-body:#3f8a6a;--vg-learn:#4f73b8;--vg-make:#8a5bb0;--vg-mac:#5f7f8f;--vg-look:#b8584f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:var(--t2);line-height:1.6;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.rail{background:var(--rail);border-right:1px solid var(--line);padding:var(--s4) var(--s3);display:flex;flex-direction:column;gap:var(--s3)}
+.brand{font-weight:700;font-size:var(--t3);display:flex;gap:var(--s2);align-items:center}
+.search{border:1px solid var(--line);border-radius:var(--r-s);padding:6px var(--s2);color:var(--muted);display:flex;justify-content:space-between}
+kbd{font:var(--t1) var(--font);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;color:var(--muted)}
+.nav{display:grid;gap:2px}
+.nav .gh{margin:var(--s3) var(--s2) var(--s1);font-size:var(--t1);color:var(--muted)}
+.nav a{display:flex;align-items:center;gap:10px;padding:6px var(--s2);font-size:var(--t2);border-radius:var(--r-s);text-decoration:none;color:var(--ink-2)}
+.nav a.on{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:inset 3px 0 0 var(--accent)}
+.gdot{width:8px;height:8px;border-radius:2px;flex:none;margin:0 6px}
+main{padding:var(--s5) var(--s4) 80px;display:grid;gap:var(--s4);align-content:start;max-width:1080px}
+h1{font-size:var(--t5);font-weight:700;margin:0;line-height:1.25}
+h2{font-size:var(--t3);font-weight:700;margin:0;line-height:1.4}
+h3{font-size:var(--t2);font-weight:700;margin:0}
+p{margin:0}
+.sub,.due{color:var(--muted);font-size:var(--t1)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s3)}
+.row{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--s3)}
+.btn{border:1px solid var(--line-2);background:transparent;border-radius:var(--r-s);min-height:36px;padding:0 var(--s3);font-size:var(--t2);display:inline-flex;align-items:center;gap:6px;color:var(--ink);white-space:nowrap;font-family:var(--font)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.btn.sm{min-height:32px;padding:0 12px;font-size:var(--t1)}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;min-height:32px;padding:0 14px;font-size:var(--t2);color:var(--ink-2);display:inline-flex;align-items:center;font-family:var(--font)}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:var(--t1);padding:1px var(--s2);border-radius:999px;background:var(--surface-2);color:var(--ink-2)}
+.pill.live{color:var(--green);background:var(--green-soft)}.pill.red{color:var(--red);background:var(--red-soft)}.pill.blue{color:var(--blue);background:var(--blue-soft)}
+.list{display:grid}
+.item{display:flex;gap:var(--s3);align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .t{flex:1;min-width:0}
+.check{width:18px;height:18px;border:1.5px solid var(--line-2);border-radius:5px;flex:none}
+.check.done{background:var(--accent);border-color:var(--accent)}
+.bar{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+.kpi{font-size:var(--t5);font-weight:700;line-height:1.1}
+input,textarea{font:var(--t3) var(--font);background:var(--surface);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--r-s);padding:10px 12px;width:100%}
+.note{border-left:3px solid var(--accent);padding-left:var(--s3);color:var(--ink-2)}
+</style></head>
+<body><div class="app">
+<aside class="rail">
+  <div class="brand">◐ Tatsuki's Desk</div>
+  <div class="search"><span>Search</span><kbd>/</kbd></div>
+  <nav class="nav">
+    <a class="on" href="#"><span class="gdot" style="background:var(--vg-do)"></span>Home</a>
+    <a href="#"><span class="gdot" style="background:var(--vg-do)"></span>Tasks</a>
+    <a href="#"><span class="gdot" style="background:var(--vg-do)"></span>Replies</a>
+    <a href="#"><span class="gdot" style="background:var(--vg-do)"></span>Calendar</a>
+    <div class="gh">Pinned</div>
+    <a href="#"><span class="gdot" style="background:var(--vg-make)"></span>Transcribe</a>
+    <a href="#"><span class="gdot" style="background:var(--vg-learn)"></span>Reader</a>
+    <div class="gh">Projects</div>
+    <a href="#">✈️ Trip prep</a>
+    <a href="#">🏢 Company setup</a>
+  </nav>
+</aside>
+<main>
+  <header class="row" style="justify-content:space-between"><div><p class="sub">Friday, December 25 · Good morning</p><h1>Today</h1></div><button class="btn primary">Stuck? Start with Claude <kbd>G</kbd></button></header>
+  <div class="row"><button class="chip on">All (12)</button><button class="chip">Work (5)</button><button class="chip">Study (4)</button><button class="chip">Life (3)</button></div>
+  <div class="grid">
+    <section class="card"><p class="sub">Done today</p><p class="kpi">4</p><div class="bar"><i style="width:57%"></i></div><p class="due">4 of 7 · keep going</p></section>
+    <section class="card"><p class="sub">Next event</p><h2>10:00–10:30 Client call</h2><p class="due">in 1h 20m · Google Meet</p></section>
+    <section class="card"><p class="sub">Study</p><p class="kpi">1h 15m</p><p class="due">this week · Esperanto, English</p></section>
+  </div>
+  <section class="card"><div class="row" style="justify-content:space-between"><h2>Today's tasks</h2><button class="btn sm">Add task</button></div>
+    <div class="list">
+      <div class="item"><span class="check done"></span><div class="t"><b>Send the invoice for November</b><p class="due">Money · done 8:40</p></div><span class="pill live">Done</span></div>
+      <div class="item"><span class="check"></span><div class="t"><b>ブログの下書きを仕上げる</b><p class="due">Make · 25 min · planned today</p></div><span class="pill blue">In progress</span></div>
+      <div class="item"><span class="check"></span><div class="t"><b>Reply about the workshop date</b><p class="due">Reply · due today 15:00</p></div><span class="pill red">Due today</span><button class="btn sm">Start timer</button></div>
+    </div></section>
+  <section class="card"><h3>Note</h3><p class="note">“Small steps count.” A quote or the owner's own words sit like this.</p></section>
+</main></div></body></html>

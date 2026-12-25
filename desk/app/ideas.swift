@@ -2,9 +2,11 @@
 // Talks only to the Desk server on this Mac (desk/ideaears.py): GET /api/ideaears/menu every 5 seconds,
 // POST toggle / extend / settings / ideas/<id>/build|talk. The microphone is not used by this app: the Desk server
 // records through TatsukiMeetWatch, which already has the permission. The global key is Carbon's RegisterEventHotKey,
-// which needs no Accessibility permission. Built and started at login by desk/ideas-setup.sh.
+// which needs no Accessibility permission. Notifications ("Mocks ready") come from here so a click opens that idea in the
+// Desk (tatsukidesk://go/heard/<id>); macOS asks once to allow them. Built and started at login by desk/ideas-setup.sh.
 import Carbon
 import Cocoa
+import UserNotifications
 
 let port = ProcessInfo.processInfo.environment["DESK_PORT"] ?? "4747"
 let base = "http://127.0.0.1:\(port)/api/ideaears"
@@ -25,7 +27,7 @@ func cut(_ s: String, _ n: Int) -> String {
 
 let recName = ["build": "Build?", "use": "use existing", "park": "park a week", "skip": "skip"]
 
-final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     var item: NSStatusItem!
     var hotKey: EventHotKeyRef?
     var listening = false
@@ -50,6 +52,35 @@ final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in self.fetch() }
         registerHotKey()
+        let nc = UNUserNotificationCenter.current()
+        nc.delegate = self
+        nc.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// the Desk's notices: shown once each, then the Desk is told they were shown
+    func show(_ notices: [[String: Any]]) {
+        var keys: [String] = []
+        for n in notices {
+            guard let key = n["key"] as? String else { continue }
+            let c = UNMutableNotificationContent()
+            c.title = n["title"] as? String ?? "Idea Ears"
+            c.body = n["body"] as? String ?? ""
+            c.userInfo = ["hash": n["hash"] as? String ?? "heard"]
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: key, content: c, trigger: nil))
+            keys.append(key)
+        }
+        if !keys.isEmpty { post("/noticed", ["keys": keys]) }
+    }
+
+    // shown even while this app is "in front", and a click opens that screen of the Desk
+    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list])
+    }
+    func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let item = NSMenuItem(); item.representedObject = r.notification.request.content.userInfo["hash"] as? String ?? "heard"
+        openDesk(item)
+        done()
     }
 
     func registerHotKey() {
@@ -70,7 +101,7 @@ final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let ok = (resp as? HTTPURLResponse)?.statusCode == 200
             let o = ok ? (data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) : nil
             DispatchQueue.main.async {
-                if let o = o { self.read(o); self.deskOff = false } else { self.deskOff = true }
+                if let o = o { self.read(o); self.deskOff = false; self.show(o["notices"] as? [[String: Any]] ?? []) } else { self.deskOff = true }
                 self.draw()
             }
         }.resume()
@@ -104,6 +135,7 @@ final class Ears: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func post(_ path: String, _ body: [String: Any] = [:], then: ((Bool, String) -> Void)? = nil) {
         var r = URLRequest(url: URL(string: base + path)!)
         r.httpMethod = path == "/settings" ? "PUT" : "POST"
+        r.timeoutInterval = 8
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try? JSONSerialization.data(withJSONObject: body)
         session.dataTask(with: r) { data, resp, _ in

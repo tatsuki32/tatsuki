@@ -1,7 +1,7 @@
 <title>Tatsuki's Desk</title>
 <script>if(/[?&]ai=1\b/.test(location.search))document.documentElement.classList.add("aimini");if(/[?&]app=tafer\b/.test(location.search))document.documentElement.classList.add("taferapp")</script>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
-<script>try{var dt=localStorage.getItem("desk-theme");if(dt==="paper"||dt==="warm")document.documentElement.dataset.dtheme=dt}catch(e){}</script>
+<script>try{var dt=localStorage.getItem("desk-theme");if(dt==="paper"||dt==="warm")document.documentElement.dataset.dtheme=dt;if(localStorage.getItem("desk-calm")==="1")document.documentElement.classList.add("calm")}catch(e){}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Design rules: memory/semantic/patterns/design-nondesigner.md (from "The Non-Designer's Design Book").
@@ -1939,6 +1939,9 @@ a.shelfbtn{text-decoration:none;display:inline-flex;align-items:center}
   .t3acts .btn{min-height:40px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+/* Settings → Performance → Turn off animations */
+html.calm *,html.calm *::before,html.calm *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+.perfnums{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0}.perfnums b{font-weight:700}
 /* ---------- Awaiting Reply (Life OS 02): the questions first, then a quiet list ---------- */
 .fu{display:grid;gap:var(--s5)}
 .fu section{display:grid;gap:var(--s2)}
@@ -3275,6 +3278,11 @@ function updateBadges(){
   document.title=(n?`(${n}) `:"")+"Tatsuki's Desk";
   if(n===lastBadge) return; lastBadge=n;
   try{if(navigator.setAppBadge){n?navigator.setAppBadge(n):navigator.clearAppBadge()}}catch(e){}
+  // the Desk app window shows no favicon, so the canvas (a slow first emoji draw) is skipped there; a browser draws it after the page settles
+  if(window.webkit?.messageHandlers?.deskWindow) return;
+  clearTimeout(updateBadges.t);updateBadges.t=setTimeout(()=>drawFavicon(n),1500);
+}
+function drawFavicon(n){
   try{
     const c=document.createElement("canvas");c.width=c.height=64;const g=c.getContext("2d");
     g.fillStyle="#1b1b1f";g.beginPath();g.roundRect?g.roundRect(4,4,56,56,14):g.rect(4,4,56,56);g.fill();
@@ -3459,6 +3467,16 @@ function taskCmp(k,done){
   return k==="dueRev"?blanksLast(t=>t.deadline,-1):k==="new"?byNew:k==="old"?(a,b)=>byNew(b,a):k==="long"?blanksLast(estOf,-1):k==="short"?blanksLast(estOf,1)
     :done?(a,b)=>(b.updatedAt||0)-(a.updatedAt||0):byDeadline; // "By due date" on Done: the last finished first, as before
 }
+/* Long lists of dropdowns (Tasks: two on every card) hold only the chosen option until touched or focused; the rest wait in data-opts.
+   The page then builds a few hundred elements instead of ~2,800 (2026-12-25, desk-lighten). Values and change events stay the same. */
+function lazyOpts(html){
+  const all=html.match(/<option\b[^>]*>[\s\S]*?<\/option>/g)||[], sel=all.find(o=>/^<option\b[^>]*\bselected\b/.test(o))||all[0]||"";
+  // the longest label rides along hidden, so the box is as wide as before and does not jump when the rest is filled in
+  const txt=o=>o.replace(/<[^>]*>/g,""), long=all.reduce((a,o)=>txt(o).length>txt(a).length?o:a,sel);
+  return {attr:` data-opts="${esc(html)}"`,one:sel+(long!==sel?long.replace(/^<option\b[^>]*>/,'<option value="" disabled hidden>'):"")};
+}
+function fillOpts(e){const x=e.target;if(x&&x.tagName==="SELECT"&&x.dataset.opts!=null){const v=x.value;x.innerHTML=x.dataset.opts;delete x.dataset.opts;x.value=v}}
+["pointerdown","mousedown","touchstart","focusin","keydown"].forEach(t=>document.addEventListener(t,fillOpts,{capture:true,passive:true}));
 function planSel(t,ps){const cur=t.planDate?tPeriodOf(t.planDate,ps)[0]:"";
   return `<option value="">${t.due!=null?"On its due date":"Unsorted"}</option>${ps.map(([k,l])=>`<option value="${k}" ${k===cur?"selected":""}>${l}</option>`).join("")}`}
 async function setTaskPlan(id,key){const t=findTask(id);if(!t)return;const p=tPeriods().find(x=>x[0]===key);
@@ -3585,7 +3603,7 @@ function taskCard(t,ps){
     <button class="tt" data-topen="${esc(t.id)}" data-noauto>${esc(taskName(t))}</button>
     ${krLine(t)}${open&&clearOn(t)&&t.clear.first?`<p class="tfirstline">First: ${esc(t.clear.first)}</p>`:""}
     <div class="tm">${t.url&&okUrl(t.url)?`<a href="${esc(t.url)}" target="_blank" rel="noopener" title="Open (${src})" aria-label="Open (${src})">${ic}</a>`:`<span title="${src}" aria-label="${src}">${ic}</span>`}${t.projectId?projTag(t):""}${genreOf(t)?`<span class="gchip" style="--c:${genreColor(genreOf(t))}">${esc(genreLabel(genreOf(t)))}</span>`:""}${t.mail?`<span class="from">${esc(t.mail.sub)}</span>`:t.due!=null?`<span>Due ${esc(fmtDue(t.due))}</span>`:""}${open&&t.calAt>Date.now()-HOUR?`<span>${esc(calOnText(t))}</span>`:""}${open&&t.deadline!=null?dlChip(t):""}${open&&est!=null?`<span>${t.estMin!=null?"":"est. "}${fmtMin(est)}</span>`:""}${ai?`<button class="chip aiplan" data-taiplan="${esc(t.id)}" title="Claude's suggestion. Press to accept">Suggested: ${tPeriodOf(ai,ps)[1]}</button>`:""}
-      ${open?timerBtn(t,"shelfbtn"):""}<span class="tsel">${open?`<select data-tplan="${esc(t.id)}" aria-label="When">${planSel(t,ps)}</select>`:""}<select data-tstatus="${esc(t.id)}" aria-label="Status">${TSTATUS.map(([k,l])=>`<option value="${k}" ${k===t.status?"selected":""}>${l}</option>`).join("")}</select></span></div>
+      ${open?timerBtn(t,"shelfbtn"):""}<span class="tsel">${open?(o=>`<select data-tplan="${esc(t.id)}" aria-label="When"${o.attr}>${o.one}</select>`)(lazyOpts(planSel(t,ps))):""}${(o=>`<select data-tstatus="${esc(t.id)}" aria-label="Status"${o.attr}>${o.one}</select>`)(lazyOpts(TSTATUS.map(([k,l])=>`<option value="${k}" ${k===t.status?"selected":""}>${l}</option>`).join("")))}</span></div>
   </article>`;
 }
 function taskGroups(k,items,ps){
@@ -6081,10 +6099,12 @@ function sentencesOf(raw){
   return out;
 }
 let SX=null;
-const sentDeps=()=>[S.editions,S.watch,S.wnotes,S.memos,S.board,S.wa,S.cal,S.habits,S.wins,S.reports,S.tools,S.lifeos,S.fu,S.money,S.memory];
+// S.board is rebuilt on every render, so the cache follows the data it comes from (tasks, mail days, Google Tasks) and the reply window instead.
+// Keying on S.board threw the whole index away on every screen change (2026-12-25, desk-lighten: ~244,000 link scans per switch).
+const sentDeps=()=>[S.editions,S.watch,S.wnotes,S.memos,S.tasks,S.days,S.gtasks,replyOpen(),S.wa,S.cal,S.evmoves,S.habits,S.wins,S.reports,S.tools,S.lifeos,S.fu,S.money,S.memory];
 function sentIndex(){
   const deps=sentDeps(); if(SX&&deps.every((d,i)=>d===SX.deps[i])) return SX;
-  const all=[], add=(kind,raw,label,at,go,url)=>sentencesOf(Array.isArray(raw)?raw.join("\n"):raw).forEach(text=>all.push({kind,text,plain:plain(text).trim(),label,at,go,url}));
+  const all=[], add=(kind,raw,label,at,go,url)=>sentencesOf(Array.isArray(raw)?raw.join("\n"):raw).forEach(text=>all.push({kind,text,plain:plain(text).trim(),links:new Set(linksIn(text).map(normTitle)),label,at,go,url}));
   const day=ms=>ms?hcmcDay(ms):"";
   S.editions.forEach(e=>{const at=Date.parse(e.id)||0;(e.data.stories||[]).forEach((x,i)=>[x.title,x.summary,x.lens].forEach(r=>add("news",r,e.id,at,{ed:e.id,story:i},(x.sources||[])[0]?.url||"")))});
   S.watch.filter(w=>!w.deleted).forEach(w=>add("watch",w.body,w.date||w.id,Date.parse(w.date)||0,{watch:w.id},w.docUrl||""));
@@ -6111,7 +6131,7 @@ function sentencesFor(n){
   const ix=sentIndex(), key=n.id+"\n"+n.title+"\n"+(n.noAuto?1:0); if(ix.hits.has(key)) return ix.hits.get(key);
   const t=normTitle(n.title), pat=pageWord(n), re=pat&&wordRe([pat],"iu"), seen=new Set();
   const mine=x=>!(x.kind==="news"||x.kind==="watch")||(x.url&&String(n.body||"").includes("["+x.url)); // news and Minor Countries only where you linked them
-  const out=ix.all.filter(x=>x.go.note!==n.id&&mine(x)&&(linksIn(x.text).some(y=>normTitle(y)===t)||re&&re.test(x.plain)))
+  const out=ix.all.filter(x=>x.go.note!==n.id&&mine(x)&&(x.links.has(t)||re&&re.test(x.plain)))
     .sort((a,b)=>b.at-a.at).filter(x=>{const k=normTitle(x.plain);if(seen.has(k))return false;seen.add(k);return true});
   ix.hits.set(key,out); return out;
 }
@@ -6891,6 +6911,10 @@ function settingsView(){
     ${sw("sound",!S.mute,"Sound for new items","A short sound when something new comes in.")}
     ${LOCALAPI?`<div class="setrow"><div class="setw"><b>Mac notifications</b><span class="sub">What comes when, quiet hours, Telegram.</span></div><a class="btn sm" href="#notices">Open</a></div>`:""}
   </section>
+  <section class="card setsec"><h2>Performance</h2>
+    ${sw("calm",document.documentElement.classList.contains("calm"),"Turn off animations","Pop-ins, slides and fades stop. Everything else stays the same.")}
+    ${LOCALAPI?perfLine():""}
+  </section>
   <section class="card setsec"><h2>Keys</h2>
     <div class="setkeys">${keys.map(([k,l])=>`<div><kbd>${esc(k)}</kbd><span>${esc(l)}</span></div>`).join("")}</div>
   </section>
@@ -6900,6 +6924,7 @@ document.addEventListener("click",e=>{
   const t=e.target.closest?.("[data-setsw]"),u=e.target.closest?.("[data-setunpin]"),c=e.target.closest?.("[data-setclear]"),r=e.target.closest?.("[data-apinreset2]");
   if(t){e.preventDefault();const id=t.dataset.setsw,on=t.getAttribute("aria-checked")!=="true";
     if(id==="pickup"||id==="try"){try{localStorage.setItem("desk-row-"+id,on?"on":"off")}catch(x){}render();return}
+    if(id==="calm"){document.documentElement.classList.toggle("calm",on);try{localStorage.setItem("desk-calm",on?"1":"0")}catch(x){}render();return}
     if(id==="sound"){S.mute=!on;try{localStorage.setItem("desk-mute",S.mute?"1":"0")}catch(x){}render();return}
     if(id==="auto"){t.dataset.ulay=on?"auto:on":"auto:off";return} // the layout handler below saves it
   }
@@ -6907,6 +6932,15 @@ document.addEventListener("click",e=>{
   if(c){e.preventDefault();try{localStorage.removeItem("desk-recent")}catch(x){}render();toast("Recent screens cleared");return}
   if(r){e.preventDefault();try{localStorage.removeItem("desk-pins")}catch(x){}render();toast("The menu shows your most used screens again")}
 },true);
+/* Settings → Performance: the last run of desk/perf.py (headless Chrome on a copy of the data) */
+function perfLine(){
+  if(S.perf===undefined){S.perf=null;fetch("/api/perf").then(r=>r.json()).then(d=>{S.perf=d;if(viewId()==="settings")render()}).catch(()=>{S.perf={}})}
+  const r=S.perf?.last, ms=v=>v==null?"—":Math.round(v)+" ms";
+  if(!r) return `<div class="setrow"><div class="setw"><b>Last measured</b><span class="sub">Not measured yet. Run <code>python3 desk/perf.py run</code> in Terminal.</span></div></div>`;
+  return `<div class="setrow"><div class="setw"><b>Last measured · ${esc(String(r.at||"").slice(0,10))}</b>
+    <p class="perfnums sub"><span>Ready <b>${ms(r.readyMs)}</b></span><span>Screen switch <b>${ms(r.switchMs)}</b></span><span>Search key <b>${ms(r.keyMs)}</b></span><span>Idle CPU <b>${ms(r.idleMs)}</b> / 10 s</span></p>
+    <span class="sub">Goals: switch under 100 ms, a key under 50 ms.</span></div></div>`;
+}
 /* Home rows: pick up where you left off (the last screens you opened) and one screen to try today */
 const agoText=ms=>{const m=Math.round(ms/60000);return m<2?"Just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"};
 function tryToday(){
