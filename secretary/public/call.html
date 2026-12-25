@@ -333,6 +333,7 @@ async function toggle(kind){
   if(!has){if(!(await addKind(kind)))return;S[key]=true}
   else S[key]=!S[key];
   for(const t of (kind==="audio"?S.local.getAudioTracks():S.local.getVideoTracks()))t.enabled=S[key];
+  if(kind==="audio"){if(!S.mic){joPause(true);clearTimeout(S.jo.sendT);S.jo.wait=""}else joPause(false)}
   send({t:"media",media:media()});draw();
 }
 async function share(){
@@ -519,8 +520,8 @@ function onJoseph(m){
 }
 function askJ(text){
   text=String(text||"").replace(/^@?joseph[\s,:、，。]*/i,"").trim();if(!text)return;
-  const chat=[...S.feed.filter(x=>x.text&&!x.note).map(x=>({n:String(x.jo?(x.q?(x.by||"Host")+" to Joseph":"Joseph"):x.mine?S.name:x.name).replace(/\(?spoken\)?/gi,"").trim(),t:x.text,at:x.at||0})),
-    ...S.jo.heard.map(h=>({n:S.name+" (spoken)",t:h.t,at:h.at}))].sort((a,b)=>a.at-b.at).slice(-20).map(({n,t})=>({n,t}));
+  const chat=[...S.feed.filter(x=>x.text&&!x.note).map(x=>({n:String(x.jo?(x.q?(x.by||"Host")+" to Joseph":"Joseph"):x.mine?S.name:x.name),t:x.text,at:x.at||0})),
+    ...S.jo.heard.map(h=>({n:S.name,t:h.t,at:h.at,s:1}))].sort((a,b)=>a.at-b.at).slice(-20).map(({n,t,s})=>({n,t,s}));
   send({t:"ask",text,chat,lang:LANG,cal:!!S.jo.cal,spoken:!!S.jo.on});
 }
 /* "Talk to Joseph": while it is on, the host's own voice goes to Joseph (the browser's speech recognition, on the host's
@@ -529,12 +530,12 @@ function askJ(text){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function joListen(on){
   if(on&&!SR){panel(true);$("#msg").value="@Joseph ";$("#msg").focus();line("This browser can't listen. Type to Joseph instead.");return}
-  S.jo.on=on;if(!on){joPause(true);S.jo.rec=null}else{joPause(false);line("Joseph is listening to you until you tap again.")}
+  S.jo.on=on;if(!on){joPause(true);S.jo.rec=null;clearTimeout(S.jo.sendT);S.jo.wait=""}else{joPause(false);line("Joseph is listening to you until you tap again.")}
   joDraw();
 }
 function joPause(stop){
   if(stop){const r=S.jo.rec;S.jo.rec=null;if(r){r.onend=null;try{r.abort()}catch(e){}}return}
-  if(!S.jo.on||S.jo.rec||S.jo.look==="talk"||S.view!=="call")return;
+  if(!S.jo.on||!S.mic||S.jo.rec||S.jo.look==="talk"||S.view!=="call")return;  // muted means Joseph hears nothing either
   const r=new SR();r.lang=LANG==="ja"?"ja-JP":"en-US";r.continuous=true;r.interimResults=false;r.maxAlternatives=1;S.jo.rec=r;
   r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){const t=e.results[i][0].transcript.trim();if(t)joHeard(t)}};
   r.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){S.jo.on=false;joDraw();line("Speech recognition is not allowed here. Type to Joseph in the chat.")}};
@@ -542,11 +543,13 @@ function joPause(stop){
   try{r.start()}catch(e){S.jo.rec=null}
 }
 function joHeard(t){
+  if(!S.jo.on||!S.mic)return;
   S.jo.heard.push({t,at:Date.now()});S.jo.heard=S.jo.heard.slice(-40);
   S.jo.wait=(S.jo.wait?S.jo.wait+" ":"")+t;
   clearTimeout(S.jo.sendT);S.jo.sendT=setTimeout(joSend,900);  // a short pause after the last words: one question, not five
 }
 function joSend(){
+  if(!S.jo.on||!S.mic){S.jo.wait="";return}
   if(!S.jo.wait)return;if(S.jo.busy||S.jo.look==="talk"){S.jo.sendT=setTimeout(joSend,800);return}
   const t=S.jo.wait;S.jo.wait="";S.jo.busy=true;askJ(t);
 }

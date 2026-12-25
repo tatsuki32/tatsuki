@@ -22,7 +22,7 @@ function fakeRoom(env = { FAKE_CLAUDE: "1" }) {
 test("a question for Joseph is cleaned: one line, a few chat lines, nothing empty", () => {
   assert.equal(cleanAsk({ text: "   " }), null);
   const q = cleanAsk({ text: " what   did we decide? ", chat: [{ n: "Mika", t: " the price " }, { n: "x", t: "" }], lang: "ja<>" });
-  assert.deepEqual(q, { text: "what did we decide?", chat: [{ n: "Mika", t: "the price" }], lang: "ja", cal: false, spoken: false });
+  assert.deepEqual(q, { text: "what did we decide?", chat: [{ n: "Mika", t: "the price", s: false }], lang: "ja", cal: false, spoken: false });
 });
 
 test("only the host can ask Joseph; everyone sees the thinking and the answer", async () => {

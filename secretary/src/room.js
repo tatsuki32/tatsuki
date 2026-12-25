@@ -164,7 +164,8 @@ export class Room {
         try { ws.close(4001, "full"); } catch (e) { /* gone */ }
         return;
       }
-      me.name = line(m.name, 40) || "Guest";
+      me.name = line(String(m.name ?? "").replace(/[\[\]]|\(?\bspoken\b\)?/gi, ""), 40) || "Guest";
+      if (!me.owner && /^joseph\b/i.test(me.name)) me.name = "Guest " + me.name;  // nobody else may pass as Joseph
       me.media = cleanMedia(m.media);
       ws.serializeAttachment(me);
       ws.send(JSON.stringify({ t: "welcome", you: me.id, owner: !!me.owner, max: MAX_PEERS, peers: this.joined(ws).map(s => pub(this.who(s))), notes: await this.notes() }));
