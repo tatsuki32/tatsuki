@@ -117,6 +117,41 @@ class IdeaEars(unittest.TestCase):
         self.assertEqual(len(self.m.ideas()), 1)
         self.assertTrue(os.path.exists(os.path.join(folder, "transcript.txt")))
 
+    def _pcm(self, parts):
+        """parts: [(seconds, amplitude)] -> a file of a square-ish tone at that loudness."""
+        import array
+        a = array.array("h")
+        for sec, amp in parts:
+            a.extend(([amp, -amp] * 8000) * int(sec) if amp else [0] * (16000 * int(sec)))
+        p = os.path.join(self.tmp, "t.pcm")
+        with open(p, "wb") as f:
+            f.write(a.tobytes())
+        return p
+
+    def test_quiet_tail_counts_pause_and_ignores_a_cough(self):
+        self.assertEqual(self.m.quiet_tail(self._pcm([(30, 3000), (25, 0)])), 25.0)
+        self.assertEqual(self.m.quiet_tail(self._pcm([(40, 3000), (2, 0)])), 2.0)       # still talking
+        import array
+        p = self._pcm([(20, 3000), (30, 20)])
+        a = array.array("h", open(p, "rb").read())
+        for i in range(len(a) - 16000 * 10, len(a) - 16000 * 10 + 3200):   # a 0.2 s knock in the quiet
+            a[i] = 4000 if i % 2 else -4000
+        open(p, "wb").write(a.tobytes())
+        self.assertGreaterEqual(self.m.quiet_tail(p), 29.0)
+
+    def test_waits_while_he_talks_then_reads_at_a_pause(self):
+        L = self.m.start(minutes=60)
+        folder = os.path.join(self.m.SESS, L["id"])
+        pcm = os.path.join(folder, "audio.pcm")
+        with open(os.path.join(folder, "audio.pcm.fake.txt"), "w") as f:
+            f.write("Desk を軽くしてほしい。あと日報の道具を作りたい")
+        os.replace(self._pcm([(200, 3000)]), pcm)               # over 3 minutes, still talking
+        self.m._hear_chunk(self.m.listening())
+        self.assertEqual(self.m.ideas(), [])
+        os.replace(self._pcm([(185, 3000), (22, 0)]), pcm)     # now a 22-second pause
+        self.m._hear_chunk(self.m.listening())
+        self.assertEqual(len(self.m.ideas()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
