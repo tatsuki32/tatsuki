@@ -39,7 +39,10 @@ MAX_SESSION_SECONDS = 30 * 24 * 3600
 ALWAYS_ALLOWED_APPS = {"FocusBlock", "Claude", "System Settings", "System Preferences", "Finder"}
 # Hosts (and their subdomains) that always pass through the proxy, whatever the settings say.
 ALWAYS_ALLOWED_HOSTS = ["localhost", "127.0.0.1", "::1",
-                        "claude.ai", "claude.com", "anthropic.com", "claudeusercontent.com"]
+                        "claude.ai", "claude.com", "anthropic.com", "claudeusercontent.com",
+                        # Cloudflare (2026-12-25, his decision: work tool, open 24 hours). Its sign-in host oidc.iam.cfapi.net
+                        # held "fap" and was taken for an adult site by the word patterns.
+                        "cloudflare.com", "cfapi.net", "cloudflareaccess.com", "workers.dev", "pages.dev"]
 ALLOWLIST_EXTRA_HOSTS = ["apple.com", "icloud.com", "apple-cloudkit.com", "aaplimg.com",
                          "mzstatic.com", "apple-dns.net", "cdn-apple.com"]
 
