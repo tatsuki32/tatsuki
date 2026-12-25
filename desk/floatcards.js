@@ -19,7 +19,7 @@
      onRects(rects)                                  // optional; where the popups are now, [{x,y,w,h}] (the Mac app
                                                      // lets clicks through everywhere else)
      speak: "server" | "browser"                     // optional; the Mac's voice from /api/floatcards/speak (default
-                                                     // on the Desk's own pages) or the browser's (default with request)
+                                                     // on the Desk's own pages; only card ids, never free text) or the browser's (default with request)
    })
 
    Only a page that is in front and visible asks the server, every 30 seconds. The server keeps one clock for
@@ -122,7 +122,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       const lang = c.lang === "ru" ? "ru" : "en";
       if (speakMode === "server") {
         try { if (audio) audio.pause(); } catch (e) {}
-        audio = new Audio(`/api/floatcards/speak?lang=${lang}&text=${encodeURIComponent(c.term)}`);
+        audio = new Audio(`/api/floatcards/speak?id=${encodeURIComponent(c.id)}`);
         audio.play().catch(() => browserSay(c.term, lang));
       } else browserSay(c.term, lang);
     }

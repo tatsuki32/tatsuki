@@ -416,9 +416,16 @@ def public(card, w=None, fill=None):
 VOICE = {"en": "en_US", "ru": "ru_"}
 
 
+def speak_card(cards, card_id):
+    """GET /api/floatcards/speak?id=<card id>: only words that are on his cards are read (no free text from a page)."""
+    c = next((c for c in candidates(cards) if c["id"] == card_id), None)
+    if not c:
+        return 404, {"error": "not found"}
+    return speak(c.get("term"), c.get("lang"))
+
+
 def speak(text, lang):
-    """GET /api/floatcards/speak?lang=en|ru&text=… -> (200, m4a) from the Mac's best voice (en: an American one).
-    Made once per word and kept in voice/."""
+    """-> (200, m4a) from the Mac's best voice (en: an American one). Made once per word and kept in voice/."""
     text = " ".join(str(text or "").split())[:80]
     if lang not in VOICE or not text:
         return 400, {"error": "bad request"}

@@ -1397,7 +1397,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, floatcards.view(load_locked("cards")))
         if path == "/api/floatcards/speak":  # Floating words: the word read aloud (English is American, and Russian)
             q = parse_qs(urlsplit(self.path).query)
-            code, body = floatcards.speak((q.get("text") or [""])[0], (q.get("lang") or [""])[0])
+            code, body = floatcards.speak_card(load_locked("cards"), (q.get("id") or [""])[0])
             if code != 200:
                 return self.send(code, body)
             self.send_response(200)

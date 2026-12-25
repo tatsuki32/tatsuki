@@ -225,6 +225,8 @@ class Grades(Base):
 
     def test_voice_only_english_and_russian(self):
         self.assertEqual(fc.speak("kato", "eo")[0], 400)
+        self.assertEqual(fc.speak_card(CARDS, "nope")[0], 404)
+        self.assertEqual(fc.speak_card(CARDS, "b")[0], 400)  # Esperanto: no voice here
         self.assertFalse(fc.public(card("b", "kato", "eo"))["voice"])
 
 
