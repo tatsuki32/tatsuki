@@ -69,7 +69,7 @@ class Round(Base):
         other = fc.next_round(CARDS, "chrome", now=NOW + 30000, quiet=QUIET)
         self.assertEqual(other["cards"], [])
         self.assertEqual(other["why"], "wait")
-        later = fc.next_round(CARDS, "chrome", now=NOW + 3 * MIN, quiet=QUIET)
+        later = fc.next_round(CARDS, "chrome", now=NOW + 2 * MIN, quiet=QUIET)
         self.assertTrue(later["cards"])
         self.assertTrue(set(x["id"] for x in later["cards"]).isdisjoint(x["id"] for x in first["cards"]))
 
@@ -81,7 +81,7 @@ class Round(Base):
 
     def test_settings_are_cleaned(self):
         s = fc.put_settings({"every": 7, "seconds": 15, "count": 9, "langs": ["ru", 3, "eo"]})
-        self.assertEqual((s["every"], s["seconds"], s["count"], s["langs"]), (3, 15, 3, ["eo", "ru"]))
+        self.assertEqual((s["every"], s["seconds"], s["count"], s["langs"]), (2, 15, 3, ["eo", "ru"]))
 
     def test_today_counts(self):
         fc.next_round(CARDS, now=NOW, quiet=QUIET)
@@ -89,6 +89,27 @@ class Round(Base):
         fc.act("b", "known", "desk", now=NOW)
         t = fc.today(NOW)
         self.assertEqual((t["show"], t["ok"], t["known"]), (3, 1, 1))
+
+
+class Turns(Base):
+    def test_languages_take_turns(self):
+        big = [card("e%d" % i, "vorto%d" % i, "eo") for i in range(50)] + [card(l + str(i), l + "word" + str(i), l)
+                                                                   for l in ("ru", "sr", "de", "en") for i in range(2)]
+        seen = []
+        for i in range(2):
+            r = fc.next_round(big, "desk", now=NOW + i * 2 * MIN, quiet=QUIET)
+            self.assertEqual(len({c["lang"] for c in r["cards"]}), len(r["cards"]))
+            seen.append({c["lang"] for c in r["cards"]})
+        self.assertEqual(seen[0] | seen[1], {"eo", "ru", "sr", "de", "en"})  # all five within two rounds
+
+    def test_every_third_round_cheers(self):
+        many = [card("m%d" % i, "w%d" % i, ("eo", "ru", "en")[i % 3]) for i in range(30)]
+        rs = [fc.next_round(many, "desk", now=NOW + i * 2 * MIN, quiet=QUIET) for i in range(3)]
+        self.assertNotIn("cheer", rs[0])
+        self.assertNotIn("cheer", rs[1])
+        self.assertIn("cheer", rs[2])
+        self.assertEqual(rs[2]["cheer"]["today"], rs[2]["cheer"]["month"])
+        self.assertEqual(rs[2]["cheer"]["today"], 9)
 
 
 class Act(Base):

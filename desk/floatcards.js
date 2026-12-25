@@ -1,5 +1,6 @@
 /* Tatsuki's Desk — Floating words (desk/floatcards.py).
-   A few words to learn drift up in a corner of the screen and fade by themselves.
+   A few words to learn drift up at a random spot on the screen and fade by themselves.
+   Every 3rd round the server adds `cheer`: after the words fade, a short note of praise (today / this month).
    One file for every surface: the Desk page, the Transcribe page and the Site Timer extension (a copy).
 
    FloatWords.start({
@@ -22,7 +23,7 @@
   const STEP_TEXT = ["10 min", "1 hour", "4 hours", "1 day", "3 days", "7 days"];
   const CSS = `
 :host{all:initial;--fw-bg:#26282d;--fw-bg2:#30323a;--fw-ink:#f2f2f4;--fw-muted:#a0a1aa;--fw-line:#3b3d45;--fw-accent:#e2b866}
-.fw{position:fixed;right:16px;z-index:2147483000;width:min(288px,calc(100vw - 32px));box-sizing:border-box;
+.fw{position:fixed;z-index:2147483000;width:min(288px,calc(100vw - 32px));box-sizing:border-box;
   font:14px/1.4 -apple-system,BlinkMacSystemFont,system-ui,"Helvetica Neue","Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;
   color:var(--fw-ink);background:var(--fw-bg);border:1px solid var(--fw-line);border-radius:12px;
   box-shadow:0 8px 24px rgba(0,0,0,.35);padding:8px 16px 8px;opacity:0;transform:translateY(16px);
@@ -52,6 +53,10 @@ button.k{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:4px 12p
 button.k.ok{border-color:var(--fw-accent);color:var(--fw-accent)}
 button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
 .done{font-size:12px;color:var(--fw-muted)}
+.cheer .big{font-size:20px;font-weight:700;margin:4px 0 0}
+.cheer .nums{display:flex;gap:16px;margin:8px 0 4px}
+.cheer .n{font-size:28px;font-weight:700;color:var(--fw-accent);line-height:1.1}
+.cheer .u{font-size:12px;color:var(--fw-muted)}
 @media (prefers-reduced-motion:reduce){.fw,.w,.fw.out{transform:none!important;transition:opacity .3s ease!important}}`;
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
@@ -64,25 +69,70 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
     }).then(r => r.ok ? r.json() : null));
     const skip = cfg.skip || (() => false);
     const bottom = cfg.bottom || (() => 16);
-    let host = null, timer = 0, left = 0, paused = false, ticking = 0;
+    let host = null, timer = 0, left = 0, paused = false, ticking = 0, cheerNext = null;
 
     function close(fade) {
       if (!host) return;
       const h = host; host = null; clearInterval(ticking);
+      if (cheerNext) { const c = cheerNext; cheerNext = null; setTimeout(() => showCheer(c), fade ? 1500 : 0); }
       const el = h.shadowRoot && h.shadowRoot.querySelector(".fw");
       if (fade && el) { el.classList.remove("in"); el.classList.add("out"); setTimeout(() => h.remove(), 1400); }
       else h.remove();
     }
 
+    // a random spot that stays on screen; narrow screens (a phone) keep the bottom edge
+    function place(box) {
+      const vw = window.innerWidth, vh = window.innerHeight, w = box.offsetWidth || 288, h = box.offsetHeight || 200;
+      const low = bottom() || 16;
+      if (vw < 700 || vh < h + low + 48) { box.style.right = "16px"; box.style.bottom = low + "px"; return; }
+      const x = 16 + Math.random() * Math.max(0, vw - w - 32);
+      const y = 16 + Math.random() * Math.max(0, vh - h - low - 16);
+      box.style.left = Math.round(x) + "px"; box.style.top = Math.round(y) + "px";
+    }
+
+    function frame() {
+      host = document.createElement("div");
+      host.setAttribute("data-floatwords", "");
+      if (cfg.tokens) host.style.cssText = "--fw-bg:var(--surface,#26282d);--fw-bg2:var(--surface-2,#30323a);--fw-ink:var(--ink,#f2f2f4);--fw-muted:var(--muted,#a0a1aa);--fw-line:var(--line,#3b3d45);--fw-accent:var(--accent,#e2b866)";
+      return host.attachShadow({ mode: "open" });
+    }
+
+    function timed(box, ms) {
+      document.documentElement.appendChild(host);
+      place(box);
+      box.addEventListener("mouseenter", () => { paused = true; });
+      box.addEventListener("mouseleave", () => { paused = false; });
+      requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
+      left = ms;
+      clearInterval(ticking);
+      ticking = setInterval(() => {
+        if (paused || document.visibilityState !== "visible") return;
+        left -= 250;
+        if (left <= 0) close(true);
+      }, 250);
+    }
+
+    function showCheer(c) {
+      if (host) return;
+      const root = frame();
+      root.innerHTML = `<style>${CSS}</style><div class="fw cheer" role="status" aria-live="polite" aria-label="Your progress">
+        <div class="top"><span class="lbl">Floating words</span><button class="x" aria-label="Close" title="Close">✕</button></div>
+        <div class="big">${esc(c.text || "Nice work.")}</div>
+        <div class="nums"><div><div class="n">${Number(c.today) || 0}</div><div class="u">words today</div></div>
+          <div><div class="n">${Number(c.month) || 0}</div><div class="u">words this month</div></div>
+          ${c.ok ? `<div><div class="n">${Number(c.ok)}</div><div class="u">OK today</div></div>` : ""}</div></div>`;
+      const box = root.querySelector(".fw");
+      root.querySelector(".x").onclick = () => close(true);
+      timed(box, 7000);
+    }
+
     function show(data) {
+      cheerNext = null;
       close(false);
       const cards = data.cards || [];
       if (!cards.length) return;
-      host = document.createElement("div");
-      host.setAttribute("data-floatwords", "");
-      // the Desk and Transcribe pass their own colours (light themes too); other sites keep the fixed ones above
-      if (cfg.tokens) host.style.cssText = "--fw-bg:var(--surface,#26282d);--fw-bg2:var(--surface-2,#30323a);--fw-ink:var(--ink,#f2f2f4);--fw-muted:var(--muted,#a0a1aa);--fw-line:var(--line,#3b3d45);--fw-accent:var(--accent,#e2b866)";
-      const root = host.attachShadow({ mode: "open" });
+      cheerNext = data.cheer || null;
+      const root = frame();
       const rows = cards.map(c => `<div class="w" data-id="${esc(c.id)}">
         <div class="t"><span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span><span class="lang">${esc(LANGS[c.lang] || c.lang)}</span></div>
         ${c.ipa ? `<div class="ipa">/${esc(String(c.ipa).replace(/^\/|\/$/g, ""))}/</div>` : ""}
@@ -92,10 +142,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
       root.innerHTML = `<style>${CSS}</style><div class="fw" role="status" aria-live="polite" aria-label="Words to learn">
         <div class="top"><span class="lbl">${c0(cards)}</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}</div>`;
       const box = root.querySelector(".fw");
-      box.style.bottom = (bottom() || 16) + "px";
       root.querySelector(".x").onclick = () => close(true);
-      box.addEventListener("mouseenter", () => { paused = true; });
-      box.addEventListener("mouseleave", () => { paused = false; });
       box.addEventListener("focusin", () => { paused = true; });
       box.addEventListener("focusout", () => { paused = false; });
       root.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
@@ -109,15 +156,7 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
         w.classList.add("gone");
         if (!root.querySelector(".w:not(.gone)")) setTimeout(() => close(true), 1500);
       });
-      document.documentElement.appendChild(host);
-      requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add("in")));
-      left = (data.seconds || 15) * 1000;
-      clearInterval(ticking);
-      ticking = setInterval(() => {
-        if (paused || document.visibilityState !== "visible") return;
-        left -= 250;
-        if (left <= 0) close(true);
-      }, 250);
+      timed(box, (data.seconds || 15) * 1000);
     }
 
     function c0(cards) { return cards.length === 1 ? "A word to learn" : `${cards.length} words to learn`; }
