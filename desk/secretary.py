@@ -385,14 +385,23 @@ def in_meeting(now=None):
     return ""
 
 
+FOCUS_URL = "http://127.0.0.1:47800/api/state"
+
+
+def focus_session(url=FOCUS_URL):
+    """A focus session Tatsuki started. The all-day schedules (YouTube, messages...) are always on, so they don't count."""
+    try:
+        with urllib.request.urlopen(url, timeout=1) as r:
+            act = json.load(r).get("active") or {}
+    except Exception:  # noqa: BLE001  FocusBlock not installed or not answering
+        return False
+    return any(x.get("type") == "session" for x in act.get("sources") or [])
+
+
 def focusing(now=None):
     now = now or time.time()
-    try:
-        import notify
-        if notify.focus_on():
-            return "FocusBlock"
-    except Exception:  # noqa: BLE001
-        pass
+    if focus_session():
+        return "FocusBlock"
     for s in _read(os.path.join(DATA, "studylog.json"), []) if isinstance(_read(os.path.join(DATA, "studylog.json"), []), list) else []:
         if isinstance(s, dict) and s.get("status") == "running" and not s.get("deleted"):
             return "Study Focus"
