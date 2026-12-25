@@ -1834,10 +1834,10 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path == "/api/posts" or urlsplit(self.path).path.startswith("/api/posts/"):
             return self.posts_write(method, urlsplit(self.path).path.split("/")[3:])
         if urlsplit(self.path).path.startswith("/api/ideaears/"):  # Idea Ears: listen, stop, Build, Open talk, redraw a screen
-            if self.headers.get("Content-Length") not in (None, "0") and not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):  # also bodiless posts: no form from a web page can start the mic
                 return self.send(415, {"error": "json only"})
             try:
-                rec = self.body() if self.headers.get("Content-Length") not in (None, "0") else {}
+                rec = self.body()
             except (ValueError, json.JSONDecodeError):
                 return self.send(400, {"error": "bad json"})
             return self.send(*ideaears.handle(method, urlsplit(self.path).path.split("/")[3:], rec))
