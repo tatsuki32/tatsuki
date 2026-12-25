@@ -276,7 +276,7 @@ final class Pop: NSObject {
         button("Open", #selector(openIt), main: true)
         if idea != nil { button("Build", #selector(buildIt), main: false) }
         button("Later", #selector(laterIt), main: false)
-        if idea != nil { button("Skip", #selector(skipIt), main: false) }
+        if idea != nil { button("Not doing", #selector(skipIt), main: false) }
         bar.wantsLayer = true; bar.layer?.backgroundColor = NSColor(red: 0.886, green: 0.722, blue: 0.4, alpha: 0.8).cgColor
         bar.frame = NSRect(x: 12, y: 4, width: w - 24, height: 2); v.addSubview(bar)
     }

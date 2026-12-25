@@ -8753,7 +8753,7 @@ function wireAgt(){
 /* Idea Ears (desk/ideaears.py): press 💡 in the menu bar (or here) to listen for an hour; meetings are heard on their own.
    Every idea said out loud is researched, written up as a spec and drawn as mock screens; Build gives it its own Claude Code talk. */
 S.ie={d:null,at:0,busy:false,err:false,f:"waiting",msg:""};
-const IE_REC={build:"Build",use:"Use existing",park:"Park a week",skip:"Skip"};
+const IE_REC={build:"Build",use:"Use existing",park:"Park a week",skip:"Not doing"};
 const IE_ST={new:"Waiting to research",working:"Researching and drawing…",ready:"Ready",seen:"Ready",building:"Building",built:"Built",used:"Using existing",parked:"Parked",skipped:"Skipped",error:"Could not finish"};
 async function ieLoad(force){
   if(!LOCALAPI||S.ie.busy||(!force&&S.ie.d&&Date.now()-S.ie.at<8000))return;
@@ -8785,7 +8785,7 @@ function ieList(){
   const rows=d.ideas.filter(x=>!x.deleted&&(!groups[f]||groups[f].includes(x.status)));
   const n=k=>d.ideas.filter(x=>!x.deleted&&(!groups[k]||groups[k].includes(x.status))).length;
   const chip=(k,l)=>`<button class="chip" data-ief="${k}" aria-pressed="${f===k}">${l} (${n(k)})</button>`;
-  return `<div class="chips">${chip("waiting","Waiting")}${chip("building","Building")}${chip("later","Parked and skipped")}${chip("all","All")}</div>
+  return `<div class="chips">${chip("waiting","Waiting")}${chip("building","Building")}${chip("later","Parked and not doing")}${chip("all","All")}</div>
     <div class="ielist">${rows.map(x=>{const first=(x.screens||[]).find(s=>s.ok);
       return `<a class="iec" href="#heard/${esc(x.id)}">${first?`<img src="${ieImg(x,String(first.n).padStart(2,"0"))}" alt="" loading="lazy">`:`<span class="ieno">${esc(IE_ST[x.status]||"")}</span>`}
       <div><b>${esc(x.title)}</b><small>${esc(IE_ST[x.status]||x.status)}${x.research?.recommend&&["ready","seen"].includes(x.status)?" · "+esc(IE_REC[x.research.recommend]):""} · ${esc(new Date(x.at*1000).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}</small></div></a>`}).join("")||`<p class="due">No ideas here yet. Talk with 💡 on, or type one below.</p>`}</div>`;
@@ -8798,7 +8798,7 @@ function ieOne(x){
   const sys=x.systemOk?`<figure class="iemock"><img src="${ieImg(x,"system-1")}" alt="System diagram"><figcaption>How it works</figcaption>
       <form data-ieredraw="0"><input placeholder="Change the diagram…" aria-label="Change the diagram" maxlength="600"><button class="btn sm">Redraw</button></form></figure>`:"";
   const acts=x.status==="building"||x.status==="built"?`<button class="btn primary" data-ieact="talk">Open talk</button><button class="btn" data-ieset="built">Mark built</button>`
-    :`<button class="btn primary" data-ieact="build" ${busy?"disabled":""}>Build</button><button class="btn" data-ieset="used">Use existing</button><button class="btn" data-ieset="parked">Park a week</button><button class="btn" data-ieset="skipped">Skip</button>`;
+    :`<button class="btn primary" data-ieact="build" ${busy?"disabled":""}>Build</button><button class="btn" data-ieset="used">Use existing</button><button class="btn" data-ieset="parked">Park a week</button><button class="btn" data-ieset="skipped">Not doing</button>`;
   return `<p><a href="#heard">← All ideas</a></p><h1>${esc(x.title)}</h1>
     <p class="due">${esc(IE_ST[x.status]||x.status)}${r.recommend?` · Claude recommends: <b>${esc(IE_REC[r.recommend])}</b> — ${esc(r.why||"")}`:""}</p>
     <div class="ieacts">${acts}<button class="btn" data-ieact="redo">Research again</button></div>${S.ie.msg?`<p class="due" role="status">${esc(S.ie.msg)}</p>`:""}

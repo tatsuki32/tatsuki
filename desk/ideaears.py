@@ -934,21 +934,22 @@ def noticed(keys):
     return {"ok": True}
 
 
-REC = {"build": "Build", "use": "Use existing", "park": "Park a week", "skip": "Skip"}
+REC = {"build": "Build", "use": "Use existing", "park": "Park a week", "skip": "Not doing"}
 
 
 RANK = {"build": 0, "use": 1, "park": 2, "skip": 3}
 CARD_GAP = 24        # a card is on screen 20 s: the next one comes after it
-AGAIN = 15 * 60      # a card nobody answered comes back after 15 minutes (twice at most)
-LATER = 60 * 60      # "Later": back in an hour
+AGAIN = 5 * 60       # a card shown before comes back only after every unshown one, and not within 5 minutes
+LATER = 5 * 60       # "Later": back in 5 minutes
 
 
 def next_card(now=None):
-    """The ready idea to show next: Claude's "Build" first, then "Use existing", "Park", "Skip"; older first."""
+    """The ready idea to show next. Ones never shown come first; one he let pass goes to the back of the line and comes
+    round again after the others. Within that: Claude's "Build" first, then "Use existing", "Park", "Skip"; older first."""
     now = now or time.time()
     ok = [x for x in ideas() if x.get("status") == "ready" and now >= x.get("laterUntil", 0)
-          and (not x.get("notified") or (x.get("notified", 0) < 3 and now - x.get("notifiedAt", 0) >= AGAIN))]
-    ok.sort(key=lambda x: (RANK.get((x.get("research") or {}).get("recommend"), 4), x.get("at", 0)))
+          and (not x.get("notified") or now - x.get("notifiedAt", 0) >= AGAIN)]
+    ok.sort(key=lambda x: (int(x.get("notified") or 0), RANK.get((x.get("research") or {}).get("recommend"), 4), x.get("at", 0)))
     return ok[0] if ok else None
 
 
@@ -981,9 +982,9 @@ def notify_pass(now=None):
 
 
 def answer(iid, how):
-    """The card's Later / Skip."""
+    """The card's Later / Not doing."""
     if how == "later":
-        return _update(iid, laterUntil=int(time.time()) + LATER, notified=0)
+        return _update(iid, laterUntil=int(time.time()) + LATER)
     if how == "skip":
         return _update(iid, status="skipped")
     raise Stop("Unknown answer.")

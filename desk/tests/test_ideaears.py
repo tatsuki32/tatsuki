@@ -57,11 +57,11 @@ class IdeaEars(unittest.TestCase):
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0]["hash"], "heard/" + x["id"])       # a click opens this idea
         self.assertTrue(sent[0]["title"].startswith("💡 "))
-        self.m.notify_pass(time.time() + 400)    # not answered: back after 15 minutes
+        self.m.notify_pass(time.time() + 100)    # not answered: back after the others (here none), not within 5 minutes
         self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 1)
-        self.m.notify_pass(time.time() + 1000)
+        self.m.notify_pass(time.time() + 400)
         self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 2)
-        self.m.answer(x["id"], "skip")           # Skip: never again
+        self.m.answer(x["id"], "skip")           # Not doing: never again
         self.m.notify_pass(time.time() + 5000)
         self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 2)
 
