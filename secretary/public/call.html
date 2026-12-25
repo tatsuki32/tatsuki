@@ -229,6 +229,7 @@ async function getLocal0(){
   meterOn();listMics();
 }
 async function addKind(kind){  // he joined without it and now turns it on
+  if(S.local&&(kind==="audio"?hasA():hasV()))return true;  // the first request already brought it
   try{
     const tr=FAKE?(kind==="audio"?null:fakeStream(S.name||"You",colorOf("me")).getVideoTracks()[0]):await grab(kind);if(!tr)return false;
     if(!S.local)S.local=new MediaStream();S.local.addTrack(tr);S.fresh=true;
@@ -473,8 +474,8 @@ async function start(){
 }
 $("#join").onclick=join;
 $("#nm").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("#join").disabled)join()});
-$("#pMic").onclick=async()=>{if(!hasA()){if(await addKind("audio"))S.mic=true}else{S.mic=!S.mic;S.local.getAudioTracks().forEach(t=>t.enabled=S.mic)}drawPre()};
-$("#pCam").onclick=async()=>{if(!hasV()){if(await addKind("video"))S.cam=true}else{S.cam=!S.cam;S.local.getVideoTracks().forEach(t=>t.enabled=S.cam)}drawPre()};
+$("#pMic").onclick=async()=>{if(S.getting)await S.getting;if(!hasA()){if(await addKind("audio"))S.mic=true}else{S.mic=!S.mic;S.local.getAudioTracks().forEach(t=>t.enabled=S.mic)}drawPre()};
+$("#pCam").onclick=async()=>{if(S.getting)await S.getting;if(!hasV()){if(await addKind("video"))S.cam=true}else{S.cam=!S.cam;S.local.getVideoTracks().forEach(t=>t.enabled=S.cam)}drawPre()};
 $("#pDev").onchange=e=>pickMic(e.target.value);
 $("#bMic").onclick=()=>toggle("audio");
 $("#bCam").onclick=()=>toggle("video");
