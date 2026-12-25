@@ -26,8 +26,9 @@
 // Usage: TatsukiNudge --data <folder>      run (launchd keeps it running)
 //        TatsukiNudge --off                 turn the grayscale filter off and quit (a rescue)
 import Cocoa
+import QuartzCore
 
-let VERSION = 8
+let VERSION = 9
 var dataDir = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 var offOnly = false
@@ -311,47 +312,6 @@ func layoutShades() {
     }
 }
 
-// ---------- the critters: a pegasus, a winged zebra or a dragon flies across, clicks pass through ----------
-
-final class CritterView: NSView {
-    var body = "🦄", wing = "🪽", hat = ""   // hat: a piece of sushi on a cat's head
-    var size: CGFloat = 260
-    var flap: CGFloat = 0          // 0…1, how far the wings are up
-    var spread: CGFloat = 0        // 0…1, the dragon's wings wide open
-    var mirror = false
-    override var isFlipped: Bool { false }
-    func glyph(_ s: String, _ pt: CGFloat) -> NSAttributedString {
-        NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: pt)])
-    }
-    override func draw(_ r: NSRect) {
-        NSColor.clear.set()
-        bounds.fill()
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        if mirror { ctx.translateBy(x: bounds.width, y: 0); ctx.scaleBy(x: -1, y: 1) }
-        let c = NSPoint(x: bounds.midX, y: bounds.midY)
-        let wingPt = size * (0.75 + 0.9 * spread)
-        // two wings behind the body: the far one mirrored, both turn with the flap
-        for side in [-1.0, 1.0] as [CGFloat] {
-            ctx.saveGState()
-            ctx.translateBy(x: c.x + side * size * 0.08, y: c.y + size * 0.18)
-            ctx.scaleBy(x: side, y: 1)
-            ctx.rotate(by: (-0.5 + 1.0 * flap) * (1 - spread * 0.6))
-            let g = glyph(wing, wingPt)
-            let gs = g.size()
-            g.draw(at: NSPoint(x: -gs.width * 0.1, y: -gs.height * 0.25))
-            ctx.restoreGState()
-        }
-        let b = glyph(body, size)
-        let bs = b.size()
-        b.draw(at: NSPoint(x: c.x - bs.width / 2, y: c.y - bs.height / 2))
-        if !hat.isEmpty {
-            let h = glyph(hat, size * 0.55)
-            let hs = h.size()
-            h.draw(at: NSPoint(x: c.x - hs.width / 2, y: c.y + bs.height * 0.28))
-        }
-    }
-}
-
 // ---------- the meow: made with numbers once, no sound file ----------
 
 /// A short "nyaa": a rising then falling tone with a little vibrato and a few overtones, as a WAV in memory.
@@ -411,101 +371,162 @@ func pickKind() -> Kind {
     return KINDS[0].0
 }
 
-final class Critter {
-    let window: NSWindow
-    let view: CritterView
-    var t = 0.0
-    let delay: Double
-    let start: NSPoint, end: NSPoint
-    let duration: Double, dragon: Bool, cat: Bool
-    let screen: NSRect
-    let wobble = Double.random(in: 2...4), flapSpeed: Double
-    var started = false
+// ---------- the critters, light version (2026-12-25): one clear window per screen, Core Animation moves everything ----------
+// Before, every creature had its own window redrawn by the CPU 30 times a second; 150 of them made the whole Mac
+// stutter. Now each emoji is drawn once into a picture, each creature is a few layers, and the GPU flies and flaps
+// them. The app's own code runs only when a wave starts and when it is cleaned up.
 
-    init(on s: NSRect, kind k: Kind, scale: CGFloat, delay: Double) {
-        screen = s
-        self.delay = delay
-        dragon = k.dragon
-        cat = k.cat
-        let size = min(s.width, s.height) * (dragon ? 0.34 : 0.28) * scale
-        let box = size * (dragon ? 3.6 : 2.4)
-        view = CritterView(frame: NSRect(x: 0, y: 0, width: box, height: box))
-        view.body = k.body
-        view.hat = k.hat
-        view.size = size
-        window = makeWindow(NSRect(x: 0, y: 0, width: box, height: box), clicks: false)
-        window.contentView = view
-        window.alphaValue = 0.92
-        let fromRight = Bool.random()
-        let y0 = s.minY + s.height * CGFloat.random(in: 0.1...0.85)
-        let y1 = s.minY + s.height * CGFloat.random(in: 0.1...0.85)
-        start = NSPoint(x: fromRight ? s.maxX + box / 2 : s.minX - box / 2, y: y0)
-        end = NSPoint(x: fromRight ? s.minX - box / 2 : s.maxX + box / 2, y: y1)
-        view.mirror = !fromRight   // the emoji look left; mirror when flying to the right
-        duration = dragon ? 7.0 : Double.random(in: 3.5...6)
-        flapSpeed = dragon ? 7 : Double.random(in: 9...14)
+var emojiCache: [String: CGImage] = [:]
+/// An emoji drawn once at 160 pt (2× pixels); layers only scale it.
+func emojiImage(_ s: String) -> CGImage? {
+    if let c = emojiCache[s] { return c }
+    let a = NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: 160)])
+    let sz = a.size()
+    let w = Int(ceil(sz.width * 2)), h = Int(ceil(sz.height * 2))
+    guard w > 0, h > 0, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    ctx.scaleBy(x: 2, y: 2)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+    a.draw(at: .zero)
+    NSGraphicsContext.restoreGraphicsState()
+    let img = ctx.makeImage()
+    emojiCache[s] = img
+    return img
+}
+
+struct Sky { let frame: NSRect; let window: NSWindow; let root: CALayer }
+var skies: [Sky] = []
+var flying = 0
+func layoutSkies() {
+    skies.forEach { $0.window.orderOut(nil) }
+    skies = NSScreen.screens.map { s in
+        let w = makeWindow(s.frame, clicks: false)
+        let v = NSView(frame: NSRect(origin: .zero, size: s.frame.size))
+        v.wantsLayer = true
+        let root = CALayer()
+        root.frame = v.bounds
+        root.opacity = 0.92
+        v.layer = root
+        w.contentView = v
+        return Sky(frame: s.frame, window: w, root: root)
+    }
+    flying = 0
+}
+
+func imageLayer(_ s: String, _ size: CGFloat, _ scale: CGFloat) -> CALayer {
+    let l = CALayer()
+    l.contents = emojiImage(s)
+    l.contentsGravity = .resizeAspect
+    l.contentsScale = scale
+    l.bounds = CGRect(x: 0, y: 0, width: size * 1.25, height: size * 1.25)
+    return l
+}
+
+/// One creature: layers plus animations handed to the GPU, then removed when the flight ends.
+func launch(_ k: Kind, in sky: Sky, scale sc: CGFloat, delay: Double) {
+    let s = sky.frame.size
+    let dragon = k.dragon
+    let size = min(s.width, s.height) * (dragon ? 0.34 : 0.28) * sc
+    let box = size * (dragon ? 3.6 : 2.4)
+    let px = sky.window.backingScaleFactor
+    let duration = dragon ? 7.0 : Double.random(in: 3.5...6)
+    let fromRight = Bool.random()
+
+    let holder = CALayer()                 // moves along the path
+    holder.bounds = CGRect(x: 0, y: 0, width: box, height: box)
+    let flip = CALayer()                   // the emoji look left; mirror when flying to the right
+    flip.frame = holder.bounds
+    if !fromRight { flip.transform = CATransform3DMakeScale(-1, 1, 1) }
+    holder.addSublayer(flip)
+    let c = CGPoint(x: box / 2, y: box / 2)
+
+    let flapSpeed = dragon ? 7.0 : Double.random(in: 9...14)
+    for side in [-1.0, 1.0] as [CGFloat] {
+        let w = imageLayer("🪽", size * 0.75, px)
+        w.anchorPoint = CGPoint(x: 0.1, y: 0.25)
+        w.position = CGPoint(x: c.x + side * size * 0.08, y: c.y + size * 0.18)
+        w.transform = CATransform3DMakeScale(side, 1, 1)
+        let flap = CABasicAnimation(keyPath: "transform.rotation.z")
+        flap.fromValue = -0.5 * side
+        flap.toValue = 0.5 * side
+        flap.duration = .pi / flapSpeed
+        flap.autoreverses = true
+        flap.repeatCount = .infinity
+        w.add(flap, forKey: "flap")
+        if dragon {  // the wings open wide in the middle of the flight
+            let spread = CAKeyframeAnimation(keyPath: "transform.scale.y")
+            spread.values = [1, 1, 1.9, 1.9, 1, 1]
+            spread.keyTimes = [0, 0.314, 0.371, 0.629, 0.686, 1]
+            spread.duration = duration
+            spread.beginTime = CACurrentMediaTime() + delay
+            w.add(spread, forKey: "spread")
+        }
+        flip.addSublayer(w)
+    }
+    let body = imageLayer(k.body, size, px)
+    body.position = c
+    flip.addSublayer(body)
+    if !k.hat.isEmpty {
+        let h = imageLayer(k.hat, size * 0.55, px)
+        h.position = CGPoint(x: c.x, y: c.y + size * 0.55)
+        flip.addSublayer(h)
     }
 
-    /// false when the flight is over
-    func step(_ dt: Double) -> Bool {
-        t += dt
-        if t < delay { return true }
-        let f = t - delay
-        if !started {
-            started = true
-            place(f)
-            window.orderFrontRegardless()
-        }
-        if f >= duration { window.orderOut(nil); return false }
-        view.flap = CGFloat((sin(f * flapSpeed) + 1) / 2)
-        if dragon {
-            // in for 2.2 s, wings wide in the middle for 2.6 s, out for 2.2 s
-            view.spread = f < 2.2 ? 0 : f < 2.6 ? CGFloat((f - 2.2) / 0.4) : f < 4.4 ? 1 : f < 4.8 ? CGFloat(1 - (f - 4.4) / 0.4) : 0
-            if view.spread > 0 { view.flap = 0.5 + view.flap * 0.15 }
-        }
-        place(f)
-        view.needsDisplay = true
-        return true
-    }
-
-    func place(_ f: Double) {
+    // the path: in from one side, out the other, bobbing; a dragon stops in the middle
+    let y0 = s.height * CGFloat.random(in: 0.1...0.85), y1 = s.height * CGFloat.random(in: 0.1...0.85)
+    let x0 = fromRight ? s.width + box / 2 : -box / 2, x1 = fromRight ? -box / 2 : s.width + box / 2
+    let wobble = Double.random(in: 2...4)
+    var pts: [NSValue] = [], times: [NSNumber] = []
+    let steps = 24
+    for i in 0...steps {
+        let f = Double(i) / Double(steps) * duration
         var p: CGFloat
-        if dragon {
-            p = f < 2.2 ? CGFloat(f / 2.2) * 0.5 : f < 4.8 ? 0.5 : 0.5 + CGFloat((f - 4.8) / 2.2) * 0.5
-        } else {
-            p = CGFloat(f / duration)
-        }
-        let bob = sin(f * wobble) * screen.height * 0.04
-        let x = start.x + (end.x - start.x) * p
-        let y = start.y + (end.y - start.y) * p + bob
-        window.setFrameOrigin(NSPoint(x: x - window.frame.width / 2, y: y - window.frame.height / 2))
+        if dragon { p = f < 2.2 ? CGFloat(f / 2.2) * 0.5 : f < 4.8 ? 0.5 : 0.5 + CGFloat((f - 4.8) / 2.2) * 0.5 }
+        else { p = CGFloat(f / duration) }
+        let bob = CGFloat(sin(f * wobble)) * s.height * 0.04
+        pts.append(NSValue(point: NSPoint(x: x0 + (x1 - x0) * p, y: y0 + (y1 - y0) * p + bob)))
+        times.append(NSNumber(value: Double(i) / Double(steps)))
+    }
+    let move = CAKeyframeAnimation(keyPath: "position")
+    move.values = pts
+    move.keyTimes = times
+    move.calculationMode = .cubic
+    move.duration = duration
+    move.beginTime = CACurrentMediaTime() + delay
+    move.fillMode = .both
+    move.isRemovedOnCompletion = false
+
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    holder.position = CGPoint(x: x0, y: -box * 2)   // off screen until its turn
+    holder.add(move, forKey: "move")
+    sky.root.addSublayer(holder)
+    CATransaction.commit()
+    flying += 1
+    if !sky.window.isVisible { sky.window.orderFrontRegardless() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay + duration + 0.1) {
+        holder.removeFromSuperlayer()
+        flying -= 1
+        if flying <= 0 { flying = 0; skies.forEach { $0.window.orderOut(nil) } }
     }
 }
 
-var critters: [Critter] = []
-var critterTimer: Timer?
 var lastCritter = 0.0
-/// One wave: 1…flockMax creatures (random), spread over every screen and over about two seconds. A few cats meow.
+/// One wave: 1…flockMax creatures (random), spread over every screen and over a few seconds. A few cats meow.
 func sendCritters(_ count: Int? = nil) {
-    let screens = NSScreen.screens.map { $0.frame }
-    guard !screens.isEmpty else { return }
+    if skies.count != NSScreen.screens.count { layoutSkies() }
+    guard !skies.isEmpty else { return }
     let n = count ?? Int.random(in: 1...max(1, rules.flockMax))
     let scale: CGFloat = n <= 3 ? 1 : n <= 10 ? 0.7 : n <= 25 ? 0.5 : n <= 60 ? 0.38 : 0.3
     var meowed = 0
     for i in 0..<n {
         let k = pickKind()
         let delay = i == 0 ? 0 : Double.random(in: 0...min(4, 0.4 + Double(n) * 0.05))
-        let c = Critter(on: screens.randomElement()!, kind: k, scale: scale * CGFloat.random(in: 0.75...1.15), delay: delay)
-        critters.append(c)
-        if k.cat && meowed < 3 {   // 50 meows at once is noise: three at most, a beat apart
+        launch(k, in: skies.randomElement()!, scale: scale * CGFloat.random(in: 0.75...1.15), delay: delay)
+        if k.cat && meowed < 3 {   // 150 meows at once is noise: three at most, a beat apart
             meowed += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.3) { meow() }
-        }
-    }
-    if critterTimer == nil {
-        critterTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { _ in
-            critters = critters.filter { $0.step(1.0 / 30) }
-            if critters.isEmpty { critterTimer?.invalidate(); critterTimer = nil }
         }
     }
 }
@@ -513,7 +534,7 @@ func sendCritters(_ count: Int? = nil) {
 func critterTick(_ level: Int, _ now: Double) {
     guard level >= 1, rules.critters else { lastCritter = 0; return }
     if lastCritter == 0 { lastCritter = now - Double(rules.critterSecs) + 1.5 }
-    if now - lastCritter >= Double(rules.critterSecs) && critters.count < 400 {
+    if now - lastCritter >= Double(rules.critterSecs) && flying < 400 {
         lastCritter = now
         sendCritters()
     }
@@ -692,7 +713,7 @@ func tick() {
         let left = rules.demoUntil - now
         let lvl = left > 10 ? 1 : left > 5 ? 2 : 3
         apply(lvl, text: "Test. Gone in \(Int(left)) s.")
-        if rules.critters && critters.isEmpty && left > 13 { sendCritters(rules.flockMax) }
+        if rules.critters && flying == 0 && left > 13 { sendCritters(rules.flockMax) }
         writeStatus()
         return
     }
@@ -741,6 +762,7 @@ readStatus()
 layoutShades()
 NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
     layoutShades()
+    layoutSkies()
 }
 for sig in [SIGTERM, SIGINT, SIGHUP] {
     signal(sig, SIG_IGN)
