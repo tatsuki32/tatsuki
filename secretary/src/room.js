@@ -93,6 +93,12 @@ export class Room {
       if (ROOM_ID.test(b.id) && !(await this.ctx.storage.get("meta"))) await this.ctx.storage.put("meta", { id: b.id, name: line(b.name, 80) || "Call", start: +b.start || 0, end: +b.end || 0, at: +b.at || Date.now() });
       return Response.json({ ok: true });
     }
+    if (path === "/end" && post) {  // the link was removed. Before the "is it still open" check: a room past its time must close too
+      await this.ctx.storage.deleteAll();  // first, so nobody new gets in even if a socket below misbehaves
+      this.cast({ t: "closed" });
+      for (const s of this.ctx.getWebSockets()) { try { s.close(4002, "closed"); } catch (e) { /* gone */ } }
+      return Response.json({ ok: true });
+    }
     if (path === "/ws") {
       const who = await this.admit(url.searchParams.get("t"));
       if (!who) return GONE();
@@ -122,12 +128,6 @@ export class Room {
       return Response.json({ ok: true, peers: this.joined().length });
     }
     if (path === "/state") return Response.json({ peers: this.joined().map(s => { const w = this.who(s); return { name: w.name, owner: !!w.owner }; }), notes: (await this.notes()).length });
-    if (path === "/end" && post) {  // the link was removed
-      this.cast({ t: "closed" });
-      for (const s of this.ctx.getWebSockets()) { try { s.close(4002, "closed"); } catch (e) { /* gone */ } }
-      await this.ctx.storage.deleteAll();
-      return Response.json({ ok: true });
-    }
     return GONE();
   }
 

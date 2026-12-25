@@ -371,3 +371,28 @@ test("a call link: made once for a block, open to anyone who has it, gone when r
   assert.equal(await room.admit(""), null);
   assert.deepEqual((await call(e, "GET", "/api/rooms")).body.rooms, []);
 });
+
+test("removing a call link closes the room first; if that fails the link stays in the list so he can try again", async () => {
+  const e = env();
+  e.ROOM = fakeRooms();
+  const t = Date.now(), made = (await call(e, "POST", "/api/rooms", { name: "Review", ref: "ev2", start: t, end: t + 1800000 })).body.room;
+  const real = e.ROOM.get;
+  e.ROOM.get = id => (id === made.id ? { fetch: async (u, init) => { if (String(u).endsWith("/end")) throw new Error("room unreachable"); return real(id).fetch(u, init); } } : real(id));
+  const r = await call(e, "POST", `/api/rooms/${made.id}/remove`, {});
+  assert.equal(r.status, 502);
+  assert.deepEqual((await call(e, "GET", "/api/rooms")).body.rooms.map(x => x.id), [made.id]);  // still listed: nothing is open that he cannot see
+  e.ROOM.get = real;
+  assert.equal((await call(e, "POST", `/api/rooms/${made.id}/remove`, {})).status, 200);
+  assert.equal((await call(e, "GET", "/api/room/" + made.id, null, "")).status, 404);
+  assert.deepEqual((await call(e, "GET", "/api/rooms")).body.rooms, []);
+});
+
+test("a room past its time still closes its sockets when it is removed", async () => {
+  const { room, sock, say, store } = fakeRoom();
+  const a = sock();
+  await say(a, { t: "hello", name: "A" });
+  store.set("meta", { id: "rtesttesttesttest", name: "Old", start: 1, end: 2, at: 1 });  // ended long ago
+  assert.equal((await room.fetch(new Request("https://room/meta"))).status, 404);
+  assert.equal((await room.fetch(new Request("https://room/end", { method: "POST" }))).status, 200);
+  assert.deepEqual([a.out.at(-1).t, a.closed, store.size], ["closed", true, 0]);
+});

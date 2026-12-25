@@ -365,8 +365,11 @@ export async function api(req, env, path, wait = p => p) {
       if (!p[2] && m === "GET") return again(await stub.fetch("https://room/state"));
       if (p[2] === "ticket" && m === "POST") return again(await stub.fetch("https://room/ticket", { method: "POST" }));
       if (p[2] === "remove" && m === "POST") {
+        // close the room first, and only then forget it: if closing fails the link stays in his list, where he can try again
+        let closed = false;
+        try { closed = (await stub.fetch("https://room/end", { method: "POST" })).ok; } catch (e) { /* stays false */ }
+        if (!closed) return json({ error: "The call link could not be closed. It is still open: try again." }, 502);
         await lobby(env, "remove", { id: p[1] });
-        await stub.fetch("https://room/end", { method: "POST" });
         return json({ ok: true });
       }
       if (p[2] === "note" && m === "POST") return again(await stub.fetch("https://room/note", { method: "POST", body: JSON.stringify(b) }));
