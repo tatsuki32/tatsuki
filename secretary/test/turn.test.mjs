@@ -12,7 +12,7 @@ test("no TURN secrets: STUN only, and Cloudflare is not asked", async () => {
   assert.ok(ice[0].urls.every(u => u.startsWith("stun:")));
 });
 
-test("with secrets: relays are added, port 53 is dropped, ttl stays within the link and 48 hours", async () => {
+test("with secrets: relays are added, port 53 is dropped, ttl stays within the link and 4 hours", async () => {
   let sent;
   const f = async (url, init) => { sent = { url, init }; return ok({ iceServers: [
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:53"] },
@@ -21,7 +21,7 @@ test("with secrets: relays are added, port 53 is dropped, ttl stays within the l
   const ice = await iceFor({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, Date.now() + 999 * 3600e3, f);
   assert.match(sent.url, /\/turn\/keys\/kid\/credentials\/generate-ice-servers$/);
   assert.equal(sent.init.headers.Authorization, "Bearer tok");
-  assert.equal(JSON.parse(sent.init.body).ttl, 172800);
+  assert.equal(JSON.parse(sent.init.body).ttl, 4 * 3600);
   const relay = ice.find(x => x.username);
   assert.ok(relay);
   assert.ok(relay.urls.every(u => !/:53\?/.test(u)));

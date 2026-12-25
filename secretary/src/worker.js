@@ -447,12 +447,13 @@ async function roomPublic(req, env, id, ws) {
 }
 
 /* Cloudflare's TURN relay for people on different networks (a phone on mobile data and a Mac on Wi-Fi often can't reach each
-   other directly). Short-lived credentials only for an open room, never longer than the link lives or 48 hours. Without the
+   other directly). Short-lived credentials only for an open room, never longer than the link lives or 4 hours. Without the
    two secrets, or if Cloudflare doesn't answer, it stays STUN only. Port 53 is left out: browsers refuse it and stall. */
 export async function iceFor(env, until, f = fetch) {
   if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return ICE;
   const left = Math.round(((+until || 0) - Date.now()) / 1000);
-  const ttl = Math.max(3600, Math.min(172800, left > 0 ? left : 7200));
+  if (left <= 0 && until) return ICE;  // the link is already closed
+  const ttl = Math.max(300, Math.min(4 * 3600, left > 0 ? left : 4 * 3600));  // a call, not a day: at most 4 hours and never past the link
   try {
     const r = await f("https://rtc.live.cloudflare.com/v1/turn/keys/" + encodeURIComponent(env.TURN_KEY_ID) + "/credentials/generate-ice-servers", {
       method: "POST", headers: { Authorization: "Bearer " + env.TURN_KEY_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ ttl })
