@@ -75,6 +75,17 @@ test("the cron rings 3 minutes before a meeting only while the Mac sleeps, once"
   assert.deepEqual((await call(e, "POST", "/api/mac/poll", {})).body.meetRung, ["ev1"]);
 });
 
+test("the morning call rings from the cloud while the Mac sleeps, once", async () => {
+  const e = env(), t = Date.UTC(2026, 11, 24, 21, 45);  // 4:45 at UTC+7
+  await call(e, "POST", "/api/mac/poll", { snapshot: { rules: "r", tz: 420, meetings: [], morning: { at: t, date: "2026-12-25", ctx: "Why you called: the morning call." } } });
+  await e.DB.prepare("UPDATE kv SET v='1' WHERE k='mac'").run();
+  assert.equal((await cron(e, t - 60000)).rang, 0);
+  assert.equal((await cron(e, t)).rang, 1);
+  assert.equal((await cron(e, t + 60000)).rang, 0);
+  assert.deepEqual((await call(e, "POST", "/api/mac/poll", {})).body.morningRung, ["2026-12-25"]);
+  assert.equal(nextAlarm({ meetings: [], morning: { at: t } }, t - 600000), t);
+});
+
 test("the Clock wakes 3 minutes before the next meeting", () => {
   const t = 1_000_000_000_000;
   assert.equal(nextAlarm({ meetings: [{ start: t + 600000 }, { start: t + 3600000 }, { start: t + 60000 }] }, t), t + 420000);

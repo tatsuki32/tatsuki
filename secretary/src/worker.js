@@ -168,6 +168,15 @@ export async function cron(env, t = now()) {
   const snap = (await kvGet(env, "snapshot", {})) || {};
   if (!snap.at || isNight(t, snap.tz)) return { rang: 0, why: "Night, or no snapshot from the Mac yet" };
   let rang = 0;
+  const mo = snap.morning;
+  if (mo && t >= mo.at && t < mo.at + 30 * 60000 && !(await kvGet(env, "morning:" + mo.date))) {
+    await kvPut(env, "morning:" + mo.date, t);
+    const id = "c" + [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, "0")).join("");
+    await env.DB.prepare("INSERT INTO calls (id, origin, state, text, ctx, at) VALUES (?, 'cloud', 'ringing', ?, ?, ?)")
+      .bind(id, "Good morning. Here is your plan for today", mo.ctx, t).run();
+    await pushAll(env);
+    rang++;
+  }
   for (const m of snap.meetings || []) {
     const lead = +m.start - t;
     if (lead <= 120000 || lead > 240000 || !m.id) continue;
@@ -183,9 +192,9 @@ export async function cron(env, t = now()) {
   return { rang };
 }
 
-/* the next wake-up: 3 minutes before the next meeting in the snapshot */
+/* the next wake-up: 3 minutes before the next meeting in the snapshot, or the morning call */
 export function nextAlarm(snap, t = now()) {
-  const ats = (snap?.meetings || []).map(m => +m.start - 180000).filter(a => a > t + 5000);
+  const ats = (snap?.meetings || []).map(m => +m.start - 180000).concat(snap?.morning ? [+snap.morning.at] : []).filter(a => a > t + 5000);
   return ats.length ? Math.min(...ats) : 0;
 }
 
@@ -285,6 +294,8 @@ export async function api(req, env, path, wait = p => p) {
       const s = b.snapshot;
       const snap = { rules: clip(s.rules, 8000), self: clip(s.self, 3000), tz: Math.max(-840, Math.min(840, +s.tz || 0)),
         meetings: (Array.isArray(s.meetings) ? s.meetings : []).slice(0, 30).map(x => ({ id: clip(x.id, 200), title: clip(x.title, 200), start: +x.start || 0 })), at: t };
+      const mo = s.morning && typeof s.morning === "object" ? s.morning : null;
+      snap.morning = mo && +mo.at > 0 ? { at: +mo.at, date: clip(mo.date, 10), ctx: clip(mo.ctx, 3000) } : null;
       const td = s.today && typeof s.today === "object" ? s.today : {};
       snap.today = { date: clip(td.date, 10), calls: Math.max(0, +td.calls || 0),
         done: (Array.isArray(td.done) ? td.done : []).slice(-40).map(x => ({ kind: clip(x && x.kind, 20), title: clip(x && x.title, 160) })) };
@@ -294,13 +305,15 @@ export async function api(req, env, path, wait = p => p) {
     if (+b.ack > 0) await env.DB.prepare("DELETE FROM outbox WHERE id<=?").bind(+b.ack).run();
     if (Math.random() < 0.02) {  // now and then: forget old words
       await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000),
-        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE k LIKE 'meet:%' AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
+        env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'meet:%' OR k LIKE 'morning:%') AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
     }
     const ring = await env.DB.prepare("SELECT id, answer FROM calls WHERE origin='mac' AND answer<>'' AND delivered=0 ORDER BY at DESC LIMIT 1").first();
     if (ring) await env.DB.prepare("UPDATE calls SET delivered=1 WHERE id=?").bind(ring.id).run();
     const { results: out } = await env.DB.prepare("SELECT id, body FROM outbox ORDER BY id LIMIT 20").all();
     const { results: rung } = await env.DB.prepare("SELECT k FROM kv WHERE k LIKE 'meet:%'").all();
-    return json({ ring: ring || null, outbox: (out || []).map(r => ({ ...JSON.parse(r.body), oid: r.id })), meetRung: (rung || []).map(r => r.k.slice(5)) });
+    const { results: mrung } = await env.DB.prepare("SELECT k FROM kv WHERE k LIKE 'morning:%'").all();
+    return json({ ring: ring || null, outbox: (out || []).map(r => ({ ...JSON.parse(r.body), oid: r.id })), meetRung: (rung || []).map(r => r.k.slice(5)),
+      morningRung: (mrung || []).map(r => r.k.slice(8)) });
   }
   return json({ error: "not found" }, 404);
 }

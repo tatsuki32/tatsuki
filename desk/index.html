@@ -8512,6 +8512,10 @@ function secView(){
       ${sw("stuck","A task in progress for 3 days without a move")}${sw("overdue","A task past its due date")}${sw("replies","Replies still waiting 3 hours after they opened")}${sw("today","At noon, none of today's tasks started")}
       <div class="nsgo"><label class="sub" for="secPer">Calls a day</label><select class="inp" id="secPer">${[1,2,3,4,5].map(n=>`<option${n===s.perDay?" selected":""}>${n}</option>`).join("")}</select>
         <label class="sub" for="secGap">Hours apart</label><select class="inp" id="secGap">${[1,2,3,4].map(n=>`<option value="${n*60}"${n*60===s.gapMin?" selected":""}>${n}</option>`).join("")}</select></div>
+      <div class="nsgo"><label class="sub"><input type="checkbox" id="secMorn"${s.morning!==false?" checked":""}> Morning call at</label>
+        <input class="inp" type="time" id="secMornAt" min="04:30" max="11:00" value="${esc(s.morningAt||"04:45")}" aria-label="Morning call time">
+        <label class="sub"><input type="checkbox" id="secMornAll"${s.morningAll?" checked":""}> every day</label><button class="btn" id="secMornTry">Try it now</button></div>
+      <p class="due">Reads today's plan (meetings, top tasks), then asks what you'll do in the first 5 minutes. ${s.morningAll?"Every day":"Work days only (Mon, Tue, Thu, Fri)"}; rings your phone even while the Mac sleeps.${d.nextMorning?" Next: "+esc(new Date(d.nextMorning*1000).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"})):""}</p>
       <label class="sub"><input type="checkbox" id="secMeet"${s.meetings!==false?" checked":""}> Call me 3 minutes before a meeting (any day, Mac or phone)</label>${mt?`<p class="due">Next: ${mt}</p>`:""}
       <label class="sub"><input type="checkbox" id="secPhone"${s.phone?" checked":""}> Ring my phones too (iPhone and Android web app)</label>
       ${d.phone?`<div class="nsgo"><button class="btn" id="secLink">Set up a phone (QR)</button><button class="btn" id="secCopyLink">Copy link</button><span class="due" id="secLinkMsg"></span></div><div id="secQr"></div>`:`<p class="due">The phone app is not set up yet.</p>`}
@@ -8524,6 +8528,10 @@ function wireSec(){
   $("#secOn")?.addEventListener("change",e=>put({on:e.target.checked}));
   $("#secPhone")?.addEventListener("change",e=>put({phone:e.target.checked}));
   $("#secMeet")?.addEventListener("change",e=>put({meetings:e.target.checked}));
+  $("#secMorn")?.addEventListener("change",e=>put({morning:e.target.checked}));
+  $("#secMornAll")?.addEventListener("change",e=>put({morningAll:e.target.checked}));
+  $("#secMornAt")?.addEventListener("change",e=>put({morningAt:e.target.value}));
+  $("#secMornTry")?.addEventListener("click",async()=>{try{const {call}=await rflApi("POST","/api/secretary/test",{kind:"morning"});secOpen(call.id)}catch(e){alert(e.message)}});
   document.querySelectorAll("[data-seccopy]").forEach(b=>b.addEventListener("click",()=>{const c=(SEC.d?.calls||[]).find(x=>x.id===b.dataset.seccopy);if(c)secCopy(c.minutes,b)}));
   $("#secPer")?.addEventListener("change",e=>put({perDay:+e.target.value}));
   $("#secGap")?.addEventListener("change",e=>put({gapMin:+e.target.value}));

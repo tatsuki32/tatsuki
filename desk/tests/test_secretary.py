@@ -199,6 +199,45 @@ class Phone(Base):
         self.assertIn("ev9", secretary.state()["meetRung"])
 
 
+class Morning(Base):
+    def test_rings_once_on_a_work_day_at_the_set_time(self):
+        rang = []
+        ring = lambda r, now, free=False: rang.append((r, free)) or {"id": "x"}
+        fri = at(2026, 12, 25, 4, 44)
+        self.assertIsNone(secretary.morning_tick(fri, ring))          # a minute early
+        secretary.morning_tick(at(2026, 12, 25, 4, 45), ring)
+        secretary.morning_tick(at(2026, 12, 25, 4, 50), ring)         # once
+        self.assertEqual(len(rang), 1)
+        self.assertEqual(rang[0][0]["kind"], "morning")
+        self.assertTrue(rang[0][1])                                    # not one of the day's 3
+        self.assertIn("Today's calendar", rang[0][0]["plan"])
+
+    def test_rest_days_and_late_wakeups_stay_quiet(self):
+        self.assertFalse(secretary.morning_due(at(2026, 12, 23, 4, 50)))   # Wednesday
+        self.assertFalse(secretary.morning_due(at(2026, 12, 25, 5, 20)))   # 35 minutes late
+        secretary.put_settings({"morningAll": True})
+        self.assertTrue(secretary.morning_due(at(2026, 12, 23, 4, 50)))
+
+    def test_time_must_be_morning(self):
+        self.assertEqual(secretary.put_settings({"morningAt": "02:00"})[0], 400)
+        self.assertEqual(secretary.put_settings({"morningAt": "06:15"})[0], 200)
+        self.assertEqual(secretary.next_morning(at(2026, 12, 25, 7)), at(2026, 12, 28, 6, 15))  # Fri after -> Mon
+
+    def test_plan_lists_overdue_then_today(self):
+        n = at(2026, 12, 25, 4, 45) * 1000
+        write_tasks([{"id": "a", "title": "Old thing", "status": "notyet", "due": n - 3 * 86400000, "createdAt": n, "updatedAt": n},
+                     {"id": "b", "title": "Due now", "status": "notyet", "due": n + 3600000, "createdAt": n, "updatedAt": n},
+                     {"id": "c", "title": "Someday", "status": "notyet", "createdAt": n, "updatedAt": n}])
+        p = secretary.morning_plan(n / 1000)
+        self.assertLess(p.index("Old thing"), p.index("Due now"))
+        self.assertNotIn("Someday", p)
+
+    def test_snapshot_carries_the_next_morning(self):
+        m = secretary.snapshot(at(2026, 12, 24, 12))["morning"]
+        self.assertEqual(m["at"], at(2026, 12, 25, 4, 45) * 1000)
+        self.assertIn("morning call", m["ctx"])
+
+
 class Meetings(Base):
     def write_cal(self, start, **kw):
         os.makedirs(os.path.join(TMP, "docs", "calendar"), exist_ok=True)
