@@ -28,7 +28,7 @@
 import Cocoa
 import QuartzCore
 
-let VERSION = 9
+let VERSION = 10
 var dataDir = ""
 var args = CommandLine.arguments.dropFirst().makeIterator()
 var offOnly = false
@@ -67,6 +67,7 @@ struct Rules {
     var steps = [5, 10, 15]              // minutes of Not work before level 1, 2, 3
     var graySecs = 15                    // seconds before the gray (level 1); steps[0] is the old way, kept as a cap
     var critters = true                  // a pegasus or a dragon flies across while it is gray
+    var escalate = true                  // false: gray only, never the frame, bar or dim (2026-12-25, his choice)
     var critterSecs = 10
     var flockMax = 150                   // each wave is 1…flockMax creatures (3× the first 50, his choice)
     var meow = true                      // cats say nyaa
@@ -104,6 +105,7 @@ func loadRules() {
     if let s = j["steps"] as? [Int], s.count == 3 { r.steps = s }
     r.graySecs = j["graySecs"] as? Int ?? r.graySecs
     r.critters = j["critters"] as? Bool ?? r.critters
+    r.escalate = j["escalate"] as? Bool ?? r.escalate
     r.critterSecs = max(5, j["critterSecs"] as? Int ?? r.critterSecs)
     r.flockMax = max(1, min(150, j["flockMax"] as? Int ?? r.flockMax))
     r.meow = j["meow"] as? Bool ?? r.meow
@@ -744,7 +746,8 @@ func tick() {
     }
     let m = state.notSecs / 60
     let grayAt = min(Double(rules.graySecs), Double(rules.steps[0]) * 60)
-    let level = m >= Double(rules.steps[2]) ? 3 : m >= Double(rules.steps[1]) ? 2 : state.notSecs >= grayAt ? 1 : 0
+    var level = m >= Double(rules.steps[2]) ? 3 : m >= Double(rules.steps[1]) ? 2 : state.notSecs > 0 && state.notSecs >= grayAt ? 1 : 0
+    if !rules.escalate { level = min(level, 1) }
     state.peak = max(state.peak, level)
     // the colour comes back two seconds after leaving; the run itself is kept for resetSecs
     let show = isNot || state.awaySecs < 2 ? level : 0
