@@ -36,6 +36,7 @@ import tabs  # the open tabs of Desk's tab bar (desk/tabs.py)
 import study_time  # study minutes from screen time (desk/study_time.py)
 import home_summary  # the numbers for Home's summary tiles (desk/home_summary.py)
 import netspeed
+import perf  # Settings -> Performance: the last measured run of desk/perf.py (desk-lighten)
 import rakuten_room  # ROOM posts' likes and followers, read once a day (desk/rakuten_room.py)
 import rakuten_aff  # Rakuten Affiliate (ROOM too) on the Money screen, read weekly by desk-rakuten-weekly (desk/rakuten_aff.py)
 import poststats  # Post Stats: the numbers and new comments of the person's own posts, once a night (desk/poststats.py)
@@ -1372,6 +1373,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, music.view())
         if path == "/api/nature":
             return self.send(200, nature.view())
+        if path == "/api/perf":
+            return self.send(200, perf.public())
         if path == "/api/netspeed":
             return self.send(200, netspeed.view())
         if path == "/api/secretary" or path.startswith("/api/secretary/"):  # AI Secretary: state, one call, the iPhone link
