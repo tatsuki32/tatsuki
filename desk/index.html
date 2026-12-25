@@ -197,6 +197,37 @@ select{background:var(--surface);color:var(--ink);border:1px solid var(--line-2)
 /* ---------- home ---------- */
 /* the focal point: today's three. The first one is the biggest thing on the page. */
 .t3{border-color:rgba(226,184,102,.32)}
+/* Today recap (2026-12-25) */
+.rc{padding:var(--s3) var(--s4) var(--s4)}
+.rctop{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s3)}
+.rctop h2{margin:0;font-size:var(--t4)}
+.rcgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:var(--s5);margin-top:var(--s3)}
+.rcdone{display:flex;flex-direction:column;min-width:0}
+.rcbig{font-size:var(--t5);line-height:1.1;margin-bottom:var(--s2)}
+.rcstat{display:flex;justify-content:space-between;gap:var(--s2);padding:var(--s1) 0;border-top:1px solid var(--line)}
+.rcstat.rctime{border-top:0;margin-top:var(--s2)}
+.rccheer{margin:var(--s3) 0 0;padding-left:var(--s3);border-left:2px solid var(--accent);color:var(--ink)}
+.rcleft{min-width:0;border-left:1px solid var(--line);padding-left:var(--s4)}
+.rclh{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s1)}
+.rclh h3,.rclh h2{margin:0}.rclh h3{font-size:var(--t3)}
+.rcn{font-size:var(--t5);margin-right:var(--s1)}
+.rcrow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:var(--s2);align-items:center;min-height:44px;border-top:1px solid var(--line);padding:var(--s1) 0}
+.rcrow:first-of-type{border-top:0}
+.rcrow .tt{display:block;text-align:left;min-width:0;overflow-wrap:anywhere;color:var(--ink);background:none;border:0;padding:0;font:inherit;cursor:pointer}
+.rcrow .sub{display:block}
+.rcrow.on{outline:1px solid var(--accent);outline-offset:2px;border-radius:8px;background:var(--accent-soft)}
+.rcchip{font-size:var(--t1);color:var(--muted);border:1px solid var(--line-2);border-radius:999px;padding:2px var(--s2);white-space:nowrap}
+.rcchip.rcdoing,.rcchip.rcdue{color:var(--ink)}
+.rcfoot{display:flex;justify-content:space-between;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s2)}
+.rcweek{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--s3);flex-wrap:wrap;margin-bottom:var(--s3)}
+.rcdays{display:flex;gap:var(--s1);flex-wrap:wrap}
+.rcday{display:flex;flex-direction:column;align-items:center;min-width:64px;padding:var(--s1) var(--s2);border:1px dashed var(--line-2);border-radius:999px;background:none;color:var(--muted);font:inherit;cursor:pointer}
+.rcday b{color:var(--ink);font-weight:400}.rcday.on{background:var(--ink);color:var(--bg);border-style:solid}.rcday.on b{color:var(--bg);font-weight:700}
+.rcday:disabled{cursor:default;opacity:.6}
+.rcwt{display:flex;flex-direction:column;align-items:flex-end}.rcwt b{font-size:var(--t5)}
+.rcgrid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s3)}
+.rcnote{margin:var(--s3) 0 0;padding-top:var(--s2);border-top:1px solid var(--line)}
+@media (max-width:700px){.rcgrid,.rcgrid2{grid-template-columns:minmax(0,1fr)}.rcleft{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:var(--s3)}.rcday{min-width:0;flex:1 1 40px}}
 /* Today: the first block on Home (2026-11-20). One card, sections by heading; done rows sink and fade */
 .td{border-color:rgba(226,184,102,.32);padding:var(--s3) var(--s4) var(--s4)}
 .tdtop{display:flex;align-items:baseline;gap:var(--s3);flex-wrap:wrap}
@@ -3104,6 +3135,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="presents")+1,0,{id:"site",e
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="site")+1,0,{id:"followers",e:"👥",label:"Followers",g:"in"},{id:"poststats",e:"📣",label:"Post Stats",g:"in"}); // Instagram followers, fans and one-ID lookup (desk/igfans.py, analysis in /igfans/core.js)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="ideas")+1,0,{id:"aidone",e:"🤝",label:"Done by Claude",g:"in"}); // work Claude does on its own (tasks with by:"claude", JOINS application drafts); never on your task list // once a week, from what was already written (desk/ideas.py)
 VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"notdoing",e:"🍃",label:"Not doing",g:"today"},{id:"genres",e:"🏷️",label:"Genres",g:"today"});
+VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"recap",e:"🌙",label:"Today recap",g:"today"});
 VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"timelog",e:"⏱️",label:"Time",g:"today"}); // 4th in Today (Home, Tasks, Replies, Time)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="timelog")+1,0,{id:"room",e:"🏠",label:"Room",g:"today"}); // 3D room of life: money, spending, sleep, tasks (desk/room/room.js)
 if(LOCALAPI) VIEWS.splice(4,0,{id:"focus",e:"🎯",label:"Focus",g:"today"}); // blocks apps on this Mac, so the Mac version only
@@ -4196,6 +4228,82 @@ function todayBlock(){
     tdSection("News",newsRows,[],news?.day?` <span class="sub">Sift Daily · ${esc(news.day.slice(5).replace("-","/"))}</span>`:"")].join("");
   return `<section class="card td" aria-label="Today"><div class="tdtop"><h2>Today</h2>${total?`<span class="sub tdcheer">${tdCheer(done)}</span>`:""}</div>
     ${body||`<div class="empty"><b>Nothing for today yet</b>Press T to add a task, or plan one for today on Tasks.</div>`}</section>`;
+}
+/* ---------- Today recap (2026-12-25, Idea Ears "daily-wrap-up"): what got done today and what is left, on one card ----------
+   Reads wins (winList), tasks and timelog only; makes no data. Replies and Claude's work are counts only. "Move to tomorrow"
+   sets planDate to tomorrow (the due date stays, so no reflection card is made). #recap is the full day, ‹ › to other days.
+   20:30 brings a silent notification (desk/day_recap.py). Nothing scolds: no streaks, no red, no score. */
+const rcAddDay=(d,n)=>new Date(Date.parse(d+"T12:00:00Z")+n*DAY).toISOString().slice(0,10);
+function rcDone(day){
+  const rows=[],c={tasks:0,events:0,self:0,claude:0,replies:0};
+  winList().filter(w=>w.date===day&&w.kind!=="dropped").forEach(w=>{
+    const t=(w.kind==="task"||w.kind==="mail")&&w.ref?findTask(w.ref):(w.kind==="task"?findTask(String(w.id).replace(/^task-/,"")):null);
+    if(w.kind==="claude"||t?.by==="claude"){c.claude++;return}
+    if(w.kind==="mail"||w.kind==="replies"||(t&&replyKind(t))){c.replies++;return}
+    if(w.kind==="event")c.events++;else if(w.kind==="self")c.self++;else c.tasks++;
+    rows.push({w,t});
+  });
+  rows.sort((a,b)=>(a.w.at||0)-(b.w.at||0));
+  return {rows,c,total:c.tasks+c.events+c.self+c.claude+c.replies};
+}
+function rcWorked(day){
+  const a=Date.parse(day+"T00:00:00+07:00"),b=a+DAY,now=Date.now();
+  const sp=tlRecs().map(r=>{const e=Math.max(r.start,r.start+tlMs(r,now));return [Math.max(r.start,a),Math.min(e,b)]}).filter(x=>x[1]>x[0]).sort((x,y)=>x[0]-y[0]);
+  let tot=0,cur=null;for(const x of sp){if(cur&&x[0]<=cur[1])cur[1]=Math.max(cur[1],x[1]);else{if(cur)tot+=cur[1]-cur[0];cur=[...x]}}
+  return tot+(cur?cur[1]-cur[0]:0);
+}
+function rcLeft(){
+  const today=hcmcDate(),{due,plan}=tdTasks(),seen=new Set();
+  return [...due.open,...plan.open].filter(t=>{if(seen.has(t.id)||(t.planDate&&t.planDate>today))return false;seen.add(t.id);return true});
+}
+const rcWhen=t=>{const today=hcmcDate();if(t.deadline!=null&&hcmcDay(t.deadline)<today)return ["Past due","rcpast"];if(t.deadline!=null&&hcmcDay(t.deadline)===today)return ["Due today","rcdue"];return t.status==="doing"?["In progress","rcdoing"]:["Planned",""]};
+const rcSub=t=>{const p=projById(t.projectId)?.name, today=hcmcDate(), bits=[p||""];
+  if(t.deadline!=null)bits.push(hcmcDay(t.deadline)<today?"was due "+new Date(t.deadline).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"due "+fmtTime(t.deadline));
+  else if(t.estMin)bits.push(t.estMin+" min");
+  return bits.filter(Boolean).join(" · ")};
+const rcHm=ms=>{const m=Math.round(ms/6e4);return m>=60?`${Math.floor(m/60)}h ${pad(m%60)}m`:m+" min"};
+const rcCheer=(n,ms)=>n===0?"A quiet day is fine. Pick one small step for tomorrow.":`${n} done today${ms>=6e4?`, and ${rcHm(ms)} of focused work`:""}. Small steps count. Pick one first step for tomorrow.`;
+const rcEvening=()=>new Date().getHours()*60+new Date().getMinutes()>=20*60+30;
+const rcSel=()=>S.rcSel||(S.rcSel=new Set());
+function rcLeftRow(t){
+  const [w,cls]=rcWhen(t),on=rcSel().has(t.id),sub=rcSub(t);
+  return `<div class="rcrow ${on?"on":""}"><button class="tdchk" data-rcpick="${esc(t.id)}" role="checkbox" aria-checked="${on}" aria-label="Select to move: ${esc(taskName(t))}">${on?"✓":""}</button><span style="min-width:0"><button class="tt" data-topen="${esc(t.id)}" data-noauto>${esc(taskName(t))}</button>${sub?`<span class="sub">${esc(sub)}</span>`:""}</span><span class="rcchip ${cls}">${w}</span></div>`;
+}
+const rcMoveBar=(n)=>{const k=rcSel().size,tom=new Date(Date.parse(rcAddDay(hcmcDate(),1)+"T12:00:00Z")).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});
+  return `<div class="rcfoot"><span class="sub">${n>0?`+ ${n} more · `:""}${k?`${k} selected → ${tom}`:"Tap a box to pick one for tomorrow"}</span><button class="btn ${k?"primary":""}" data-rcmove ${k?"":"disabled"}>Move to tomorrow</button></div>`};
+function recapCard(){
+  const day=hcmcDate(),d=rcDone(day),ms=rcWorked(day),left=rcLeft(),top=left.slice(0,5);
+  const line=(l,n)=>`<div class="rcstat"><span>${l}</span><b>${n}</b></div>`;
+  return `<section class="card rc" aria-label="Today recap"><div class="rctop"><div><h2>Today recap</h2><span class="sub">${esc(new Date().toLocaleDateString("en-US",{month:"short",day:"numeric"}))} · Ho Chi Minh day</span></div><a class="btn sm" href="#recap">See all</a></div>
+    <div class="rcgrid"><div class="rcdone"><span class="sub">Done today</span><b class="rcbig">${d.total}</b>
+      ${line("Tasks finished",d.c.tasks)}${line("Events checked off",d.c.events)}${line("Wins you wrote",d.c.self)}${line("Done by Claude",d.c.claude)}${d.c.replies?line("Replies sent",d.c.replies):""}
+      <div class="rcstat rctime"><span class="sub">Time worked</span><b>${ms>=6e4?rcHm(ms):"—"}</b></div>
+      <p class="rccheer">${esc(rcCheer(d.total,ms))}</p></div>
+    <div class="rcleft"><div class="rclh"><h3>Left for today</h3><span class="sub">${left.length>5?`${left.length} tasks · showing top 5`:left.length?`${left.length} task${left.length>1?"s":""}`:""}</span></div>
+      ${top.length?top.map(rcLeftRow).join("")+rcMoveBar(left.length-top.length):`<div class="empty"><b>Nothing left for today</b>Rest is part of the plan.</div>`}</div></div></section>`;
+}
+function recapView(){
+  const today=hcmcDate(),day=S.rcDay&&S.rcDay<=today?S.rcDay:today,isToday=day===today;
+  const d=rcDone(day),ms=rcWorked(day),left=isToday?rcLeft():[];
+  const dd=new Date(Date.parse(day+"T12:00:00Z")),dow=(dd.getUTCDay()+6)%7,mon=rcAddDay(day,-dow);
+  const fmt=(x,o)=>new Date(Date.parse(x+"T12:00:00Z")).toLocaleDateString("en-US",{...o,timeZone:"UTC"});
+  const chips=[0,1,2,3,4,5,6].map(i=>{const x=rcAddDay(mon,i),fut=x>today,n=fut?null:rcDone(x).total;
+    return `<button class="rcday ${x===day?"on":""}" data-rcday="${x}" ${fut?"disabled":""}><b>${fmt(x,{weekday:"short"})} ${Number(x.slice(8))}</b><span>${fut?"–":n+" done"}</span></button>`}).join("");
+  const KL={task:"Task",mail:"Email reply",event:"Event",self:"Win · written by you",replies:"Replies"};
+  const doneRow=({w,t})=>`<div class="rcrow done"><span class="tdchk" aria-hidden="true">✓</span><span style="min-width:0">${t?`<button class="tt" data-topen="${esc(t.id)}" data-noauto>${esc(taskName(t))}</button>`:`<span class="tt" data-noauto>${esc(w.title||"")}</span>`}<span class="sub">${esc([KL[w.kind]||WKIND[w.kind]?.[1]||"Win",t?projById(t.projectId)?.name:""].filter(Boolean).join(" · "))}</span></span><span class="sub">${w.at?esc(fmtTime(w.at)):""}</span></div>`;
+  const counts=[d.c.claude?`Claude did ${d.c.claude}`:"",d.c.replies?`${d.c.replies} repl${d.c.replies>1?"ies":"y"} sent`:""].filter(Boolean).join(" · ");
+  return `<header class="head"><div><p class="eyebrow">Today recap · all items</p><h1>${esc(fmt(day,{weekday:"long",month:"long",day:"numeric"}))}</h1></div>
+    <div class="row"><button class="btn" data-rcday="${rcAddDay(day,-1)}">‹ ${esc(fmt(rcAddDay(day,-1),{month:"short",day:"numeric"}))}</button>${isToday?"":`<button class="btn" data-rcday="${rcAddDay(day,1)}">${esc(fmt(rcAddDay(day,1),{month:"short",day:"numeric"}))} ›</button><button class="btn" data-rcday="${today}">Today</button>`}</div></header>
+    <div class="rcweek"><div class="rcdays">${chips}</div><div class="rcwt"><span class="sub">Work time</span><b>${ms>=6e4?rcHm(ms):"—"}</b></div></div>
+    <div class="rcgrid2"><section class="card"><div class="rclh"><h2><b class="rcn">${d.total}</b> Done</h2></div>${d.rows.length?d.rows.map(doneRow).join(""):`<div class="empty">Nothing marked done on this day.</div>`}${counts?`<p class="sub rcnote">${esc(counts)} (counts only)</p>`:""}</section>
+    <section class="card"><div class="rclh"><h2><b class="rcn">${isToday?left.length:"–"}</b> Remaining</h2>${isToday&&left.length?`<button class="btn ${rcSel().size?"primary":""}" data-rcmove ${rcSel().size?"":"disabled"}>Move to tomorrow${rcSel().size?` (${rcSel().size})`:""}</button>`:""}</div>
+      ${isToday?(left.length?left.map(rcLeftRow).join(""):`<div class="empty"><b>Nothing left for today</b>Rest is part of the plan.</div>`):`<div class="empty">What is left is shown for today only.</div>`}</section></div>
+    <p class="rccheer">${esc(rcCheer(d.total,ms))}</p>`;
+}
+async function rcMove(){
+  const ids=[...rcSel()],tom=rcAddDay(hcmcDate(),1);if(!ids.length)return;
+  try{for(const id of ids){const t=findTask(id);if(t)await store.putTask({...t,planDate:tom})}
+    S.rcSel=new Set();toast(`🗂️ Moved ${ids.length===1?"1 task":ids.length+" tasks"} to tomorrow`)}catch(e){toast("Saving stopped partway. Please try again")}
 }
 /* ---------- Claude's suggestions: the decision cards as one card on Home, one kind after another ---------- */
 const SUGG=[
@@ -6808,7 +6916,7 @@ function navCount(id){
    The rail holds about ten rows: the four daily screens, Pinned, Recent and Projects. Everything else (all 60-odd screens,
    Not tried yet, Rarely used, Hidden, Tools) is one press away in "All screens" (A key), grouped by what you do. */
 const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make & share"],["mac","Money & Mac"],["look","Look back"]];
-const VG_OF={secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
+const VG_OF={recap:"do",secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
   agents:"make",heard:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
@@ -7059,7 +7167,7 @@ function home(){
   ${rflHome()}
   ${pplHome()}
   ${summaryTiles()}
-  ${todayBlock()}
+  ${rcEvening()?recapCard()+todayBlock():todayBlock()+recapCard()}
   ${suggCard()}
   ${homeRows()}
   ${uTag(progressCard(),"wins")}
@@ -8226,7 +8334,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="claudeusage"){cuLoad();$("#view").innerHTML=searchResults()+cuView();wire();return}
   const v=viewId();
   if(v==="project")S.projectId=decodeURIComponent(location.hash.slice(9));
-  $("#view").innerHTML=searchResults()+(v==="focus"?focusView():v==="notes"?notesView():v==="watch"?watch():v==="heritage"?heritageView():v==="tasks"?tasks():v==="replies"?repliesView():v==="notdoing"?notDoingView():v==="genres"?genresView():v==="timelog"?timelogView():v==="calendar"?calendar():v==="news"?news():v==="wins"?winsView():v==="presents"?presentsView():v==="habits"?habitsView():v==="gear"?gearView():v==="project"?projectView():v==="log"?log():v==="tools"?toolsView():home());
+  $("#view").innerHTML=searchResults()+(v==="focus"?focusView():v==="notes"?notesView():v==="watch"?watch():v==="heritage"?heritageView():v==="tasks"?tasks():v==="replies"?repliesView():v==="notdoing"?notDoingView():v==="genres"?genresView():v==="timelog"?timelogView():v==="recap"?recapView():v==="calendar"?calendar():v==="news"?news():v==="wins"?winsView():v==="presents"?presentsView():v==="habits"?habitsView():v==="gear"?gearView():v==="project"?projectView():v==="log"?log():v==="tools"?toolsView():home());
   if(v==="news"||v==="watch") linkSources($("#view"));
   wire();
   {const m=/^#task\/(.+)$/.exec(location.hash||""), tk=m&&findTask(decodeURIComponent(m[1]));if(tk){history.replaceState(null,"","#tasks");openTask(tk.id)}} // the link at the end of a calendar event's description
@@ -13626,6 +13734,9 @@ function wire(){
   document.querySelectorAll("[data-stuck]").forEach(b=>b.onclick=()=>openStuck());
   document.querySelectorAll("[data-sugg]").forEach(b=>b.onclick=()=>suggRun(b.dataset.sugg==="all"?SUGG.map(k=>k.id):[b.dataset.sugg]));
   document.querySelectorAll("[data-tdtask]").forEach(b=>b.onclick=()=>{const t=findTask(b.dataset.tdtask);if(t)setTaskStatus(t.id,t.status==="done"?"notyet":"done")});
+  document.querySelectorAll("[data-rcpick]").forEach(b=>b.onclick=()=>{const id=b.dataset.rcpick,sel=rcSel();sel.has(id)?sel.delete(id):sel.add(id);render()});
+  document.querySelectorAll("[data-rcmove]").forEach(b=>b.onclick=()=>{b.disabled=true;rcMove()});
+  document.querySelectorAll("[data-rcday]").forEach(b=>b.onclick=()=>{S.rcDay=b.dataset.rcday;render()});
   document.querySelectorAll("[data-tdroutine]").forEach(b=>b.onclick=()=>rpOpen(b.dataset.tdroutine));
   document.querySelectorAll("[data-fromtoday]").forEach(a=>a.addEventListener("click",()=>{S.fromToday=true}));
   document.querySelectorAll(".td [data-topen]").forEach(b=>b.addEventListener("click",()=>{S.fromToday=true}));
@@ -13922,6 +14033,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   home:"overview of today: today's 3, progress, next event ホーム 今日",
   tasks:"all tasks by timing, add, sort, triage, filter by genre and type タスク やること",
   replies:"emails, WhatsApp and LINE that need an answer, reply drafts; opens at 5:00 and 16:00 返信 メール返信",
+  recap:"today recap: what got done today and what is left, move tasks to tomorrow 今日できたこと まとめ 振り返り",
   notdoing:"tasks you decided not to do, bring them back やらないリスト",
   genres:"task genres: rename, merge, undo merges ジャンル",
   calendar:"Google Calendar events and task due dates カレンダー 予定",

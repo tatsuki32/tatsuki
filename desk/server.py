@@ -58,6 +58,7 @@ import ainote
 import aitatsuki_daily
 import aitatsuki_talk
 import lifebots  # Morning Log Bots: the spreadsheet's sleep, steps and meals, every round in the morning (desk/lifebots.py)
+import day_recap  # Today recap: one silent notification at 20:30 with the day's done count and time worked
 import daily_mail  # yesterday's record (sleep, steps, meals, money, tasks, screen, focus) -> one Japanese mail in the own inbox each morning
 import music  # free songs for Study Focus: playlists and a song of the day (desk/music.py)
 import nature  # real nature videos for Study Focus, fetched only when asked (desk/nature.py)
@@ -1426,6 +1427,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(code, out, "audio/wav") if code == 200 else self.send(code, out)
         if path == "/api/lifebots":
             return self.send(200, {**lifebots.view(), "mail": daily_mail.status()})
+        if path == "/api/dayrecap":  # Today recap's evening notification: settings and what it would say (desk/day_recap.py)
+            return self.send(200, day_recap.view())
         if path == "/api/dailymail/preview":  # the mail as it would go now; nothing is sent
             return self.send(200, daily_mail.preview())
         if path == "/api/startclean":  # the apps closed at startup (desk/startup_clean.py); names only
@@ -1923,6 +1926,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*meetcheck.handle(urlsplit(self.path).path.split("/")[3], rec if isinstance(rec, dict) else {}))
         if urlsplit(self.path).path == "/api/minutes" or urlsplit(self.path).path.startswith("/api/minutes/"):
             return self.minutes_write(method, rec)
+        if urlsplit(self.path).path == "/api/dayrecap" and method == "PUT":  # Today recap: notification on/off and time
+            return self.send(200, day_recap.put_settings(rec if isinstance(rec, dict) else {}))
         if urlsplit(self.path).path in ("/api/dailymail", "/api/dailymail/send"):  # yesterday's record mail: on/off, or put it in the inbox now
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2607,6 +2612,7 @@ if __name__ == "__main__":
         except Exception as e:  # never stop the server for it
             print("once failed:", e, flush=True)
         threading.Thread(target=notify.watch, daemon=True).start()
+        threading.Thread(target=day_recap.watch, daemon=True).start()  # Today recap: 20:30, once a day, silent
         threading.Thread(target=campus.watch, daemon=True).start()  # Campus Letter: the welcome and day-2 letters on tany.im stay current
         threading.Thread(target=tz_follow.watch, daemon=True).start()
         threading.Thread(target=study_notify.watch, daemon=True).start()  # Study Focus: a notification at each break and focus
