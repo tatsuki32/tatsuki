@@ -290,24 +290,52 @@ function mkPeer(info){
   const P={id:info.id,name:info.name,owner:!!info.owner,media:info.media||{},streams:new Map(),polite:S.me.id>info.id,making:false,ignore:false,pc:null};
   S.peers.set(P.id,P);S.order.push(P.id);
   const pc=P.pc=new RTCPeerConnection({iceServers:S.ice});
-  pc.onnegotiationneeded=async()=>{try{P.making=true;await pc.setLocalDescription();send({t:"sig",to:P.id,data:{description:pc.localDescription}})}catch(e){}finally{P.making=false}};
+  pc.onnegotiationneeded=async()=>{try{P.making=true;await pc.setLocalDescription();send({t:"sig",to:P.id,data:{description:await full(pc)}})}catch(e){}finally{P.making=false}};
   pc.onicecandidate=e=>{if(e.candidate)send({t:"sig",to:P.id,data:{candidate:e.candidate}})};
   pc.ontrack=e=>{const st=e.streams[0];if(!st)return;P.fresh=true;P.streams.set(st.id,st);st.onremovetrack=()=>{if(!st.getTracks().length)P.streams.delete(st.id);draw()};draw()};
   pc.onconnectionstatechange=()=>{if(pc.connectionState==="failed"){try{pc.restartIce()}catch(e){}}if(pc.connectionState==="connected")tune();draw()};
   let any=false;
   for(const st of [S.local,S.screen])if(st)for(const tr of st.getTracks()){pc.addTrack(tr,st);any=true}
   if(!any){pc.addTransceiver("audio",{direction:"recvonly"});pc.addTransceiver("video",{direction:"recvonly"})}
+  watch(P,0);
   return P;
 }
-async function onSig(from,d){
-  const P=S.peers.get(from);if(!P||!P.pc||!d)return;const pc=P.pc;
+/* the offer and answer carry every route found in the first 2.5 s, so a lost candidate message can't leave the link at "new" */
+function full(pc){
+  return new Promise(res=>{
+    if(pc.iceGatheringState==="complete")return res(pc.localDescription);
+    const done=()=>{clearTimeout(t);pc.removeEventListener("icegatheringstatechange",on);res(pc.localDescription)};
+    const on=()=>{if(pc.iceGatheringState==="complete")done()};
+    const t=setTimeout(done,2500);pc.addEventListener("icegatheringstatechange",on);
+  });
+}
+/* still not linked after 10 s: one side starts the routes over (up to 3 times) */
+function watch(P,n){
+  setTimeout(()=>{
+    if(S.peers.get(P.id)!==P||!P.pc)return;
+    const st=P.pc.iceConnectionState;
+    if(st==="connected"||st==="completed")return;
+    if(!P.polite&&n<3){try{P.pc.restartIce()}catch(e){}}
+    watch(P,n+1);
+  },10000);
+}
+function onSig(from,d){  // one message at a time per person, so a route never arrives before its offer is in
+  const P=S.peers.get(from);if(!P||!P.pc||!d)return;
+  P.q=(P.q||Promise.resolve()).then(()=>sig1(P,d)).catch(()=>{});
+}
+async function sig1(P,d){
+  const pc=P.pc;if(S.peers.get(P.id)!==P)return;
   try{
     if(d.description){
       const clash=d.description.type==="offer"&&(P.making||pc.signalingState!=="stable");
       P.ignore=!P.polite&&clash;if(P.ignore)return;
       await pc.setRemoteDescription(d.description);
-      if(d.description.type==="offer"){await pc.setLocalDescription();send({t:"sig",to:from,data:{description:pc.localDescription}})}
-    }else if(d.candidate){try{await pc.addIceCandidate(d.candidate)}catch(e){if(!P.ignore)throw e}}
+      for(const c of (P.pend||[]).splice(0))try{await pc.addIceCandidate(c)}catch(e){}
+      if(d.description.type==="offer"){await pc.setLocalDescription();send({t:"sig",to:P.id,data:{description:await full(pc)}})}
+    }else if(d.candidate){
+      if(!pc.remoteDescription){(P.pend||(P.pend=[])).push(d.candidate);return}
+      try{await pc.addIceCandidate(d.candidate)}catch(e){if(!P.ignore)console.warn("route",e&&e.message)}
+    }
   }catch(e){console.warn("signal",e&&e.message)}
 }
 function dropPeer(id){const P=S.peers.get(id);if(!P)return;if(P.pc){P.pc.ontrack=P.pc.onconnectionstatechange=null;try{P.pc.close()}catch(e){}}S.peers.delete(id);S.order=S.order.filter(x=>x!==id)}
