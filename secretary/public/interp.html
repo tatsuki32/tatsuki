@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#101214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Secretary">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>Interpreter · Secretary</title>
+<style>
+:root{--bg:#101214;--ink:#f2f2f4;--muted:#a0a1aa;--gold:#e2b866;--green:#2f9e5b;--card:rgba(255,255,255,.08);--line:rgba(255,255,255,.25)}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:radial-gradient(circle at 50% 20%,#2c3a35,var(--bg) 70%);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:480px;height:100vh;height:100dvh;display:flex;flex-direction:column;gap:8px;
+  padding:max(8px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+h1{font-size:16px;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}h2{font-size:16px;margin:8px 0 0}
+.sub{font-size:14px;color:var(--muted);margin:0}p{margin:0}
+button,select,input{font:inherit;color:var(--ink)}button{cursor:pointer}
+.btn{border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 12px;text-decoration:none;color:var(--ink);white-space:nowrap}
+.btn[aria-pressed="true"]{background:var(--card)}
+.btn.primary{background:var(--gold);color:#1a1408;border-color:var(--gold);font-weight:700;padding:16px 24px;font-size:20px;border-radius:40px}
+.btn:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.top{display:flex;align-items:center;gap:8px}
+.pair{display:flex;gap:8px;align-items:center}.pair select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--line);background:#1b1e22}
+.pair select:disabled{opacity:.6}
+input[type=text]{width:100%;min-width:0;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.3)}
+.banner{display:flex;gap:8px;align-items:center;background:var(--card);border-radius:8px;padding:8px 12px}.banner p{flex:1}
+.chat{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:8px 0}
+.empty{margin:auto;text-align:center;color:var(--muted);max-width:280px}
+.ln{flex:none;max-width:88%;padding:8px 12px;border-radius:16px;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}
+.ln.her{background:var(--card);align-self:flex-start}.ln.me{background:#2f6e4b;align-self:flex-end}
+.ln button{all:unset;cursor:pointer;display:block;width:100%}.ln button:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:4px}
+.ln .src{font-size:14px;opacity:.85}.ln .heard{font-size:12px;opacity:.6}.ln .tr{font-size:20px;line-height:1.4;font-weight:700}
+.ln .wait{font-size:14px;opacity:.7}.ln .again{font-size:14px;text-decoration:underline}
+.ln form{display:flex;gap:4px}.ln form input{font-size:14px;padding:4px 8px}.ln form .btn{padding:4px 8px;font-size:14px;width:auto;border:1px solid var(--line);border-radius:8px}
+.live{font-size:16px;color:var(--muted);min-height:24px;text-align:center;overflow-wrap:anywhere}
+.type{display:flex;gap:8px}.type .btn{flex:none}
+.talk{display:flex;gap:8px}
+.say{flex:1;min-width:0;min-height:88px;border-radius:16px;border:1px solid var(--line);background:var(--card);font-size:20px;font-weight:700;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;overflow-wrap:anywhere;text-align:center}
+.say svg{width:24px;height:24px;flex:none}.say.on{background:var(--green);border-color:var(--green)}.say .k{display:none;font-size:12px;font-weight:400;color:var(--muted)}
+.words{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;overflow:auto;flex:1;min-height:0}
+.words label{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:8px;padding:8px 12px;cursor:pointer}
+.words input{width:20px;height:20px;margin-top:4px;flex:none;accent-color:var(--gold)}
+.words .term{font-weight:700}.words .rd,.words .ex{font-size:12px;color:var(--muted)}.words .ex{display:block}.words .mean{display:block;font-size:14px}
+.col{display:flex;flex-direction:column;gap:8px;align-items:stretch}.center{text-align:center}
+@media (prefers-reduced-motion:no-preference){.ln .wait{animation:w 1.2s ease-in-out infinite}@keyframes w{50%{opacity:.3}}}
+/* small keypad phones (about 240x320) */
+@media (max-width:300px){main{padding:4px 8px 8px;gap:4px}body{font-size:14px}h1{visibility:hidden}.btn{padding:4px 8px}.live{min-height:0}main.has .pair{display:none}.say{min-height:56px;font-size:16px;border-radius:8px}.say svg{display:none}
+  .say .k{display:block}.ln .tr{font-size:16px}#hint{display:none}.btn.primary{font-size:16px;padding:8px 16px}}
+</style>
+</head>
+<body>
+<main id="app"><p class="sub">Loading…</p></main>
+<script>
+"use strict";
+/* The interpreter in the Secretary app (iPhone and Android): two people, two languages, one phone.
+   Tap a language and talk. The phone hears (the browser's speech recognition, in the language of the button), the cloud puts
+   right what was heard and translates it in one go (POST /api/interp/turn, Claude Haiku), the phone shows both and reads the
+   translation out (speechSynthesis). Tap a translation to hear it again, tap the line above it to correct it.
+   Done: words to learn from the other language (POST /api/interp/words), then Save to Desk (POST /api/interp/save: the talk
+   and the ticked words go to the Mac through the outbox) or Discard (nothing is kept anywhere).
+   Until then the talk lives in this phone only (localStorage "interp-session"). It works at night: only calls are held back.
+   Keys for keypad phones: 1 = my language, 2 = the other one, OK / Enter = hear the last translation again, Back / Esc = Done.
+   ?demo=1: no key, made-up answers. */
+const $=s=>document.querySelector(s), app=$("#app");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DEMO=new URLSearchParams(location.search).has("demo"), KEY=localStorage.getItem("sec-key")||"";
+/* code, its own name, the locale for hearing and speaking: the same list as INTERP_LANGS in src/worker.js */
+const LANGS=[["ja","日本語","ja-JP"],["en","English","en-US"],["vi","Tiếng Việt","vi-VN"],["ru","Русский","ru-RU"],["zh","中文（普通话）","zh-CN"],["zh-TW","中文（台灣）","zh-TW"],
+  ["ko","한국어","ko-KR"],["fr","Français","fr-FR"],["de","Deutsch","de-DE"],["es","Español","es-ES"],["it","Italiano","it-IT"],["pt","Português","pt-BR"],["th","ไทย","th-TH"],
+  ["id","Bahasa Indonesia","id-ID"],["ar","العربية","ar-SA"],["hi","हिन्दी","hi-IN"],["tr","Türkçe","tr-TR"],["uk","Українська","uk-UA"],["pl","Polski","pl-PL"],
+  ["nl","Nederlands","nl-NL"],["sv","Svenska","sv-SE"],["sr","Српски","sr-RS"],["hr","Hrvatski","hr-HR"]];
+const NAME=Object.fromEntries(LANGS.map(l=>[l[0],l[1]])), LOC=Object.fromEntries(LANGS.map(l=>[l[0],l[2]]));
+const read=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
+const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){/* private mode: the talk still works, it just isn't kept */}};
+const rid=()=>"ip"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>(b%36).toString(36)).join("")+Date.now().toString(36).slice(-4);
+const MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const S={view:"talk",a:"ja",b:"vi",hint:"",id:"",startedAt:0,lines:[],rec:null,listening:"",interim:"",voice:read("interp-voice",true),typeSide:"a",edit:-1,
+  srOff:!SR,noSR:{},gesture:false,words:null,ring:null,ringSkip:"",keys:{}};
+
+/* ---------- the talk kept on this phone ---------- */
+function load(){
+  const p=read("interp-pair",{}),s=read("interp-session",null);
+  if(NAME[p.a]&&NAME[p.b]&&p.a!==p.b){S.a=p.a;S.b=p.b}
+  if(s&&Array.isArray(s.lines)&&s.lines.length&&NAME[s.a]&&NAME[s.b]){Object.assign(S,{a:s.a,b:s.b,hint:String(s.hint||""),id:s.id,startedAt:s.startedAt,lines:s.lines});
+    S.lines.forEach(l=>{if(l.state==="wait"){l.state="err";l.err="It stopped halfway."}})}
+  if(!S.id)fresh();
+}
+function fresh(){S.id=rid();S.startedAt=0;S.lines=[];S.words=null;S.edit=-1;localStorage.removeItem("interp-session")}
+function keep(){write("interp-pair",{a:S.a,b:S.b});if(S.lines.length)write("interp-session",{id:S.id,a:S.a,b:S.b,hint:S.hint,startedAt:S.startedAt,lines:S.lines})}
+const other=side=>side==="a"?"b":"a";
+const okLines=()=>S.lines.filter(l=>l.state==="ok");
+
+/* ---------- the cloud ---------- */
+async function api(method,path,body){
+  if(DEMO)return demo(path,body);
+  let r;try{r=await fetch(path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined})}
+  catch(e){throw new Error("No connection.")}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j}
+async function demo(path,b){  // made-up answers, to look at the screen without a key
+  await new Promise(r=>setTimeout(r,500));
+  if(path.endsWith("/turn")){const fixed=b.text.replace(/^(えーと|あのー?|um+)[、,\s]*/i,"");
+    const T={"フォーの歴史は何ですか":"Lịch sử của phở là gì?","Phở có từ đầu thế kỷ 20 ở miền Bắc":"フォーは20世紀の初めに北部で生まれました"};
+    return {fixed,tr:T[fixed]||`(${NAME[b.to]}) ${fixed}`}}
+  if(path.endsWith("/words"))return {words:[{term:"phở",lemma:"phở",reading:"fəː˧˩˧",ja:"フォー（米の麺）",en:"pho, rice noodle soup",example:"Lịch sử của phở là gì?"},
+    {term:"thế kỷ",lemma:"thế kỷ",reading:"tʰe˧˥ ki˧˩˧",ja:"世紀",en:"century",example:"Phở có từ đầu thế kỷ 20 ở miền Bắc"}]};
+  if(path.endsWith("/save"))return {ok:true,lines:b.lines.length,cards:b.words.filter(w=>w.pick).length};
+  return {ring:null}}
+
+/* ---------- hearing ---------- */
+function stopRec(drop){const r=S.rec;if(!r)return;if(drop){S.rec=null;S.listening="";S.interim="";try{r.abort()}catch(e){}}else{try{r.stop()}catch(e){}}}
+function typeIn(side,why){S.typeSide=side;drawType();status(why);if(S.gesture)$("#t")?.focus()}
+function listen(side){
+  if(S.view!=="talk")return;
+  if(S.rec){const same=S.listening===side;stopRec(!same);if(same)return}  // the same button again: stop, and take what was heard
+  const code=S[side];
+  if(S.srOff)return typeIn(side,`Type in ${NAME[code]} below. The keyboard's mic key works too.`);
+  if(S.noSR[code])return typeIn(side,`This phone can't listen in ${NAME[code]}. Type it below.`);
+  try{speechSynthesis.cancel()}catch(e){}
+  const r=new SR();r.lang=LOC[code];r.interimResults=true;r.continuous=false;r.maxAlternatives=3;
+  let text="",alts=[],err="";
+  r.onresult=e=>{const rs=[...e.results];text=rs.map(x=>x[0].transcript).join("").trim();
+    alts=rs.length===1?[...rs[0]].slice(1).map(x=>String(x.transcript||"").trim()).filter(Boolean):[];S.interim=text;drawLive()};
+  r.onerror=e=>{err=e.error||"error"};
+  r.onend=()=>{if(S.rec!==r)return;S.rec=null;S.listening="";S.interim="";drawTalk();drawLive();
+    if(text)return submit(side,text,alts,false);
+    if(err==="not-allowed"||err==="service-not-allowed"){if(!S.gesture)return status("Tap a language to talk.");S.srOff=true;return typeIn(side,"The mic can't be used here. Type below; the keyboard's mic key works too.")}
+    if(err==="language-not-supported"){S.noSR[code]=true;return typeIn(side,`This phone can't listen in ${NAME[code]}. Type it below.`)}
+    status(err==="network"?"No connection.":"Didn't catch that. Tap and say it again.")};
+  try{r.start();S.rec=r;S.listening=side;S.typeSide=side;drawTalk();drawType();status(`Listening in ${NAME[code]}… tap again when done.`)}
+  catch(e){S.rec=null;S.listening="";status("Tap a language to talk.")}
+}
+
+/* ---------- one line: put right, translated, read out ---------- */
+async function submit(side,text,alts,typed,i){
+  let ln=i>=0?S.lines[i]:null;
+  if(!ln){const from=S[side],to=S[other(side)];ln={from,to,heard:text,src:"",tr:"",typed:!!typed,at:Date.now()};S.lines.push(ln);if(!S.startedAt)S.startedAt=ln.at}
+  else if(typed)ln.src=text;  // a line he corrected: show his words while it is translated again
+  Object.assign(ln,{state:"wait",err:"",ask:{text,alts:alts||[],typed:!!typed}});S.edit=-1;keep();drawPair();drawChat();status("Translating…");
+  const t0=performance.now();
+  try{const r=await api("POST","/api/interp/turn",{text,alts:alts||[],typed:!!typed,from:ln.from,to:ln.to,hint:S.hint,
+      history:okLines().filter(l=>l!==ln).slice(-6).map(l=>({from:l.from,src:l.src,tr:l.tr}))});
+    Object.assign(ln,{src:r.fixed,tr:r.tr,state:"ok",ms:Math.round(performance.now()-t0)});delete ln.ask;keep();drawChat();
+    const note=S.voice?await say(ln):"";status(note||"Tap a language to talk.")}
+  catch(e){Object.assign(ln,{state:"err",err:e.message});keep();drawChat();status("")}
+}
+function voiceFor(code){const want=LOC[code].toLowerCase(),vs=speechSynthesis.getVoices();
+  return vs.find(v=>v.lang.replace("_","-").toLowerCase()===want)||vs.find(v=>v.lang.toLowerCase().startsWith(code.split("-")[0]))||null}
+function say(ln){
+  if(!("speechSynthesis" in window)||!ln.tr)return Promise.resolve("");
+  stopRec(true);drawTalk();
+  const v=voiceFor(ln.to);
+  if(!v&&speechSynthesis.getVoices().length)return Promise.resolve(`No ${NAME[ln.to]} voice on this phone. Show the screen instead.`);
+  return new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res("")}};
+    try{const u=new SpeechSynthesisUtterance(ln.tr);u.lang=LOC[ln.to];if(v)u.voice=v;u.onend=fin;u.onerror=fin;speechSynthesis.cancel();speechSynthesis.speak(u);
+      setTimeout(fin,4000+ln.tr.length*250)}catch(e){fin()}})  // some phones never say they finished
+}
+
+/* ---------- the talk screen ---------- */
+function talk(){
+  S.view="talk";
+  app.innerHTML=`<div class="top"><a class="btn" href="/" id="back">Back</a><h1>Interpreter</h1>
+      <button class="btn" id="voice" aria-pressed="${S.voice}">${S.voice?"Voice on":"Voice off"}</button><button class="btn" id="done">Done</button></div>
+    <div class="pair"><select id="la" aria-label="Your language"></select><button class="btn" id="swap" aria-label="Swap the two languages">⇄</button><select id="lb" aria-label="The other person's language"></select></div>
+    <input type="text" id="hint" maxlength="200" autocomplete="off" placeholder="Where are you? What about? (helps with names)" aria-label="Place or topic, to get names right" value="${esc(S.hint)}">
+    <div id="ring"></div>
+    <div class="chat" id="chat" aria-live="polite"></div>
+    <p class="live" id="live"></p><p class="sub center" id="st" role="status"></p>
+    <form class="type" id="f"><button type="button" class="btn" id="tside" aria-label="Which language you type in"></button>
+      <input type="text" id="t" autocomplete="off" placeholder="Or type here" aria-label="Type instead of talking"><button class="btn">Send</button></form>
+    <div class="talk"><button class="say" id="ba"></button><button class="say" id="bb"></button></div>`;
+  $("#voice").onclick=()=>{S.voice=!S.voice;write("interp-voice",S.voice);if(!S.voice)try{speechSynthesis.cancel()}catch(e){}
+    $("#voice").textContent=S.voice?"Voice on":"Voice off";$("#voice").setAttribute("aria-pressed",S.voice)};
+  $("#done").onclick=done;
+  $("#la").onchange=e=>pick("a",e.target.value);$("#lb").onchange=e=>pick("b",e.target.value);
+  $("#swap").onclick=()=>{stopRec(true);[S.a,S.b]=[S.b,S.a];keep();drawPair();drawTalk();drawType();drawChat()};
+  $("#hint").oninput=e=>{S.hint=e.target.value.trim();keep()};
+  $("#tside").onclick=()=>{S.typeSide=other(S.typeSide);drawType()};
+  $("#f").onsubmit=e=>{e.preventDefault();const v=$("#t").value.trim();if(!v)return;$("#t").value="";stopRec(true);submit(S.typeSide,v,[],true)};
+  $("#ba").onclick=()=>listen("a");$("#bb").onclick=()=>listen("b");
+  $("#chat").onclick=e=>{const b=e.target.closest("[data-act]");if(!b)return;const i=+b.closest("[data-i]").dataset.i,ln=S.lines[i];
+    if(b.dataset.act==="hear")say(ln);
+    else if(b.dataset.act==="edit"){stopRec(true);S.edit=i;drawChat();$("#chat form input")?.focus()}
+    else if(b.dataset.act==="again"&&ln.ask)submit("",ln.ask.text,ln.ask.alts,ln.ask.typed,i)};
+  $("#chat").onsubmit=e=>{e.preventDefault();const i=+e.target.closest("[data-i]").dataset.i,v=e.target.querySelector("input").value.trim();
+    if(!v||v===S.lines[i].src){S.edit=-1;return drawChat()}submit("",v,[],true,i)};
+  S.keys={1:()=>listen("a"),2:()=>listen("b"),ok:()=>{const l=okLines().at(-1);if(l)say(l)},back:done};
+  drawPair();drawTalk();drawType();drawChat();drawRing();
+  status(S.srOff?"Type below; the keyboard's mic key works too.":"Tap a language to talk.");
+}
+function pick(side,code){if(!NAME[code])return;if(code===S[other(side)])S[other(side)]=S[side];S[side]=code;keep();drawPair();drawTalk();drawType()}
+function drawPair(){const locked=S.lines.length>0,opts=c=>LANGS.map(l=>`<option value="${l[0]}"${l[0]===c?" selected":""}>${esc(l[1])}</option>`).join("");
+  const a=$("#la"),b=$("#lb");if(!a)return;a.innerHTML=opts(S.a);b.innerHTML=opts(S.b);
+  app.classList.toggle("has",locked);a.disabled=b.disabled=locked;a.title=b.title=locked?"Done first, then pick other languages":""}
+function drawTalk(){for(const side of ["a","b"]){const el=$("#b"+side);if(!el)continue;const on=S.listening===side;
+  el.className="say"+(on?" on":"");el.setAttribute("aria-pressed",on);el.setAttribute("lang",S[side]);
+  el.innerHTML=`${MIC}<span>${esc(NAME[S[side]])}</span><span class="k">${side==="a"?"1":"2"}</span>`}}
+function drawType(){const el=$("#tside");if(el){el.textContent=NAME[S[S.typeSide]];$("#t").setAttribute("lang",S[S.typeSide])}}
+function drawLive(){const el=$("#live");if(el)el.textContent=S.interim}
+function status(t){const el=$("#st");if(el)el.textContent=t||""}
+function drawChat(){
+  const el=$("#chat");if(!el)return;
+  if(!S.lines.length){el.innerHTML=`<p class="empty">Tap your language and talk. Then the other person taps theirs.</p>`;return}
+  el.innerHTML=S.lines.map((l,i)=>{const mine=l.from===S.a,heard=l.heard&&l.src&&l.heard.replace(/\s+/g,"")!==l.src.replace(/\s+/g,"");
+    const src=S.edit===i?`<form><input type="text" value="${esc(l.src||l.heard)}" lang="${l.from}" aria-label="Correct this line"><button class="btn">OK</button></form>`
+      :`<button class="src" data-act="edit" dir="auto" lang="${l.from}" aria-label="Correct: ${esc(l.src||l.heard)}">${esc(l.src||l.heard)}</button>`;
+    const tr=l.state==="ok"?`<button class="tr" data-act="hear" dir="auto" lang="${l.to}" aria-label="Hear again: ${esc(l.tr)}">${esc(l.tr)}</button>`
+      :l.state==="wait"?`<p class="wait">Translating…</p>`:`<p class="wait">${esc(l.err||"That didn't work.")}</p><button class="again" data-act="again">Try again</button>`;
+    return `<div class="ln ${mine?"me":"her"}" data-i="${i}">${src}${heard&&S.edit!==i?`<p class="heard" dir="auto">${l.typed?"typed":"heard"}: ${esc(l.heard)}</p>`:""}${tr}</div>`}).join("");
+  el.scrollTop=el.scrollHeight;
+}
+
+/* a call from the secretary comes first */
+function drawRing(){const el=$("#ring");if(!el)return;const r=S.ring;
+  el.innerHTML=r&&r.id!==S.ringSkip?`<div class="banner"><p>The secretary is calling.</p><a class="btn" href="/?act=answer">Answer</a><button class="btn" id="ringNo">Not now</button></div>`:"";
+  $("#ringNo")?.addEventListener("click",()=>{S.ringSkip=r.id;drawRing()})}
+async function ringTick(){if(DEMO||!KEY||document.hidden||S.view!=="talk")return;try{S.ring=(await api("GET","/api/ring")).ring;drawRing()}catch(e){}}
+
+/* ---------- Done: words, then Save to Desk or Discard ---------- */
+function median(a){const s=[...a].sort((x,y)=>x-y);return s.length?s[Math.floor(s.length/2)]:0}
+async function done(){
+  stopRec(true);try{speechSynthesis.cancel()}catch(e){}
+  const lines=okLines();
+  if(!lines.length){if(S.lines.length)fresh();location.href="/";return}
+  S.view="done";S.words=null;S.sure=false;drawDone("Picking words to learn…");
+  try{const r=await api("POST","/api/interp/words",{a:S.a,b:S.b,hint:S.hint,lines:lines.map(l=>({from:l.from,src:l.src,tr:l.tr}))});
+    S.words=(r.words||[]).map(w=>({...w,pick:true}));if(S.view==="done")drawDone("")}
+  catch(e){S.words=[];if(S.view==="done")drawDone(e.message+" You can still save the talk.")}
+}
+function drawDone(msg){
+  app.classList.remove("has");
+  const lines=okLines(),ms=median(lines.map(l=>l.ms).filter(Boolean)),w=S.words;
+  app.innerHTML=`<div class="top"><button class="btn" id="keepOn">Keep talking</button><h1>Done</h1></div>
+    <p class="sub">${lines.length} line${lines.length===1?"":"s"} · ${esc(NAME[S.a])} ↔ ${esc(NAME[S.b])}${ms?` · median wait ${(ms/1000).toFixed(1)} s`:""}</p>
+    <h2>Words to learn</h2>
+    ${w==null?`<p class="sub">Picking…</p><div class="words"></div>`:w.length?`<ul class="words">${w.map((x,i)=>`<li><label><input type="checkbox" data-w="${i}"${x.pick?" checked":""}>
+      <span><span class="term" lang="${S.b}" dir="auto">${esc(x.term)}</span>${x.reading?` <span class="rd">${esc(x.reading)}</span>`:""}
+      <span class="mean">${esc([x.ja,x.en].filter(Boolean).join(" · "))}</span><span class="ex" lang="${S.b}" dir="auto">${esc(x.example)}</span></span></label></li>`).join("")}</ul>`
+      :`<p class="sub">No words picked this time.</p><div class="words"></div>`}
+    <p class="sub center" id="st" role="status">${esc(msg||"")}</p>
+    <div class="col"><button class="btn primary" id="save"${w==null?" disabled":""}>Save to Desk</button><button class="btn" id="drop">Discard</button></div>`;
+  app.querySelectorAll("[data-w]").forEach(c=>c.onchange=()=>{S.words[+c.dataset.w].pick=c.checked});
+  $("#keepOn").onclick=talk;$("#save").onclick=save;
+  $("#drop").onclick=()=>{if(!S.sure){S.sure=true;$("#drop").textContent="Tap again to discard this talk";return}fresh();talk()};
+  S.keys={back:talk,ok:()=>{if(S.words)save()}};
+}
+async function save(){
+  const b=$("#save");if(b){b.disabled=true;b.textContent="Saving…"}
+  try{const r=await api("POST","/api/interp/save",{id:S.id,a:S.a,b:S.b,hint:S.hint,startedAt:S.startedAt,words:S.words||[],
+      lines:okLines().map(l=>({from:l.from,heard:l.heard,src:l.src,tr:l.tr,at:l.at}))});
+    fresh();S.view="saved";
+    app.innerHTML=`<div class="top"><h1>Saved to the Desk</h1></div>
+      <p>${r.lines} line${r.lines===1?"":"s"}${r.cards?` and ${r.cards} word${r.cards===1?"":"s"} for your cards`:""}.</p>
+      <p class="sub">They reach the Desk when your Mac is awake.</p>
+      <div class="col" style="margin-top:auto"><button class="btn primary" id="new">New talk</button><a class="btn center" href="/">Back to Secretary</a></div>`;
+    $("#new").onclick=talk;S.keys={ok:talk,back:()=>{location.href="/"}}}
+  catch(e){if(b){b.disabled=false;b.textContent="Save to Desk"}status(e.message+" The talk is still on this phone.")}
+}
+
+/* ---------- start ---------- */
+let lock=null;
+async function awake(){try{if(!document.hidden&&"wakeLock" in navigator)lock=await navigator.wakeLock.request("screen")}catch(e){}}
+addEventListener("pointerdown",()=>{if(S.gesture)return;S.gesture=true;try{speechSynthesis.speak(new SpeechSynthesisUtterance(""))}catch(e){}},true);  // lets the phone speak later without a tap
+document.addEventListener("keydown",e=>{S.gesture=true;if(/^(INPUT|SELECT)$/.test(e.target.tagName)&&e.key!=="Escape")return;const k=S.keys;
+  if((e.key==="1"||e.key==="2")&&k[e.key]){e.preventDefault();k[e.key]()}
+  else if((e.key==="Enter"||e.key==="Call"||e.key==="Accept")&&k.ok&&e.target.tagName!=="BUTTON"&&e.target.tagName!=="A"){e.preventDefault();k.ok()}
+  else if((e.key==="Escape"||e.key==="Backspace"||e.key==="GoBack")&&k.back){e.preventDefault();k.back()}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopRec(true);else{awake();ringTick()}});
+if("serviceWorker" in navigator&&!DEMO)navigator.serviceWorker.register("/sw.js");
+if(!KEY&&!DEMO)app.innerHTML=`<div class="top"><a class="btn" href="/">Back</a><h1>Interpreter</h1></div><p>Open the setup link from the Desk once (Secretary → Use on iPhone).</p>`;
+else{load();talk();awake();ringTick();setInterval(ringTick,6000);
+  if(!S.srOff)setTimeout(()=>{if(S.view==="talk"&&!S.rec&&!S.gesture)listen("a")},400)}  // it starts listening by itself where the phone lets it
+</script>
+</body>
+</html>

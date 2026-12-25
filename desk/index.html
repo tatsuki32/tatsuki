@@ -3069,6 +3069,7 @@ body.sffull{overflow:hidden}
 #callOv .calllv{width:160px;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}#callOv .calllv span{display:block;height:100%;width:0;background:#2f9e5b}
 #callOv .callform{width:100%}#callOv .callform .inp{width:100%;box-sizing:border-box}
 @media (max-width:420px){#callOv .callbtns,#callOv .calllbl{gap:48px}}
+.sectalk{display:flex;flex-direction:column;gap:8px;margin:8px 0;max-width:640px;max-height:60vh;overflow:auto}.sectalk p{margin:0;padding:8px 16px;border-radius:8px;background:var(--surface);max-width:560px;overflow-wrap:anywhere}.sectalk p.me{align-self:flex-end;background:var(--surface-2)}.sectalk .tr{display:block;font-weight:700}
 .secv section{margin:24px 0}.secv .secrow{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-bottom:1px solid var(--surface-2)}.secv .secrs{margin:8px 0 16px;padding-left:20px}.secv label.sub{display:block;margin:8px 0}
 </style>
 
@@ -8195,7 +8196,7 @@ function xlHistory(){
   const rows=Object.values(byKey);
   if(!rows.length)return `<div class="card empty"><b>Nothing looked up yet</b>Translate something above, or type &gt; and a word in the search box. Google Translate pages and 「〜とは」 searches from Chrome arrive here within an hour.</div>`;
   const days={};for(const r of rows){const d=new Date(r.at||0).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});(days[d]=days[d]||[]).push(r)}
-  const via={gtranslate:"via Google",search:"via Google search",reader:"Reader"};
+  const via={gtranslate:"via Google",search:"via Google search",reader:"Reader",interpreter:"Interpreter"};
   return Object.entries(days).map(([d,xs])=>`<section class="card xlday"><div class="section-title">${esc(d)}<span class="count">${xs.length}</span></div>${xs.map(r=>`<div class="xlrow" data-noauto><button class="xlhit" data-xlopen="${esc(r.id)}"><b lang="${esc(xlTag(r.from))}">${esc(r.text)}</b>${r.pending?`<span class="sub"> · not translated yet</span>`:`<span class="xlarrow">→</span><span lang="${esc(xlTag(r.to))}">${esc(r.result)}</span>`}</button><span class="sub xltags">${fmtTime(r.at||0)}${r.n>1?` · ×${r.n}`:""}${via[r.via]?` · ${via[r.via]}`:""}${r.ctx?.view&&r.ctx.view!=="translate"?` · from ${esc(r.ctx.title?"task “"+r.ctx.title.slice(0,40)+"”":r.ctx.view)}`:""}${r.conceptId?` · <a href="#concept/${esc(r.conceptId)}">concept</a>`:""}</span><button class="xlx" data-xldel="${esc(r.id)}" aria-label="Remove from history" title="Remove (it will not come back)">×</button></div>`).join("")}</section>`).join("");
 }
 function xlWords(){
@@ -8972,7 +8973,7 @@ async function agtLoad(force){
 }
 /* AI Secretary (desk/secretary.py): a fake incoming call when a task stopped moving; talk by voice, it adds tasks on request.
    The call screen is its own layer over the page (#callOv), so the Desk's background re-draws never touch it. */
-const SEC={d:null,busy:false,err:"",call:null,ov:null,hist:[],rec:null,recT:null,audio:null,ring:null,t0:0,tick:null,state:"",msg:"",ending:false,poll:null,prevHash:""};
+const SEC={d:null,talk:null,busy:false,err:"",call:null,ov:null,hist:[],rec:null,recT:null,audio:null,ring:null,t0:0,tick:null,state:"",msg:"",ending:false,poll:null,prevHash:""};
 async function secLoad(force){
   if(!LOCALAPI||SEC.busy||(!force&&SEC.d&&Date.now()-(SEC.at||0)<15000))return;
   SEC.busy=true;SEC.at=Date.now();
@@ -8998,6 +8999,12 @@ function secView(){
     <span>${esc(c.reason?.text||"")}${c.reason?.title&&c.reason?.kind!=="meeting"?` — ${esc(c.reason.title)}`:""}</span>${c.summary?`<span class="due">${esc(c.summary)}</span>`:""}
     ${(c.added||[]).map(a=>`<a class="chip" href="#task/${esc(a.id)}">+ ${esc(a.title)}</a>`).join("")}
     ${c.minutes?`<details><summary class="sub">Minutes</summary><pre class="secmin">${esc(c.minutes)}</pre><button class="btn sm" data-seccopy="${esc(c.id)}">Copy</button></details>`:""}</div>`).join("")||`<p class="due">No calls yet.</p>`;
+  const ln=c=>XL_NAMES[c]||XL_NAMES[String(c||"").split("-")[0]]||c||"", tk=SEC.talk;  // talks saved in the phone's Interpreter (two languages)
+  const talks=(d.talks||[]).map(t=>{const open=tk&&tk.id===t.id;
+    return `<div class="secrow"><span class="sub">${new Date(t.at).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})} · ${esc(ln(t.a))} ↔ ${esc(ln(t.b))} · ${t.lines} line${t.lines===1?"":"s"}${t.cards?` · ${t.cards} word${t.cards===1?"":"s"} to cards`:""}</span>
+    ${t.hint?`<span>${esc(t.hint)}</span>`:""}<div class="nsgo"><button class="btn sm" data-sectalk="${esc(t.id)}" aria-expanded="${!!open}">${open?"Close":"Open"}</button>${open?`<button class="btn sm" data-sectalkcopy>Copy text</button><button class="btn sm" data-sectalkdel="${esc(t.id)}">Delete</button>`:""}</div>
+    ${open?`<div class="sectalk" data-noauto>${tk.lines.map(l=>`<p class="${l.from===tk.a?"me":""}"><span class="due" lang="${esc(l.from)}" dir="auto">${esc(l.src)}</span><span class="tr" dir="auto">${esc(l.tr)}</span></p>`).join("")}</div>
+      ${(tk.words||[]).length?`<p class="due">Words: ${tk.words.map(w=>`${w.cardId?`<a href="#cards">${esc(w.term)}</a>`:esc(w.term)} (${esc(w.ja||w.en)})`).join(" · ")}</p>`:""}`:""}</div>`}).join("");
   const cst={waiting:"Waiting for the Mac to be online",started:"Started in Terminal",failed:"Couldn't start"};
   const cq=(d.claude||[]).map(x=>`<div class="secrow"><span class="sub">${new Date(x.at*1000).toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit"})} · ${esc(cst[x.state]||x.state)}</span><span>${esc(x.text)}</span></div>`).join("");
   const mt=(d.meetings||[]).map(m=>`${esc(m.title)} at ${new Date(m.start*1000).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}`).join(" · ");
@@ -9005,6 +9012,7 @@ function secView(){
     <section><h2>Now</h2><p>${now} Calls today: ${d.today} of ${s.perDay}.</p><ul class="secrs">${rs}</ul>
       <div class="nsgo"><button class="btn primary" id="secTest">Test call</button></div></section>
     <section><h2>Recent calls</h2>${rows}</section>
+    <section><h2>Conversations</h2><p class="due">Talks you saved in the phone's Interpreter (two languages). The words you ticked became cards.</p>${talks||`<p class="due">None yet. On the phone: Secretary → Interpreter, then Done → Save to Desk.</p>`}</section>
     ${cq?`<section><h2>Asked of Claude on calls</h2>${cq}</section>`:""}
     <section><h2>Settings</h2>
       <label class="sub"><input type="checkbox" id="secOn"${s.on?" checked":""}> Let the secretary call me</label>
@@ -9032,6 +9040,11 @@ function wireSec(){
   $("#secMornAt")?.addEventListener("change",e=>put({morningAt:e.target.value}));
   $("#secMornTry")?.addEventListener("click",async()=>{try{const {call}=await rflApi("POST","/api/secretary/test",{kind:"morning"});secOpen(call.id)}catch(e){alert(e.message)}});
   document.querySelectorAll("[data-seccopy]").forEach(b=>b.addEventListener("click",()=>{const c=(SEC.d?.calls||[]).find(x=>x.id===b.dataset.seccopy);if(c)secCopy(c.minutes,b)}));
+  document.querySelectorAll("[data-sectalk]").forEach(b=>b.addEventListener("click",async()=>{const id=b.dataset.sectalk;if(SEC.talk&&SEC.talk.id===id){SEC.talk=null;return render()}
+    try{SEC.talk=(await rflApi("GET","/api/secretary/interp/"+id)).talk;render()}catch(e){alert(e.message)}}));
+  $("[data-sectalkcopy]")?.addEventListener("click",e=>{const t=SEC.talk;if(t)secCopy(t.lines.map(l=>l.src+"\n"+l.tr).join("\n\n"),e.target)});
+  $("[data-sectalkdel]")?.addEventListener("click",async e=>{if(!confirm("Delete this conversation from the Desk? The cards made from it stay."))return;
+    try{const r=await rflApi("POST","/api/secretary/interp/"+e.target.dataset.sectalkdel+"/remove",{});SEC.talk=null;if(SEC.d)SEC.d.talks=r.talks;render()}catch(x){alert(x.message)}});
   $("#secPer")?.addEventListener("change",e=>put({perDay:+e.target.value}));
   $("#secGap")?.addEventListener("change",e=>put({gapMin:+e.target.value}));
   document.querySelectorAll("[data-sectrig]").forEach(el=>el.addEventListener("change",()=>put({triggers:{[el.dataset.sectrig]:el.checked}})));
@@ -14388,7 +14401,7 @@ function openAsk(){ // 🤖 button / C key: the same list as the Home card
 const isAsk=q=>/^[?？]/.test(q.trim());
 const askQ=q=>q.trim().replace(/^[?？]+/,"").trim();
 const FDESC={ // what each screen is for, in plain words (English and Japanese keywords help the word matches too)
-  secretary:"AI Secretary: calls you like a phone when a task is stuck, talk by voice, it adds tasks when you ask 秘書 電話 着信 相談 止まったタスク 鬼から電話",
+  secretary:"AI Secretary: calls you like a phone when a task is stuck, talk by voice, it adds tasks when you ask; conversations saved from the phone's Interpreter (two languages) 秘書 電話 着信 相談 止まったタスク 鬼から電話 通訳 会話 翻訳",
   queue:"tafer (Post Queue): scheduled posts for every account in one list and a week calendar, empty routine times to fill, drag to move, try again 予約投稿 キュー カレンダー Buffer",
   settings:"look (Paper, Warm, Night), menu pins, Home rows, sound, keys せってい 設定 テーマ 白 黒",
   home:"overview of today: today's 3, progress, next event ホーム 今日",

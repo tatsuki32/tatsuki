@@ -34,6 +34,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         shutil.rmtree(os.environ["SECRETARY_DIR"], ignore_errors=True)
         write_tasks([])
+        secretary._last_snap[0] = 0  # each test starts as a Mac that has not sent its snapshot yet
 
 
 class WhyNot(Base):
@@ -309,6 +310,90 @@ class ClaudeRequests(Base):
         self.assertTrue(secretary.claude_tick(at(2026, 12, 24, 10), lambda t: started.append(t) or True, lambda: True))
         self.assertEqual(started, ["Summarize this week's invoices"])
         self.assertEqual(secretary.claude_queue()[0]["state"], "started")
+
+
+def read_col(name):
+    try:
+        with open(os.path.join(TMP, name + ".json"), encoding="utf-8") as f:
+            return json.load(f)
+    except OSError:
+        return []
+
+
+class Interpreter(Base):
+    """A talk saved in the phone's Interpreter (two languages): kept once, ticked words become cards, the rest lookups."""
+    def setUp(self):
+        super().setUp()
+        for col in ("cards", "lookups"):
+            try:
+                os.remove(os.path.join(TMP, col + ".json"))
+            except OSError:
+                pass
+        t = int(at(2026, 12, 28, 12, 30) * 1000)
+        self.item = {"oid": 3, "kind": "interp", "id": "ip12345678", "a": "ja", "b": "vi", "hint": "Lunch", "startedAt": t, "endedAt": t + 60000,
+                     "lines": [{"from": "ja", "heard": "えーとフォーは好きですか", "src": "フォーは好きですか", "tr": "Bạn có thích phở không?", "at": t},
+                               {"from": "vi", "heard": "Tôi thích phở bò", "src": "Tôi thích phở bò", "tr": "牛肉のフォーが好きです", "at": t + 5000},
+                               {"from": "xx", "src": "dropped", "tr": "x"}],
+                     "words": [{"term": "phở bò", "lemma": "phở bò", "reading": "fəː ɓɔ", "ja": "牛肉のフォー", "en": "beef pho", "example": "Tôi thích phở bò", "pick": True},
+                               {"term": "thích", "lemma": "thích", "reading": "", "ja": "好き", "en": "to like", "example": "Bạn có thích phở không?", "pick": False},
+                               {"term": "Phở Bò", "ja": "twice", "pick": True}]}
+
+    def test_the_talk_is_kept_and_its_words_go_where_he_said(self):
+        self.assertTrue(secretary.apply_interp(self.item))
+        t = secretary.interp_talk("ip12345678")
+        self.assertEqual((t["a"], t["b"], t["hint"], len(t["lines"]), len(t["words"])), ("ja", "vi", "Lunch", 2, 2))
+        self.assertEqual(t["lines"][0]["heard"], "えーとフォーは好きですか")
+        cards = read_col("cards")
+        self.assertEqual(len(cards), 1)
+        c = cards[0]
+        self.assertEqual((c["term"], c["lang"], c["meaning"], c["source"], c["status"]),
+                         ("phở bò", "vi", {"ja": "牛肉のフォー", "en": "beef pho"}, {"kind": "interpreter", "ref": "ip12345678"}, "active"))
+        self.assertEqual((c["context"], c["example"]), ("Tôi thích phở bò", ""))  # a line of the talk is never an example (those can go public)
+        self.assertEqual(c["book"], {"id": "", "title": "Interpreter", "chapter": "2026-12-28"})
+        self.assertEqual(c["enrich"]["state"], "ok")
+        self.assertEqual(t["words"][0]["cardId"], c["id"])
+        lk = read_col("lookups")
+        self.assertEqual([(x["text"], x["from"], x["to"], x["result"], x["via"], x["key"]) for x in lk], [("thích", "vi", "ja", "好き", "interpreter", "vi:thích")])
+        self.assertEqual(lk[0]["info"]["examples"], [])
+
+    def test_the_same_talk_is_taken_once_and_a_word_he_has_is_not_doubled(self):
+        self.assertTrue(secretary.apply_interp(self.item))
+        self.assertFalse(secretary.apply_interp(self.item))
+        again = {**self.item, "id": "ip99999999", "words": [dict(self.item["words"][0])]}
+        self.assertTrue(secretary.apply_interp(again))
+        cards = read_col("cards")
+        self.assertEqual((len(cards), cards[0]["lookups"]), (1, 2))
+        self.assertEqual(len(read_col("lookups")), 1)
+
+    def test_what_is_not_a_talk_is_left_out(self):
+        self.assertFalse(secretary.apply_interp({**self.item, "id": "../x"}))
+        self.assertFalse(secretary.apply_interp({**self.item, "b": "ja"}))
+        self.assertFalse(secretary.apply_interp({**self.item, "b": "klingon"}))
+        self.assertFalse(secretary.apply_interp({**self.item, "lines": []}))
+        self.assertEqual((read_col("cards"), secretary.interp_talks()), ([], []))
+
+    def test_it_comes_through_the_outbox_and_shows_on_the_page_until_he_removes_it(self):
+        replies = [{"ring": None, "outbox": [self.item], "meetRung": []}]
+        old = secretary.relay
+        secretary.relay = lambda method, path, body=None: replies.pop(0)
+        try:
+            secretary.relay_poll()
+        finally:
+            secretary.relay = old
+        self.assertEqual(secretary.state()["ack"], 3)
+        talks = secretary.view()["talks"]
+        self.assertEqual([(x["id"], x["a"], x["b"], x["lines"], x["cards"]) for x in talks], [("ip12345678", "ja", "vi", 2, 1)])
+        self.assertNotIn("Tôi", json.dumps(talks, ensure_ascii=False))  # the list holds no words of the talk
+        code, got = secretary.handle("GET", ["interp", "ip12345678"], {})
+        self.assertEqual((code, got["talk"]["lines"][1]["src"]), (200, "Tôi thích phở bò"))
+        self.assertEqual(secretary.handle("GET", ["interp", "nope"], {})[0], 404)
+        code, got = secretary.handle("POST", ["interp", "ip12345678", "remove"], {})
+        self.assertEqual((code, got["talks"]), (200, []))
+        self.assertEqual(secretary.handle("GET", ["interp", "ip12345678"], {})[0], 404)
+        with open(secretary._interp_path("ip12345678"), encoding="utf-8") as f:
+            self.assertNotIn("phở", f.read())
+        self.assertFalse(secretary.apply_interp(self.item))  # removed stays removed
+        self.assertEqual(len(read_col("cards")), 1)  # his cards stay
 
 
 class FocusSession(unittest.TestCase):

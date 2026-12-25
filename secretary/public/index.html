@@ -53,7 +53,7 @@ input{font:inherit;width:100%;padding:8px 12px;border-radius:8px;border:1px soli
 /* AI Secretary on the phone (iPhone and Android). The cloud thinks (secretary/src/worker.js), so it works while the Mac
    sleeps; this page listens (the browser's speech recognition), speaks (speechSynthesis) and shows the minutes.
    Keys for keypad phones: OK / Enter = answer, or talk; Back / Esc = decline, or hang up. The passphrase comes once in the
-   setup link's # part. */
+   setup link's # part. The Interpreter (two people, two languages) is its own page: interp.html. */
 const $=s=>document.querySelector(s), app=$("#app");
 const LIZ=(k="")=>'<svg class="liz '+k+'" viewBox="0 0 120 120" aria-hidden="true"><g class="lz-body"><g class="lz-crest" stroke="#1B1B18" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M42 34l6-13 6 11 6-14 6 14 6-11 6 13z" fill="#4E9F5D"/></g><path d="M60 104c-28 0-46-14-46-36 0-22 19-37 46-37s46 15 46 37c0 22-18 36-46 36z" fill="#7FC8B8" stroke="#1B1B18" stroke-width="3.6"/><g fill="#5BAE9D"><circle cx="60" cy="42" r="3.2"/><circle cx="51" cy="47" r="2"/><circle cx="69" cy="47" r="2"/><circle cx="96" cy="74" r="2.6"/><circle cx="24" cy="74" r="2.6"/></g><g class="lz-eyes"><g stroke="#1B1B18" stroke-width="3.4"><ellipse cx="38" cy="58" rx="12" ry="13" fill="#fff"/><ellipse cx="82" cy="58" rx="12" ry="13" fill="#fff"/></g><g class="lz-look"><ellipse cx="40" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><ellipse cx="84" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><circle cx="42.5" cy="55" r="2" fill="#fff"/><circle cx="86.5" cy="55" r="2" fill="#fff"/></g></g><ellipse cx="30" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><ellipse cx="90" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><path class="lz-smile" d="M44 84q16 13 32 0" stroke="#1B1B18" stroke-width="4" stroke-linecap="round" fill="none"/><path class="lz-open" d="M46 82q14 2 28 0q-2 14-14 14t-14-14z" fill="#E0483A" stroke="#1B1B18" stroke-width="3.6" stroke-linejoin="round"/><circle cx="54" cy="73" r="1.8" fill="#1B1B18"/><circle cx="66" cy="73" r="1.8" fill="#1B1B18"/><g stroke="#1B1B18" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 70q0 22 22 25" fill="none"/><rect x="7" y="60" width="11" height="15" rx="5" fill="#E0483A"/><circle cx="38" cy="95" r="4" fill="#F5D34A"/></g></g></svg>';
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -76,6 +76,7 @@ async function menu(){
     ${standalone()?`<button class="btn" id="mAlert">Call alerts: ${sub?"On — tap to turn off":"Off — tap to turn on"}</button>`:""}
     <button class="btn" id="mWords">Words to learn: ${window.Words&&Words.isOn()?"On — tap to turn off":"Off — tap to turn on"}</button>
     ${window.Words&&Words.isOn()?`<button class="btn" id="mWordsNow">Show words now</button>`:""}
+    <a class="btn" id="mInterp" href="/interp.html" style="text-decoration:none">Interpreter (two languages)</a>
     <button class="btn" id="mToday">Today</button><button class="btn" id="mLinks">My links (QR)</button>
     ${night()?"":`<button class="btn" id="mCall">Call the secretary</button>`}</div>${back()}<p class="sub">${esc(S.msg)}</p>`;
   $("#mAlert")?.addEventListener("click",async()=>{if(sub){try{await api("POST","/api/push/unsubscribe",{endpoint:sub.endpoint});await sub.unsubscribe();S.msg="Call alerts are off."}catch(e){S.msg=e.message}menu()}else turnOnPush()});
@@ -113,7 +114,7 @@ function home(){
     <button class="btn primary" id="callBtn"${night()?" disabled":""}>Call the secretary</button>
     ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}
     ${standalone()?(push?`<p class="sub">Call alerts are on.</p>`:`<button class="btn" id="pushBtn">Turn on call alerts</button>`):(/Android/i.test(navigator.userAgent)?`<p class="sub">To get calls: Chrome ⋮ (top right) → Add to Home screen or Install app, then open it from the Home screen.</p>`:`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`)}
-    <div class="quick"><a class="btn" id="calBtn" href="/cal.html" style="text-decoration:none">Calendar</a><button class="btn" id="todayBtn">Today</button><button class="btn" id="linksBtn">My links</button></div>
+    <div class="quick"><a class="btn" id="interpBtn" href="/interp.html" style="text-decoration:none">Interpreter</a><a class="btn" id="calBtn" href="/cal.html" style="text-decoration:none">Calendar</a><button class="btn" id="todayBtn">Today</button><button class="btn" id="linksBtn">My links</button></div>
     <p class="sub">${esc(S.msg)}</p>`;
   $("#callBtn").onclick=startCall;S.keys={ok:startCall};$("#pushBtn")?.addEventListener("click",turnOnPush);
   $("#menuBtn").onclick=menu;$("#todayBtn").onclick=today;$("#linksBtn").onclick=()=>links("work");
