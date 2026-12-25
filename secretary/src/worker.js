@@ -108,6 +108,19 @@ const CAL_REF = /^(event|task|break):[^\s]{1,200}$/;
 const icon = v => CAL_ICONS.includes(v) ? v : "check";
 
 /* the day the Mac sent, cut to what the page shows */
+/* Joseph may read today's plan only when the host turned "Today" on in the call: times and titles from the day the Mac sent */
+export async function todayForJoseph(env, t = now()) {
+  const day = ((await kvGet(env, "snapshot", {})) || {}).day;
+  if (!day || !Array.isArray(day.blocks)) return "";
+  const hm = ms => { const m = localMinutes(ms, day.tz); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+  const today = new Date(t + (day.tz || 0) * 60000).toISOString().slice(0, 10), same = ms => new Date(ms + (day.tz || 0) * 60000).toISOString().slice(0, 10) === today;
+  const lines = day.blocks.filter(b => same(b.s)).sort((a, b) => a.s - b.s)
+    .map(b => `${hm(b.s)}-${hm(b.e)} ${clip(b.t, 100)}${b.done ? " (done)" : b.e < t ? " (over)" : b.s <= t ? " (now)" : ""}`);
+  const all = (day.allDay || []).map(a => `all day: ${clip(a.t, 100)}`);
+  const tasks = (day.pool || []).slice(0, 6).map(p => `task: ${clip(p.t, 100)} (~${p.d} min)`);
+  return [`now ${hm(t)}`, ...all, ...lines, ...tasks].join("\n").slice(0, 2500);
+}
+
 export function cleanDay(d) {
   if (!d || typeof d !== "object") return null;
   const blocks = (Array.isArray(d.blocks) ? d.blocks : []).slice(0, 60).filter(b => b && CAL_REF.test(String(b.ref)) && +b.s > 0 && +b.e > +b.s)

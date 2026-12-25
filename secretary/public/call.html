@@ -113,9 +113,11 @@ body.sharing .tile .st{display:none}
 .jt.nod .head{animation:nod .7s ease-in-out}
 @keyframes jaw{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
 @keyframes nod{0%,100%{transform:none}30%{transform:translateY(5px) rotate(2deg)}60%{transform:translateY(-1px)}}
-.tile .ask{position:absolute;right:8px;top:8px;z-index:3;height:36px;padding:0 12px;border-radius:12px;border:0;background:var(--yel);color:var(--ink);font-size:13px;font-weight:900;box-shadow:0 3px 0 var(--yel-lip)}
-.tile .ask.on{background:#6FD9A8;box-shadow:0 3px 0 #3FA97A}
-body.sharing .tile .ask{display:none}
+.jbar{position:absolute;right:8px;top:8px;z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.jbar button{height:32px;padding:0 10px;border-radius:12px;border:0;background:#fff;color:var(--ink);font-size:13px;font-weight:900;box-shadow:0 3px 0 rgba(0,0,0,.2);white-space:nowrap}
+.jbar .ask{background:var(--yel);box-shadow:0 3px 0 var(--yel-lip)}
+.jbar button.on{background:#6FD9A8;box-shadow:0 3px 0 #3FA97A}
+body.sharing .jbar{display:none}
 .jt .st{top:auto;bottom:40px;color:#fff}
 .msg.jo{background:#E3F0F8}
 .msg.jo small{color:#2A4A63}
@@ -216,20 +218,26 @@ const JOFACE=`<svg class="jo" viewBox="0 0 120 120" aria-hidden="true"><circle c
 <path class="mf" d="M54 73h12" stroke="#7A2E2E" stroke-width="3.2" stroke-linecap="round"/></g></svg>`;
 const LANG=/^ja/i.test(navigator.language||"")?"ja":"en";
 const JOSAY={greet:{ja:"よろしくお願いします。ジョセフです。",en:"Hi everyone, I'm Joseph. Nice to meet you."},thanks:{ja:"ありがとうございました。",en:"Thank you, everyone."}};
-S.jo={look:"",until:0,note:"",talkAt:new Map(),nodAt:0,greeted:false};
+S.jo={look:"",until:0,note:"",talkAt:new Map(),nodAt:0,greeted:false,on:false,cal:(()=>{try{return localStorage.getItem("call-jo-cal")==="1"}catch(e){return false}})(),heard:[],wait:""};
 function joLook(look,ms){S.jo.look=look;S.jo.until=ms?Date.now()+ms:0;joDraw()}
 function joDraw(){
   const t=S.tiles.get("joseph");if(!t)return;
   for(const c of ["listen","think","talk","smile","nod"])t.classList.toggle(c,S.jo.look===c);
-  t.querySelector(".st").textContent=S.jo.note;
+  t.querySelector(".st").textContent=S.jo.note||(S.jo.on?"Listening to the host…":"");
+  const a=t.querySelector(".ask"),c=t.querySelector(".cal");
+  if(a){a.textContent=S.jo.on?"Joseph on · tap to stop":"Talk to Joseph";a.classList.toggle("on",!!S.jo.on);a.setAttribute("aria-pressed",!!S.jo.on)}
+  if(c){c.textContent=S.jo.cal?"Today: shared":"Today: private";c.classList.toggle("on",!!S.jo.cal);c.setAttribute("aria-pressed",!!S.jo.cal)}
 }
 /* Joseph speaks through each browser's own voice, in the answer's language */
 function joSpeak(text,lang){
   const sy=window.speechSynthesis;if(!sy||!text)return;
   try{
     const u=new SpeechSynthesisUtterance(text),l=(lang||LANG).toLowerCase(),vs=sy.getVoices().filter(v=>v.lang.toLowerCase().startsWith(l.slice(0,2)));
-    u.lang=vs[0]?vs[0].lang:l;if(vs.length)u.voice=vs.find(v=>/natural|premium|enhanced|google/i.test(v.name))||vs[0];u.rate=1.02;
-    u.onstart=()=>joLook("talk");u.onend=u.onerror=()=>{if(S.jo.look==="talk")joLook("",0)};sy.speak(u);
+    /* a low, calm man's voice: the deepest male voice the device has, pitched down a little */
+    const male=/\b(daniel|arthur|gordon|aaron|fred|ralph|alex|tom|reed|rocko|grandpa|eddy|otoya|hattori|ichiro|keita|male|guy)\b/i;
+    u.lang=vs[0]?vs[0].lang:l;if(vs.length)u.voice=vs.find(v=>male.test(v.name)&&/premium|enhanced|natural/i.test(v.name))||vs.find(v=>male.test(v.name))||vs.find(v=>/natural|premium|enhanced/i.test(v.name))||vs[0];
+    u.pitch=0.65;u.rate=0.94;
+    u.onstart=()=>{joLook("talk");joPause(true)};u.onend=u.onerror=()=>{if(S.jo.look==="talk")joLook("",0);joPause(false)};sy.speak(u);
   }catch(e){}
 }
 const hasA=()=>!!(S.local&&S.local.getAudioTracks().length);
@@ -410,7 +418,12 @@ function tileFor(id){
   if(id==="joseph"){
     t=document.createElement("div");t.className="tile novid jt";t.dataset.id=id;
     t.innerHTML=`<div class="face">${JOFACE}</div><div class="st"></div><div class="lab"><span class="nm">Joseph · AI</span></div>`;
-    if(S.me.owner){const b=document.createElement("button");b.className="ask";b.textContent="Ask Joseph";b.setAttribute("aria-label","Ask Joseph by voice");b.onclick=askVoice;t.appendChild(b)}
+    if(S.me.owner){
+      const bar=document.createElement("div");bar.className="jbar";
+      const a=document.createElement("button");a.className="ask";a.onclick=()=>joListen(!S.jo.on);
+      const c=document.createElement("button");c.className="cal";c.onclick=()=>{S.jo.cal=!S.jo.cal;try{localStorage.setItem("call-jo-cal",S.jo.cal?"1":"")}catch(e){}joDraw();line(S.jo.cal?"Joseph can read today's plan when you ask about it.":"Joseph can't see your plan now.")};
+      bar.append(a,c);t.appendChild(bar);
+    }
     S.tiles.set(id,t);return t;
   }
   t=document.createElement("div");t.className="tile novid";t.dataset.id=id;
@@ -498,29 +511,46 @@ function greet(){  // once the call has two people, Joseph says hello on every s
   joLook("smile",2500);setTimeout(()=>joSpeak(JOSAY.greet[LANG],LANG),600);
 }
 function onJoseph(m){
-  if(m.state==="thinking"){S.feed.push({jo:true,q:true,by:m.by,text:m.q});S.jo.note="Thinking…";joLook("think");}
-  else if(m.state==="say"){S.feed.push({jo:true,text:m.text,lang:m.lang});S.jo.note="";joLook("",0);joSpeak(m.text,m.lang);if(!S.panel)S.unread++;
+  if(m.state==="thinking"){S.feed.push({jo:true,q:true,by:m.by,text:m.q,at:Date.now()});S.jo.note="Thinking…";joLook("think");}
+  else if(m.state==="say"){S.feed.push({jo:true,text:m.text,lang:m.lang,at:Date.now()});S.jo.note="";joLook("",0);joSpeak(m.text,m.lang);S.jo.busy=false;if(!S.panel)S.unread++;
     const p=$("#pop");if(!document.body.classList.contains("sharing")&&!S.panel){p.textContent="";const c=document.createElement("div");c.className="cap";c.textContent="Joseph";const t=document.createElement("p");t.textContent=m.text;if(m.lang)t.lang=m.lang;p.append(c,t);p.hidden=false;clearTimeout(S.popT);S.popT=setTimeout(()=>{p.hidden=true},20000)}}
-  else if(m.state==="error"){S.jo.note="";joLook("",0);line(m.text||"Joseph can't answer right now.")}
+  else if(m.state==="error"){S.jo.note="";joLook("",0);S.jo.busy=false;line(m.text||"Joseph can't answer right now.")}
   drawFeed();draw();
 }
 function askJ(text){
   text=String(text||"").replace(/^@?joseph[\s,:、，。]*/i,"").trim();if(!text)return;
-  const chat=S.feed.filter(x=>x.text&&!x.note).slice(-20).map(x=>({n:x.jo?(x.q?(x.by||"Host")+" to Joseph":"Joseph"):x.mine?S.name:x.name,t:x.text}));
-  send({t:"ask",text,chat,lang:LANG});
+  const chat=[...S.feed.filter(x=>x.text&&!x.note).map(x=>({n:x.jo?(x.q?(x.by||"Host")+" to Joseph":"Joseph"):x.mine?S.name:x.name,t:x.text,at:x.at||0})),
+    ...S.jo.heard.map(h=>({n:S.name+" (spoken)",t:h.t,at:h.at}))].sort((a,b)=>a.at-b.at).slice(-20).map(({n,t})=>({n,t}));
+  send({t:"ask",text,chat,lang:LANG,cal:!!S.jo.cal,spoken:!!S.jo.on});
 }
-/* the host holds a short question by voice (the browser's own speech recognition); without it, the chat box opens */
-function askVoice(){
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition,b=S.tiles.get("joseph")&&S.tiles.get("joseph").querySelector(".ask");
-  if(S.heard2){try{S.heard2.stop()}catch(e){}return}
-  if(!R){panel(true);$("#msg").value="@Joseph ";$("#msg").focus();return}
-  const r=new R();r.lang=LANG==="ja"?"ja-JP":"en-US";r.interimResults=false;r.maxAlternatives=1;S.heard2=r;
-  if(b){b.classList.add("on");b.textContent="Listening… tap to stop"}S.jo.note="Listening to you…";joLook("listen");
-  let said="";r.onresult=e=>{said=[...e.results].map(x=>x[0].transcript).join(" ")};
-  r.onerror=e=>{if(e.error==="not-allowed")line("Speech recognition is not allowed here. Type to Joseph in the chat instead.")};
-  r.onend=()=>{S.heard2=null;if(b){b.classList.remove("on");b.textContent="Ask Joseph"}S.jo.note="";joLook("",0);if(said.trim())askJ(said);else if(!S.jo.note)line("Joseph didn't catch that. Try again, or type in the chat.")};
-  try{r.start()}catch(e){S.heard2=null;panel(true);$("#msg").value="@Joseph ";$("#msg").focus()}
+/* "Talk to Joseph": while it is on, the host's own voice goes to Joseph (the browser's speech recognition, on the host's
+   screen only), each sentence as it ends, and Joseph answers. It stays on until the host turns it off. While Joseph speaks,
+   listening pauses so he doesn't hear himself. Without speech recognition, the chat opens with "@Joseph". */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function joListen(on){
+  if(on&&!SR){panel(true);$("#msg").value="@Joseph ";$("#msg").focus();line("This browser can't listen. Type to Joseph instead.");return}
+  S.jo.on=on;if(!on){joPause(true);S.jo.rec=null}else{joPause(false);line("Joseph is listening to you until you tap again.")}
+  joDraw();
 }
+function joPause(stop){
+  if(stop){const r=S.jo.rec;S.jo.rec=null;if(r){r.onend=null;try{r.abort()}catch(e){}}return}
+  if(!S.jo.on||S.jo.rec||S.jo.look==="talk"||S.view!=="call")return;
+  const r=new SR();r.lang=LANG==="ja"?"ja-JP":"en-US";r.continuous=true;r.interimResults=false;r.maxAlternatives=1;S.jo.rec=r;
+  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){const t=e.results[i][0].transcript.trim();if(t)joHeard(t)}};
+  r.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){S.jo.on=false;joDraw();line("Speech recognition is not allowed here. Type to Joseph in the chat.")}};
+  r.onend=()=>{if(S.jo.rec===r){S.jo.rec=null;setTimeout(()=>joPause(false),300)}};  // the browser stops after a pause: start again
+  try{r.start()}catch(e){S.jo.rec=null}
+}
+function joHeard(t){
+  S.jo.heard.push({t,at:Date.now()});S.jo.heard=S.jo.heard.slice(-40);
+  S.jo.wait=(S.jo.wait?S.jo.wait+" ":"")+t;
+  clearTimeout(S.jo.sendT);S.jo.sendT=setTimeout(joSend,900);  // a short pause after the last words: one question, not five
+}
+function joSend(){
+  if(!S.jo.wait)return;if(S.jo.busy||S.jo.look==="talk"){S.jo.sendT=setTimeout(joSend,800);return}
+  const t=S.jo.wait;S.jo.wait="";S.jo.busy=true;askJ(t);
+}
+function askVoice(){joListen(!S.jo.on)}
 
 /* ---------- the host's recording: everyone's voice, mixed on the host's own screen, sent in 30-second pieces ---------- */
 function recStart(){
@@ -582,13 +612,13 @@ function on(m){
     S.me={id:m.you,owner:!!m.owner};S.tries=0;if(!S.joinedAt)S.joinedAt=Date.now();
     S.feed=S.feed.filter(x=>!x.note);(m.notes||[]).forEach(n=>addNote(n,true));
     show("call");line("");(m.peers||[]).forEach(mkPeer);draw();drawFeed();$("#bMic").focus({preventScroll:true});
-    if(S.me.owner){if(!S.tiles.get("joseph").querySelector(".ask")){S.tiles.get("joseph").remove();S.tiles.delete("joseph");draw()}recStart();recFlush()}
+    if(S.me.owner){if(!S.tiles.get("joseph").querySelector(".jbar")){S.tiles.get("joseph").remove();S.tiles.delete("joseph");draw()}recStart();recFlush()}
     greet();
   }else if(m.t==="join"){mkPeer(m.peer);line(m.peer.name+" joined");tune();draw();greet()}
   else if(m.t==="leave"){const P=S.peers.get(m.id);if(P){line(P.name+" left");dropPeer(m.id);tune();draw()}}
   else if(m.t==="sig")onSig(m.from,m.data);
   else if(m.t==="media"){const P=S.peers.get(m.id);if(P){P.media=m.media||{};draw()}}
-  else if(m.t==="chat"){const mine=m.id===S.me.id;S.feed.push({name:m.name,text:m.text,mine});if(!S.panel&&!mine)S.unread++;drawFeed();draw()}
+  else if(m.t==="chat"){const mine=m.id===S.me.id;S.feed.push({name:m.name,text:m.text,mine,at:Date.now()});if(!S.panel&&!mine)S.unread++;drawFeed();draw()}
   else if(m.t==="note"&&m.note)addNote(m.note);
   else if(m.t==="joseph")onJoseph(m);
   else if(m.t==="recok")recAck(m);
@@ -608,6 +638,7 @@ function ended(why){
   S.left=true;clearInterval(S.ping);if(S.ws){try{S.ws.close()}catch(e){}}[...S.peers.keys()].forEach(dropPeer);
   if(S.screen)S.screen.getTracks().forEach(t=>t.stop());S.screen=null;
   if(S.rec&&S.rec.mr&&S.rec.mr.state!=="inactive"){try{S.rec.mr.ondataavailable=S.rec.mr.onstop=null;S.rec.mr.stop()}catch(e){}}S.rec=null;S.jo.greeted=false;
+  S.jo.on=false;joPause(true);S.jo.heard=[];S.jo.wait="";S.jo.busy=false;
   if(S.local)S.local.getTracks().forEach(t=>t.stop());S.local=null;S.why="";S.mic=S.cam=true;
   for(const t of S.tiles.values())t.remove();S.tiles.clear();S.panel=false;$("#panel").hidden=true;document.body.classList.remove("sharing","panel");
   if(S.lock){try{S.lock.release()}catch(e){}S.lock=null}
@@ -674,7 +705,7 @@ setInterval(()=>{
     for(const P of S.peers.values()){const t=S.tiles.get(P.id),on=!!P.media.mic&&P.pc&&peerLevel(P)>0.02;if(t&&P.pc)t.classList.toggle("talk",on);anyone=anyone||on;joNod(P.id,on,now)}
     joNod("me",talk,now);
     if(S.jo.until&&now>S.jo.until)joLook("",0);
-    if(!S.jo.look&&anyone)joLook("listen");else if(S.jo.look==="listen"&&!anyone&&!S.heard2)joLook("",0);
+    if(!S.jo.look&&anyone)joLook("listen");else if(S.jo.look==="listen"&&!anyone)joLook("",0);
   }
 },120);
 /* someone talked for a while and stopped: Joseph nods (no AI, just the sound level), at most every 3 s */

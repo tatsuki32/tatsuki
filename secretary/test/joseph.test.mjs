@@ -22,7 +22,7 @@ function fakeRoom(env = { FAKE_CLAUDE: "1" }) {
 test("a question for Joseph is cleaned: one line, a few chat lines, nothing empty", () => {
   assert.equal(cleanAsk({ text: "   " }), null);
   const q = cleanAsk({ text: " what   did we decide? ", chat: [{ n: "Mika", t: " the price " }, { n: "x", t: "" }], lang: "ja<>" });
-  assert.deepEqual(q, { text: "what did we decide?", chat: [{ n: "Mika", t: "the price" }], lang: "ja" });
+  assert.deepEqual(q, { text: "what did we decide?", chat: [{ n: "Mika", t: "the price" }], lang: "ja", cal: false, spoken: false });
 });
 
 test("only the host can ask Joseph; everyone sees the thinking and the answer", async () => {
@@ -72,4 +72,14 @@ test("recording pieces are wiped a day after the link closes, and none are taken
   store.set("meta", { id: "rtesttesttesttest", name: "Old", start: 0, end: Date.now() - 48 * 3600000, at: 0 });
   await say(host, { t: "rec", id: "abcdefgh13", seq: 0, b64: "QUJD" });
   assert.equal(store.has("rec:abcdefgh13:0"), false);
+});
+
+test("Joseph gets today's plan only when the host shared it", async () => {
+  const { sock, say } = fakeRoom();
+  const host = sock(true);
+  await say(host, { t: "hello", name: "Tatsuki" });
+  await say(host, { t: "ask", text: "what's next?" });
+  await say(host, { t: "ask", text: "what's next?", cal: true });
+  assert.deepEqual(host.out.filter(m => m.t === "joseph" && m.state === "say").map(m => m.text), ["[Joseph] what's next?", "[Joseph] what's next? +plan"]);
+  assert.equal(cleanAsk({ text: "x", cal: "yes" }).cal, false);
 });
