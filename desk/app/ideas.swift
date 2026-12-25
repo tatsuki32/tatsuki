@@ -234,7 +234,7 @@ final class Pop: NSObject {
     init(title: String, body: String, hash: String, ears: Ears) {
         self.target = hash; self.ears = ears
         idea = hash.hasPrefix("heard/") ? String(hash.dropFirst(6)) : nil
-        let w: CGFloat = 380, h: CGFloat = 148
+        let w: CGFloat = 400, h: CGFloat = 156
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         super.init()
         panel.level = .statusBar
@@ -275,7 +275,8 @@ final class Pop: NSObject {
         }
         button("Open", #selector(openIt), main: true)
         if idea != nil { button("Build", #selector(buildIt), main: false) }
-        button("Later", #selector(close), main: false)
+        button("Later", #selector(laterIt), main: false)
+        if idea != nil { button("Skip", #selector(skipIt), main: false) }
         bar.wantsLayer = true; bar.layer?.backgroundColor = NSColor(red: 0.886, green: 0.722, blue: 0.4, alpha: 0.8).cgColor
         bar.frame = NSRect(x: 12, y: 4, width: w - 24, height: 2); v.addSubview(bar)
     }
@@ -315,6 +316,14 @@ final class Pop: NSObject {
     @objc func openIt() {
         let m = NSMenuItem(); m.representedObject = target
         ears?.openDesk(m); close()
+    }
+    @objc func laterIt() {
+        if let id = idea { ears?.post("/ideas/\(id)/later") }
+        close()
+    }
+    @objc func skipIt() {
+        if let id = idea { ears?.post("/ideas/\(id)/skip") }
+        close()
     }
     @objc func buildIt() {
         let m = NSMenuItem(); m.representedObject = idea

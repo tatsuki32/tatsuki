@@ -50,7 +50,7 @@ NIGHT = ((21, 30), (4, 30))
 DEFAULTS = {"minutes": 60, "meetings": True, "maxMocks": 20, "notify": True}
 STATES = ("new", "working", "ready", "seen", "building", "built", "used", "parked", "skipped", "error")
 _lock = threading.RLock()
-_work = threading.Lock()                         # one idea is researched and drawn at a time
+_work = threading.BoundedSemaphore(2)            # two ideas at once: the Desk lets Claude run two at a time
 _notify_at = [0.0]
 
 
@@ -768,17 +768,19 @@ def research(iid):
 
 
 def work():
-    """Research and draw every idea that waits, one at a time. Safe to call from many threads."""
+    """Research and draw every idea that waits, two at a time. Safe to call from many threads."""
     if not _work.acquire(blocking=False):
         return
     try:
         while True:
-            with _lock:
-                todo = [x for x in ideas() if x.get("status") == "new"]
-            if not todo:
-                return
-            x = todo[0]
-            _update(x["id"], status="working")
+            with _lock:   # take one and mark it in the same breath, so the other worker takes the next
+                rows = ideas()
+                todo = [x for x in rows if x.get("status") == "new"]
+                if not todo:
+                    return
+                x = todo[0]
+                x["status"] = "working"
+                save_ideas(rows)
             try:
                 r = research(x["id"])
                 _update(x["id"], research={k: r[k] for k in r if k not in ("screens", "system", "spec")}, spec=r["spec"],
@@ -935,31 +937,56 @@ def noticed(keys):
 REC = {"build": "Build", "use": "Use existing", "park": "Park a week", "skip": "Skip"}
 
 
+RANK = {"build": 0, "use": 1, "park": 2, "skip": 3}
+CARD_GAP = 24        # a card is on screen 20 s: the next one comes after it
+AGAIN = 15 * 60      # a card nobody answered comes back after 15 minutes (twice at most)
+LATER = 60 * 60      # "Later": back in an hour
+
+
+def next_card(now=None):
+    """The ready idea to show next: Claude's "Build" first, then "Use existing", "Park", "Skip"; older first."""
+    now = now or time.time()
+    ok = [x for x in ideas() if x.get("status") == "ready" and now >= x.get("laterUntil", 0)
+          and (not x.get("notified") or (x.get("notified", 0) < 3 and now - x.get("notifiedAt", 0) >= AGAIN))]
+    ok.sort(key=lambda x: (RANK.get((x.get("research") or {}).get("recommend"), 4), x.get("at", 0)))
+    return ok[0] if ok else None
+
+
 def notify_pass(now=None):
-    """Each idea whose mocks are done is told at once (not during a meeting or at night): "Mocks ready", and a click
-    opens that idea. Not opened after five minutes: once more. Then it just waits in the list."""
+    """One card at a time (not during a meeting or at night): the next one as soon as the last is gone, so every
+    ready idea is put in front of him without his looking. He picks Open, Build, Later or Skip on the card."""
     now = now or time.time()
     if night(now) or in_meeting():
         return
     with _lock:
+        st = state()
+        if st.get("notices") or now - st.get("cardAt", 0) < CARD_GAP:
+            return
+        x = next_card(now)
+        if not x:
+            return
         rows = ideas()
-        first = [x for x in rows if x.get("status") == "ready" and not x.get("notified")]
-        again = [x for x in rows if x.get("status") == "ready" and x.get("notified") == 1 and now - x.get("notifiedAt", now) >= 300]
-        for x in first:
-            x["notified"], x["notifiedAt"] = 1, int(now)
-        for x in again:
-            x["notified"] = 2
-        if first or again:
-            save_ideas(rows)
-    for group, head in ((first, "Mocks ready"), (again, "Still waiting for you")):
-        if len(group) > 3:   # many at once: one notice for the list
-            _say("💡 " + head, "%d ideas: %s" % (len(group), ", ".join(x["title"] for x in group[:3])), "heard")
-            continue
-        for x in group:
-            n = sum(1 for t in x.get("screens") or [] if t.get("ok"))
-            rec = REC.get((x.get("research") or {}).get("recommend"), "")
-            _say("💡 %s: %s" % (head, x["title"]), "%d screen%s drawn%s. Open to see them and press Build." % (
-                n, "" if n == 1 else "s", (" · Claude says: " + rec) if rec else ""), "heard/" + x["id"])
+        for r in rows:
+            if r["id"] == x["id"]:
+                r["notified"], r["notifiedAt"] = int(r.get("notified") or 0) + 1, int(now)
+        save_ideas(rows)
+        st["cardAt"] = int(now)
+        save_state(st)
+    waiting = sum(1 for r in rows if r.get("status") == "ready") - 1
+    n = sum(1 for t in x.get("screens") or [] if t.get("ok"))
+    rec = REC.get((x.get("research") or {}).get("recommend"), "")
+    what = ((x.get("research") or {}).get("why") or x.get("what") or "")[:140]
+    _say("💡 %s" % x["title"], "%s%s · %d screen%s%s" % (("Claude: " + rec + ". ") if rec else "", what, n, "" if n == 1 else "s",
+         (" · %d more waiting" % waiting) if waiting > 0 else ""), "heard/" + x["id"])
+
+
+def answer(iid, how):
+    """The card's Later / Skip."""
+    if how == "later":
+        return _update(iid, laterUntil=int(time.time()) + LATER, notified=0)
+    if how == "skip":
+        return _update(iid, status="skipped")
+    raise Stop("Unknown answer.")
 
 
 # ---------- the watch ----------
@@ -1092,6 +1119,13 @@ def handle(method, parts, rec):
             return 200, (stop() if listening() else start())
         if method == "POST" and parts == ["extend"]:
             return 200, extend(int(rec.get("minutes") or 60))
+        if method == "POST" and len(parts) == 3 and parts[0] == "ideas" and parts[2] in ("later", "skip"):
+            answer(parts[1], parts[2])
+            with _lock:
+                st = state()
+                st["cardAt"] = 0   # answered: the next card can come now
+                save_state(st)
+            return 200, {"ok": True}
         if method == "POST" and parts == ["noticed"]:
             return 200, noticed(rec.get("keys") or [])
         if method == "PUT" and parts == ["settings"]:

@@ -56,9 +56,29 @@ class IdeaEars(unittest.TestCase):
         sent = [r for r in self.log() if r["kind"] == "notify"]
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0]["hash"], "heard/" + x["id"])       # a click opens this idea
-        self.assertTrue(sent[0]["title"].startswith("💡 Mocks ready"))
-        self.m.notify_pass(time.time() + 400)    # not seen after five minutes: once more, then quiet
-        self.m.notify_pass(time.time() + 900)
+        self.assertTrue(sent[0]["title"].startswith("💡 "))
+        self.m.notify_pass(time.time() + 400)    # not answered: back after 15 minutes
+        self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 1)
+        self.m.notify_pass(time.time() + 1000)
+        self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 2)
+        self.m.answer(x["id"], "skip")           # Skip: never again
+        self.m.notify_pass(time.time() + 5000)
+        self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 2)
+
+    def test_cards_come_one_by_one_build_first(self):
+        for t in ("日報を作りたい", "メモアプリを作りたい"):
+            self.m.heard(t, src="typed")
+        self.m.work()
+        rows = self.m.ideas()
+        rows[1].setdefault("research", {})["recommend"] = "build"
+        rows[0].setdefault("research", {})["recommend"] = "park"
+        self.m.save_ideas(rows)
+        self.m.notify_pass()
+        self.m.notify_pass()                     # the first card is still on screen: wait
+        sent = [r for r in self.log() if r["kind"] == "notify"]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["hash"], "heard/" + rows[1]["id"])   # Claude's "Build" first
+        self.m.notify_pass(time.time() + 30)
         self.assertEqual(sum(1 for r in self.log() if r["kind"] == "notify"), 2)
 
     def test_build_opens_its_own_talk(self):
