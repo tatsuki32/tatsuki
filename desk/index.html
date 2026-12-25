@@ -6111,7 +6111,7 @@ function dayView(){
   const range=x=>tdRange(x.start,x.end);
   const blk=x=>{const top=Math.max(0,dvTop(x.start,d0)), bot=Math.min(h,dvTop(x.end,d0));if(bot<=0||top>=h)return "";
     const w=100/x.lanes, live=nn.now&&nn.now.id===x.id&&nn.now.kind===x.kind, past=x.end<=now;
-    return `<button class="dvblk ${x.kind}${bot-top<44?" short":""}${live?" is-now":""}${x.done?" done":past?" past":""}" style="top:${top}px;height:${Math.max(18,bot-top-2)}px;left:calc(${x.lane*w}% + 2px);width:calc(${w}% - 4px)" data-dvopen="${esc(x.kind+":"+x.id)}" data-noauto><b>${esc(x.title)}</b><span class="sub">${esc(range(x))}${x.done?" · Done":""}</span></button>`};
+    return `<button class="dvblk ${x.kind}${bot-top<44?" short":""}${live?" is-now":""}${x.done?" done":past?" past":""}" style="top:${top}px;height:${Math.max(18,bot-top-2)}px;left:calc(${x.lane*w}% + 2px);width:calc(${w}% - 4px)" data-dvopen="${esc(x.kind+":"+x.id)}" data-noauto><b>${esc(x.title)}</b><span class="sub">${esc(range(x))}${x.kind==="event"&&LOCALAPI&&clFind(x.ref)?" · Call link":""}${x.done?" · Done":""}</span></button>`};
   /* the first free gap after now (or after 8:00 tomorrow) with one task that fits */
   const from=today?Math.max(dvSnap(now+2*6e4),dvBase(d0)):dvBase(d0,8);
   const gap=dvGaps(items,from,dvBase(d0,DV.to))[0];
@@ -6130,7 +6130,8 @@ function dayView(){
       ?(ev?(run?`<button class="btn sm" data-tlstop="${esc(run.id)}">Stop timer</button>`:"")+`<button class="btn primary" data-dvevdone="${esc(x.id)}">Done</button>`
           :`<button class="btn primary" data-dvdone="${esc(x.id)}">Done</button><button class="btn" data-dvmore="${esc(x.id)}">+10 min</button>`)
       :(ev?(today&&LOCALAPI&&!MARK.test(x.title)?`<button class="btn" data-evstart="${esc(x.id)}">Start now</button><button class="btn" data-evlater="${esc(x.id)}">Later</button>`:"")
-          :`<button class="btn" data-dvopen="task:${esc(x.id)}">Change time</button>`);
+          :`<button class="btn" data-dvopen="task:${esc(x.id)}">Change time</button>`)
+      +(ev?clActs(x.ref,isNow?"now":""):"");
     return `<section class="card dvcard${isNow?" is-now":""}" aria-label="${label}"><div class="dvk"><span>${label}${isNow?"":" · "+esc(range(x))}</span><span>${tail}</span></div>
       <p class="dvbig" data-noauto>${esc(x.title)}</p>
       ${isNow?`<span class="sub">${ev?"Event":"Task"} · ${esc(range(x))} · <span data-dvleft="${x.end}">${esc(dvLeft(x.end-now))} left</span></span>`:`<span class="dvin">${today?`<span data-dvuntil="${x.start}">in ${esc(dvLeft(x.start-now))}</span>`:esc(fmtTime(x.start))}</span>`}
@@ -6179,8 +6180,11 @@ function dvEventPop(e){if(!e||$("#modal").firstChild)return;
   const today=startOfDay(e.startMs)===startOfDay(Date.now()), done=S.wins.some(w=>w.id===evWinId(e)), run=tlRunning().find(r=>r.calEventId===String(e.id));
   $("#modal").innerHTML=`<div class="scrim" id="scrim"><div class="pop" role="dialog" aria-modal="true" aria-label="Event"><div class="top"><h2 data-noauto>${esc(e.title||"Event")}</h2><button class="ibtn" id="xDv" aria-label="Close">✕</button></div>
     <p class="hint" data-noauto>${esc(tdRange(e.startMs,e.endMs))}${e.location?" · "+esc(e.location):""}${e.moved?" · Moved from "+esc(fmtTime(e.moved)):""}</p>
-    <div class="row">${today&&LOCALAPI&&!MARK.test(e.title)&&!done?(run?`<button class="btn" data-tlstop="${esc(run.id)}">Stop timer</button>`:`<button class="btn" id="dvS">Start now</button>`)+`<button class="btn" id="dvL">Later</button>`:""}${done?`<span class="sub">✓ Done</span>`:`<button class="btn primary" id="dvD">Done</button>`}${okUrl(e.url)?`<a class="btn" href="${esc(e.url)}" target="_blank" rel="noopener">Open ↗</a>`:""}</div></div></div>`;
+    <div class="row">${today&&LOCALAPI&&!MARK.test(e.title)&&!done?(run?`<button class="btn" data-tlstop="${esc(run.id)}">Stop timer</button>`:`<button class="btn" id="dvS">Start now</button>`)+`<button class="btn" id="dvL">Later</button>`:""}${done?`<span class="sub">✓ Done</span>`:`<button class="btn primary" id="dvD">Done</button>`}${okUrl(e.url)?`<a class="btn" href="${esc(e.url)}" target="_blank" rel="noopener">Open ↗</a>`:""}</div>
+    ${(()=>{const a=clActs(e,!e.allDay&&e.endMs<=Date.now()?"past":"");return a?`<div class="row">${a}</div>`:""})()}</div></div>`;
   const close=()=>{$("#modal").innerHTML=""};$("#xDv").onclick=close;$("#scrim").onclick=x=>{if(x.target.id==="scrim")close()};
+  $("#modal [data-clnew]")?.addEventListener("click",()=>{close();clCard(e)});
+  $("#modal [data-clnote]")?.addEventListener("click",()=>{close();clNote(e)});
   if($("#dvS"))$("#dvS").onclick=()=>{close();evStart(e)};
   if($("#dvL"))$("#dvL").onclick=()=>{close();evLater(e)};
   if($("#dvD"))$("#dvD").onclick=()=>{close();eventWin(e)};
