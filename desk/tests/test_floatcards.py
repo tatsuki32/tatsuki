@@ -120,6 +120,7 @@ class Groups(Base):
     def test_eighteen_words_three_languages_per_popup(self):
         big = [card("%s%d" % (l, i), "%sw%d" % (l, i), l) for l in ("eo", "ru", "en", "tok", "de", "sr")
                for i in range(40 if l == "eo" else 6)]
+        fc.put_settings({"groups": 6})
         r = fc.next_round(big, "mac", now=NOW, quiet=QUIET)
         self.assertEqual((len(r["cards"]), r["per"]), (18, 3))
         for g in range(6):
@@ -145,13 +146,15 @@ class Fill(Base):
 
         def ask(items):
             asked.extend(x["id"] for x in items)
-            return {x["id"]: {"ipa": "ˈhaʊs", "ja": "こんにちは"} for x in items}
+            return {x["id"]: {"ipa": "ˈhaʊs", "ja": "こんにちは", "def": "a word you say when you meet someone", "pos": "interjection"}
+                    for x in items}
         cs[1]["meaning"] = {"ja": "", "en": "house"}
-        self.assertEqual(fc.fill_pass(cs, ask=ask), 2)
-        self.assertEqual(sorted(asked), ["q", "r"])  # "p" has Japanese and its IPA comes from the rules
+        self.assertEqual(fc.fill_pass(cs, ask=ask), 3)
+        self.assertEqual(sorted(asked), ["p", "q", "r"])  # every word needs a definition
         self.assertEqual(fc.fill_pass(cs, ask=ask), 0)  # never asked twice
         pub = fc.public(cs[2], None, fc._fill())
         self.assertEqual((pub["meaning"], pub["meaningEn"], pub["ipa"]), ("こんにちは", "Hello", "saˈluton"))
+        self.assertEqual((pub["def"], pub["pos"]), ("a word you say when you meet someone", "interjection"))
 
 
 class Act(Base):

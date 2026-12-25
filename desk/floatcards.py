@@ -3,7 +3,7 @@
 
 Every few minutes (2 by default) one surface — the Desk page, the Transcribe page or Chrome (the Site Timer
 extension) — asks GET /api/floatcards/next. The server keeps ONE clock for all of them: the first surface that asks
-once the gap has passed gets the words: `groups` popups (6) of `count` words (3) = 18 by default and the others get nothing, so the same words never show in
+once the gap has passed gets the words: `groups` popups (4) of `count` words (3) = 12 by default and the others get nothing, so the same words never show in
 three places. A surface only asks while it is in front and visible. Surfaces: the Desk page, Transcribe, Chrome
 (Site Timer) and the Mac app TatsukiWords (desk/app/floatwords.swift: over every other app and the desktop).
 
@@ -15,9 +15,10 @@ three places. A surface only asks while it is in front and visible. Surfaces: th
   of one popup are in 3 languages when there are 3.
 - Every 3rd round (CHEER_EVERY) also carries a short note of praise: words met today and this month, OKs today.
 - Recall first: a popup shows the word and its IPA; the meaning stays hidden until he taps it (never by itself).
-- Every word shows IPA and a Japanese meaning. Esperanto and Toki Pona IPA comes from their spelling rules (ipa_for);
+- Every word shows IPA, its part of speech, a short English definition (the first tap, like an English-English
+  dictionary) and a Japanese meaning (the second tap). Esperanto and Toki Pona IPA comes from their spelling rules (ipa_for);
   English, Russian, Serbian... IPA and missing Japanese are asked of Claude (Haiku, through Max) 40 words at a time
-  by fill_pass and kept in desk/data/floatcards/fill.json. Only the word, its language and its meanings are sent.
+  by fill_pass and kept in desk/data/floatcards/fill.json, with the definition and part of speech for every word. Only the word, its language and its meanings are sent.
 - OK = "I want to learn this": it comes back after 10 min, 1 h, 4 h, 1 day, 3 days, 7 days, then goes back to
   the ordinary order. Got it = never float again. Doing nothing = it fades; the same word waits 6 hours.
 - The cards' own FSRS state and Anki are never changed (Anki is where the real reviews happen).
@@ -43,7 +44,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DESK_DATA_DIR") or os.path.join(ROOT, "data")
 DIR = os.environ.get("FLOATCARDS_DIR") or os.path.join(DATA, "floatcards")
 
-DEFAULTS = {"on": True, "every": 2, "count": 3, "groups": 6, "seconds": 60, "langs": []}
+DEFAULTS = {"on": True, "every": 2, "count": 3, "groups": 4, "seconds": 60, "langs": []}
 EVERY = (1, 2, 3, 5, 10, 15, 30, 60, 120)  # minutes between rounds
 SECONDS = (8, 10, 15, 20, 30, 45, 60, 90)
 GROUPS = (1, 2, 3, 4, 5, 6, 7, 8)  # popups in one round  # how long a round stays on screen
@@ -270,22 +271,27 @@ def _fill():
     return _read("fill.json", {})
 
 
+POS = ("noun", "verb", "adjective", "adverb", "pronoun", "preposition", "conjunction", "interjection", "numeral",
+       "particle", "article", "affix", "phrase", "sentence")
+
+
 def wants_fill(card, fill):
-    if card["id"] in fill:
-        return False
-    ja, _ = meaning(card)
-    has_ipa = str(card.get("ipa") or "").strip() or ipa_for(card.get("term"), card.get("lang"))
-    return not ja or not has_ipa
+    """Every word needs a fill entry with a definition (it also brings IPA, Japanese and the part of speech)."""
+    return not (fill.get(card["id"]) or {}).get("def")
 
 
-FILL_BATCH = 40
+FILL_BATCH = 50
 FILL_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"], "properties": {"items": {
-    "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["id", "ipa", "ja"],
-                               "properties": {"id": {"type": "string"}, "ipa": {"type": "string"}, "ja": {"type": "string"}}}}}}
+    "type": "array", "items": {"type": "object", "additionalProperties": False,
+                               "required": ["id", "ipa", "ja", "def", "pos"],
+                               "properties": {"id": {"type": "string"}, "ipa": {"type": "string"}, "ja": {"type": "string"},
+                                              "def": {"type": "string"}, "pos": {"type": "string", "enum": list(POS)}}}}}}
 FILL_SYSTEM = ("You help a Japanese learner of languages. For each word give its IPA (broad, with the stress mark ˈ, "
                "no slashes; the usual pronunciation of that language, American for English) and a short natural Japanese "
-               "meaning (a few words, like a dictionary). Keep the id. If the word already has a Japanese meaning, "
-               "repeat it.")
+               "meaning (a few words, like a dictionary), its part of speech, and a short definition IN ENGLISH the way a "
+               "learner's English-English dictionary explains it (one sentence, simple words, no translation, never "
+               "repeating the word itself; for a phrase or greeting, say when it is used). Keep the id. If the word "
+               "already has a Japanese meaning, repeat it.")
 
 
 def ask_fill(items, opener=None, timeout=90):
@@ -313,7 +319,9 @@ def ask_fill(items, opener=None, timeout=90):
         raise OSError("unreadable answer") from None
     wanted = {x["id"] for x in items}
     return {str(g.get("id")): {"ipa": " ".join(str(g.get("ipa") or "").strip("/[] ").split())[:120],
-                               "ja": " ".join(str(g.get("ja") or "").split())[:120]}
+                               "ja": " ".join(str(g.get("ja") or "").split())[:120],
+                               "def": " ".join(str(g.get("def") or "").split())[:240],
+                               "pos": g.get("pos") if g.get("pos") in POS else ""}
             for g in got if isinstance(g, dict) and g.get("id") in wanted}
 
 
@@ -334,7 +342,8 @@ def fill_pass(cards, ask=None, limit=FILL_BATCH):
         for c in todo:
             g = got.get(c["id"])
             if g:
-                fill[c["id"]] = g
+                old = fill.get(c["id"]) or {}
+                fill[c["id"]] = {k: g.get(k) or old.get(k) or "" for k in ("ipa", "ja", "def", "pos")}
         _write("fill.json", fill)
     return len(got)
 
@@ -361,6 +370,7 @@ def public(card, w=None, fill=None):
     ipa = str(card.get("ipa") or "").strip() or ipa_for(card.get("term"), card.get("lang")) or f.get("ipa") or ""
     return {"id": card["id"], "term": " ".join(str(card.get("term") or "").split()), "lang": card.get("lang") or "",
             "ipa": ipa.strip("/ "), "meaning": ja or en, "meaningEn": en if ja else "",
+            "def": f.get("def") or en or "", "pos": str(card.get("pos") or "").strip().lower()[:20] or f.get("pos") or "",
             "learning": w.get("state") == "learning", "step": w.get("step", -1)}
 
 

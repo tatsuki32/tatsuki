@@ -1,7 +1,8 @@
 /* Tatsuki's Desk — Floating words (desk/floatcards.py).
-   A round is `groups` popups (6) of `per` words (3): they pop up one after another ("pon pon pon") at random spots
-   that do not overlap, and fade. Recall first: each word shows with its IPA; its meaning (Japanese, then English)
-   stays hidden until he taps the word (it never opens by itself). Then OK (learn it: it comes back)
+   A round is `groups` popups (4) of `per` words (3): they pop up one after another ("pon pon pon") at random spots
+   that do not overlap, and fade. Recall first: each word shows with its language, part of speech and IPA; the
+   meaning stays hidden until he taps (never by itself). Tap 1: a short English definition (an English-English
+   dictionary). Tap 2: the Japanese meaning. Later taps switch between the two. Then OK (learn it: it comes back)
    / Got it (never again), word by word. A popup goes once its words are all answered, or when its time is up.
    Every 3rd round the server adds `cheer`: after the words fade, a short note of praise (today / this month).
    One file for every surface: the Desk page, the Transcribe page and the Site Timer extension (a copy).
@@ -30,6 +31,9 @@
     tok: "Toki Pona" };
   // every popup of a round gets its own colour (a fun mix; the text on the colour band stays dark for contrast)
   const COLORS = ["#ff7a7a", "#ffb35c", "#ffd84d", "#5fd39a", "#4fc3d9", "#6d9bff", "#b48cff", "#ff8ccf"];
+  const POS_SHORT = { noun: "noun", verb: "verb", adjective: "adj.", adverb: "adv.", pronoun: "pron.", preposition: "prep.",
+    conjunction: "conj.", interjection: "interj.", numeral: "num.", particle: "particle", article: "article", affix: "affix",
+    phrase: "phrase", sentence: "sentence" };
   const STEP_TEXT = ["10 min", "1 hour", "4 hours", "1 day", "3 days", "7 days"];
   const CSS = `
 :host{all:initial;--fw-c:#e2b866;--fw-bg:#26282d;--fw-bg2:#30323a;--fw-ink:#f2f2f4;--fw-muted:#a0a1aa;--fw-line:#3b3d45;--fw-accent:#e2b866}
@@ -61,11 +65,18 @@
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   transition:filter .3s ease,color .3s ease}
 .m .en{color:var(--fw-muted)}
-.w:not(.shown) .m{filter:blur(6px);color:transparent;cursor:pointer;user-select:none}
+.m{cursor:pointer}
+.w:not(.s1):not(.s2) .m{filter:blur(6px);color:transparent;user-select:none}
+.m .j{display:none}
+.w.s2 .m .d{display:none}
+.w.s2 .m .j{display:inline}
+.tag{font-size:10px;font-weight:700;letter-spacing:.04em;padding:0 4px;margin-right:4px;border-radius:4px;
+  background:var(--fw-c);color:#1c1d21;vertical-align:1px}
+.pos{font-size:12px;color:var(--fw-c);font-style:italic}
 .hint{font-size:12px;color:var(--fw-muted)}
 .b{display:none;gap:8px;margin-top:8px;align-items:center}
-.w.shown .b{display:flex}
-.w.shown .m{-webkit-line-clamp:4}
+.w.s1 .b,.w.s2 .b{display:flex}
+.w.s1 .m,.w.s2 .m{-webkit-line-clamp:4}
 button.k{all:unset;cursor:pointer;font-size:12px;font-weight:700;padding:4px 12px;min-height:24px;border-radius:999px;
   border:1px solid var(--fw-line);color:var(--fw-ink);text-align:center}
 button.k.ok{border-color:var(--fw-c);background:var(--fw-c);color:#1c1d21}
@@ -189,18 +200,25 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
 
     function groupPop(words, seconds, color) {
       const rows = words.map((c, k) => `<div class="w" data-k="${k}">
-        <div class="t"><span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span><span class="lang">${esc(LANGS[c.lang] || c.lang)}</span></div>
+        <div class="t"><span class="term" lang="${esc(c.lang)}">${esc(c.term)}</span><span class="lang">${esc(LANGS[c.lang] || c.lang)}</span>${c.pos ? `<span class="pos">${esc(POS_SHORT[c.pos] || c.pos)}</span>` : ""}</div>
         ${c.ipa ? `<div class="ipa">/${esc(String(c.ipa).replace(/^[\/\[\s]+|[\/\]\s]+$/g, ""))}/</div>` : ""}
-        <div class="m" title="Say the meaning, then tap">${esc(c.meaning)}${c.meaningEn ? ` <span class="en">· ${esc(c.meaningEn)}</span>` : ""}</div>
+        <div class="m" title="Tap: English, tap again: Japanese"><span class="d"><span class="tag">EN</span>${esc(c.def || c.meaningEn || c.meaning)}</span><span class="j"><span class="tag">JA</span>${esc(c.meaning)}${c.meaningEn ? ` <span class="en">· ${esc(c.meaningEn)}</span>` : ""}</span></div>
         <div class="b"><button class="k ok" data-act="ok" title="I want to learn this: it comes back a few more times">OK</button>
           <button class="k" data-act="known" title="I know this: it will not float again">Got it</button></div></div>`).join("");
-      const html = `<div class="top"><span class="lbl">Say the meaning, then tap</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}`;
+      const html = `<div class="top"><span class="lbl">Recall it, then tap</span><button class="x" aria-label="Close" title="Close">✕</button></div>${rows}`;
       const ms = (seconds || 60) * 1000;
       const pop = makePop(html, "", ms, null, color);  // the meaning opens only when he taps the word (never by itself)
       pop.box.setAttribute("aria-label", "Words to learn");
       pop.root.querySelectorAll(".w").forEach(w => {
         const c = words[Number(w.dataset.k)];
-        w.addEventListener("click", e => { if (!e.target.closest("button")) { w.classList.add("shown"); keepIn(pop); if (pop.left < 8000) pop.left = 8000; } });
+        w.addEventListener("click", e => {
+          if (e.target.closest("button")) return;
+          if (w.classList.contains("s1")) { w.classList.replace("s1", "s2"); }           // English -> Japanese
+          else if (w.classList.contains("s2")) { w.classList.replace("s2", "s1"); }      // and back
+          else w.classList.add("s1");                                                     // the first tap: English
+          keepIn(pop);
+          if (pop.left < 8000) pop.left = 8000;
+        });
         w.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
           const act = b.dataset.act, row = w.querySelector(".b");
           row.innerHTML = `<span class="done">Saving…</span>`;
