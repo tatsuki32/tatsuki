@@ -2,6 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "desk-ideaears-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "T=/tmp/claude/desk-ideaears-test && rm -rf $T && mkdir -p $T && cd desk && export DESK_DATA_DIR=$T IDEAEARS_DIR=$T/ie IDEAEARS_FAKE=1 CHAMPON_DIR=$T/champon && python3 -c \"import ideaears as m;m.night=lambda now=None:False;m.heard('録音から日報を自動で作る道具を作りたい。あと家計簿をまとめるやつも作りたい',src='typed');m.work()\" && DESK_PORT=${PORT:-4756} exec python3 server.py"
+      ],
+      "port": 4756
+    },
+    {
       "name": "desk-team-test",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": [
