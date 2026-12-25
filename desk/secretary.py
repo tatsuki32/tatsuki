@@ -630,6 +630,7 @@ def meeting_tick(now=None, ring_fn=None):
 
 # ---------- the morning call ----------
 
+NO_CLAUDE = ("meeting", "morning")  # calls whose context holds calendar titles: no requests for Claude from them
 MORNING_WINDOW = 30 * 60   # rings once, within 30 minutes of the set time (a Mac that wakes later stays quiet)
 
 
@@ -674,7 +675,8 @@ def morning_plan(now=None, tasks=None):
         st = str(e.get("start") or "")
         if not st.startswith(today) or "☑" in str(e.get("title") or ""):
             continue
-        evs.append(("all day" if e.get("allDay") else st[11:16], str(e.get("title") or "")[:80]))
+        # someone else's invite: its title is not his words, so only a neutral label is read out
+        evs.append(("all day" if e.get("allDay") else st[11:16], str(e.get("title") or "")[:80] if e.get("mine") is True else "an invited event"))
     if evs:
         lines.append("Today's calendar: " + "; ".join(f"{t} {n}" for t, n in sorted(evs)[:6]) + ".")
     else:
@@ -941,7 +943,7 @@ def turn(cid, said, history=None, ask=ask_claude):
             if t:
                 c.setdefault("changed", []).append({"id": tid, "kind": kind})
                 did.append({"kind": kind, "id": tid, "title": _title(t)})
-    for req in ([] if (c.get("reason") or {}).get("kind") == "meeting" else (out.get("claude") or []))[:3]:
+    for req in ([] if (c.get("reason") or {}).get("kind") in NO_CLAUDE else (out.get("claude") or []))[:3]:
         req = str(req or "").strip()[:2000]
         if req:
             c.setdefault("claude", []).append(req)
@@ -1086,7 +1088,7 @@ def apply_outbox(item):
         for tid in acts.get(kind) or []:
             if own and tid == own and change_task(tid, **fields):
                 c.setdefault("changed", []).append({"id": tid, "kind": kind})
-    meeting = str(item.get("origin")) == "cloud" or (c.get("reason") or {}).get("kind") == "meeting"
+    meeting = str(item.get("origin")) == "cloud" or (c.get("reason") or {}).get("kind") in NO_CLAUDE
     c["claude"] = [] if meeting else [str(x)[:2000] for x in (acts.get("claude") or []) if str(x).strip()][:5]
     c.update(state="ended", by="phone", summary=str(item.get("summary") or "")[:400], minutes=str(item.get("minutes") or "")[:4000],
              endedAt=int((item.get("endedAt") or time.time() * 1000) / 1000), fromCloud=True)
