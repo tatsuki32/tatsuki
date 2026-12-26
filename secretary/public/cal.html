@@ -199,6 +199,9 @@ a{color:inherit}
 .g-times div{height:48px;font-size:13px;color:var(--ink2);text-align:right;padding-right:4px;transform:translateY(-8px)}
 .g-col{position:relative;border-left:1px solid var(--line);background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 48px)}
 .g-col.rest{background-color:#FBF9F4}
+.ghost{position:absolute;left:1px;right:2px;z-index:5;border-radius:8px;background:var(--y,#F5C842);color:#22263A;font-size:13px;font-weight:800;padding:2px 6px;box-shadow:0 6px 16px rgba(34,38,58,.25);pointer-events:none;opacity:.92}
+.ev.lift{opacity:.35}
+.g-col{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .ev{position:absolute;border:0;border-left:4px solid var(--kl);background:var(--kb);color:var(--ki);border-radius:8px;padding:2px 4px;font-size:13px;font-weight:800;line-height:1.2;text-align:left;overflow:hidden;overflow-wrap:normal;word-break:normal;hyphens:auto}
 .ev .tm{display:block;font-weight:700;opacity:.8}
 .ev.done{box-shadow:inset 0 0 0 3px var(--yellow,#F5C842)}.ev.done .t::before{content:"★ ";color:#B8860B}
@@ -694,6 +697,7 @@ const G={key:"",
   paint(){
     $("#navLbl").textContent=this.label();
     const k=[S.view,S.anchor,S.lmore,(D.day&&D.day.at)||0,D.rangeAt||0,D.acts.length,Q.length,new Date().getDate()].join("|");
+    if(DRAG)return;  // a finger is moving something on the grid: don't redraw under it
     if(k!==this.key){this.key=k;S.view==="M"?this.month():S.view==="L"?this.list():this.grid()}
     this.nowLine();
   },
@@ -756,11 +760,11 @@ const hm=ms=>{const d=new Date(ms);return pad2(d.getHours())+":"+pad2(d.getMinut
 const LENS=[[15,"15 min"],[30,"30 min"],[45,"45 min"],[60,"1 hour"],[90,"1.5 hours"],[120,"2 hours"],[180,"3 hours"],[240,"4 hours"],[360,"6 hours"],[480,"8 hours"]];
 const REPS=[["","Does not repeat"],["daily","Every day"],["weekdays","Every weekday (Mon–Fri)"],["weekly","Every week"],["monthly","Every month"]];
 let evCtx=null;
-function openEvForm(ref){
+function openEvForm(ref,pre){
   const add=!ref,e=add?null:evFind(ref);if(!add&&!e){toast("That event is not here any more.");return}
-  const base=add?(()=>{const v=["A","B"].includes(S.view)?dayStart(S.dayIx):(S.anchor||dayStart(0));const d=new Date(v),n=new Date();
+  const base=pre?pre.start:add?(()=>{const v=["A","B"].includes(S.view)?dayStart(S.dayIx):(S.anchor||dayStart(0));const d=new Date(v),n=new Date();
       d.setHours(dayOf(v)===dayStart(0)?n.getHours()+1:9,0,0,0);return d.getTime()})():e.s;
-  const len=add?60:Math.max(5,Math.round((e.e-e.s)/6e4)),ad=add?false:isAllDay(e);
+  const len=pre?pre.min:add?60:Math.max(5,Math.round((e.e-e.s)/6e4)),ad=add?false:isAllDay(e);
   const lens=LENS.some(l=>l[0]===len)||ad?LENS:[[len,len+" min"],...LENS].sort((a,b)=>a[0]-b[0]);
   evCtx={ref,rep:!add&&!!e.rep};
   sheet(`<div class="sheet" role="dialog" aria-label="${add?"New event":"Edit event"}"><div class="grab"></div><div class="ttl">${add?"New event":"Edit event"}</div>
@@ -851,7 +855,62 @@ function setView(v){S.view=v;localStorage.setItem("cal-view",v);$("#views").data
   const vb=$(`.viewseg [data-view="${v}"]`);if(vb&&vb.offsetParent)vb.scrollIntoView({inline:"nearest",block:"nearest"});$$("[data-view]").forEach(b=>b.tagName==="BUTTON"&&b.setAttribute("aria-pressed",b.dataset.view===v));paint.force=true;B.follow=true;paint()}
 function setDay(ix){S.dayIx=ix;$$("[data-day]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.day===ix));closeSheet();paint.force=true;B.follow=true;paint();if(ix&&shown("B"))$("#pB .screen").scrollTop=0}
 
+/* ---------- touch the grid like Google Calendar (2026-12-26) ----------
+   tap an empty spot: a new event there (1 hour) · press and hold, then drag: a new event as long as the drag
+   press and hold an event, then drag: move it (to another day too) · hold its bottom edge, then drag: make it longer or shorter */
+let DRAG=null,eatClick=0;
+const GH=48,HOLD=350,snap=m=>Math.max(0,Math.min(1440,Math.round(m/15)*15));
+function gridAt(x,y){const cols=$$("#pG .g-col");for(const c of cols){const r=c.getBoundingClientRect();if(x>=r.left&&x<r.right)return{col:c,d:+c.dataset.d,m:(y-r.top)/GH*60}}
+  const c=cols[x<(cols[0]?.getBoundingClientRect().left||0)?0:cols.length-1];if(!c)return null;const r=c.getBoundingClientRect();return{col:c,d:+c.dataset.d,m:(y-r.top)/GH*60}}
+function ghost(col,s,e,label){let g=$("#pG .ghost");if(!g){g=document.createElement("div");g.className="ghost"}
+  if(g.parentNode!==col)col.appendChild(g);g.style.top=(s/60*GH)+"px";g.style.height=Math.max(18,(e-s)/60*GH-2)+"px";g.textContent=label||(fmt(s)+" – "+fmt(e));return g}
+function dropGhost(){$$("#pG .ghost").forEach(g=>g.remove());$$("#pG .ev.lift").forEach(x=>x.classList.remove("lift"))}
+function gStart(ev){
+  if(!["D1","D3","W"].includes(S.view)||ev.button>0||!(DEMO||LOCAL||KEY))return;
+  const evEl=ev.target.closest(".ev"),col=ev.target.closest(".g-col");if(!col&&!evEl)return;
+  const p0=gridAt(ev.clientX,ev.clientY);if(!p0)return;
+  const ref=evEl?evEl.dataset.far:"",e=ref?evFind(ref):null;
+  if(evEl&&!(e&&editable(ref)&&!isAllDay(e)))return;  // tasks, breaks and other people's things stay put
+  const r=evEl?evEl.getBoundingClientRect():null,edge=r&&ev.clientY>r.bottom-14;
+  DRAG={id:ev.pointerId,x:ev.clientX,y:ev.clientY,p0,ref,e,edge,el:evEl,armed:false,moved:false};
+  DRAG.timer=setTimeout(()=>{if(!DRAG)return;DRAG.armed=true;if(navigator.vibrate)navigator.vibrate(15);
+    if(DRAG.el)DRAG.el.classList.add("lift");gMove(ev,true)},HOLD);
+}
+function gMove(ev,fromTimer){
+  if(!DRAG||(!fromTimer&&ev.pointerId!==DRAG.id))return;
+  const dx=ev.clientX-DRAG.x,dy=ev.clientY-DRAG.y;
+  if(!DRAG.armed){if(Math.abs(dx)>8||Math.abs(dy)>8){clearTimeout(DRAG.timer);DRAG=null}return}  // a scroll, not a hold
+  DRAG.moved=DRAG.moved||Math.abs(dx)>4||Math.abs(dy)>4;
+  const p=gridAt(ev.clientX,ev.clientY);if(!p)return;
+  if(DRAG.e){const e=DRAG.e,len=Math.round((e.e-e.s)/6e4),s0=Math.round((e.s-dayOf(e.s))/6e4);
+    if(DRAG.edge){const end=Math.max(s0+15,snap(p.m));DRAG.to={d:dayOf(e.s),s:s0,len:end-s0};ghost($(`#pG .g-col[data-d="${dayOf(e.s)}"]`)||p.col,s0,end)}
+    else{const s=snap(s0+(p.m-DRAG.p0.m)),st=Math.min(s,1440-15);DRAG.to={d:p.d,s:st,len};ghost(p.col,st,Math.min(1440,st+len),e.t)}}
+  else{const a=snap(Math.min(DRAG.p0.m,p.m)),b=Math.max(a+15,snap(Math.max(DRAG.p0.m,p.m)+ (DRAG.moved?0:60)));DRAG.to={d:DRAG.p0.d,s:a,len:b-a};ghost(DRAG.p0.col,a,b)}
+}
+async function gEnd(ev){
+  if(!DRAG||ev.pointerId!==DRAG.id)return;
+  clearTimeout(DRAG.timer);const d=DRAG;DRAG=null;
+  if(!d.armed){  // a quick tap
+    if(!d.ref){const m=snap(d.p0.m-30);const s=Math.min(m,1440-60);ghost(d.p0.col,s,s+60,"New event");eatClick=Date.now();
+      setTimeout(()=>{dropGhost();openEvForm("",{start:d.p0.d+s*6e4,min:60})},120)}
+    return}
+  eatClick=Date.now();
+  if(!d.to){dropGhost();return}
+  const start=d.to.d+d.to.s*6e4;
+  if(d.e){const same=start===d.e.s&&d.to.len===Math.round((d.e.e-d.e.s)/6e4);dropGhost();if(same)return;
+    G.key="";if(await act({act:"ev",op:"edit",ref:d.ref,t:"",start,min:d.to.len,ad:false,rep:"",all:false}))toast(d.edge?"Length changed.":"Moved to "+fmt(d.to.s)+".")}
+  else{setTimeout(()=>{dropGhost();openEvForm("",{start,min:d.to.len})},60)}
+}
+const gp=$("#pG");
+gp.addEventListener("pointerdown",gStart);
+addEventListener("pointermove",gMove);
+addEventListener("pointerup",gEnd);
+addEventListener("pointercancel",ev=>{if(DRAG&&ev.pointerId===DRAG.id){clearTimeout(DRAG.timer);DRAG=null;dropGhost()}});
+gp.addEventListener("touchmove",ev=>{if(DRAG&&DRAG.armed)ev.preventDefault()},{passive:false});  // while dragging, the page doesn't scroll
+gp.addEventListener("contextmenu",ev=>{if(ev.target.closest(".g-col"))ev.preventDefault()});
+
 document.addEventListener("click",ev=>{
+  if(Date.now()-eatClick<500&&ev.target.closest("#pG")){ev.preventDefault();ev.stopPropagation();return}
   S.gest=true;
   const b=ev.target.closest("[data-far],[data-step],[data-today],[data-mday],[data-lmore],[data-open],[data-done],[data-pick],[data-close],[data-add],[data-dice],[data-now],button[data-view],[data-day],[data-bell],[data-alert],[data-mkcall],[data-mkcall-go],[data-evedit],[data-evadd],[data-evsave],[data-evdel],[data-evdelgo],[data-copycall],[data-joincall],[data-rmcall]");
   if(!b){if(ev.target===ov)closeSheet();return}
