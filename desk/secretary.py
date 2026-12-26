@@ -1254,6 +1254,58 @@ def _first(t):
     return str(c.get("first") or "")[:200] if isinstance(c, dict) and not c.get("titleOff") else ""
 
 
+RANGE_MAX = 1500  # events sent for the week, month and list views
+
+
+def cal_range(now=None, local=False):
+    """A month back and a year ahead (gcal_ics.calendar-range.json), small: title, times, kind and icon only.
+    No place names, guests or links leave the Mac (the Join link only on the Mac's own /cal/)."""
+    now = now or time.time()
+    lt = time.localtime(now)
+    lo = int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday - 31, 0, 0, 0, 0, 0, -1)) * 1000)
+    doc = _read(os.path.join(DATA, "calendar-range.json"), {}) or {}
+    moves = {str(m.get("eventId") or ""): m for m in _col("evmoves")
+             if not m.get("deleted") and isinstance(m.get("start"), (int, float)) and isinstance(m.get("end"), (int, float))}
+    wins = {str(w.get("id")) for w in _col("wins") if not w.get("deleted")}
+    import menubar
+    out = []
+    for e in doc.get("events") or []:
+        if not isinstance(e, dict) or not e.get("id"):
+            continue
+        whole = bool(e.get("allDay"))
+        st, en = menubar._event_ms(e.get("start"), whole), menubar._event_ms(e.get("end"), whole)
+        if st is None or en is None:
+            continue
+        eid, title = str(e["id"])[:200], str(e.get("title") or "Event")[:160]
+        mv = moves.get(eid)
+        if mv and not whole:
+            st, en = int(mv["start"]), int(mv["end"])
+        if en < lo or CAL_SKIP.match(title.strip()):
+            continue
+        meet, place = bool(e.get("meet")), bool(str(e.get("location") or "").strip())
+        k = cal_kind(title, meet, place, e.get("mine"))
+        r = {"ref": "event:" + eid, "t": title, "s": st, "e": max(en, st + (0 if whole else 5 * 60000)), "k": k,
+             "ic": cal_icon(title, k, meet, place), "done": _win_id("event-" + eid) in wins}
+        if whole:
+            r["ad"] = True
+        if place:
+            r["place"] = True
+        if meet:
+            r["room"] = True
+            if local and str(e.get("url") or "").startswith("https://"):
+                r["url"] = str(e["url"])[:500]
+        out.append(r)
+    # a series that repeats most days (sleep, morning routine, replies) only near today; further out the real events
+    n = {}
+    for r in out:
+        n[r["t"]] = n.get(r["t"], 0) + 1
+    near_lo = int((now - 7 * 86400) * 1000)
+    near_hi = int((now + 31 * 86400) * 1000)
+    out = [r for r in out if n[r["t"]] < 20 or near_lo <= r["s"] <= near_hi]
+    out.sort(key=lambda r: (r["s"], r["e"]))
+    return out[:RANGE_MAX]
+
+
 def day(now=None, local=False):
     """Today and tomorrow on the Mac's clock, as blocks in time order, plus the pool of today's tasks without a time."""
     import menubar
@@ -1315,7 +1367,8 @@ def day(now=None, local=False):
         title = r["title"][:160]
         pool.append({"id": r["id"], "t": title, "d": _est(t), "ic": cal_icon(title, "flex"), "first": _first(t), "due": r in due})
     off = -(time.altzone if lt.tm_isdst > 0 else time.timezone) // 60
-    return {"at": now_ms, "tz": off, "d0": d0, "wake": WAKE_MIN, "bed": BED_MIN, "blocks": blocks[:60], "allDay": all_day[:10], "pool": pool[:12]}
+    return {"at": now_ms, "tz": off, "d0": d0, "wake": WAKE_MIN, "bed": BED_MIN, "blocks": blocks[:60], "allDay": all_day[:10], "pool": pool[:12],
+            **({"range": cal_range(now, True)} if local else {})}  # the phone gets the range on its own, only when it changes
 
 
 def _win(wid, kind, title, ref, at, date=None):
@@ -1609,6 +1662,7 @@ def interp_remove(tid):
 
 
 _last_tasks = ["", 0.0]
+_last_range = ["", 0.0]
 
 
 def phone_tasks():
@@ -1639,9 +1693,15 @@ def relay_poll(ask=None, now=None):
     th = hashlib.sha1(json.dumps(tl, sort_keys=True).encode()).hexdigest()
     if th != _last_tasks[0] or now - _last_tasks[1] > 3600:
         body["tasks"] = tl  # only when the list changed (or once an hour), to keep the cloud's reads and writes small
+    rg = cal_range(now)
+    rh = hashlib.sha1(json.dumps(rg, sort_keys=True).encode()).hexdigest()
+    if rh != _last_range[0] or now - _last_range[1] > 3600:
+        body["range"] = {"events": rg}  # the week, month and list views: only when it changed
     got = relay("POST", "/api/mac/poll", body)
     if not got:
         return None
+    if "range" in body:
+        _last_range[0], _last_range[1] = rh, now
     if "snapshot" in body:
         _last_snap[0] = now
     if "tasks" in body:

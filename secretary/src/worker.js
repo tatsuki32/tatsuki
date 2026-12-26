@@ -137,6 +137,14 @@ export function cleanDay(d) {
   return { at: +d.at || 0, tz: Math.max(-840, Math.min(840, +d.tz || 0)), d0: +d.d0 || 0, wake: mins(d.wake, 270), bed: mins(d.bed, 1290), blocks, pool, allDay };
 }
 
+/* the week, month and list views: a month back and a year ahead, title, times, kind and icon only */
+export function cleanRange(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 1500).filter(r => r && CAL_REF.test(String(r.ref)) && +r.s > 0 && +r.e >= +r.s)
+    .map(r => { const o = { ref: String(r.ref), t: clip(r.t, 160), s: +r.s, e: +r.e, k: CAL_KINDS.includes(r.k) ? r.k : "flex", ic: icon(r.ic) };
+      for (const f of ["ad", "place", "room", "done"]) if (r[f]) o[f] = true;
+      return o; });
+}
+
 /* one thing he did on the page: null when it is not one of the three */
 export function cleanAct(b, t = now()) {
   const id = String(b.id || "");
@@ -490,8 +498,10 @@ export async function api(req, env, path, wait = p => p) {
   if (path === "/api/cal" && m === "GET") {  // the Calendar page: the day the Mac sent, and what he did since
     const snap = (await kvGet(env, "snapshot", {})) || {}, seen = await macSeen(env), t = now();
     const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
-    return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE }, alerts: await alertMode(env) });
+    return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE }, alerts: await alertMode(env),
+      rangeAt: +(await kvGet(env, "rangeat", 0)) || 0 });
   }
+  if (path === "/api/cal/range" && m === "GET") return json((await kvGet(env, "range", null)) || { events: [], at: 0 });  // read only when rangeAt changed
   if (path.startsWith("/api/rooms")) {
     if (!env.ROOM) return json({ error: "Call rooms are not set up." }, 503);
     if (path === "/api/rooms" && m === "GET") return again(await lobby(env, "list"));
@@ -648,6 +658,10 @@ export async function api(req, env, path, wait = p => p) {
       await arm(env, snap);
     }
     if (b.tasks && typeof b.tasks === "object") await kvPut(env, "tasks", { ...cleanTasks(b.tasks), at: t });  // only when changed
+    if (b.range && typeof b.range === "object") {  // only when changed
+      await kvPut(env, "range", { events: cleanRange(b.range.events), at: t });
+      await kvPut(env, "rangeat", t);
+    }
     if (+b.ack > 0) await env.DB.prepare("DELETE FROM outbox WHERE id<=?").bind(+b.ack).run();
     if (Math.random() < 0.02) {  // now and then: forget old words
       await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000),

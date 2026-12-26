@@ -248,6 +248,15 @@ def calendar_from_ical(doc):
     rebuild_feed("calendar")
 
 
+def calendar_range_from_ical(doc):
+    """gcal_ics.py: a month back and a year ahead, for the Secretary's week, month and list views (secretary.cal_range)."""
+    path = os.path.join(DATA, "calendar-range.json")
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
 def feed_docs(col):
     d = os.path.join(DATA, "docs", col)
     out = []
@@ -2697,7 +2706,7 @@ if __name__ == "__main__":
         threading.Thread(target=glance.watch, daemon=True).start()  # camera + screen every 15 minutes, once turned on in the Desk
         threading.Thread(target=checkin.watch, args=(load, save, LOCK), daemon=True).start()  # in-progress timers: ask every 10 minutes
         threading.Thread(target=tg_notify.watch, daemon=True).start()  # tasks and events to Telegram
-        threading.Thread(target=gcal_ics.watch, args=(calendar_from_ical,), daemon=True).start()  # Calendar view: Google's secret iCal every 5 minutes
+        threading.Thread(target=gcal_ics.watch, args=(calendar_from_ical, calendar_range_from_ical), daemon=True).start()  # Calendar view: Google's secret iCal every 5 minutes
         threading.Thread(target=event_alarm.watch, daemon=True).start()  # alarm 3 minutes before each calendar event
         threading.Thread(target=instagram_dm.watch, daemon=True).start()  # Instagram DMs to Replies, every 5 minutes
         threading.Thread(target=igfans.watch, daemon=True).start()  # Followers: comments, tags and messages once a day, profile checks the owner asked for

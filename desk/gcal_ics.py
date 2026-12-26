@@ -29,6 +29,7 @@ import tg_notify as ics  # unfold, parse_dt, occurrences, keychain
 
 EVERY = 5 * 60
 DAYS = 8  # today + the next 7 days, like the old hourly import
+RANGE_BACK, RANGE_AHEAD, RANGE_MAX = 31, 366, 12000  # the Secretary's Calendar views (week, month, list): a month back, a year ahead
 _state = {"at": 0, "ok": 0, "error": "", "count": 0}
 
 
@@ -207,8 +208,9 @@ def urls():
     return [u for u in (ics.keychain(ics.ICS_SERVICE) or "").split() if u.startswith("https://")]
 
 
-def once(write):
-    """Read every saved address; write(doc) only when all of them were read. Returns the number of events or None."""
+def once(write, write_range=None):
+    """Read every saved address; write(doc) only when all of them were read. Returns the number of events or None.
+    write_range(doc) gets the same events for a month back and a year ahead (the Secretary's week, month and list views)."""
     found = urls()
     _state["at"] = time.time()
     if not found:
@@ -227,6 +229,9 @@ def once(write):
     write({"events": rows, "generated_at": time.strftime("%b %-d, %-I:%M %p"), "fetchedAt": int(time.time() * 1000),
            "via": "ical"})
     _state.update(ok=time.time(), error="", count=len(rows))
+    if write_range:
+        far = english_titles(events(evs, lo - RANGE_BACK * 86400, lo + RANGE_AHEAD * 86400))[:RANGE_MAX]
+        write_range({"events": far, "fetchedAt": int(time.time() * 1000)})
     return len(rows)
 
 
@@ -235,10 +240,10 @@ def status():
             "events": _state["count"], "error": _state["error"]}
 
 
-def watch(write):
+def watch(write, write_range=None):
     while True:
         try:
-            once(write)
+            once(write, write_range)
         except Exception as e:  # noqa: BLE001 — one bad feed must not stop the thread
             _state["error"] = f"Calendar import failed ({type(e).__name__})"
         time.sleep(EVERY)
