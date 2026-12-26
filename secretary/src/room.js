@@ -7,6 +7,7 @@
    and the list of his rooms lives in one more object named "index": no D1, so a call never waits on the database.
    A room that was never made, or whose time is over, answers 404 to everyone. */
 import { cleanAsk, josephReply, plain } from "./joseph.js";
+import { iceFor, revokeTurn } from "./ice.js";
 export const MAX_PEERS = 5;
 export const ROOM_ID = /^r[a-hjkmnp-z2-9]{16}$/;
 const NOTES_MAX = 40, ROOMS_MAX = 100, ASKS_PER_HOUR = 40;
@@ -97,7 +98,9 @@ export class Room {
       return Response.json({ ok: true });
     }
     if (path === "/end" && post) {  // the link was removed. Before the "is it still open" check: a room past its time must close too
+      const turn = (await this.ctx.storage.get("turn")) || [];
       await this.ctx.storage.deleteAll();  // first, so nobody new gets in even if a socket below misbehaves
+      await revokeTurn(this.env, turn);  // the relay passwords handed out in this room stop working now
       this.cast({ t: "closed" });
       for (const s of this.ctx.getWebSockets()) { try { s.close(4002, "closed"); } catch (e) { /* gone */ } }
       return Response.json({ ok: true });
@@ -168,7 +171,10 @@ export class Room {
       if (!me.owner && /joseph|ジョセフ/i.test(me.name)) me.name = "Guest";  // nobody else may pass as Joseph (the role in Joseph's prompt is set by code, not by names)
       me.media = cleanMedia(m.media);
       ws.serializeAttachment(me);
-      ws.send(JSON.stringify({ t: "welcome", you: me.id, owner: !!me.owner, max: MAX_PEERS, peers: this.joined(ws).map(s => pub(this.who(s))), notes: await this.notes() }));
+      const meta = await this.meta(), ice = await iceFor(this.env, meta ? roomUntil(meta) : 0);
+      const users = ice.map(x => x.username).filter(Boolean);
+      if (users.length) await this.ctx.storage.put("turn", [...((await this.ctx.storage.get("turn")) || []), ...users].slice(-200));  // cancelled when the link is removed
+      ws.send(JSON.stringify({ t: "welcome", you: me.id, owner: !!me.owner, max: MAX_PEERS, peers: this.joined(ws).map(s => pub(this.who(s))), notes: await this.notes(), ice }));
       this.cast({ t: "join", peer: pub(me) }, ws);
       return;
     }

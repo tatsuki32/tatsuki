@@ -1,6 +1,7 @@
 /* Floating words in the Secretary web app (phone): every few minutes, while the app is open, four words to learn come up
-   from the bottom. Press a word to see what it means (first a short English definition, then Japanese), then OK (I want
-   to learn it: it comes back in 10 minutes, 1 hour, ...) or Got it (never again). Close answers nothing; so does waiting.
+   from the bottom. Press a word to see what it means (first a short English definition, then Japanese), then how well
+   he knew it: Know it (never again) / Not sure (3 days) / Forgot it (4 hours) / New to me (10 minutes, then spaced
+   repetition; desk/floatcards.py next_step). Close answers nothing; so does waiting.
    The words come from the Desk's cards: the Mac puts the next 40 in the Secretary's snapshot (desk/floatcards.py phone_pool,
    GET /api/words) and takes back what was shown and pressed (POST /api/words/act -> the outbox -> phone_acts).
    Keypad phones: arrows move, OK / Enter presses, 1-4 press that word, Back closes.
@@ -59,6 +60,8 @@
       }
     } catch (e) { /* no signal: the words already here keep going */ }
   }
+  const GRADES = [["know", "Know it"], ["mostly", "Not sure"], ["seen", "Forgot it"], ["new", "New to me"]];
+  const SAID = { know: "Learned. You won't see it again.", mostly: "Back in 3 days.", seen: "Back in 4 hours.", new: "Back in 10 minutes." };
   function choose() {
     const now = Date.now(), fresh = (pool || []).filter(c => { const s = st.seen[c.id]; return !s || (!s.a && now - s.t > COOL); });
     const out = [], langs = new Set();
@@ -90,10 +93,11 @@
 .wd-meta{font-size:12px;color:#a9abb5}
 .wd-m{font-size:16px;margin-top:4px;overflow-wrap:anywhere}
 .wd-m small{display:block;font-size:12px;color:#a9abb5;margin-top:4px}
+.wd-m .wd-also{display:block;font-size:13px;color:#c9cad2;margin-top:4px}
 .wd-m.wait{color:#8d8f99;font-size:14px}
-.wd-acts{display:flex;gap:8px;padding:0 8px 8px 40px}
+.wd-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 8px 8px 40px}
 .wd-acts[hidden]{display:none}
-.wd-acts button{flex:1;min-height:40px;border-radius:8px;border:1px solid #4a4d57;background:transparent;font-size:14px;font-weight:700}
+.wd-acts button{min-height:40px;border-radius:8px;border:1px solid #4a4d57;background:transparent;font-size:14px;font-weight:700}
 .wd-acts .wd-ok{background:#e3bd6a;border-color:#e3bd6a;color:#1a1408}
 .wd-row.done{opacity:.55}
 .wd-row.done .wd-acts{display:none}
@@ -116,7 +120,8 @@
     const hasDef = c.def && c.def !== c.meaning;
     cur.stage[i] = cur.stage[i] === 1 && c.meaning ? 2 : cur.stage[i] === 2 && hasDef ? 1 : hasDef ? 1 : 2;
     m.className = "wd-m";
-    m.innerHTML = cur.stage[i] === 1 ? esc(c.def) : esc(c.meaning || c.def) + (c.tip ? `<small>${esc(c.tip)}</small>` : "");
+    const o = c.other && c.other.def ? c.other : null, also = o ? `<span class="wd-also"><b>Also${o.pos ? " (" + esc(POS[o.pos] || o.pos) + ")" : ""}:</b> ${esc(cur.stage[i] === 1 ? o.def : o.ja)}</span>` : "";
+    m.innerHTML = (cur.stage[i] === 1 ? esc(c.def) : esc(c.meaning || c.def) + (c.tip ? `<small>${esc(c.tip)}</small>` : "")) + also;
     row.querySelector(".wd-acts").hidden = false;
     touch();
   }
@@ -126,7 +131,7 @@
     cur.acts.push({ c: cur.cards[i].id, a, at: Date.now() });
     st.seen[cur.cards[i].id] = { t: Date.now(), a }; save();
     row.classList.add("done");
-    row.insertAdjacentHTML("beforeend", `<p class="wd-said">${a === "ok" ? "OK. It will come back soon." : "Got it. You won't see it again."}</p>`);
+    row.insertAdjacentHTML("beforeend", `<p class="wd-said">${SAID[a] || ""}</p>`);
     const next = cur.el.querySelector(".wd-row:not(.done) .wd-w");
     if (next) { next.focus(); touch(); } else { clearTimeout(stay); stay = setTimeout(() => closeRound(), 900); }
   }
@@ -139,7 +144,7 @@
       <ol class="wd-list">${cards.map((c, i) => `<li class="wd-row" data-i="${i}">
         <button class="wd-w" data-w="${i}"><span class="wd-n">${i + 1}</span><span class="wd-t" lang="${esc(c.lang)}">${esc(c.term)}${c.ipa ? `<i>/${esc(c.ipa)}/</i>` : ""}</span>
           <span class="wd-meta">${esc([LANGS[c.lang] || String(c.lang || "").toUpperCase(), POS[c.pos] || c.pos].filter(Boolean).join(" · "))}</span><span class="wd-m wait">Press to see</span></button>
-        <div class="wd-acts" hidden><button class="wd-ok" data-a="ok" data-r="${i}">OK</button><button data-a="known" data-r="${i}">Got it</button></div></li>`).join("")}</ol>`;
+        <div class="wd-acts" hidden>${GRADES.map(([a, t], k) => `<button${k === 3 ? ' class="wd-ok"' : ""} data-a="${a}" data-r="${i}">${t}</button>`).join("")}</div></li>`).join("")}</ol>`;
     cur = { el, back, cards, acts: [], stage: {}, at: Date.now(), from: document.activeElement };
     const now = Date.now();
     for (const c of cards) st.seen[c.id] = { t: now };

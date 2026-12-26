@@ -370,9 +370,13 @@ function mkPeer(info){
 function full(pc){
   return new Promise(res=>{
     if(pc.iceGatheringState==="complete")return res(pc.localDescription);
-    const done=()=>{clearTimeout(t);pc.removeEventListener("icegatheringstatechange",on);res(pc.localDescription)};
+    /* with a relay set up, wait for its first candidate (allocating one can take 2-3 s), so a phone on mobile data and a
+       Mac on Wi-Fi find each other on the first offer instead of after a 10-second restart */
+    const relay=S.ice.some(x=>x.username),t0=Date.now();
+    const done=()=>{clearTimeout(t);pc.removeEventListener("icegatheringstatechange",on);pc.removeEventListener("icecandidate",cand);res(pc.localDescription)};
     const on=()=>{if(pc.iceGatheringState==="complete")done()};
-    const t=setTimeout(done,2500);pc.addEventListener("icegatheringstatechange",on);
+    const cand=e=>{if(e.candidate&&/ typ relay /.test(e.candidate.candidate))setTimeout(done,Math.max(0,600-(Date.now()-t0)))};
+    const t=setTimeout(done,relay?4500:2500);pc.addEventListener("icegatheringstatechange",on);if(relay)pc.addEventListener("icecandidate",cand);
   });
 }
 /* still not linked after 10 s: one side starts the routes over (up to 3 times) */
@@ -381,9 +385,9 @@ function watch(P,n){
     if(S.peers.get(P.id)!==P||!P.pc)return;
     const st=P.pc.iceConnectionState;
     if(st==="connected"||st==="completed")return;
-    if(!P.polite&&n<3){try{P.pc.restartIce()}catch(e){}}
+    if(!P.polite&&n<3){try{P.pc.restartIce()}catch(e){}}  // not connected after 7 s: look again
     watch(P,n+1);
-  },10000);
+  },n?10000:7000);
 }
 function onSig(from,d){  // one message at a time per person, so a route never arrives before its offer is in
   const P=S.peers.get(from);if(!P||!P.pc||!d)return;
@@ -612,7 +616,7 @@ async function connect(){
 }
 function on(m){
   if(m.t==="welcome"){
-    S.me={id:m.you,owner:!!m.owner};S.tries=0;if(!S.joinedAt)S.joinedAt=Date.now();
+    S.me={id:m.you,owner:!!m.owner};S.tries=0;if(!S.joinedAt)S.joinedAt=Date.now();if(Array.isArray(m.ice)&&m.ice.length)S.ice=m.ice;  // the relay, only for those inside
     S.feed=S.feed.filter(x=>!x.note);(m.notes||[]).forEach(n=>addNote(n,true));
     show("call");line("");(m.peers||[]).forEach(mkPeer);draw();drawFeed();$("#bMic").focus({preventScroll:true});
     if(S.me.owner){if(!S.tiles.get("joseph").querySelector(".jbar")){S.tiles.get("joseph").remove();S.tiles.delete("joseph");draw()}recStart();recFlush()}

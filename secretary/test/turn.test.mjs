@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { iceFor } from "../src/worker.js";
+import { iceFor } from "../src/ice.js";
 
 const ok = body => async () => new Response(JSON.stringify(body), { status: 200 });
 
@@ -33,4 +33,13 @@ test("Cloudflare fails: falls back to STUN only", async () => {
   assert.ok(ice.every(x => !x.username));
   const ice2 = await iceFor({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, 0, async () => { throw new Error("down"); });
   assert.ok(ice2.every(x => !x.username));
+});
+
+test("revokeTurn cancels each username once, and nothing without the secrets", async () => {
+  const { revokeTurn } = await import("../src/ice.js");
+  const asked = [];
+  const f = async (u, o) => { asked.push([u, o.method]); return { ok: true }; };
+  assert.equal(await revokeTurn({}, ["a"], f), 0);
+  assert.equal(await revokeTurn({ TURN_KEY_ID: "kid", TURN_KEY_TOKEN: "tok" }, ["user1", "bad user!"], f), 1);
+  assert.match(asked[0][0], /\/keys\/kid\/credentials\/user1\/revoke$/);
 });

@@ -25,3 +25,11 @@
 3. 中継（TURN）の合言葉を入室後に渡し、部屋を閉じたら止める
 4. 別々の回線同士のつながる速さ
 5. 本物の通話で議事録まで通しで確認
+
+## 追記：秘書アプリを1つに（同じ日）
+- 下の5つのタブ（Today・Calendar・Tasks・Routine・Me）。タスクはスマホで全部の欄を直せる（`desk/secretary_tasks.py`・`secretary/src/tasks.js`）。
+- Routine は `secretary/public/routine/` へ引っ越し。同期は Worker の `/routine/api/sync`、前と同じ KV。
+- Mac 版 `Secretary.app`（`/app/`、Desk を直接読む）。
+- 予定から作った通話リンクを Google の予定へ（`gcal_link`）。通話の5分ごとのまとめ（`desk/call_summary.py`）。
+- 中継の合言葉は入室後の welcome で渡し、リンクを消すと取り消す（`src/ice.js`）。
+- 本番の公開は本人の OK 待ち（Secretary の Worker と、前の Routine の Pages の転送）。

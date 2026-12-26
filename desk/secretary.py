@@ -42,6 +42,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -851,14 +852,74 @@ def rec_tick(force=False):
         rid = room.get("id") or ""
         if not ROOM_ID.match(rid):
             continue
+        try:
+            gcal_link(room)
+        except Exception as e:  # noqa: BLE001 -- the recordings still come home
+            print("secretary room link:", e, file=sys.stderr, flush=True)
         got = relay("GET", f"/api/rooms/{rid}/recs") or {}
         for r in got.get("recs") or []:
-            if not re.fullmatch(r"[a-z0-9]{8,24}", str(r.get("id") or "")) or not rec_ready(r):
+            if not re.fullmatch(r"[a-z0-9]{8,24}", str(r.get("id") or "")):
+                continue
+            if not r.get("done"):  # still going: a short summary for each full 5 minutes (desk/call_summary.py)
+                try:
+                    import call_summary
+                    import voice
+                    call_summary.summarize(rid, r, relay, FFMPEG, voice.transcribe, DIR)
+                except Exception as e:  # noqa: BLE001
+                    print("secretary call summary:", e, file=sys.stderr, flush=True)
+            if not rec_ready(r):
                 continue
             if rec_take(rid, got.get("name") or room.get("name") or "Call", r):
                 relay("POST", f"/api/rooms/{rid}/recs/{r['id']}/done", {})
                 took.append(r["id"])
     return took
+
+
+JOIN_PREFIX = "Join the video call: "
+
+
+def gcal_link(room, api=None, now=None):
+    """Like Google Meet: a call room made for a calendar event puts its link into that Google event (the description's
+    last line, and the location when it is empty), once. Uses the Minutes write permission (python3 desk/minutes.py auth).
+    Events he does not own are left alone (Google answers 403): tried again a day later at most."""
+    now = now or time.time()
+    ref, rid = str(room.get("ref") or ""), str(room.get("id") or "")
+    if not ref.startswith("event:") or not ROOM_ID.match(rid):
+        return None
+    path = os.path.join(DIR, "roomlinks.json")  # kept apart from the day's state, which starts over each day
+    with LOCK:
+        seen = (_read(path, {}) or {}).get(rid)
+    if seen and (seen.get("ok") or now - seen.get("at", 0) < DAY):
+        return seen
+    import minutes
+    api = api or minutes._api
+    eid = ref[len("event:"):]
+    uid, _, start = eid.rpartition("_")
+    uid = uid or eid
+    url = f"{(relay_config() or 'https://secretary.tany.im').rstrip('/')}/j/{rid}"
+    res = {"at": now, "ok": False}
+    try:
+        q = urllib.parse.urlencode({"iCalUID": uid, "maxResults": 50, "showDeleted": "false", "singleEvents": "true"})
+        items = api("GET", f"{minutes.CAL_API}/calendars/primary/events?{q}").get("items", [])
+        if items:
+            want = room.get("start") or (int(start) * 1000 if start.isdigit() else 0)
+            target = min(items, key=lambda it: abs((minutes._start_ms((it.get("start") or {}).get("dateTime") or (it.get("start") or {}).get("date")) or 0) * 1000 - want)) if want else items[0]
+            desc = target.get("description") or ""
+            kept = "\n".join(line for line in desc.splitlines() if not line.startswith(JOIN_PREFIX)).rstrip()
+            body = {"description": (kept + "\n\n" if kept else "") + JOIN_PREFIX + url}
+            if not (target.get("location") or "").strip() or JOIN_PREFIX in (target.get("location") or "") or "/j/" in (target.get("location") or ""):
+                body["location"] = url
+            api("PATCH", f"{minutes.CAL_API}/calendars/primary/events/{urllib.parse.quote(target['id'])}?sendUpdates=none", body)
+            res.update(ok=True, googleId=target["id"])
+        else:
+            res["error"] = "not found"
+    except Exception as e:  # noqa: BLE001 -- not his event, no permission, offline: try again tomorrow
+        res["error"] = str(e)[:200]
+    with LOCK:
+        links = _read(path, {}) or {}
+        links[rid] = res
+        _write(path, dict(list(links.items())[-200:]))
+    return res
 
 
 def rec_take(rid, name, r):

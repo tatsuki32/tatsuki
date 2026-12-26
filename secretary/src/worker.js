@@ -18,7 +18,7 @@
    Calendar alerts (off | fix | all, PUT /api/cal/alerts): 10 minutes before a block (25 before one with a place: "Leave in 10 min")
    the phones get a push. A push carries no text, so the service worker asks GET /api/notice what to show. Never at night.
    Floating words (public/words.js): the snapshot carries `words` (the next words to learn, from the Desk's cards).
-   GET /api/words -> {words, night}. POST /api/words/act {id, acts:[{c, a: show|ok|known, at}]} waits in the outbox.
+   GET /api/words -> {words, night}. POST /api/words/act {id, acts:[{c, a: show|ok|known|new|seen|mostly|know, at}]} waits in the outbox.
    Call rooms (src/room.js, public/call.html at /j/<room>): he makes a link for a block, anyone with the link enters a name and joins,
    5 people at most. Owner: GET /api/rooms, POST /api/rooms {name, ref, start, end}, POST /api/rooms/:id/ticket (he joins as the host),
    POST /api/rooms/:id/remove, GET /api/rooms/:id (who is in), POST /api/rooms/:id/note {kind: summary|doc, ...} (from the Mac).
@@ -32,6 +32,8 @@
 import { Room, ROOM_ID } from "./room.js";
 import { cleanTasks, cleanTaskAct } from "./tasks.js";
 import { routineSync } from "./routinesync.js";
+import { ICE, iceFor } from "./ice.js";
+export { iceFor };
 export { Room };
 const ID = /^c[0-9a-f]{12}$/;
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -443,7 +445,6 @@ async function arm(env, snap) {
 }
 
 /* ---------- call rooms (all of it in Durable Objects: src/room.js) ---------- */
-const ICE = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 const roomStub = (env, id) => env.ROOM.get(env.ROOM.idFromName(id));
 const lobby = (env, op, b) => roomStub(env, "index").fetch("https://room/index/" + op, b ? { method: "POST", body: JSON.stringify(b) } : undefined);
 const again = async r => json(await r.json().catch(() => ({})), r.status);  // a Durable Object's answer, with this API's headers
@@ -458,29 +459,7 @@ async function roomPublic(req, env, id, ws) {
   const r = await roomStub(env, id).fetch("https://room/meta");
   if (!r.ok) return again(r);
   const meta = await r.json();
-  return json({ ...meta, ice: await iceFor(env, meta.end ? meta.end + 12 * 3600e3 : 0) });
-}
-
-/* Cloudflare's TURN relay for people on different networks (a phone on mobile data and a Mac on Wi-Fi often can't reach each
-   other directly). Short-lived credentials only for an open room, never longer than the link lives or 4 hours. Without the
-   two secrets, or if Cloudflare doesn't answer, it stays STUN only. Port 53 is left out: browsers refuse it and stall. */
-export async function iceFor(env, until, f = fetch) {
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return ICE;
-  const left = Math.round(((+until || 0) - Date.now()) / 1000);
-  if (left <= 0 && until) return ICE;  // the link is already closed
-  const ttl = Math.max(300, Math.min(4 * 3600, left > 0 ? left : 4 * 3600));  // a call, not a day: at most 4 hours and never past the link
-  try {
-    const r = await f("https://rtc.live.cloudflare.com/v1/turn/keys/" + encodeURIComponent(env.TURN_KEY_ID) + "/credentials/generate-ice-servers", {
-      method: "POST", headers: { Authorization: "Bearer " + env.TURN_KEY_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ ttl })
-    });
-    if (!r.ok) return ICE;
-    const list = ((await r.json()).iceServers || []).map(x => {
-      const urls = (Array.isArray(x.urls) ? x.urls : [x.urls]).filter(u => typeof u === "string" && !/:53(\?|$)/.test(u));
-      return urls.length ? { ...x, urls } : null;
-    }).filter(Boolean);
-    const relays = list.filter(x => x.username && x.credential);
-    return relays.length ? [...ICE, ...relays] : ICE;
-  } catch (e) { return ICE; }
+  return json({ ...meta, ice: ICE });  // the relay (TURN) comes only after joining, in the room's welcome (src/room.js)
 }
 
 /* ---------- the API ---------- */
@@ -562,7 +541,7 @@ export async function api(req, env, path, wait = p => p) {
   }
   if (path === "/api/words/act" && m === "POST") {
     const t = now(), id = String(b.id || "");
-    const acts = (Array.isArray(b.acts) ? b.acts : []).slice(0, 40).filter(a => a && WORD_ID.test(String(a.c)) && ["show", "ok", "known"].includes(a.a))
+    const acts = (Array.isArray(b.acts) ? b.acts : []).slice(0, 40).filter(a => a && WORD_ID.test(String(a.c)) && ["show", "ok", "known", "new", "seen", "mostly", "know"].includes(a.a))
       .map(a => ({ c: String(a.c), a: a.a, at: +a.at > t - 3 * 86400000 && +a.at <= t ? +a.at : t }));
     if (!/^[a-z0-9]{6,20}$/.test(id) || !acts.length) return json({ error: "bad request" }, 400);
     const seen = (await kvGet(env, "wordacts", [])) || [];
