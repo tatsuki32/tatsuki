@@ -1196,6 +1196,17 @@ CAL_OFF = re.compile(r"\bplay day\b|\bday off\b|\brest day\b|休みの日|オフ
 CAL_TODO = re.compile(r"^(replies|reply|messages?|evening contact|contact|e-?mail|inbox|pick|plan|decide|check)\b|replies \+ messages|返信|連絡", re.I)
 
 
+NOTE_DROP = re.compile(r"(?i)(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com|webex\.com|passcode|password|pwd=|meeting id|dial-in|join by phone)")
+
+
+def _note_text(v, cap=1500):
+    """His notes for the phone: lines with a call link or passcode stay on the Mac."""
+    lines = [ln for ln in str(v or "").splitlines() if not NOTE_DROP.search(ln)]
+    t = "\n".join(lines).strip()
+    t = re.sub(r"\n{3,}", "\n\n", t)
+    return t[:cap]
+
+
 def _place_text(v):
     """The place as words for the phone: no links (a call link and its passcode often sit in the location)."""
     t = re.sub(r"(?i)\b(?:https?://|www\.)\S+", " ", str(v or ""))
@@ -1333,6 +1344,9 @@ def cal_range(now=None, local=False):
             lc = _place_text(e.get("location"))
             if lc:
                 r["loc"] = lc
+        nt = _note_text(e.get("note"), 600)
+        if nt:
+            r["note"] = nt
         if str(e.get("link") or "").startswith("https://"):
             r["link"] = str(e["link"])[:500]
         if not whole and cal_check(title, k, meet, place, e.get("mine")):
@@ -1444,6 +1458,9 @@ def day(now=None, local=False):
             lc = _place_text(e.get("location"))
             if lc:
                 b["loc"] = lc
+        nt = _note_text(e.get("note"))
+        if nt:
+            b["note"] = nt
         if str(e.get("link") or "").startswith("https://"):
             b["link"] = str(e["link"])[:500]
         if cal_check(title, k, meet, place, e.get("mine")):
@@ -1623,7 +1640,8 @@ def clean_ev(b, now_ms=None):
     rep = b.get("rep") if b.get("rep") in EV_REPEATS else ""
     link = str(b.get("link") or "").strip()[:500]
     out.update(t=t, start=start, min=mins, ad=bool(b.get("ad")), rep=rep,
-               loc=" ".join(str(b.get("loc") or "").split())[:200], link=link if re.match(r"^https://[^\s]+$", link) else "")
+               loc=" ".join(str(b.get("loc") or "").split())[:200], link=link if re.match(r"^https://[^\s]+$", link) else "",
+               note="\n".join(ln.rstrip() for ln in str(b.get("note") or "").replace("\r", "").splitlines()).strip()[:3000])
     return out
 
 
@@ -1709,13 +1727,13 @@ def apply_ev(item, api=None, now=None):
             body = {"summary": b["t"], "start": st, "end": en}
             if b["loc"]:
                 body["location"] = b["loc"]
-            if b["link"]:
-                body["description"] = "Link: " + b["link"]
+            if b["note"] or b["link"]:
+                body["description"] = "\n".join(x for x in (b["note"], "Link: " + b["link"] if b["link"] else "") if x)
             if b["rep"]:
                 body["recurrence"] = [EV_REPEATS[b["rep"]]]
             res = api("POST", "/calendars/primary/events?sendUpdates=none", body) or {}
             _ev_log({"k": "add", "gid": str(res.get("id") or b["id"]), "uid": str(res.get("iCalUID") or ""), "t": b["t"], "s": b["start"],
-                     "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "rep": b["rep"], "loc": b["loc"], "link": b["link"], "at": now_ms})
+                     "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "rep": b["rep"], "loc": b["loc"], "link": b["link"], "note": b["note"][:1500], "at": now_ms})
             return True
         target = _ev_find(b["ref"], api)
         if not target:
@@ -1735,6 +1753,10 @@ def apply_ev(item, api=None, now=None):
         if "link" in item:
             kept = [ln for ln in str(target.get("description") or "").splitlines() if not ln.startswith("Link: ")]
             body["description"] = "\n".join(kept + (["Link: " + b["link"]] if b["link"] else [])).strip()
+        if "note" in item:
+            # his new notes, plus the call-link lines the phone never saw (so the call keeps working)
+            kept = [ln for ln in str(target.get("description") or "").splitlines() if NOTE_DROP.search(ln)]
+            body["description"] = "\n".join([b["note"]] + kept).strip()
         if series:
             # the whole series: keep each one's date, take the new time of day and length
             master = api("GET", f"/calendars/primary/events/{gid}") or {}
@@ -1752,7 +1774,7 @@ def apply_ev(item, api=None, now=None):
         api("PATCH", f"/calendars/primary/events/{gid}?sendUpdates=none", body)
         _ev_log({"k": "edit", "ref": b["ref"], **({"uid": uid} if series else {}), "t": b["t"], "s": b["start"],
                  "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "at": now_ms,
-                 **({"loc": b["loc"]} if "loc" in item else {}), **({"link": b["link"]} if "link" in item else {})})
+                 **({"loc": b["loc"]} if "loc" in item else {}), **({"link": b["link"]} if "link" in item else {}), **({"note": b["note"][:1500]} if "note" in item else {})})
         return True
     except Exception as e:  # noqa: BLE001 -- not his event, no permission, offline
         print("secretary ev:", str(e)[:200], file=sys.stderr, flush=True)
@@ -1774,7 +1796,7 @@ def _ev_overlay(items, lo, hi, now_ms, mk):
                 if it["ref"] == x.get("ref") or (x.get("uid") and uid_of(it["ref"]) == x["uid"]):
                     if x.get("t"):
                         it["t"] = x["t"]
-                    for f in ("loc", "link"):
+                    for f in ("loc", "link", "note"):
                         if f in x:
                             if x[f]:
                                 it[f] = x[f]

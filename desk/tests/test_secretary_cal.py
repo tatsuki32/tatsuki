@@ -299,3 +299,27 @@ class PlaceText(unittest.TestCase):
         self.assertEqual(secretary._place_text("https://zoom.us/j/123?pwd=abc"), "")
         self.assertEqual(secretary._place_text("Room 4, https://zoom.us/j/123 Passcode: 9911"), "Room 4")
         self.assertEqual(secretary._place_text("Old Market, Hanoi"), "Old Market, Hanoi")
+
+
+class Notes(unittest.TestCase):
+    def test_phone_never_gets_call_lines(self):
+        t = secretary._note_text("Bring passport\nSite: https://expo.example/rs\nZoom: https://zoom.us/j/1\nPasscode: 22")
+        self.assertEqual(t, "Bring passport\nSite: https://expo.example/rs")
+
+    def test_new_notes_keep_the_call_lines_in_google(self):
+        import tempfile
+        old, secretary.DIR = secretary.DIR, tempfile.mkdtemp()
+        calls = []
+
+        def api(m, p, b=None):
+            calls.append((m, b))
+            if m == "GET":
+                return {"items": [{"id": "abc", "description": "old words\nZoom: https://zoom.us/j/1"}]}
+            return {}
+        try:
+            ms = int(time.time() * 1000)
+            self.assertTrue(secretary.apply_ev({"act": "ev", "op": "edit", "ref": "event:abc-uid_1798336800", "t": "",
+                                                "start": ms + 3600e3, "min": 60, "note": "Bring the poster"}, api=api))
+            self.assertEqual(calls[-1][1]["description"], "Bring the poster\nZoom: https://zoom.us/j/1")
+        finally:
+            secretary.DIR = old

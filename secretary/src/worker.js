@@ -133,7 +133,7 @@ export function cleanDay(d) {
   const blocks = (Array.isArray(d.blocks) ? d.blocks : []).slice(0, 60).filter(b => b && CAL_REF.test(String(b.ref)) && +b.s > 0 && +b.e > +b.s)
     .map(b => ({ ref: String(b.ref), t: clip(b.t, 160), s: +b.s, e: +b.e, k: CAL_KINDS.includes(b.k) ? b.k : "flex", ic: icon(b.ic),
       place: !!b.place, room: !!b.room, done: !!b.done, first: clip(b.first, 200), ...(b.rep ? { rep: true } : {}), ...(b.chk ? { chk: true } : {}),
-      ...(placeText(b.loc) ? { loc: placeText(b.loc) } : {}), ...(httpsUrl(b.link) ? { link: httpsUrl(b.link) } : {}) }));
+      ...(placeText(b.loc) ? { loc: placeText(b.loc) } : {}), ...(httpsUrl(b.link) ? { link: httpsUrl(b.link) } : {}), ...(noteText(b.note) ? { note: noteText(b.note, 1500) } : {}) }));
   const pool = (Array.isArray(d.pool) ? d.pool : []).slice(0, 12).filter(p => p && p.id)
     .map(p => ({ id: clip(p.id, 60), t: clip(p.t, 160), d: Math.max(5, Math.min(240, +p.d || 30)), ic: icon(p.ic), first: clip(p.first, 200), due: !!p.due }));
   const allDay = (Array.isArray(d.allDay) ? d.allDay : []).slice(0, 10).map(a => ({ t: clip(a && a.t, 160), s: +(a && a.s) || 0, e: +(a && a.e) || 0, ...(a && (a.k === "off" || a.k === "todo") ? { k: a.k } : {}) }));
@@ -152,6 +152,7 @@ export function cleanRange(list) {
       for (const f of ["ad", "place", "room", "done", "rep", "chk"]) if (r[f]) o[f] = true;
       if (placeText(r.loc)) o.loc = placeText(r.loc).slice(0, 200);
       if (httpsUrl(r.link)) o.link = httpsUrl(r.link);
+      if (noteText(r.note)) o.note = noteText(r.note, 600);
       return o; });
 }
 
@@ -170,6 +171,8 @@ export function cleanAct(b, t = now()) {
 }
 
 const placeText = v => { const t = String(v || "").replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ").replace(/\b(?:passcode|password|pwd|pin|meeting id)\s*[:：]?\s*\S+/gi, " ").replace(/\s+/g, " ").trim().replace(/^[\s,;·-]+|[\s,;·-]+$/g, ""); return /\w{2}/.test(t) ? t.slice(0, 200) : ""; };
+const NOTE_DROP = /(meet\.google\.com|zoom\.us|teams\.microsoft\.com|webex\.com|passcode|password|pwd=|meeting id|dial-in|join by phone)/i;
+const noteText = (v, cap = 1500) => String(v || "").split(/\r?\n/).filter(l => !NOTE_DROP.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, cap);
 const httpsUrl = v => { const u = String(v || "").trim().slice(0, 500); return /^https:\/\/[^\s"<>]+$/.test(u) ? u : ""; };
 
 /* add, change or delete an event (the Mac writes it to his Google Calendar): same rules as secretary.clean_ev */
@@ -190,6 +193,7 @@ export function cleanEv(b, id, t = now()) {
   const o = { ...out, t: title, start, min, ad: !!b.ad, rep: EV_REPEATS.includes(b.rep) ? b.rep : "" };
   if ("loc" in b) o.loc = clip(one(b.loc), 200);
   if ("link" in b) o.link = httpsUrl(b.link) || "";
+  if ("note" in b) o.note = String(b.note || "").replace(/\r/g, "").slice(0, 3000);
   return o;
 }
 

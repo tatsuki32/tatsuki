@@ -68,6 +68,8 @@ def parse(text, guests=False, owner=""):
             name, *ps = head.split(";")
             if name in MEET_FIELDS and MEET.search(value):
                 cur["meet"] = True
+            if name == "DESCRIPTION":
+                cur["desc"] = _desc_text(value)
             if name == "DESCRIPTION" and "link" not in cur:
                 # only the "Link: https://…" line the Secretary writes for him (2026-12-26); other links in invitations are not kept
                 m = re.search(r"(?:^|\\n)Link: (https://[^\s<>\"\\]+)", value)
@@ -116,6 +118,24 @@ def parse(text, guests=False, owner=""):
     return out
 
 
+def _desc_text(v):
+    """An event's notes as plain text with line breaks (Google puts simple HTML in them)."""
+    import html as _h
+    t = v.replace("\\n", "\n").replace("\\N", "\n").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\")
+    t = re.sub(r'(?is)<a\s[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>',
+               lambda m: m.group(1) if re.sub(r"<[^>]+>", "", m.group(2)).strip() in ("", m.group(1)) else re.sub(r"<[^>]+>", "", m.group(2)).strip() + " " + m.group(1), t)
+    t = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>", "\n", t)
+    t = _h.unescape(re.sub(r"<[^>]+>", "", t))
+    return "\n".join(ln.rstrip() for ln in t.splitlines()).strip()[:4000]
+
+
+def _his(e):
+    """Made by him (or nobody else on it): only then are its notes his words, not someone else's invitation."""
+    if not e.get("own"):
+        return False
+    return not e.get("people") or "ORGANIZER" in (e.get("answers") or set())
+
+
 def _mine(e):
     """Made or accepted by the calendar's own address, or an event with no one else on it. Anything unclear is a no."""
     said = e.get("answers") or set()
@@ -139,11 +159,13 @@ def _plain_row(e, ts):
     if e.get("all_day"):
         s, en = start.date().isoformat(), end.date().isoformat()
         return {"id": f"{uid}_{s}", "title": e.get("summary") or "(No title)", "start": s, "end": en or s,
-                "allDay": True, "location": e.get("location", ""), "url": "", **({"link": e["link"]} if e.get("link") and _mine(e) else {})}
+                "allDay": True, "location": e.get("location", ""), "url": "", **({"link": e["link"]} if e.get("link") and _mine(e) else {}), **({"note": e["desc"]} if e.get("desc") and _his(e) else {})}
     s, en = start.astimezone(), end.astimezone()  # the Mac's own time zone, like the rest of the Desk
     marks = {k: True for k, v in (("meet", e.get("meet")), ("mine", _mine(e))) if v}
     if e.get("link") and _mine(e):
         marks["link"] = e["link"]
+    if e.get("desc") and _his(e):
+        marks["note"] = e["desc"]
     return {"id": f"{uid}_{int(ts)}", "title": e.get("summary") or "(No title)", "start": s.isoformat(timespec="seconds"),
             "end": en.isoformat(timespec="seconds"), "allDay": False, "location": e.get("location", ""), "url": "", **marks}
 
