@@ -198,3 +198,63 @@ class Rooms(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Events(unittest.TestCase):
+    """Add, change and delete an event from the page: Google gets it, the page shows it at once."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        self._dir, secretary.DIR = secretary.DIR, self.tmp
+        self.calls = []
+        self.now = time.time()
+        self.ms = int(self.now * 1000)
+
+    def tearDown(self):
+        secretary.DIR = self._dir
+
+    def api(self, m, p, b=None):
+        self.calls.append((m, p.split("?")[0], b))
+        if m == "POST":
+            return {"id": "g1", "iCalUID": "g1-uid"}
+        if m == "GET" and "iCalUID" in p:
+            return {"items": [{"id": "abc_inst", "recurringEventId": "abc", "start": {"dateTime": "2026-12-27T09:00:00+07:00"}}]}
+        if m == "GET":
+            return {"start": {"dateTime": "2026-12-01T09:00:00+07:00"}}
+        return {}
+
+    def test_clean(self):
+        ok = {"act": "ev", "op": "add", "id": "aaaaaa", "t": "Dentist", "start": self.ms + 3600e3, "min": 45, "rep": "weekly"}
+        self.assertEqual(secretary.clean_ev(ok, self.ms)["rep"], "weekly")
+        self.assertIsNone(secretary.clean_ev({**ok, "t": " "}, self.ms))  # a new event needs a name
+        self.assertIsNone(secretary.clean_ev({**ok, "start": self.ms + 400 * 86400e3}, self.ms))
+        self.assertIsNone(secretary.clean_ev({"op": "del", "ref": "event:new-x_0"}, self.ms))  # not in Google yet
+        self.assertEqual(secretary.clean_ev({**ok, "rep": "hourly"}, self.ms)["rep"], "")
+
+    def test_add_edit_delete_go_to_google(self):
+        self.assertTrue(secretary.apply_ev({"act": "ev", "op": "add", "id": "aaaaaa", "t": "Dentist", "start": self.ms + 3600e3, "min": 45,
+                                            "rep": "weekly"}, api=self.api, now=self.now))
+        m, path, body = self.calls[-1]
+        self.assertEqual((m, path, body["summary"], body["recurrence"]), ("POST", "/calendars/primary/events", "Dentist", ["RRULE:FREQ=WEEKLY"]))
+        self.assertTrue(secretary.apply_ev({"act": "ev", "op": "edit", "ref": "event:abc-uid_1798336800", "t": "Gym",
+                                            "start": self.ms + 7200e3, "min": 60, "all": True}, api=self.api, now=self.now))
+        self.assertEqual(self.calls[-1][:2], ("PATCH", "/calendars/primary/events/abc"))  # the series, not one
+        self.assertTrue(secretary.apply_ev({"act": "ev", "op": "del", "ref": "event:abc-uid_1798336800"}, api=self.api, now=self.now))
+        self.assertEqual(self.calls[-1][:2], ("DELETE", "/calendars/primary/events/abc_inst"))  # only this one
+
+    def test_shown_before_the_feed_has_it(self):
+        secretary.apply_ev({"act": "ev", "op": "add", "id": "aaaaaa", "t": "Dentist", "start": self.ms + 3600e3, "min": 45, "rep": "weekly"},
+                           api=self.api, now=self.now)
+        secretary.apply_ev({"act": "ev", "op": "del", "ref": "event:old-uid_1"}, api=lambda m, p, b=None: {"items": [{"id": "old"}]} if m == "GET" else {},
+                           now=self.now)
+        items = [{"ref": "event:old-uid_1", "t": "Old", "s": self.ms, "e": self.ms + 1}]
+        out = secretary._ev_overlay(items, self.ms - 86400e3, self.ms + 15 * 86400e3, self.ms,
+                                    lambda x, s0, e0, i: {"ref": f"event:new-{x['gid']}_{i}", "t": x["t"], "s": s0, "e": e0})
+        self.assertEqual([o["t"] for o in out], ["Dentist", "Dentist", "Dentist"])  # weekly, two weeks ahead; the deleted one gone
+
+    def test_google_says_no(self):
+        def no(m, p, b=None):
+            raise OSError("403")
+        self.assertFalse(secretary.apply_ev({"act": "ev", "op": "add", "id": "aaaaaa", "t": "X", "start": self.ms, "min": 30}, api=no, now=self.now))
+        self.assertTrue(secretary.ev_notes(self.ms))

@@ -1319,6 +1319,22 @@ def cal_range(now=None, local=False):
             if local and str(e.get("url") or "").startswith("https://"):
                 r["url"] = str(e["url"])[:500]
         out.append(r)
+    def mk(x, s0, e0, i):
+        k = cal_kind(x["t"])
+        r = {"ref": f"event:new-{x['gid']}_{i}", "t": x["t"], "s": s0, "e": e0, "k": k, "ic": cal_icon(x["t"], k), "done": False}
+        if x.get("ad"):
+            r["ad"] = True
+        if x.get("rep"):
+            r["rep"] = True
+        return r
+    out = _ev_overlay(out, lo, int((now + 366 * 86400) * 1000), int(now * 1000), mk)
+    uids = {}
+    for r in out:
+        u = _ev_split(r["ref"])[0]
+        uids[u] = uids.get(u, 0) + 1
+    for r in out:
+        if uids.get(_ev_split(r["ref"])[0], 0) > 1:
+            r["rep"] = True
     # a series that repeats most days (sleep, morning routine, replies) only near today; further out the real events
     n = {}
     for r in out:
@@ -1367,6 +1383,23 @@ def day(now=None, local=False):
         if local and meet and str(e.get("url") or "").startswith("https://"):
             b["url"] = str(e["url"])[:500]
         blocks.append(b)
+    def mk(x, s0, e0, i):
+        k = cal_kind(x["t"])
+        return {"ref": f"event:new-{x['gid']}_{i}", "t": x["t"], "s": s0, "e": e0, "k": k, "ic": cal_icon(x["t"], k),
+                "place": False, "room": False, "done": False, **({"ad": True} if x.get("ad") else {})}
+    blocks = _ev_overlay(blocks, d0, d2, now_ms, mk)
+    for b in [b for b in blocks if b.get("ad")]:
+        blocks.remove(b)
+        all_day.append({"t": b["t"], "s": b["s"], "e": b["e"]})
+    rng = _read(os.path.join(DATA, "calendar-range.json"), {}) or {}
+    seen_uid = {}
+    for e in rng.get("events") or []:
+        if isinstance(e, dict) and e.get("id"):
+            u = _ev_split("event:" + str(e["id"]))[0]
+            seen_uid[u] = seen_uid.get(u, 0) + 1
+    for b in blocks:
+        if seen_uid.get(_ev_split(b["ref"])[0], 0) > 1:
+            b["rep"] = True
     tasks = load_tasks()
     placed = set()
     for t in tasks:
@@ -1399,6 +1432,7 @@ def day(now=None, local=False):
         pool.append({"id": r["id"], "t": title, "d": _est(t), "ic": cal_icon(title, "flex"), "first": _first(t), "due": r in due})
     off = -(time.altzone if lt.tm_isdst > 0 else time.timezone) // 60
     return {"at": now_ms, "tz": off, "d0": d0, "wake": WAKE_MIN, "bed": BED_MIN, "blocks": blocks[:60], "allDay": all_day[:10], "pool": pool[:12],
+            "notes": ev_notes(now_ms),
             **({"range": cal_range(now, True)} if local else {})}  # the phone gets the range on its own, only when it changes
 
 
@@ -1422,6 +1456,8 @@ def apply_cal(item, now=None):
     import menubar
     ms = int((now or time.time()) * 1000)
     act = str(item.get("act") or "")
+    if act == "ev":
+        return apply_ev(item, now=now)
     if act == "done":
         kind, _, rid = str(item.get("ref") or "").partition(":")
         if kind == "task":
@@ -1467,6 +1503,202 @@ def apply_cal(item, now=None):
             _write(_cal_path(), d)
         return True
     return False
+
+
+# ---------- events: add, change, delete from the Calendar page (2026-12-26, his words: "編集させてほしい") ----------
+# The change goes to his Google Calendar (the Minutes write permission, python3 desk/minutes.py auth). Google's private iCal
+# feed, which the Desk reads, can take a while to show it, so evedits.json keeps what he did on top of the feed until it does.
+
+EV_REPEATS = {"daily": "RRULE:FREQ=DAILY", "weekly": "RRULE:FREQ=WEEKLY", "weekdays": "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+              "monthly": "RRULE:FREQ=MONTHLY"}
+EV_KEEP = 36 * 3600 * 1000  # an edit shown over the feed this long at most
+EV_REF = re.compile(r"^event:[^\s]{1,200}$")
+
+
+def clean_ev(b, now_ms=None):
+    """An event change from the page: the same rules as the cloud's cleanAct (worker.js)."""
+    now_ms = now_ms or int(time.time() * 1000)
+    op = b.get("op")
+    if op not in ("add", "edit", "del"):
+        return None
+    out = {"act": "ev", "op": op, "id": str(b.get("id") or "")[:20], "all": bool(b.get("all"))}
+    if op != "add":
+        ref = str(b.get("ref") or "")
+        if not EV_REF.match(ref) or ref.startswith("event:new-"):
+            return None
+        out["ref"] = ref
+    if op == "del":
+        return out
+    try:
+        start, mins = int(b.get("start")), int(round(float(b.get("min"))))
+    except (TypeError, ValueError):
+        return None
+    if not (now_ms - 31 * DAY * 1000 <= start <= now_ms + 366 * DAY * 1000) or not 5 <= mins <= 1440:
+        return None
+    t = " ".join(str(b.get("t") or "").split())[:160]
+    if op == "add" and not t:
+        return None
+    rep = b.get("rep") if b.get("rep") in EV_REPEATS else ""
+    out.update(t=t, start=start, min=mins, ad=bool(b.get("ad")), rep=rep)
+    return out
+
+
+def _gapi(method, path, body=None):
+    import minutes
+    req = urllib.request.Request(minutes.CAL_API + path, json.dumps(body).encode("utf-8") if body is not None else None, method=method,
+                                 headers={"Authorization": "Bearer " + minutes._access(), "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        raw = r.read()
+    return json.loads(raw) if raw.strip() else {}
+
+
+def _ev_split(ref):
+    eid = ref[len("event:"):]
+    uid, _, start = eid.rpartition("_")
+    return (uid or eid), (int(start) * 1000 if start.isdigit() else 0)
+
+
+def _ev_find(ref, api):
+    """His Google event for this occurrence (primary calendar), the one whose start is nearest."""
+    import minutes
+    uid, want = _ev_split(ref)
+    q = urllib.parse.urlencode({"iCalUID": uid, "maxResults": 250, "showDeleted": "false", "singleEvents": "true"})
+    items = (api("GET", f"/calendars/primary/events?{q}") or {}).get("items") or []
+    if not items:
+        return None
+    if not want:
+        return items[0]
+    st = lambda it: (minutes._start_ms((it.get("start") or {}).get("dateTime") or (it.get("start") or {}).get("date")) or 0) * 1000
+    return min(items, key=lambda it: abs(st(it) - want))
+
+
+def _ev_when(start, mins, ad):
+    import tz_follow
+    zone = tz_follow.mac_tz()
+    if ad:
+        d0 = datetime.datetime.fromtimestamp(start / 1000).date()
+        days = max(1, round(mins / 1440))
+        return {"date": d0.isoformat()}, {"date": (d0 + datetime.timedelta(days=days)).isoformat()}
+    a = datetime.datetime.fromtimestamp(start / 1000).astimezone()
+    b = a + datetime.timedelta(minutes=mins)
+    one = lambda x: {"dateTime": x.isoformat(timespec="seconds"), **({"timeZone": zone} if zone else {})}
+    return one(a), one(b)
+
+
+def _ev_log(entry):
+    path = os.path.join(DIR, "evedits.json")
+    with LOCK:
+        d = _read(path, {}) or {}
+        keep = [x for x in d.get("edits") or [] if isinstance(x, dict) and entry["at"] - x.get("at", 0) < EV_KEEP]
+        keep.append(entry)
+        d["edits"] = keep[-200:]
+        _write(path, d)
+
+
+def _ev_note(text, now_ms):
+    """A line for the page when Google said no (not his event, no permission, offline)."""
+    path = os.path.join(DIR, "evedits.json")
+    with LOCK:
+        d = _read(path, {}) or {}
+        d["notes"] = [n for n in d.get("notes") or [] if now_ms - n.get("at", 0) < DAY * 1000][-4:] + [{"t": text[:200], "at": now_ms}]
+        _write(path, d)
+
+
+def apply_ev(item, api=None, now=None):
+    """Add, change or delete one event in his Google Calendar. True when Google took it."""
+    now_ms = int((now or time.time()) * 1000)
+    b = clean_ev(item, now_ms)
+    if not b:
+        return False
+    api = api or _gapi
+    try:
+        if b["op"] == "add":
+            st, en = _ev_when(b["start"], b["min"], b["ad"])
+            body = {"summary": b["t"], "start": st, "end": en}
+            if b["rep"]:
+                body["recurrence"] = [EV_REPEATS[b["rep"]]]
+            res = api("POST", "/calendars/primary/events?sendUpdates=none", body) or {}
+            _ev_log({"k": "add", "gid": str(res.get("id") or b["id"]), "uid": str(res.get("iCalUID") or ""), "t": b["t"], "s": b["start"],
+                     "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "rep": b["rep"], "at": now_ms})
+            return True
+        target = _ev_find(b["ref"], api)
+        if not target:
+            _ev_note("That event is not on your main Google Calendar, so it could not be changed here.", now_ms)
+            return False
+        uid, _ = _ev_split(b["ref"])
+        series = target.get("recurringEventId") if b["all"] else ""
+        gid = urllib.parse.quote(series or target["id"])
+        if b["op"] == "del":
+            api("DELETE", f"/calendars/primary/events/{gid}?sendUpdates=none")
+            _ev_log({"k": "del", "ref": b["ref"], **({"uid": uid} if series else {}), "at": now_ms})
+            return True
+        st, en = _ev_when(b["start"], b["min"], b["ad"])
+        body = {"summary": b["t"]} if b["t"] else {}
+        if series:
+            # the whole series: keep each one's date, take the new time of day and length
+            master = api("GET", f"/calendars/primary/events/{gid}") or {}
+            m0 = (master.get("start") or {}).get("dateTime")
+            if m0 and not b["ad"]:
+                new = datetime.datetime.fromtimestamp(b["start"] / 1000).astimezone()
+                first = datetime.datetime.fromisoformat(m0.replace("Z", "+00:00")).astimezone(new.tzinfo)
+                ms0 = int(first.replace(hour=new.hour, minute=new.minute, second=0).timestamp() * 1000)
+                st, en = _ev_when(ms0, b["min"], False)
+                body.update(start=st, end=en)
+        else:
+            body.update(start=st, end=en)
+            if b["rep"] and not target.get("recurringEventId"):
+                body["recurrence"] = [EV_REPEATS[b["rep"]]]
+        api("PATCH", f"/calendars/primary/events/{gid}?sendUpdates=none", body)
+        _ev_log({"k": "edit", "ref": b["ref"], **({"uid": uid} if series else {}), "t": b["t"], "s": b["start"],
+                 "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "at": now_ms})
+        return True
+    except Exception as e:  # noqa: BLE001 -- not his event, no permission, offline
+        print("secretary ev:", str(e)[:200], file=sys.stderr, flush=True)
+        _ev_note("Google Calendar did not take that change. Try again, or change it in Google Calendar.", now_ms)
+        return False
+
+
+def _ev_overlay(items, lo, hi, now_ms, mk):
+    """What he changed on the page, on top of the feed until the feed shows it. items: dicts with ref, t, s, e."""
+    d = _read(os.path.join(DIR, "evedits.json"), {}) or {}
+    edits = [x for x in d.get("edits") or [] if isinstance(x, dict) and now_ms - x.get("at", 0) < EV_KEEP]
+    uid_of = lambda r: _ev_split(r)[0] if r.startswith("event:") else ""
+    uids = {uid_of(it["ref"]) for it in items}
+    for x in edits:
+        if x["k"] == "del":
+            items = [it for it in items if not (it["ref"] == x.get("ref") or (x.get("uid") and uid_of(it["ref"]) == x["uid"]))]
+        elif x["k"] == "edit":
+            for it in items:
+                if it["ref"] == x.get("ref") or (x.get("uid") and uid_of(it["ref"]) == x["uid"]):
+                    if x.get("t"):
+                        it["t"] = x["t"]
+                    if it["ref"] == x.get("ref"):
+                        it["s"], it["e"] = x["s"], x["e"]
+                        if x.get("ad"):
+                            it["ad"] = True
+                    elif x.get("uid"):
+                        a = datetime.datetime.fromtimestamp(it["s"] / 1000)
+                        n = datetime.datetime.fromtimestamp(x["s"] / 1000)
+                        it["s"] = int(a.replace(hour=n.hour, minute=n.minute).timestamp() * 1000)
+                        it["e"] = it["s"] + (x["e"] - x["s"])
+        elif x["k"] == "add" and not (x.get("uid") and x["uid"] in uids):
+            step = {"daily": 1, "weekly": 7, "weekdays": 1, "monthly": 30}.get(x.get("rep") or "", 0)
+            s0, dur, n = x["s"], x["e"] - x["s"], 0
+            while s0 < hi and n < 400:
+                wd = datetime.datetime.fromtimestamp(s0 / 1000).weekday()
+                if s0 + dur > lo and not (x.get("rep") == "weekdays" and wd >= 5):
+                    items.append(mk(x, s0, s0 + dur, n))
+                if not step:
+                    break
+                s0 += step * DAY * 1000
+                n += 1
+    return items
+
+
+def ev_notes(now_ms=None):
+    now_ms = now_ms or int(time.time() * 1000)
+    d = _read(os.path.join(DIR, "evedits.json"), {}) or {}
+    return [n["t"] for n in d.get("notes") or [] if now_ms - n.get("at", 0) < 6 * 3600 * 1000][-2:]
 
 
 def relay_config():
