@@ -4,7 +4,12 @@ import Cocoa
 import WebKit
 
 let deskPort = ProcessInfo.processInfo.environment["DESK_PORT"] ?? "4747"
-#if TAFER
+#if SECAPP
+// Secretary.app (desk/secretary-app-setup.sh): the Secretary app's five tabs, reading this Desk directly
+let deskURL = URL(string: "http://localhost:\(deskPort)/app/#today")!
+let appTitle = "Secretary"
+let frameName = "SecretaryMain"
+#elseif TAFER
 // tafer.app (desk/tafer-setup.sh): the same window around the Desk, opened on the post queue only
 let deskURL = URL(string: "http://localhost:\(deskPort)/?app=tafer#queue")!
 let appTitle = "tafer"

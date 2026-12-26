@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icon-180.png">
 <title>Secretary</title>
 <style>
-@font-face{font-family:"Nunito";font-style:normal;font-weight:600 900;font-display:swap;src:url(/nunito.woff2) format("woff2")}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:600 900;font-display:swap;src:url(nunito.woff2) format("woff2")}
 :root{--ink:#33354A;--muted:#8B8DA3;--paper:#FFFDF8;--line:#EFEBE2;--lipc:rgba(51,53,74,.09);--yel:#FFD84D;--yel-lip:#E5B81F;--yel-bg:#FFF4C2;
   --fix:#A99BFF;--fixb:#EEEAFF;--fixi:#4B3BB8;--flex:#6FD9A8;--flexb:#DDF7EA;--flexi:#147A50;--care:#FFAE7A;--careb:#FFEBDC;--carei:#B04E12;--free:#7CC4FF;--freeb:#E2F1FF;--freei:#2462B0;
   --green:#3FB981;--red:#E86A5A;--card:#fff;--tabh:64px}
@@ -147,9 +147,18 @@ const $=s=>document.querySelector(s), app=$("#app");
 const LIZ=(k="")=>'<svg class="liz '+k+'" viewBox="0 0 120 120" aria-hidden="true"><g class="lz-body"><g class="lz-crest" stroke="#1B1B18" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M42 34l6-13 6 11 6-14 6 14 6-11 6 13z" fill="#4E9F5D"/></g><path d="M60 104c-28 0-46-14-46-36 0-22 19-37 46-37s46 15 46 37c0 22-18 36-46 36z" fill="#7FC8B8" stroke="#1B1B18" stroke-width="3.6"/><g fill="#5BAE9D"><circle cx="60" cy="42" r="3.2"/><circle cx="51" cy="47" r="2"/><circle cx="69" cy="47" r="2"/><circle cx="96" cy="74" r="2.6"/><circle cx="24" cy="74" r="2.6"/></g><g class="lz-eyes"><g stroke="#1B1B18" stroke-width="3.4"><ellipse cx="38" cy="58" rx="12" ry="13" fill="#fff"/><ellipse cx="82" cy="58" rx="12" ry="13" fill="#fff"/></g><g class="lz-look"><ellipse cx="40" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><ellipse cx="84" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><circle cx="42.5" cy="55" r="2" fill="#fff"/><circle cx="86.5" cy="55" r="2" fill="#fff"/></g></g><ellipse cx="30" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><ellipse cx="90" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><path class="lz-smile" d="M44 84q16 13 32 0" stroke="#1B1B18" stroke-width="4" stroke-linecap="round" fill="none"/><path class="lz-open" d="M46 82q14 2 28 0q-2 14-14 14t-14-14z" fill="#E0483A" stroke="#1B1B18" stroke-width="3.6" stroke-linejoin="round"/><circle cx="54" cy="73" r="1.8" fill="#1B1B18"/><circle cx="66" cy="73" r="1.8" fill="#1B1B18"/><g stroke="#1B1B18" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 70q0 22 22 25" fill="none"/><rect x="7" y="60" width="11" height="15" rx="5" fill="#E0483A"/><circle cx="38" cy="95" r="4" fill="#F5D34A"/></g></g></svg>';
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const m0=location.hash.match(/key=([^&]+)/);if(m0){localStorage.setItem("sec-key",decodeURIComponent(m0[1]));history.replaceState(null,"","/")}
-const KEY=localStorage.getItem("sec-key")||"";
+/* LOCAL: the Mac window (Secretary.app, http://localhost:4747/app/). Its tabs read this Desk directly, with no cloud between. */
+const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.pathname.startsWith("/app");
+const KEY=LOCAL?"local":(localStorage.getItem("sec-key")||"");
+const CLOUD="https://secretary.tany.im";
+const MAPL={"/api/tasks":"/api/secretary/tasks","/api/tasks/act":"/api/secretary/tasks/act","/api/cal":"/api/secretary/cal","/api/rooms":"/api/secretary/rooms"};
 const S={view:"home",call:null,hist:[],after:0,added:[],ringT:null,poll:null,rec:null,ac:null,mac:null,msg:"",tab:"today"};
-async function api(method,path,body){const r=await fetch(path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined});
+async function api(method,path,body){
+  if(LOCAL){if(path==="/api/mac")return {awake:true};if(path==="/api/ring")return {ring:null};
+    if(path==="/api/today"){const w=await fetch("/api/wins").then(r=>r.json()).catch(()=>[]);const td=dayStr();
+      return {today:{date:td,done:(Array.isArray(w)?w:[]).filter(x=>x&&x.date===td&&!x.deleted&&x.title).sort((a,b)=>(a.at||0)-(b.at||0)).map(x=>({kind:x.kind,title:x.title}))}}}
+    if(MAPL[path])path=MAPL[path];else if(!path.startsWith("/api/secretary"))throw new Error("Not on the Mac")}
+  const r=await fetch(path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j}
 const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone;
 const night=()=>{const d=new Date(),m=d.getHours()*60+d.getMinutes();return m>=21*60+30||m<4*60+30};
@@ -167,7 +176,7 @@ const noKey=()=>`<div class="card"><h1>Secretary</h1><p class="sub" style="margi
 
 /* ---------- the tabs ---------- */
 const TABS=["today","calendar","tasks","routine","me"];
-const FRAMES={calendar:"/cal.html",routine:"/routine/"};
+const FRAMES=LOCAL?{calendar:"/cal/",routine:"/routine/"}:{calendar:"/cal.html",routine:"/routine/"};
 function go(tab){
   if(!TABS.includes(tab))tab="today";if(document.body.classList.contains("oncall"))return;
   S.tab=tab;try{localStorage.setItem("sec-tab",tab)}catch(e){}
@@ -274,7 +283,8 @@ function editTask(id){
 
 /* ---------- Routine: today's progress for the Today tab (the tab itself is routine/) ---------- */
 async function routineToday(){
-  try{const r=await fetch("/routine/api/sync",{headers:{"x-sync-key":KEY},cache:"no-store"});if(!r.ok)return [];const st=await r.json();
+  try{let st;if(LOCAL){const [a,b]=await Promise.all([fetch("/api/routines").then(r=>r.json()),fetch("/api/routinelog").then(r=>r.json())]);st={routines:a,routinelog:b}}
+    else{const r=await fetch("/routine/api/sync",{headers:{"x-sync-key":KEY},cache:"no-store"});if(!r.ok)return [];st=await r.json()}
     const set=(st.routinelog||[]).find(d=>d.id==="settings")||{},day=(st.routinelog||[]).find(d=>d.id===dayStr())||{};
     const lists=(Array.isArray(set.lists)&&set.lists.length?set.lists:[{id:"morning",name:"Morning",emoji:"🌅"},{id:"night",name:"Night",emoji:"🌙"}]);
     return lists.map(l=>{const items=(st.routines||[]).filter(x=>x.when===l.id&&!x.deleted&&x.kind!=="goal");const marks=day[l.id]&&typeof day[l.id]==="object"?day[l.id]:{};
@@ -318,27 +328,27 @@ async function home(){
   const sub=standalone()?await pushSub():null;
   app.innerHTML=`${LIZ()}<h1>Secretary</h1>
     <p class="sub" id="macSt">${S.mac==null?"":S.mac?"Your Mac is awake.":"Your Mac is asleep. You can still talk; tasks reach the Desk when it wakes."}</p>
-    <button class="btn primary callbig" id="callBtn"${night()?" disabled":""}>${ICON("phone")} Call the secretary</button>
-    ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}
+    ${LOCAL?`<p class="sub">On the Mac, the secretary's calls ring in the Desk window.</p>`:`<button class="btn primary callbig" id="callBtn"${night()?" disabled":""}>${ICON("phone")} Call the secretary</button>
+    ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}`}
     <div class="tiles" style="width:100%">
       <button class="tile" id="linksBtn"><span class="ico k-free">${ICON("qr")}</span>My links<small>QR for work, blog, casual, company</small></button>
-      <a class="tile" href="/interp.html"><span class="ico k-flex">${ICON("talk")}</span>Interpreter<small>Two people, two languages</small></a>
+      <a class="tile" href="${LOCAL?CLOUD:""}/interp.html"${LOCAL?' target="_blank" rel="noopener"':""}><span class="ico k-flex">${ICON("talk")}</span>Interpreter<small>Two people, two languages</small></a>
       <button class="tile" id="roomsBtn"><span class="ico k-fix">${ICON("video")}</span>Call rooms<small>Your video call links</small></button>
       ${standalone()?`<button class="tile" id="alertBtn"><span class="ico k-care">${ICON("bell")}</span>Call alerts<small>${sub?"On · tap to turn off":"Off · tap to turn on"}</small></button>`:""}
-      <button class="tile" id="wordsBtn"><span class="ico k-free">${ICON("cards")}</span>Words to learn<small>${window.Words&&Words.isOn()?"On · tap to turn off":"Off · tap to turn on"}</small></button>
+      ${LOCAL?"":`<button class="tile" id="wordsBtn"><span class="ico k-free">${ICON("cards")}</span>Words to learn<small>${window.Words&&Words.isOn()?"On · tap to turn off":"Off · tap to turn on"}</small></button>`}
     </div>
-    ${standalone()?"":(/Android/i.test(navigator.userAgent)?`<p class="sub">To get calls: Chrome ⋮ (top right) → Add to Home screen or Install app, then open it from the Home screen.</p>`:`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`)}
+    ${standalone()||LOCAL?"":(/Android/i.test(navigator.userAgent)?`<p class="sub">To get calls: Chrome ⋮ (top right) → Add to Home screen or Install app, then open it from the Home screen.</p>`:`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`)}
     <p class="sub">${esc(S.msg)}</p>`;
-  $("#callBtn").onclick=startCall;S.keys={ok:startCall};
+  if($("#callBtn")){$("#callBtn").onclick=startCall;S.keys={ok:startCall}}else S.keys={};
   $("#linksBtn").onclick=()=>links("work");$("#roomsBtn").onclick=rooms;
   $("#alertBtn")?.addEventListener("click",async()=>{if(sub){try{await api("POST","/api/push/unsubscribe",{endpoint:sub.endpoint});await sub.unsubscribe();S.msg="Call alerts are off."}catch(e){S.msg=e.message}home()}else turnOnPush()});
-  $("#wordsBtn").onclick=()=>{if(window.Words){Words.set(!Words.isOn());S.msg=Words.isOn()?"Words are on: four words every couple of minutes while this app is open.":"Words are off."}home()};
+  $("#wordsBtn")&&($("#wordsBtn").onclick=()=>{if(window.Words){Words.set(!Words.isOn());S.msg=Words.isOn()?"Words are on: four words every couple of minutes while this app is open.":"Words are off."}home()});
 }
 function links(k){
   S.view="links";const L=LINKS[k];
   app.innerHTML=`<h1>Tatsuki Mitsuhashi</h1><p class="sub">Founder, Tany LLC · Scan to open</p>
     <div class="qrtabs" role="group" aria-label="Which link">${Object.entries(LINKS).map(([id,x])=>`<button class="btn small" data-k="${id}" aria-pressed="${id===k}">${x.label}</button>`).join("")}</div>
-    <img class="qr" src="/qr/${k}.svg" alt="QR code for ${esc(L.what)}"><p class="big">${esc(L.what)}</p><p class="sub">${esc(L.url.replace(/^https:\/\//,"").replace(/\/$/,""))}</p>${back()}`;
+    <img class="qr" src="qr/${k}.svg" alt="QR code for ${esc(L.what)}"><p class="big">${esc(L.what)}</p><p class="sub">${esc(L.url.replace(/^https:\/\//,"").replace(/\/$/,""))}</p>${back()}`;
   app.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>links(b.dataset.k));wireBack();
   const ks=Object.keys(LINKS);S.keys={back:home,ok:()=>links(ks[(ks.indexOf(k)+1)%ks.length])};
 }
@@ -348,7 +358,7 @@ async function rooms(){
     app.innerHTML=`<h1>Call rooms</h1><p class="sub">Make a room from an event in the Calendar tab. Up to ${d.max||5} people, plus Joseph.</p>
       <div style="width:100%;display:flex;flex-direction:column;gap:8px;text-align:left">${rs.length?rs.map(r=>`<div class="card row"><span class="ico k-fix">${ICON("video")}</span>
         <span style="flex:1">${esc(r.name||"Call")}<br><span class="sub">${r.start?esc(new Date(r.start).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"})):""}</span></span>
-        <a class="btn small primary" href="/j/${esc(r.id)}">Join</a></div>`).join(""):`<p class="empty">No open rooms.</p>`}</div>${back()}`;wireBack()}
+        <a class="btn small primary" href="${LOCAL?CLOUD:""}/j/${esc(r.id)}"${LOCAL?' target="_blank" rel="noopener"':""}>Join</a></div>`).join(""):`<p class="empty">No open rooms.</p>`}</div>${back()}`;wireBack()}
   catch(e){app.innerHTML=`<h1>Call rooms</h1><p class="why">${esc(e.message)}</p>${back()}`;wireBack()}
 }
 const newId=()=>"c"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>b.toString(16).padStart(2,"0")).join("");
@@ -428,7 +438,7 @@ async function tick(){
   if(!["ring","talk","end"].includes(S.view)||S.view==="ring"){try{const {ring}=await api("GET","/api/ring");if(ring)ringing(ring);else if(S.view==="ring"){S.msg="";home()}}catch(e){}}
   flush();
 }
-if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
+if("serviceWorker" in navigator&&!LOCAL)navigator.serviceWorker.register("/sw.js");
 /* keys: 1-5 switch tabs, arrows move between buttons, OK / Enter presses, Back / Esc closes the sheet or goes back */
 const focusables=()=>{const sh=$(".sheet");const root=sh||(document.body.classList.contains("oncall")?$("#tab-me"):document);
   return [...root.querySelectorAll(sh||document.body.classList.contains("oncall")?"button,a,input,select,textarea":`#tab-${S.tab} button,#tab-${S.tab} a,#tab-${S.tab} input,#tab-${S.tab} select,#tab-${S.tab} textarea,.tab`)]
@@ -458,6 +468,6 @@ addEventListener("online",flush);
 setInterval(()=>{if(!document.hidden&&S.tab==="tasks"&&!$(".sheet"))rTasks()},60000);
 window.wordsBusy=()=>["ring","talk","end"].includes(S.view)||!!$(".sheet");  // no words over a call or an open sheet (words.js)
 </script>
-<script src="/words.js"></script>
+<script>if(!LOCAL)document.write('<script src="/words.js"><\/script>')</script>
 </body>
 </html>

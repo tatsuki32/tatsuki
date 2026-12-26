@@ -1166,6 +1166,27 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self.send(404, {"error": "not found"})
 
+    APP_FILES = {"": ("index.html", "text/html; charset=utf-8"), "nunito.woff2": ("nunito.woff2", "font/woff2"),
+                 "qr/work.svg": ("qr/work.svg", "image/svg+xml"), "qr/blog.svg": ("qr/blog.svg", "image/svg+xml"),
+                 "qr/casual.svg": ("qr/casual.svg", "image/svg+xml"), "qr/company.svg": ("qr/company.svg", "image/svg+xml")}
+
+    def app_file(self, path):
+        """The Secretary app (secretary/public/index.html, five tabs) at /app/ for the Mac window (Secretary.app). Here its
+        tabs read this Desk directly: /api/secretary/tasks, /api/secretary/cal, /cal/ and /routine/. Only these files."""
+        if path == "/app":
+            self.send_response(301)
+            self.send_header("Location", "/app/")
+            self.end_headers()
+            return
+        hit = self.APP_FILES.get(path[len("/app/"):])
+        if not hit:
+            return self.send(404, {"error": "not found"})
+        try:
+            with open(os.path.join(ROOT, "..", "secretary", "public", hit[0]), "rb") as f:
+                return self.send(200, f.read(), hit[1])
+        except OSError:
+            return self.send(404, {"error": "not found"})
+
     def routine_file(self, path):
         """The Routine app (secretary/public/routine) at /routine/. Here it reads and writes this Desk's routines directly.
         Only plain file names in that one folder are served."""
@@ -1218,6 +1239,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.routine_file(path)
         if path == "/cal" or path.startswith("/cal/"):
             return self.cal_file(path)
+        if path == "/app" or path.startswith("/app/"):
+            return self.app_file(path)
         if path == "/api/routine-link":  # the phone's one-time setup link; the passphrase rides in the # part, never sent to a server
             k = routine_sync.key()
             return self.send(200, {"url": routine_sync.APP + ("#key=" + urllib.parse.quote(k, safe="") if k else ""), "sync": bool(k)})

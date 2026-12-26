@@ -286,7 +286,7 @@ function parseDur(v){
   return Math.round((mm?parseFloat(mm[1])*60:0)+(ss?+ss[1]:0))||null;
 }
 const newId=()=>"rt"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-const run=(d,w)=>dayDoc(d)[w+"Run"]||null;
+const run=(d,w)=>{const r=dayDoc(d)[w+"Run"];return r&&typeof r==="object"?{...r,score:Math.max(0,Math.min(100,Math.round(+r.score||0)))}:null};  // a number, whatever the store holds (this page shares the Secretary's origin)
 /* streak: days in a row (today, or up to yesterday while today is still open) with a run of that routine */
 function streak(w){
   let d=today(),n=0;if(!run(d,w))d=dayOff(d,-1);

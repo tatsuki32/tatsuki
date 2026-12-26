@@ -34,6 +34,14 @@ function joinMarks(a = {}, b = {}) {
   return out;
 }
 
+/* a run's numbers stay numbers: the Routine tab shares the Secretary app's origin */
+function numRun(r) {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return null;
+  const o = { ...r };
+  for (const k of ["score", "start", "end", "done", "total", "skipped"]) if (k in o) o[k] = Number.isFinite(+o[k]) ? +o[k] : 0;
+  return o;
+}
+
 function mergeDoc(a, b, isLog) {
   if (!a) return b;
   if (!b) return a;
@@ -45,7 +53,7 @@ function mergeDoc(a, b, isLog) {
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (k === "totals" || k === "id" || k === "goals") continue; // goal counts go up and down: the newer doc's counts win
     if (k.endsWith("Run")) {
-      const ra = a[k], rb = b[k];
+      const ra = numRun(a[k]), rb = numRun(b[k]);
       if (ra || rb) out[k] = !ra ? rb : !rb ? ra : (+rb.end || 0) > (+ra.end || 0) ? rb : ra;
     } else if (isObj(a[k]) || isObj(b[k])) {
       out[k] = joinMarks(isObj(a[k]) ? a[k] : {}, isObj(b[k]) ? b[k] : {});
