@@ -23,6 +23,38 @@ export function fileRef(c) {
 }
 const DECO = /^[!"#%&'()*+,\-./{|}<>_~$]+\s/;
 
+/* A whole line struck through: "[- … ]" from its first to its last character. Unlike other decorations it may hold brackets
+   ([links], [* bold]) inside, so any line can be crossed off as it is. Returns the inside, or null. */
+export function strikeOf(t) {
+  if (!/^\[-\s/.test(t) || !t.endsWith(']')) return null;
+  let d = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === '[') d++;
+    else if (t[i] === ']' && --d === 0 && i < t.length - 1) return null;
+  }
+  return d === 0 ? t.slice(2, -1).replace(/^\s/, '') : null;
+}
+
+/* Cross off lines a..b, or bring them back when every one of them is crossed off already. Changes `lines` and returns how
+   many lines changed. The title, empty lines, command lines and the insides of code and tables stay as they are. */
+export function toggleStrike(lines, a, b) {
+  const rows = [];
+  eachText(lines, (t0, i) => {
+    if (i < a || i > b || !t0.trim() || /^[$%]\s/.test(t0)) return;
+    const q = (t0.match(/^>\s?/) || [''])[0], t = t0.slice(q.length).trimEnd();
+    if (t) rows.push({ i, head: ' '.repeat(indOf(lines[i])) + q, t, was: strikeOf(t) });
+  });
+  const back = rows.length > 0 && rows.every((r) => r.was !== null);
+  let n = 0;
+  for (const r of rows) {
+    if (back) { lines[r.i] = r.head + r.was; n++; continue; }
+    const v = '[- ' + r.t + ']';
+    if (r.was !== null || strikeOf(v) === null) continue; // done already, or its brackets do not pair up
+    lines[r.i] = r.head + v; n++;
+  }
+  return n;
+}
+
 /* Walk the body lines (title excluded), skipping the inside of code and table blocks. */
 function eachText(lines, fn) {
   let blk = -1;
@@ -91,7 +123,7 @@ export function filesOf(lines) {
   return [...out];
 }
 
-export const plain = (s) => s
+export const plain = (s) => (strikeOf(s) ?? s)
   .replace(/\[\[([^\[\]]+)\]\]/g, '$1')
   .replace(/\[([!"#%&'()*+,\-./{|}<>_~$]+\s+)?([^\[\]]+)\]/g, (a, b, c) => (fileRef(c) ? fileRef(c).label : isUrl(c.trim()) || /\.icon(\*\d+)?$/.test(c) || isImg(c.trim()) ? '' : c))
   .replace(/`/g, '');
@@ -179,6 +211,8 @@ export function makeInline(ctx) {
     return ctx.link(c.trim(), c);
   }
   function inl(s) {
+    const struck = strikeOf(s);
+    if (struck !== null) return `<span class="deco deco--">${inl(struck)}</span>`;
     const re = /`([^`]+)`|\[\[([^\[\]]+)\]\]|\[([^\[\]]+)\]|(^|\s)#([^\s\[\]#]+)|(https?:\/\/[^\s\]<>"]+)/g;
     let out = '', last = 0, m;
     while ((m = re.exec(s))) {

@@ -1,7 +1,7 @@
 
 // Rhizome Box in the browser: the editor, the views and the graph. Ported from the mockup (version 13).
 // The server holds the pages; this file keeps a light index of all pages and the full text of the open one.
-import { esc, indOf, isUrl, isImg, linksOf as linksOfLines, webLinksOf as webOfLines, imagesOf, textLines as textOfLines, codeBlocks as codeOfLines, makeInline, ytLine, plain, kindOfFile, resolveFile, plainText } from './notation.js';
+import { esc, indOf, isUrl, isImg, linksOf as linksOfLines, webLinksOf as webOfLines, imagesOf, textLines as textOfLines, codeBlocks as codeOfLines, makeInline, ytLine, plain, kindOfFile, resolveFile, plainText, toggleStrike } from './notation.js';
 import { pictureKind, looksLikePicture, cleanPicture } from './picture.js';
 
 (() => {
@@ -878,6 +878,11 @@ function onKey(e) {
     } else { insertAtCaret(ta, fm[0]); S.ctT = { k: 0, at: ta.selectionStart }; }
     return;
   }
+  if (mod && e.key === 'Enter') { /* done: cross the line off, or bring it back. With Shift, the lines under it too */
+    e.preventDefault(); commit(); snapshot(p);
+    if (strike(p, i, e.shiftKey ? blockEnd(p, i) : i)) relayout(p, i, null);
+    return;
+  }
   if (e.key === 'Enter') {
     e.preventDefault(); commit(); snapshot(p);
     const v = ta.value, ind = i === 0 ? 0 : S.edInd;
@@ -1148,6 +1153,15 @@ function splitSelection(ta) {
   toast(ex ? `Linked to ${name}` : `New page: ${name}`);
 }
 
+/* Cross lines off when they are done (⌘Enter), and back again */
+function strike(p, a, b) {
+  const n = toggleStrike(p.lines, a, b);
+  if (!n) { toast('This line cannot be crossed off.'); return false; }
+  for (let k = a; k <= b; k++) S.touched.add(p.id + ':' + k);
+  p.updated = Date.now(); save();
+  return true;
+}
+
 /* Several lines selected */
 function setRange(a, b) {
   const p = byId(S.cur); if (!p) return;
@@ -1163,7 +1177,7 @@ function drawRangeBar() {
   const el = document.createElement('div');
   el.className = 'selpop'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Selected lines');
   const n = S.range[1] - S.range[0] + 1;
-  el.innerHTML = `<button data-r="split">New page from ${n} line${n === 1 ? '' : 's'}</button><button data-r="out">Outdent</button><button data-r="in">Indent</button><button data-r="copy">Copy</button><button data-r="del">Delete</button><button data-r="x" aria-label="Clear selection">Esc</button>`;
+  el.innerHTML = `<button data-r="split">New page from ${n} line${n === 1 ? '' : 's'}</button><button data-r="done">Strike</button><button data-r="out">Outdent</button><button data-r="in">Indent</button><button data-r="copy">Copy</button><button data-r="del">Delete</button><button data-r="x" aria-label="Clear selection">Esc</button>`;
   $('#body').appendChild(el);
   el.style.top = Math.max(-40, first.offsetTop - el.offsetHeight - 6) + 'px'; el.style.left = '0px';
   el.addEventListener('mousedown', ev => ev.preventDefault());
@@ -1180,6 +1194,7 @@ function rangeAct(act) {
   }
   snapshot(p);
   if (act === 'del') { p.lines.splice(a, b - a + 1); if (p.lines.length < 2) p.lines.push(''); S.range = null; }
+  else if (act === 'done') { if (!strike(p, a, b)) return; }
   else if (act === 'in' || act === 'out') { for (let k = a; k <= b; k++) p.lines[k] = act === 'in' ? ' ' + p.lines[k] : p.lines[k].replace(/^ /, ''); }
   else if (act === 'split') {
     const ls = p.lines.slice(a, b + 1);
@@ -1833,6 +1848,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); return rangeAct('x'); }
     if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); return rangeAct('del'); }
     if (e.key === 'Tab') { e.preventDefault(); return rangeAct(e.shiftKey ? 'out' : 'in'); }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); return rangeAct('done'); }
   }
   const p = S.cur && byId(S.cur);
   if (p && !S.visitor && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undoRedo(p, !e.shiftKey); }

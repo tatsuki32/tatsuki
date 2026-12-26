@@ -115,6 +115,7 @@ function help(owner) {
 </dl>
 ${owner ? `<h3>Keys</h3><dl>
 <dt>select + [</dt><dd>Make the selection a link. * / - ! % | ~ decorate it</dd>
+<dt>⌘Enter</dt><dd>Done: cross the line off. Again brings it back. ⌘⇧Enter takes the lines under it too</dd>
 <dt>Shift+click</dt><dd>Select several lines, then split them into a new page</dd>
 <dt>[ … Tab</dt><dd>Pick a suggestion. Enter links, Ctrl+I makes an icon</dd>
 <dt>Ctrl+I</dt><dd>Insert my icon. Press again to repeat it</dd>

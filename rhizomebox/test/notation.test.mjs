@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linksOf, webLinksOf, imagesOf, derive, renderStatic, makeInline, ytLine, codeBlocks, textLines } from '../public/app/notation.js';
+import { linksOf, webLinksOf, imagesOf, derive, renderStatic, makeInline, ytLine, codeBlocks, textLines, strikeOf, toggleStrike, plain } from '../public/app/notation.js';
 
 const lines = [
   'リゾーム',
@@ -86,4 +86,28 @@ test('plain text: what the eye reads, title first, no notation', async () => {
   const L = ['誤配 & <題>', '[** 見出し]', 'これは[リゾーム]と[* 大事]な[/ 話]、[[太字]]と`code`。 #哲学', '[tatsuki.icon]から [Wiki https://en.wikipedia.org/wiki/X] と [https://example.com/a 例] と https://example.com/b', '[/files/a.png]', '', '', '', ' 点1 [$ x^2]', '  点2', '> 引用[言葉]', '[/files/b.pdf 報告書]', 'code:a.js', ' const a = [1];', '  b()', 'table:表', ' [左]\t右', '$ ls', 'a < b && "c"'];
   assert.equal(plainText(L), ['誤配 & <題>', '', '見出し', 'これはリゾームと大事な話、太字とcode。 #哲学', 'から Wiki と 例 と https://example.com/b', '', '• 点1 x^2', '  • 点2', '引用言葉', '報告書', 'const a = [1];', ' b()', '表', '左\t右', 'ls', 'a < b && "c"', ''].join('\n'));
   assert.equal(plainText(['only']), 'only\n');
+});
+
+test('a whole line can be crossed off with links and bold inside, and brought back as it was', () => {
+  assert.equal(strikeOf('[- a [b] c]'), 'a [b] c');
+  assert.equal(strikeOf('[- a] and [- b]'), null);
+  assert.equal(strikeOf('[-* a]'), null);
+  const was = ['Title', '✅ [* Set 3: Habits]', ' A. [How do you start?]', '  日本語', '', '> quote', 'code:a.js', ' let x', '$ ls', ' half [open'];
+  const ls = [...was];
+  assert.equal(toggleStrike(ls, 0, ls.length - 1), 4);
+  assert.deepEqual(ls, ['Title', '[- ✅ [* Set 3: Habits]]', ' [- A. [How do you start?]]', '  [- 日本語]', '', '> [- quote]', 'code:a.js', ' let x', '$ ls', ' half [open']);
+  assert.deepEqual(linksOf(ls), ['How do you start?']);
+  assert.equal(plain(ls[1]), '✅ Set 3: Habits');
+  const html = renderStatic(ls, { link: (t) => `<a>${t}</a>`, icon: () => '', img: () => '' });
+  assert.match(html, /<span class="deco deco--">A\. <a>How do you start\?<\/a><\/span>/);
+  assert.equal(toggleStrike(ls, 1, 5), 4);
+  assert.deepEqual(ls, was);
+});
+
+test('crossing off a mix finishes the rest; only an all-done block comes back', () => {
+  const ls = ['T', '[- one]', 'two'];
+  assert.equal(toggleStrike(ls, 1, 2), 1);
+  assert.deepEqual(ls, ['T', '[- one]', '[- two]']);
+  assert.equal(toggleStrike(ls, 1, 2), 2);
+  assert.deepEqual(ls, ['T', 'one', 'two']);
 });
