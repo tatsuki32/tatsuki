@@ -263,6 +263,24 @@ class Phone(Base):
         self.assertEqual((w["a"]["step"], w["b"]["step"], w["d"]["state"]), (2, 4, "known"))
 
 
+class Recording(unittest.TestCase):
+    def test_a_lesson_does_not_pause_the_words(self):
+        import json, time
+        d = tempfile.mkdtemp()
+        try:
+            os.environ["TRANSCRIBE_DIR"] = d
+            for sid, purpose in (("a", "lesson"), ("b", None)):
+                os.makedirs(os.path.join(d, "sessions", sid))
+                json.dump({"purpose": purpose}, open(os.path.join(d, "sessions", sid, "meta.json"), "w"))
+            open(os.path.join(d, "sessions", "a", "audio.pcm"), "wb").write(b"x")
+            self.assertFalse(fc.recording(time.time() * 1000))
+            open(os.path.join(d, "sessions", "b", "audio.pcm"), "wb").write(b"x")
+            self.assertTrue(fc.recording(time.time() * 1000))
+        finally:
+            os.environ.pop("TRANSCRIBE_DIR", None)
+            shutil.rmtree(d)
+
+
 class Night(unittest.TestCase):
     def test_bedtime_to_half_past_four(self):
         at = 21 * 60 + 30

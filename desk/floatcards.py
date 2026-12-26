@@ -146,7 +146,8 @@ def is_night(dt, at=None):
 
 
 def recording(now=None):
-    """True while a Transcribe recording is still writing audio."""
+    """True while a Transcribe recording is still writing audio. A language lesson (Native Camp etc.) does not count:
+    words are welcome there (2026-12-26)."""
     base = os.path.join(os.environ.get("TRANSCRIBE_DIR") or os.path.join(DATA, "transcribe"), "sessions")
     now = (now or now_ms()) / 1000
     try:
@@ -154,6 +155,12 @@ def recording(now=None):
     except OSError:
         return False
     for sid in names:
+        try:
+            with open(os.path.join(base, sid, "meta.json"), encoding="utf-8") as f:
+                if json.load(f).get("purpose") == "lesson":
+                    continue
+        except (OSError, ValueError, AttributeError):
+            pass
         for f in ("audio.pcm", "them.pcm"):
             try:
                 if now - os.path.getmtime(os.path.join(base, sid, f)) < RECORDING:
