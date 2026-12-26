@@ -305,6 +305,9 @@ class Notes(unittest.TestCase):
     def test_phone_never_gets_call_lines(self):
         t = secretary._note_text("Bring passport\nSite: https://expo.example/rs\nZoom: https://zoom.us/j/1\nPasscode: 22")
         self.assertEqual(t, "Bring passport\nSite: https://expo.example/rs")
+        for line in ("Or dial: (US) +1 555-010-0199 PIN: 123456789#", "More phone numbers: https://tel.meet/abc-defg-hij?pin=1",
+                     "One tap mobile", "+15550100199,,85512345678# US", "Meeting ID: 855 1234 5678", "Access code: 99"):
+            self.assertEqual(secretary._note_text("Agenda\n" + line), "Agenda", line)
 
     def test_new_notes_keep_the_call_lines_in_google(self):
         import tempfile

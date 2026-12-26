@@ -1196,7 +1196,7 @@ CAL_OFF = re.compile(r"\bplay day\b|\bday off\b|\brest day\b|休みの日|オフ
 CAL_TODO = re.compile(r"^(replies|reply|messages?|evening contact|contact|e-?mail|inbox|pick|plan|decide|check)\b|replies \+ messages|返信|連絡", re.I)
 
 
-NOTE_DROP = re.compile(r"(?i)(?:meet\.google\.com|zoom\.us|teams\.microsoft\.com|webex\.com|passcode|password|pwd=|meeting id|dial-in|join by phone)")
+NOTE_DROP = re.compile(r"(?i)(?:meet\.google\.com|tel\.meet|zoom\.(?:us|com)|zoomgov\.com|teams\.(?:microsoft|live)\.com|webex\.com|whereby\.com|pass\s?code|password|pwd\b|\bpin\b|meeting id|conference id|access code|\bdial(?:-in)?\b|one tap mobile|join by phone|\+?\d[\d\s()-]{6,},,\s*\d+)")
 
 
 def _note_text(v, cap=1500):

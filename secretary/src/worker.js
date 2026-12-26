@@ -171,7 +171,7 @@ export function cleanAct(b, t = now()) {
 }
 
 const placeText = v => { const t = String(v || "").replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ").replace(/\b(?:passcode|password|pwd|pin|meeting id)\s*[:：]?\s*\S+/gi, " ").replace(/\s+/g, " ").trim().replace(/^[\s,;·-]+|[\s,;·-]+$/g, ""); return /\w{2}/.test(t) ? t.slice(0, 200) : ""; };
-const NOTE_DROP = /(meet\.google\.com|zoom\.us|teams\.microsoft\.com|webex\.com|passcode|password|pwd=|meeting id|dial-in|join by phone)/i;
+const NOTE_DROP = /(?:meet\.google\.com|tel\.meet|zoom\.(?:us|com)|zoomgov\.com|teams\.(?:microsoft|live)\.com|webex\.com|whereby\.com|pass\s?code|password|pwd\b|\bpin\b|meeting id|conference id|access code|\bdial(?:-in)?\b|one tap mobile|join by phone|\+?\d[\d\s()-]{6,},,\s*\d+)/i;
 const noteText = (v, cap = 1500) => String(v || "").split(/\r?\n/).filter(l => !NOTE_DROP.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, cap);
 const httpsUrl = v => { const u = String(v || "").trim().slice(0, 500); return /^https:\/\/[^\s"<>]+$/.test(u) ? u : ""; };
 
