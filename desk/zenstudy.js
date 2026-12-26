@@ -1,17 +1,18 @@
-/* ZEN Study video timer (part of the Site Timer extension; this file is the original, the extension holds a copy).
-   When a lecture video plays, a small pill counts down to its end. It rings when the video ends, and when it
-   stops partway (paused, or frozen while loading). The time comes from the player itself, so skipping, pausing and
-   playback speed are always right. The site puts the player in a same-origin iframe, so the top page can read it.
+/* Video timer for every site (ZEN Study, YouTube, ...). Part of the Site Timer extension; this file is the original,
+   the extension holds a copy. A small pill counts down to the end of the video that is playing. One short chime when
+   it ends; a lower one when it stops by itself. The time comes from the player, so skipping, pausing and speed are
+   always right. ZEN Study puts its player in a same-origin iframe, so the top page reads it; a player from another
+   site (an embedded YouTube) runs its own copy inside its frame.
    Nothing is pressed or changed on the site, and nothing is sent anywhere. */
 (function () {
   "use strict";
 
   // ---- zen-pure: the decisions, no DOM (desk/tests/zenstudy.test.mjs) ----
   const AUTO_STOP = 5000;    // paused and he did not touch the player: ring after 5 s
-  const HAND_STOP = 60000;   // he paused it himself: a minute of peace first
+  const HAND_STOP = 60000;   // he paused a lecture himself: a minute of peace first (other sites: never)
   const FROZEN = 8000;       // "playing" but the picture does not move
-  const AGAIN = 15000;       // ring again every 15 s...
-  const TIMES = 4;           // ...4 times at most
+  const AGAIN = 30000;       // stopped: once more after 30 s. The end rings once only.
+  const MIN_LEN = 60;        // other sites: shorter ones are ads, previews and clips
 
   function newState() {
     return { key: null, armed: false, mode: "idle", since: 0, lastTime: -1, movedAt: 0, rung: 0, rangAt: 0, quiet: false };
@@ -36,21 +37,31 @@
 
     let due = false;
     if (mode === "ended" || mode === "frozen") due = true;
-    else if (mode === "paused") due = now - st.since >= (s.byHand ? HAND_STOP : AUTO_STOP);
+    else if (mode === "paused") due = now - st.since >= (!s.byHand ? AUTO_STOP : s.lecture ? HAND_STOP : Infinity);
     let ring = null;
-    if (due && !st.quiet && st.rung < TIMES && (!st.rung || now - st.rangAt >= AGAIN)) {
+    if (due && !st.quiet && st.rung < (mode === "ended" ? 1 : 2) && (!st.rung || now - st.rangAt >= AGAIN)) {
       st.rung++; st.rangAt = now;
       ring = mode === "ended" ? "end" : "stop";
     }
     return { mode, left, ring };
+  }
+  // is this a video he watches? v: {duration, muted, loop, w, h, ad}; site: "zen" | "youtube" | ""
+  function worth(v, site) {
+    if (!(v.duration > 0) || !isFinite(v.duration)) return false; // a live stream or a call
+    if (site === "zen") return true;
+    if (v.duration < MIN_LEN || v.loop || v.ad || v.w < 240 || v.h < 135) return false;
+    return site === "youtube" || !v.muted; // muted videos elsewhere play by themselves in feeds
   }
   function clock(sec) {
     const n = Math.max(0, Math.ceil(sec)), h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = String(n % 60).padStart(2, "0");
     return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
   }
   // ---- end zen-pure ----
-  if (typeof window === "undefined") { globalThis.ZenTimer = { newState, step, clock }; return; } // the tests
-  if (window !== window.top || window.__zenTimer) return;
+  if (typeof window === "undefined") { globalThis.ZenTimer = { newState, step, clock, worth }; return; } // the tests
+  if (window.__zenTimer) return;
+  const inFrame = window !== window.top;
+  if (inFrame) { try { if (window.top.document) return; } catch { /* another site's page: this frame looks after itself */ } }
+  const site = /(^|\.)nnn\.ed\.nico$/.test(location.hostname) ? "zen" : /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname) ? "youtube" : "";
   window.__zenTimer = true;
 
   const st = newState();
@@ -64,12 +75,15 @@
     for (const f of document.querySelectorAll("iframe")) {
       try { if (f.contentDocument) docs.push(f.contentDocument); } catch { /* another site's frame */ }
     }
-    let first = null;
+    let first = null, same = null;
     for (const d of docs) for (const v of d.querySelectorAll("video")) {
+      const b = v.getBoundingClientRect();
+      if (!worth({ duration: v.duration, muted: v.muted || !v.volume, loop: v.loop, w: b.width, h: b.height, ad: !!v.closest(".ad-showing") }, site)) continue;
       if (!v.paused) return v;
+      if (v === video) same = v;
       first = first || v;
     }
-    return first;
+    return same || first;
   }
   const touch = () => { touchedAt = Date.now(); };
   const onPause = () => { byHand = Date.now() - touchedAt < 1500; tick(); };
@@ -89,8 +103,8 @@
   function fresh() { seq++; } // the same player got another video
 
   function title() {
-    const t = document.title.replace(/\s*-\s*ZEN Study\s*$/, "").trim();
-    return t || "ZEN Study";
+    const t = document.title.replace(/\s*-\s*(ZEN Study|YouTube)\s*$/, "").replace(/^\(\d+\)\s*/, "").trim();
+    return t || location.hostname;
   }
 
   function tick() {
@@ -99,7 +113,7 @@
     }
     watch(findVideo());
     const v = video;
-    const r = step(st, v && { key: seq, duration: v.duration, time: v.currentTime, paused: v.paused, ended: v.ended, rate: v.playbackRate, byHand }, Date.now());
+    const r = step(st, v && { key: seq, duration: v.duration, time: v.currentTime, paused: v.paused, ended: v.ended, rate: v.playbackRate, byHand, lecture: site === "zen" }, Date.now());
     if (r.ring && on) {
       ringing = true;
       chrome.runtime.sendMessage({ type: "zenAlert", what: r.ring, title: title(), left: clock(r.left) }).catch(() => {});
@@ -115,40 +129,44 @@
   function build() {
     const host = document.createElement("div");
     host.id = "zen-timer-host";
-    host.style.cssText = "all:initial;position:fixed;z-index:2147483646;right:16px;bottom:56px;"; // above the site's own 認証中 badge
+    host.style.cssText = "all:initial;position:fixed;z-index:2147483646;right:16px;" + (inFrame ? "top:16px;" : "bottom:56px;"); // above ZEN Study's own 認証中 badge; off an embedded player's buttons
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      .p{display:flex;align-items:center;gap:16px;padding:8px 16px;border-radius:16px;background:#1c1d21;color:#f2f2f4;
+      .p{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 16px;border-radius:16px;background:#1c1d21;color:#f2f2f4;
         font:400 14px/1.4 -apple-system,"Hiragino Sans",sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.35)}
       .p.ask{background:#e8c069;color:#1c1d21}
-      .t{font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+      .r{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+      .t{font-size:20px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
       .s{font-size:12px;opacity:.85}
-      .bar{height:4px;border-radius:2px;background:rgba(127,127,127,.4);margin-top:4px;overflow:hidden}
+      .bar{height:3px;border-radius:2px;background:rgba(127,127,127,.4);margin:2px 0 4px;overflow:hidden}
       .bar i{display:block;height:100%;background:#e8c069}
       .ask .bar{display:none}
-      button{font:700 12px/1 -apple-system,sans-serif;color:inherit;background:transparent;border:1px solid currentColor;
+      button{font:700 12px/1 -apple-system,sans-serif;color:inherit;background:transparent;border:0;
         border-radius:8px;padding:8px;cursor:pointer;white-space:nowrap}
       button:focus-visible{outline:2px solid #e8c069;outline-offset:2px}
-    </style><div class="p"><div><div class="t"></div><div class="s"></div><div class="bar"><i></i></div></div><button></button></div>`;
+    </style><div class="p"><div><div class="r"><span class="t"></span><span class="s"></span></div><div class="bar"><i></i></div></div><button></button></div>`;
     const q = (x) => root.querySelector(x);
     q("button").addEventListener("click", () => {
       if (ringing) hush();
       else { on = !on; store.set({ zenAlarm: on }); }
       tick();
     });
-    document.documentElement.appendChild(host);
     return { host, p: q(".p"), t: q(".t"), s: q(".s"), i: q(".bar i"), b: q("button") };
   }
   function draw(r, v) {
-    if (r.mode === "idle") { if (ui) ui.host.style.display = "none"; return; }
-    if (!ui || !ui.host.isConnected) ui = build();
+    if (r.mode === "idle" || (r.mode === "ended" && Date.now() - st.since > 60000)) { if (ui) ui.host.style.display = "none"; return; }
+    if (!ui) ui = build();
+    const full = document.fullscreenElement, home = full && !/^(VIDEO|IFRAME)$/.test(full.tagName) ? full : document.documentElement;
+    if (ui.host.parentNode !== home) home.appendChild(ui.host);
     ui.host.style.display = "";
     const ends = new Date(Date.now() + r.left * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     ui.p.classList.toggle("ask", ringing);
     ui.t.textContent = r.mode === "ended" ? "Done" : clock(r.left);
-    ui.s.textContent = { playing: `left · ends ${ends}`, paused: "left · paused", frozen: "left · video is stuck", ended: "This video is over" }[r.mode];
+    ui.s.textContent = { playing: `ends ${ends}`, paused: "paused", frozen: "stuck", ended: "video finished" }[r.mode];
     ui.i.style.width = `${Math.min(100, (v.currentTime / v.duration) * 100)}%`;
-    ui.b.textContent = ringing ? "Stop alarm" : on ? "Alarm on" : "Alarm off";
+    ui.b.textContent = ringing ? "OK" : on ? "🔔" : "🔕";
+    ui.b.title = ringing ? "Got it" : on ? "Alarm on. Press to turn it off" : "Alarm off. Press to turn it on";
+    ui.b.setAttribute("aria-label", ui.b.title);
     ui.b.setAttribute("aria-pressed", String(on));
   }
 

@@ -2,9 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../zenstudy.js";
-const { newState, step, clock } = globalThis.ZenTimer;
+const { newState, step, clock, worth } = globalThis.ZenTimer;
 
-const vid = (o) => ({ key: 1, duration: 470, time: 0, paused: false, ended: false, rate: 1, byHand: false, ...o });
+const vid = (o) => ({ key: 1, duration: 470, time: 0, paused: false, ended: false, rate: 1, byHand: false, lecture: true, ...o });
 // run one sample a second; f(second) gives the player's state
 function run(st, from, to, f) {
   const rings = [];
@@ -13,12 +13,12 @@ function run(st, from, to, f) {
   return { rings, last };
 }
 
-test("7:50 counts down and rings at the end, 4 times at most", () => {
+test("7:50 counts down and rings once at the end", () => {
   const st = newState();
   assert.equal(clock(step(st, vid(), 0).left), "7:50");
   assert.deepEqual(run(st, 1, 469, (s) => vid({ time: s })).rings, []);
   const { rings, last } = run(st, 470, 700, () => vid({ time: 470, paused: true, ended: true }));
-  assert.deepEqual(rings, [[470, "end"], [485, "end"], [500, "end"], [515, "end"]]);
+  assert.deepEqual(rings, [[470, "end"]]);
   assert.equal(last.mode, "ended");
 });
 test("speed and skipping change the time left", () => {
@@ -60,3 +60,18 @@ test("a new video starts a new count", () => {
   assert.equal(step(st, null, 4000).mode, "idle");
 });
 test("clock", () => { assert.equal(clock(3725), "1:02:05"); assert.equal(clock(-1), "0:00"); });
+test("stopped: twice at most; other sites never ring for his own pause", () => {
+  let st = newState();
+  run(st, 0, 10, (s) => vid({ time: s }));
+  assert.deepEqual(run(st, 11, 200, () => vid({ time: 10, paused: true })).rings, [[16, "stop"], [46, "stop"]]);
+  st = newState();
+  run(st, 0, 10, (s) => vid({ time: s, lecture: false }));
+  assert.deepEqual(run(st, 11, 400, () => vid({ time: 10, paused: true, byHand: true, lecture: false })).rings, []);
+});
+test("which videos count", () => {
+  const v = { duration: 600, muted: false, loop: false, w: 640, h: 360, ad: false };
+  assert.ok(worth(v, ""));
+  for (const o of [{ duration: Infinity }, { duration: NaN }, { duration: 20 }, { loop: true }, { w: 100 }, { ad: true }, { muted: true }]) assert.ok(!worth({ ...v, ...o }, ""), JSON.stringify(o));
+  assert.ok(worth({ ...v, muted: true }, "youtube"));
+  assert.ok(worth({ ...v, duration: 30, muted: true }, "zen"));
+});
