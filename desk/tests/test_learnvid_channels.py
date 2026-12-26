@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -115,6 +116,22 @@ class Watch(unittest.TestCase):
             raise learnvid.BusyError("took too long")
         learnvid._ask_gemini = slow
         self.assertEqual(learnvid.summarize(vid(1, 1)["id"])["summary"]["state"], "waiting")
+
+    def test_slow_model_hands_over_to_the_next(self):
+        import io
+        import json
+        import socket
+        asked = []
+
+        def opener(req, timeout=None):
+            asked.append(req.full_url)
+            if len(asked) == 1:
+                raise socket.timeout("slow")
+            return io.BytesIO(json.dumps({"candidates": [{"content": {"parts": [{"text": '{"overview": "ok"}'}]}}]}).encode())
+        with mock.patch.object(learnvid, "FAKE", False), mock.patch.object(learnvid, "_key", lambda: "k"), \
+                mock.patch.object(learnvid.urllib.request, "urlopen", opener):
+            ans, model = learnvid._ask_gemini("https://www.youtube.com/watch?v=x")
+        self.assertEqual((ans["overview"], model), ("ok", learnvid.MODELS[1]))
 
 
 if __name__ == "__main__":

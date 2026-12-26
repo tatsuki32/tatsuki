@@ -16,6 +16,7 @@ Key: keychain tatsuki-desk-gemini, account api. It never reaches the page.
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -36,7 +37,7 @@ QUOTA_MS = 60 * 60 * 1000  # free limit used up: try again this much later
 QUOTA_RETRIES = 26  # about a day of hourly tries (the free limit resets once a day)
 API = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 DESK = os.environ.get("LEARNVID_DESK") or "http://127.0.0.1:4747"
-TIMEOUT = 600  # a long video takes Gemini several minutes
+TIMEOUT = 240  # per model; a slow model hands over to the next one
 STATUSES = ("new", "summary", "watched")
 
 _lock = threading.Lock()
@@ -295,7 +296,10 @@ def _ask_gemini(url, more=False):
                 denied = "Google does not let Gemini read this video (403 with every model; often the owner limits it). Watch it, or try another video."
                 continue  # another model may be allowed to read it
             raise LearnError("Gemini said no (%d). %s" % (e.code, msg[:160]))
-        except (urllib.error.URLError, TimeoutError, OSError):
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if isinstance(e, socket.timeout) or isinstance(getattr(e, "reason", None), socket.timeout):
+                last = "Gemini took too long. The Desk tries again by itself."
+                continue  # the bigger models can hang for minutes when Google is busy; the light one often answers
             raise BusyError("Could not reach Gemini, or it took too long. The Desk tries again by itself.")
         try:
             text = data["candidates"][0]["content"]["parts"][0]["text"]
