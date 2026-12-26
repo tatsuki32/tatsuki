@@ -37,6 +37,7 @@ a{color:inherit}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .hd-day{font-size:30px;font-weight:900;line-height:1.1}
 .hd-date{font-size:15px;font-weight:800;opacity:.7}
+.hd-tz{font-size:13px;font-weight:800;margin-top:2px;opacity:.85}.hd-tz b{background:var(--y,#F5C842);color:#22263A;border-radius:8px;padding:1px 6px;margin-left:4px}
 .hd-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .pillbox{background:#fff;color:var(--ink);border-radius:14px;height:36px;padding:0 12px;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:900;font-variant-numeric:tabular-nums;box-shadow:0 4px 0 var(--lipc);text-decoration:none;white-space:nowrap}
 .pillbox.bell{border:0;padding:0;width:36px;justify-content:center;cursor:pointer;position:relative}
@@ -257,7 +258,7 @@ a{color:inherit}
 <div class="app" id="app">
   <header class="top">
     <div class="hd">
-      <div><div class="hd-day" id="hDay"></div><div class="hd-date" id="hDate"></div></div>
+      <div><div class="hd-day" id="hDay"></div><div class="hd-date" id="hDate"></div><div class="hd-tz" id="hTz"></div></div>
       <div class="hd-r"><button class="pillbox add" id="hAdd" data-evadd aria-label="New event">+</button><button class="pillbox bell" id="hBell" data-bell hidden aria-label="Alerts"></button><a class="pillbox" id="hBack" href="/">Secretary</a><div class="pillbox" id="hClock"></div></div>
     </div>
     <div class="segs">
@@ -806,9 +807,18 @@ const shown=p=>{const el=$("#p"+p);return !!(el&&el.offsetParent!==null&&el.clie
 function chime(){
   if(!S.gest)return;try{const ac=chime.ac||(chime.ac=new (window.AudioContext||window.webkitAudioContext)());[[660,0],[880,.18]].forEach(([f,d])=>{const o=ac.createOscillator(),g=ac.createGain();o.type="sine";o.frequency.value=f;g.gain.setValueAtTime(0,ac.currentTime+d);g.gain.linearRampToValueAtTime(.06,ac.currentTime+d+.03);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d+.7);o.connect(g).connect(ac.destination);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.75)})}catch(_){}
 }
+/* which time zone the times are in: he moves between countries (2026-12-26: "何タイムか開いたときに分かるように") */
+function tzLine(){
+  const off=-new Date().getTimezoneOffset(),gmt="GMT"+(off>=0?"+":"−")+Math.floor(Math.abs(off)/60)+(Math.abs(off)%60?":"+String(Math.abs(off)%60).padStart(2,"0"):"");
+  let name="";try{name=(new Intl.DateTimeFormat("en-US",{timeZoneName:"long"}).formatToParts(new Date()).find(p=>p.type==="timeZoneName")||{}).value||""}catch(e){}
+  let place="";try{place=(Intl.DateTimeFormat().resolvedOptions().timeZone||"").split("/").pop().replace(/_/g," ").replace(/^Saigon$/,"Ho Chi Minh")}catch(e){}
+  const mac=D.day&&typeof D.day.tz==="number"&&!LOCAL&&D.day.tz!==off?D.day.tz:null;
+  const macTxt=mac==null?"":`<b>Mac: GMT${mac>=0?"+":"−"}${Math.floor(Math.abs(mac)/60)}</b>`;
+  return esc(gmt+(place?" · "+place:"")+(name&&innerWidth>300?" · "+name:""))+macTxt;
+}
 function head(){
   const d=new Date(dayStart(S.dayIx));
-  $("#hDay").textContent=d.toLocaleDateString("en-US",{weekday:"long"});$("#hDate").textContent=d.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  $("#hDay").textContent=d.toLocaleDateString("en-US",{weekday:"long"});$("#hDate").textContent=d.toLocaleDateString("en-US",{month:"short",day:"numeric"});$("#hTz").innerHTML=tzLine();
   $("#hClock").textContent=fmt(realNow());
   const bell=$("#hBell");bell.hidden=LOCAL||(!DEMO&&!KEY);bell.classList.toggle("off",D.alerts==="off");bell.innerHTML=sk("bell",20);bell.setAttribute("aria-label",D.alerts==="off"?"Alerts: off":"Alerts: on");
   document.body.className="sky-"+skyOf(S.now);
