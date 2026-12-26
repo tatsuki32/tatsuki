@@ -1553,9 +1553,9 @@ def _gapi(method, path, body=None):
 
 
 def _ev_split(ref):
-    eid = ref[len("event:"):]
-    uid, _, start = eid.rpartition("_")
-    return (uid or eid), (int(start) * 1000 if start.isdigit() else 0)
+    eid = ref[len("event:"):] if ref.startswith("event:") else ref
+    m = re.fullmatch(r"(.+)_([0-9]{1,12})", eid, flags=re.S)  # ASCII digits only: a UID from the feed is not trusted
+    return (m.group(1), int(m.group(2)) * 1000) if m else (eid, 0)
 
 
 def _ev_find(ref, api):
@@ -1956,9 +1956,13 @@ def relay_poll(ask=None, now=None):
     th = hashlib.sha1(json.dumps(tl, sort_keys=True).encode()).hexdigest()
     if th != _last_tasks[0] or now - _last_tasks[1] > 3600:
         body["tasks"] = tl  # only when the list changed (or once an hour), to keep the cloud's reads and writes small
-    rg = cal_range(now)
+    try:
+        rg = cal_range(now)
+    except Exception as e:  # noqa: BLE001 -- one odd event must not stop the relay
+        print("secretary range:", str(e)[:200], file=sys.stderr, flush=True)
+        rg = None
     rh = hashlib.sha1(json.dumps(rg, sort_keys=True).encode()).hexdigest()
-    if rh != _last_range[0] or now - _last_range[1] > 3600:
+    if rg is not None and (rh != _last_range[0] or now - _last_range[1] > 3600):
         body["range"] = {"events": rg}  # the week, month and list views: only when it changed
     got = relay("POST", "/api/mac/poll", body)
     if not got:

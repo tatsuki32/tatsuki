@@ -258,3 +258,10 @@ class Events(unittest.TestCase):
             raise OSError("403")
         self.assertFalse(secretary.apply_ev({"act": "ev", "op": "add", "id": "aaaaaa", "t": "X", "start": self.ms, "min": 30}, api=no, now=self.now))
         self.assertTrue(secretary.ev_notes(self.ms))
+
+
+class OddIds(unittest.TestCase):
+    def test_split_takes_ascii_digits_only(self):
+        self.assertEqual(secretary._ev_split("event:abc_1798336800"), ("abc", 1798336800000))
+        self.assertEqual(secretary._ev_split("event:abc_\u00b2"), ("abc_\u00b2", 0))  # a superscript two: no crash
+        self.assertEqual(secretary._ev_split("event:abc"), ("abc", 0))
