@@ -7,7 +7,7 @@ python3 focusblock/focusctl.py claude-open whatsapp 5 "返信を1通送る"
 python3 focusblock/focusctl.py claude-close
 ```
 
-- 開けられるのは whatsapp・telegram・slack・discord・zalo・gmail・linkedin だけ。1回10分まで。時間が来たら自分で閉じる。
+- 開けられるのは whatsapp・telegram・slack・discord・zalo・gmail・linkedin だけ。1回10分まで、1日の合計60分まで。時間が来たら自分で閉じる。
 - 使うのは、本人が頼んだ作業にそのサービスが要るときだけ。要るものだけを、要る分数だけ開ける。
 - 作業が終わったら、時間を待たずに `claude-close` で閉じる。失敗して終わるときも閉じる。
 - 本人が見るため・暇つぶしのためには開けない。

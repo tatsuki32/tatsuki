@@ -74,6 +74,41 @@ class ClaudePass(unittest.TestCase):
             self.assertEqual(self.post("/api/claude", body)[0], 400, body)
         self.assertIsNone(fb.claude_pass())
 
+    def test_a_running_pass_cannot_be_stretched(self):
+        ask = {"what": ["whatsapp"], "minutes": 10, "why": "x"}
+        t = time.time()
+        self.post("/api/claude", ask)
+        with mock.patch.object(fb.time, "time", return_value=t + 300):
+            self.assertEqual(self.post("/api/claude", ask)[0], 429)
+            self.assertEqual(self.post("/api/claude", dict(ask, minutes=4))[0], 200)
+
+    def test_day_limit_survives_closing_and_restart(self):
+        ask = {"what": ["whatsapp"], "minutes": 10, "why": "x"}
+        t = time.mktime((2026, 12, 28, 9, 0, 0, 0, 0, -1))
+        for i in range(6):
+            with mock.patch.object(fb.time, "time", return_value=t + i * 700):
+                self.assertEqual(self.post("/api/claude", ask)[0], 200)
+        fb.load_config()
+        with mock.patch.object(fb.time, "time", return_value=t + 4300):
+            self.post("/api/claudeend", {})
+            self.assertEqual(self.post("/api/claude", ask)[0], 429)
+        with mock.patch.object(fb.time, "time", return_value=t + 86400):
+            self.assertEqual(self.post("/api/claude", ask)[0], 200)
+
+    def test_closing_early_gives_the_time_back(self):
+        t = time.mktime((2026, 12, 28, 9, 0, 0, 0, 0, -1))
+        with mock.patch.object(fb.time, "time", return_value=t):
+            self.post("/api/claude", {"what": ["whatsapp"], "minutes": 10, "why": "x"})
+        with mock.patch.object(fb.time, "time", return_value=t + 60):
+            self.post("/api/claudeend", {})
+            self.assertEqual(fb.claude_used(t + 60), 60)
+
+    def test_bad_reason_or_failed_save_opens_nothing(self):
+        self.assertEqual(self.post("/api/claude", {"what": ["whatsapp"], "why": "\ud800\n"})[0], 400)
+        with mock.patch.object(fb, "save_config", side_effect=OSError), self.assertRaises(OSError):
+            self.post("/api/claude", {"what": ["whatsapp"], "why": "x"})
+        self.assertIsNone(fb.claude_pass())
+
     def test_locked_schedule_is_untouched(self):
         self.post("/api/claude", {"what": ["whatsapp"], "minutes": 5, "why": "x"})
         self.assertEqual(fb.CFG["schedules"], [LOCKED])

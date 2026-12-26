@@ -248,6 +248,7 @@ def pass_end(now=None):
 # blocked: only these names work, so YouTube, manga and adult sites can never be opened this way.
 # It closes by itself, shows a notification, and every use is logged with its reason.
 CLAUDE_MAX = 10 * 60
+CLAUDE_DAY_MAX = 60 * 60  # all passes of one local day together
 CLAUDE_SERVICES = {
     "whatsapp": {"apps": ["WhatsApp"], "hosts": ["whatsapp.com", "whatsapp.net", "wa.me"]},
     "telegram": {"apps": ["Telegram"], "hosts": ["telegram.org", "t.me"]},
@@ -266,6 +267,26 @@ def claude_pass(now=None):
         return None
     known = [CLAUDE_SERVICES[w] for w in c.get("what", []) if w in CLAUDE_SERVICES]
     return dict(c, apps=[a for k in known for a in k["apps"]], hosts=[h for k in known for h in k["hosts"]])
+
+
+def claude_used(now):
+    """Seconds of passes used today, without the unused rest of a pass that is still running."""
+    u = CFG.get("claudeUsed") or {}
+    used = u.get("secs", 0) if u.get("day") == datetime.date.fromtimestamp(now).isoformat() else 0
+    c = claude_pass(now)
+    return max(0, used - (c["end"] - now if c else 0))
+
+
+def claude_set(value, used, now):
+    """Save the pass and today's total together; nothing opens if it cannot be saved."""
+    old = CFG.get("claude"), CFG.get("claudeUsed")
+    CFG["claude"] = value
+    CFG["claudeUsed"] = {"day": datetime.date.fromtimestamp(now).isoformat(), "secs": used}
+    try:
+        save_config()
+    except Exception:
+        CFG["claude"], CFG["claudeUsed"] = old
+        raise
 
 
 def claude_open(host):
@@ -1109,7 +1130,8 @@ class Handler(BaseHTTPRequestHandler):
             return 200, public_state()
         if p == "/api/claude":
             what = body.get("what")
-            why = " ".join(str(body.get("why") or "").split())[:120]
+            why = "".join(ch if ch.isprintable() else " " for ch in str(body.get("why") or ""))
+            why = " ".join(why.split())[:120]
             if not isinstance(what, list) or not what or any(w not in CLAUDE_SERVICES for w in what):
                 return 400, {"error": "what must be from: " + ", ".join(sorted(CLAUDE_SERVICES))}
             if not why:
@@ -1118,15 +1140,20 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < secs <= CLAUDE_MAX:
                 return 400, {"error": "minutes must be 1 to %d" % (CLAUDE_MAX // 60)}
             what = sorted(set(what))
-            CFG["claude"] = {"start": now, "end": now + secs, "what": what, "why": why}
-            save_config()
+            running = claude_pass(now)
+            start = running["start"] if running else now
+            if now + secs > start + CLAUDE_MAX:  # opening again cannot stretch a running pass
+                return 429, {"error": "a running pass ends at most %d minutes after it opened" % (CLAUDE_MAX // 60)}
+            used = claude_used(now)
+            if used + secs > CLAUDE_DAY_MAX:
+                return 429, {"error": "only %d minutes are left today" % max(0, (CLAUDE_DAY_MAX - used) // 60)}
+            claude_set({"start": start, "end": now + secs, "what": what, "why": why}, used + secs, now)
             log("claude pass: %s for %d s: %s" % (",".join(what), secs, why))
             notify("Claude opened %s for %d min" % (", ".join(what), round(secs / 60) or 1))
             return 200, public_state()
         if p == "/api/claudeend":
             if CFG.get("claude"):
-                CFG["claude"] = None
-                save_config()
+                claude_set(None, claude_used(now), now)
                 log("claude pass closed")
             return 200, public_state()
         if p == "/api/passend":
