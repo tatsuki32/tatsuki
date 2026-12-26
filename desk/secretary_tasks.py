@@ -9,6 +9,13 @@ import secrets
 import time
 
 STATUSES = ("notyet", "doing", "paused", "done", "dropped", "archived")
+KINDS = ("people", "fixed", "habit", "task")  # meet people (can't move) / time that can't slip / habits / ordinary tasks
+HABIT_TYPES = {"Watch to learn", "Language study", "Practice a skill", "Exercise", "Grooming", "Cook", "Chores"}
+PEOPLE_TYPES = {"Call", "Meeting", "Negotiate", "Visit an office", "Health and appointments"}
+FIXED_TYPES = {"Application form", "Taxes and accounting", "Banking", "Contract and legal", "Pay a bill", "Send an invoice", "Book travel", "Pack and move"}
+HABIT_RE = re.compile(r"esperanto|english|russian|serbian|vietnamese|language|lesson|study|anki|duolingo|vocab|practice|workout|exercise|gym|run\b|running|walk|yoga|stretch|meditat|journal|habit|routine|勉強|練習|運動|散歩|筋トレ|エスペラント|英語|単語", re.I)
+PEOPLE_RE = re.compile(r"\bmeet|meeting|call with|\bcall\b|lunch with|dinner with|coffee with|interview|appointment|visit|会う|面談|打ち合わせ", re.I)
+FIXED_RE = re.compile(r"deadline|due\b|submit|pay\b|payment|rent|invoice|tax|flight|train|\bbus\b|depart|check.?in|renew|expire|締め切り|締切|提出|支払", re.I)
 OPEN = ("notyet", "doing", "paused")
 MAX_PHONE = 400
 DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -52,6 +59,23 @@ def shown(t):
         and not t.get("mergedInto") and not is_reply(t)
 
 
+def kind_of(t):
+    """The task's kind: his own choice (ckind), else a guess from its type and title."""
+    k = t.get("ckind")
+    if k in KINDS:
+        return k
+    cat, title = str(t.get("cat") or ""), str(t.get("title") or "")
+    if title.startswith("Write a reflection") or t.get("source") in ("reflect-write", "news"):
+        return "task"
+    if cat in PEOPLE_TYPES or PEOPLE_RE.search(title):
+        return "people"
+    if cat in HABIT_TYPES or HABIT_RE.search(title):
+        return "habit"
+    if cat in FIXED_TYPES or FIXED_RE.search(title) or t.get("urgent"):
+        return "fixed"
+    return "task"
+
+
 def phone_task(t):
     c = t.get("clear") if isinstance(t.get("clear"), dict) else {}
     return {"id": _s(t.get("id"), 80), "title": _s(t.get("title"), 200), "status": t.get("status"),
@@ -59,7 +83,8 @@ def phone_task(t):
             "project": _s(t.get("projectId"), 60), "genre": _s(t.get("genre"), 60), "cat": _s(t.get("cat"), 60),
             "est": int(t.get("estMin") or 0) if str(t.get("estMin") or "0").isdigit() else 0,
             "first": _s(c.get("first"), 200) if not c.get("titleOff") else "",
-            "urgent": bool(t.get("urgent")), "at": int(t.get("updatedAt") or 0)}
+            "urgent": bool(t.get("urgent")), "kind": kind_of(t), "kindBy": "me" if t.get("ckind") in KINDS else "",
+            "at": int(t.get("updatedAt") or 0)}
 
 
 def phone_list(tasks, projects=(), genres=(), types=(), now=None):
@@ -104,6 +129,8 @@ def clean_fields(f):
         out["estMin"] = v if 1 <= v <= 1440 else None
     if "urgent" in f:
         out["urgent"] = bool(f["urgent"])
+    if "kind" in f:
+        out["ckind"] = f["kind"] if f["kind"] in KINDS else None  # "" = back to the guess
     return out
 
 

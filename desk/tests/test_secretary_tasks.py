@@ -50,3 +50,17 @@ class SecretaryTasks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Kinds(unittest.TestCase):
+    def test_guess_and_override(self):
+        self.assertEqual(st.kind_of({"title": "Esperanto lesson 3"}), "habit")
+        self.assertEqual(st.kind_of({"title": "Lunch with Ken"}), "people")
+        self.assertEqual(st.kind_of({"title": "Pay the rent"}), "fixed")
+        self.assertEqual(st.kind_of({"title": "Write a reflection: English lesson"}), "task")
+        self.assertEqual(st.kind_of({"title": "Pay the rent", "ckind": "task"}), "task")
+        items = [{"id": "t1", "title": "Pay the rent", "status": "notyet"}]
+        st.apply({"op": "edit", "id": "t1", "fields": {"kind": "habit"}}, store(items))
+        self.assertEqual(st.phone_task(items[0])["kind"], "habit")
+        st.apply({"op": "edit", "id": "t1", "fields": {"kind": ""}}, store(items))
+        self.assertEqual(st.phone_task(items[0])["kindBy"], "")

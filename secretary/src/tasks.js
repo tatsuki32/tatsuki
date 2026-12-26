@@ -5,6 +5,7 @@ const S = (v, n) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const STATUSES = ["notyet", "doing", "paused", "done", "dropped", "archived"];
 export const TASK_ID = /^[\w.-]{1,80}$/;
+export const KINDS = ["people", "fixed", "habit", "task"];
 
 function cleanTask(t) {
   if (!t || typeof t !== "object" || !TASK_ID.test(String(t.id || ""))) return null;
@@ -12,7 +13,7 @@ function cleanTask(t) {
     id: String(t.id), title: S(t.title, 200), status: STATUSES.includes(t.status) ? t.status : "notyet", note: S(t.note, 2000),
     due: DAY.test(t.due) ? t.due : "", plan: DAY.test(t.plan) ? t.plan : "", project: S(t.project, 60), genre: S(t.genre, 60),
     cat: S(t.cat, 60), est: Math.max(0, Math.min(1440, Math.round(+t.est || 0))), first: S(t.first, 200), urgent: !!t.urgent,
-    at: Math.max(0, +t.at || 0),
+    kind: KINDS.includes(t.kind) ? t.kind : "task", kindBy: t.kindBy === "me" ? "me" : "", at: Math.max(0, +t.at || 0),
   };
 }
 
@@ -39,6 +40,7 @@ export function cleanTaskAct(b, t) {
   for (const k of ["project", "genre", "cat"]) if (k in f) o[k] = S(f[k], 60);
   if ("est" in f) o.est = Math.max(0, Math.min(1440, Math.round(+f.est || 0)));
   if ("urgent" in f) o.urgent = !!f.urgent;
+  if ("kind" in f) o.kind = KINDS.includes(f.kind) ? f.kind : "";
   if (b.op === "add" && !o.title) return null;
   if (b.op === "edit" && !Object.keys(o).length) return null;
   return { op: b.op, id: String(b.id), aid: String(b.aid), fields: o, at: t };

@@ -63,7 +63,7 @@ h2{font-size:13px;margin:8px 0 0;color:var(--muted);font-weight:900}
 .t-title{flex:1;overflow-wrap:anywhere}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{font-size:12px;font-weight:900;padding:2px 8px;border-radius:8px;background:var(--line);color:var(--ink);white-space:nowrap}
-.chip.due{background:var(--yel-bg)}.chip.doing{background:var(--flexb);color:var(--flexi)}.chip.paused{background:var(--fixb);color:var(--fixi)}
+.chip.due{background:var(--yel-bg)}.chip.kd-people{background:var(--fixb);color:var(--fixi)}.chip.kd-fixed{background:#FFE1E8;color:#9B2C4A}.chip.kd-habit{background:var(--careb);color:var(--carei)}.chip.doing{background:var(--flexb);color:var(--flexi)}.chip.paused{background:var(--fixb);color:var(--fixi)}
 .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--care);border-radius:5px}
 .empty{color:var(--muted);text-align:center;padding:16px 0;margin:0}
 .seg{display:flex;background:rgba(255,255,255,.7);border-radius:14px;padding:3px;gap:2px}
@@ -212,15 +212,18 @@ async function flush(){
 function taskAct(op,id,fields){
   const a={op,id,aid:newAid(),fields,at:Date.now()};applyAct(T.list,a);setQueue([...queue(),a]);flush();
 }
-const bucket=t=>{const td=dayStr(),su=sunday(),d=[t.plan,t.due].filter(Boolean).sort()[0]||"";
-  if(t.status==="doing"||(d&&d<=td))return"today";if(d&&d<=su)return"week";if(d)return"later";return"none"};
-const BUCKET={today:"Today",week:"This week",later:"Later",none:"No date"};
+/* the day that counts: his plan if he set one, else the due date. Past it and not in progress = Missed (decided one by one) */
+const whenOf=t=>t.plan||t.due||"";
+const bucket=t=>{const td=dayStr(),su=sunday(),d=whenOf(t);
+  if(t.status==="doing")return"today";if(d&&d<td)return"missed";if(d===td)return"today";if(d&&d<=su)return"week";if(d)return"later";return"none"};
+const BUCKET={missed:"Missed",today:"Today",week:"This week",later:"Later",none:"No date"};
+const KIND={people:"People",fixed:"Fixed time",habit:"Habit",task:"Task"};
 const STATUS={notyet:"Not yet",doing:"In progress",paused:"Paused",done:"Done",dropped:"Not doing",archived:"Archived"};
 function niceDay(d){if(!d)return"";const td=dayStr();if(d===td)return"today";if(d===dayStr(addDays(1)))return"tomorrow";if(d<td)return"overdue";
   return new Date(d+"T12:00").toLocaleDateString([], {month:"short",day:"numeric"})}
 function taskRow(t){
   const p=T.projects.find(x=>x.id===t.project);
-  const chips=[t.status!=="notyet"?`<span class="chip ${t.status}">${STATUS[t.status]}</span>`:"",t.due?`<span class="chip due">Due ${esc(niceDay(t.due))}</span>`:"",
+  const chips=[t.kind&&t.kind!=="task"?`<span class="chip kd-${esc(t.kind)}">${KIND[t.kind]||""}</span>`:"",t.status!=="notyet"?`<span class="chip ${t.status}">${STATUS[t.status]}</span>`:"",t.due?`<span class="chip due">Due ${esc(niceDay(t.due))}</span>`:"",
     t.plan&&t.plan!==t.due?`<span class="chip">Plan ${esc(niceDay(t.plan))}</span>`:"",p?`<span class="chip">${esc((p.emoji?p.emoji+" ":"")+p.name)}</span>`:"",t.est?`<span class="chip">${t.est}m</span>`:""].join("");
   return `<div class="card row" data-task="${esc(t.id)}"><button class="check" data-done="${esc(t.id)}" aria-label="Mark ${esc(t.title)} done"></button>
     <button class="t-title" data-edit="${esc(t.id)}" style="border:0;background:none;text-align:left;padding:0;display:flex;flex-direction:column;gap:4px">${esc(t.title)}${chips?`<span class="chips">${chips}</span>`:""}</button></div>`;
@@ -232,15 +235,18 @@ async function rTasks(quick){
   if(!quick||!T.loaded){if(!T.loaded)el.innerHTML=`<div class="hd"><h1>Tasks</h1></div><p class="sub">Loading…</p>`;await loadTasks()}
   if(S.tab!=="tasks")return;
   const open=T.list.filter(t=>OPEN.includes(t.status)),f=T.filter;
-  const groups=f==="all"?["today","week","later","none"]:f==="week"?["today","week"]:["today"];
+  const groups=f==="all"?["missed","today","week","later","none"]:f==="week"?["today","week"]:f==="missed"?["missed"]:["today"];
+  const nMissed=open.filter(t=>bucket(t)==="missed").length;
   const sorted=open.slice().sort((a,b)=>(b.status==="doing")-(a.status==="doing")||((a.plan||a.due||"9")<(b.plan||b.due||"9")?-1:1));
   const html=groups.map(g=>{const xs=sorted.filter(t=>bucket(t)===g);return xs.length?`${groups.length>1?`<h2>${BUCKET[g]} · ${xs.length}</h2>`:""}${xs.map(taskRow).join("")}`:""}).join("");
   el.innerHTML=`<div class="hd"><h1>Tasks</h1><span class="pill">${open.length} open</span></div>
     <form id="addF" class="row"><input type="text" id="addT" placeholder="Add a task" aria-label="Add a task" autocomplete="off"><button class="btn primary" aria-label="Add">${ICON("plus")}</button></form>
-    <div class="seg" role="group" aria-label="Show">${[["today","Today"],["week","This week"],["all","All"]].map(([k,l])=>`<button data-f="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div>
-    ${html||`<p class="empty">${f==="today"?"Nothing for today. Pick one from This week, or add one.":"No open tasks here."}</p>`}
+    <div class="seg" role="group" aria-label="Show">${[["today","Today"],["week","Week"],["missed","Missed"+(nMissed?" "+nMissed:"")],["all","All"]].map(([k,l])=>`<button data-f="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div>
+    ${f==="missed"&&nMissed?`<button class="btn primary wide" id="decideBtn">Decide one by one</button>`:""}
+    ${html||`<p class="empty">${f==="today"?"Nothing for today. Pick one from This week, or add one.":f==="missed"?"Nothing missed. Nice.":"No open tasks here."}</p>`}
     ${T.err?`<p class="sub">Offline: ${esc(T.err)}. Changes are kept and sent later.</p>`:T.mac&&!T.mac.awake?`<p class="sub">Your Mac is asleep. Changes reach the Desk when it wakes.</p>`:""}`;
   el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{T.filter=b.dataset.f;localStorage.setItem("sec-tfilter",T.filter);rTasks(true)});
+  $("#decideBtn")?.addEventListener("click",decide);
   wireTaskRows(el);
   $("#addF").onsubmit=e=>{e.preventDefault();const v=$("#addT").value.trim();if(!v)return;
     const fields={title:v};if(T.filter==="today")fields.plan=dayStr();else if(T.filter==="week")fields.plan=sunday();
@@ -265,6 +271,7 @@ function editTask(id){
       <label class="f">Minutes<input type="number" id="eM" min="0" max="1440" inputmode="numeric" value="${t.est||""}"></label></div>
     <div class="grid2"><label class="f">Genre<select id="eG">${opts(T.genres,t.genre,"No genre")}</select></label>
       <label class="f">Type<select id="eC">${opts(T.types,t.cat,"No type")}</select></label></div>
+    <label class="f">Kind<select id="eK"><option value="">Guess (${KIND[t.kind]||"Task"})</option>${Object.entries(KIND).map(([k,l])=>`<option value="${k}"${t.kindBy==="me"&&t.kind===k?" selected":""}>${l}</option>`).join("")}</select></label>
     <label class="f">Note<textarea id="eN">${esc(t.note)}</textarea></label>
     <label class="row" style="font-weight:900"><input type="checkbox" id="eU"${t.urgent?" checked":""} style="width:22px;height:22px"> Urgent</label>
     <div class="grid2"><button class="btn" data-x>Cancel</button><button class="btn primary" data-save>Save</button></div></div>`;
@@ -277,6 +284,7 @@ function editTask(id){
     const now={title:$("#eT").value.trim()||t.title,plan:$("#eP").value,status:$("#eS").value,due:$("#eD").value,project:$("#eJ").value,est:+$("#eM").value||0,
       genre:$("#eG").value,cat:$("#eC").value,note:$("#eN").value,urgent:$("#eU").checked};
     const diff={};for(const k in now)if(String(now[k]??"")!==String(t[k]??""))diff[k]=now[k];
+    const k2=$("#eK").value,k1=t.kindBy==="me"?t.kind:"";if(k2!==k1){diff.kind=k2;}
     if(Object.keys(diff).length){taskAct("edit",id,diff);toast(diff.status&&!OPEN.includes(diff.status)?STATUS[diff.status]+": "+t.title:"Saved")}
     close();S.tab==="today"?rToday(true):rTasks(true)};
 }
@@ -304,17 +312,44 @@ async function rToday(quick){
   const blk=(b,label,right)=>`<button class="card row" data-go="calendar" style="border:0;text-align:left;width:100%"><span class="ico k-${esc(b.k)}">${ICON(b.ref.startsWith("task:")?"check":"cal")}</span>
     <span style="flex:1"><span class="sub">${label}</span><br>${esc(b.t)}</span><span class="left">${right}</span></button>`;
   const todays=T.list.filter(t=>OPEN.includes(t.status)&&bucket(t)==="today").sort((a,b)=>(b.status==="doing")-(a.status==="doing"));
+  const missed=T.list.filter(t=>OPEN.includes(t.status)&&bucket(t)==="missed");
   const done=(td&&td.today&&td.today.date===dayStr())?td.today.done:[];
   el.innerHTML=head+
     (cur?blk(cur,"Now · until "+hm(cur.e),mins(cur.e-now)+" left"):"")+
     (nxt?blk(nxt,"Next · "+hm(nxt.s),"in "+mins(nxt.s-now)):(!cur?`<div class="card"><p class="sub">Nothing else on the calendar today.</p></div>`:""))+
+    (missed.length?`<div class="card row"><span class="ico k-care">${ICON("check")}</span><span style="flex:1">${missed.length} missed<br><span class="sub">Their day passed. Pick a new day, or let them go.</span></span><button class="btn small primary" id="tDecide">Decide</button></div>`:"")+
     `<h2>Today's tasks · ${todays.length}</h2>`+(todays.length?todays.slice(0,6).map(taskRow).join(""):`<p class="empty">Nothing planned for today.</p>`)+
     (todays.length>6?`<button class="btn wide" data-go="tasks">See all ${todays.length}</button>`:"")+
     (rts.length?`<h2>Routines</h2>`+rts.map(r=>`<button class="card" data-go="routine" style="border:0;text-align:left;width:100%;display:flex;flex-direction:column;gap:6px">
       <span class="row"><span>${esc((r.emoji?r.emoji+" ":"")+r.name)}</span><span class="sub" style="margin-left:auto">${r.done} of ${r.total}</span></span>
       <span class="bar"><i style="width:${Math.round(100*r.done/r.total)}%"></i></span></button>`).join(""):"")+
     (done.length?`<h2>Done today · ${done.length}</h2><ul class="done-list">${done.slice(-5).reverse().map(w=>`<li>${esc(w.title)}</li>`).join("")}</ul>`:"");
-  el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));wireTaskRows(el);
+  el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));wireTaskRows(el);$("#tDecide")?.addEventListener("click",decide);
+}
+/* Missed: one card at a time. Nothing moves or disappears by itself; he decides each one. */
+function decide(){
+  const list=T.list.filter(t=>OPEN.includes(t.status)&&bucket(t)==="missed").sort((a,b)=>whenOf(a)<whenOf(b)?-1:1);
+  if(!list.length){toast("Nothing missed");return}
+  let i=0,doneN=0;const sh=document.createElement("div");sh.className="sheet";sh.setAttribute("role","dialog");sh.setAttribute("aria-modal","true");sh.setAttribute("aria-label","Decide missed tasks");
+  document.body.append(sh);const was=document.activeElement;
+  const close=()=>{sh.remove();was&&was.focus&&was.focus();S.tab==="today"?rToday(true):rTasks(true);if(doneN)toast(doneN+" decided")};sh._close=close;
+  const draw=()=>{const t=list[i];if(!t)return close();
+    sh.innerHTML=`<div><div class="hd"><b>Missed · ${i+1} of ${list.length}</b><button class="btn small" data-x>Done for now</button></div>
+      <div class="card" style="display:flex;flex-direction:column;gap:6px"><span class="big" style="overflow-wrap:anywhere">${esc(t.title)}</span>
+        <span class="chips">${t.kind&&t.kind!=="task"?`<span class="chip kd-${esc(t.kind)}">${KIND[t.kind]}</span>`:""}${t.due?`<span class="chip due">Due ${esc(niceDay(t.due))} (${esc(t.due)})</span>`:""}${t.plan?`<span class="chip">Planned ${esc(t.plan)}</span>`:""}</span>
+        ${t.first?`<span class="sub">First 5 minutes: ${esc(t.first)}</span>`:""}</div>
+      <div class="grid2"><button class="btn primary" data-p="${dayStr()}">Do today</button><button class="btn" data-p="${dayStr(addDays(1))}">Tomorrow</button>
+        <button class="btn" data-p="${sunday()}">This week</button><button class="btn" data-p="${sunday(addDays(7))}">Next week</button></div>
+      <label class="f">Or pick a day<input type="date" id="dP" min="${dayStr()}"></label>
+      <div class="grid2"><button class="btn" data-drop>Not doing</button><button class="btn" data-skip>Skip for now</button></div></div>`;
+    sh.querySelector("[data-x]").onclick=close;
+    const next=()=>{i++;draw()};
+    sh.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{taskAct("edit",t.id,{plan:b.dataset.p});doneN++;next()});
+    $("#dP").onchange=e=>{if(e.target.value){taskAct("edit",t.id,{plan:e.target.value});doneN++;next()}};
+    sh.querySelector("[data-drop]").onclick=()=>{taskAct("edit",t.id,{status:"dropped"});doneN++;next()};
+    sh.querySelector("[data-skip]").onclick=next;
+    sh.querySelector("[data-p]").focus()};
+  draw();
 }
 
 /* ---------- Me: the secretary, my links, the Interpreter, call rooms, settings ---------- */
