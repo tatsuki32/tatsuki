@@ -1196,6 +1196,14 @@ CAL_OFF = re.compile(r"\bplay day\b|\bday off\b|\brest day\b|休みの日|オフ
 CAL_TODO = re.compile(r"^(replies|reply|messages?|evening contact|contact|e-?mail|inbox|pick|plan|decide|check)\b|replies \+ messages|返信|連絡", re.I)
 
 
+CAL_SLEEP = re.compile(r"\bsleep|\bzzz\b|\bbed\b|bedtime|wind[- ]down|寝る|睡眠", re.I)
+
+
+def cal_check(title, kind, meet=False, place=False, mine=True):
+    """A thing to do rather than a place to be (2026-12-26, his words): it gets a check, and once checked it leaves the calendar."""
+    return kind != "fix" and not meet and not place and mine is not False and not CAL_SLEEP.search(title or "")
+
+
 def cal_role(title, meet=False, place=False):
     """'todo' (a task in disguise), 'off' (a day-off label) or '' (a real event). A call link or a place keeps it an event."""
     if meet or place:
@@ -1314,6 +1322,11 @@ def cal_range(now=None, local=False):
             r["ad"] = True
         if place:
             r["place"] = True
+            r["loc"] = str(e.get("location") or "").strip()[:200]
+        if str(e.get("link") or "").startswith("https://"):
+            r["link"] = str(e["link"])[:500]
+        if not whole and cal_check(title, k, meet, place, e.get("mine")):
+            r["chk"] = True
         if meet:
             r["room"] = True
             if local and str(e.get("url") or "").startswith("https://"):
@@ -1344,6 +1357,46 @@ def cal_range(now=None, local=False):
     out = [r for r in out if n[r["t"]] < 20 or near_lo <= r["s"] <= near_hi]
     out.sort(key=lambda r: (r["s"], r["e"]))
     return out[:RANGE_MAX]
+
+
+def _stay_for(day_str, stays, extra):
+    """Where he sleeps the night of day_str: what he wrote here, else a booking from his mail, else an all-day 'Stay at …' event."""
+    if day_str in extra:
+        return {**extra[day_str], "src": "me"}
+    hit = [b for b in stays if b["date"] <= day_str < b["end"]]
+    if hit:
+        b = max(hit, key=lambda x: (x.get("booked") or "", x["date"]))
+        return {"t": b["title"], "place": b.get("place") or "", "from": b["date"], "to": b["end"], "via": b.get("via") or "", "src": "mail"}
+    return None
+
+
+def stays(now=None, local=False):
+    """Tonight and tomorrow night, for the house button by Today."""
+    now = now or time.time()
+    items = (_read(os.path.join(DATA, "wise", "bookings.json"), {}) or {}).get("items") or {}
+    bk = [x for x in (items.values() if isinstance(items, dict) else items)
+          if isinstance(x, dict) and x.get("kind") == "stay" and not x.get("canceled")
+          and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(x.get("date") or "")) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(x.get("end") or ""))
+          and str(x.get("title") or "").strip()]
+    extra = {k: v for k, v in ((_read(_cal_path(), {}) or {}).get("stays") or {}).items() if isinstance(v, dict) and v.get("t")}
+    # an all-day "Stay at …" event counts too
+    for e, whole, s, t in _cal_events():
+        m = re.match(r"^\W*(?:stay at|stay:|hotel:|宿[:：])\s*(.+)$", str(e.get("title") or ""), re.I)
+        if whole and m:
+            d = datetime.datetime.fromtimestamp(s / 1000)
+            while d.timestamp() * 1000 < t:
+                k = d.strftime("%Y-%m-%d")
+                bk.append({"title": m.group(1).strip()[:120], "place": str(e.get("location") or "")[:120], "date": k,
+                           "end": (d + datetime.timedelta(days=1)).strftime("%Y-%m-%d"), "booked": "", "via": "calendar"})
+                d += datetime.timedelta(days=1)
+    out = {}
+    base = datetime.datetime.fromtimestamp(now)
+    for i in (-1, 0, 1):
+        k = (base + datetime.timedelta(days=i)).strftime("%Y-%m-%d")
+        v = _stay_for(k, bk, extra)
+        if v:
+            out[k] = {kk: str(vv)[:120] for kk, vv in v.items()}
+    return out
 
 
 def day(now=None, local=False):
@@ -1380,6 +1433,12 @@ def day(now=None, local=False):
         k = cal_kind(title, meet, place, e.get("mine"))
         b = {"ref": "event:" + eid, "t": title, "s": s, "e": max(t, s + 5 * 60000), "k": k, "ic": cal_icon(title, k, meet, place),
              "place": place, "room": meet, "done": _win_id("event-" + eid) in wins}
+        if place:
+            b["loc"] = str(e.get("location") or "").strip()[:200]
+        if str(e.get("link") or "").startswith("https://"):
+            b["link"] = str(e["link"])[:500]
+        if cal_check(title, k, meet, place, e.get("mine")):
+            b["chk"] = True
         if local and meet and str(e.get("url") or "").startswith("https://"):
             b["url"] = str(e["url"])[:500]
         blocks.append(b)
@@ -1432,7 +1491,7 @@ def day(now=None, local=False):
         pool.append({"id": r["id"], "t": title, "d": _est(t), "ic": cal_icon(title, "flex"), "first": _first(t), "due": r in due})
     off = -(time.altzone if lt.tm_isdst > 0 else time.timezone) // 60
     return {"at": now_ms, "tz": off, "d0": d0, "wake": WAKE_MIN, "bed": BED_MIN, "blocks": blocks[:60], "allDay": all_day[:10], "pool": pool[:12],
-            "notes": ev_notes(now_ms),
+            "notes": ev_notes(now_ms), "stays": stays(now),
             **({"range": cal_range(now, True)} if local else {})}  # the phone gets the range on its own, only when it changes
 
 
@@ -1458,6 +1517,20 @@ def apply_cal(item, now=None):
     act = str(item.get("act") or "")
     if act == "ev":
         return apply_ev(item, now=now)
+    if act == "stay":
+        d, t = str(item.get("date") or ""), " ".join(str(item.get("t") or "").split())[:120]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+            return False
+        with LOCK:
+            c = _read(_cal_path(), {}) or {}
+            st = c.get("stays") or {}
+            if t:
+                st[d] = {"t": t, "place": " ".join(str(item.get("place") or "").split())[:120]}
+            else:
+                st.pop(d, None)
+            c["stays"] = dict(sorted(st.items())[-60:])
+            _write(_cal_path(), c)
+        return True
     if act == "done":
         kind, _, rid = str(item.get("ref") or "").partition(":")
         if kind == "task":
@@ -1539,7 +1612,9 @@ def clean_ev(b, now_ms=None):
     if op == "add" and not t:
         return None
     rep = b.get("rep") if b.get("rep") in EV_REPEATS else ""
-    out.update(t=t, start=start, min=mins, ad=bool(b.get("ad")), rep=rep)
+    link = str(b.get("link") or "").strip()[:500]
+    out.update(t=t, start=start, min=mins, ad=bool(b.get("ad")), rep=rep,
+               loc=" ".join(str(b.get("loc") or "").split())[:200], link=link if re.match(r"^https://[^\s]+$", link) else "")
     return out
 
 
@@ -1555,7 +1630,15 @@ def _gapi(method, path, body=None):
 def _ev_split(ref):
     eid = ref[len("event:"):] if ref.startswith("event:") else ref
     m = re.fullmatch(r"(.+)_([0-9]{1,12})", eid, flags=re.S)  # ASCII digits only: a UID from the feed is not trusted
-    return (m.group(1), int(m.group(2)) * 1000) if m else (eid, 0)
+    if m:
+        return m.group(1), int(m.group(2)) * 1000
+    m = re.fullmatch(r"(.+)_([0-9]{4})-([0-9]{2})-([0-9]{2})", eid, flags=re.S)  # an all-day event: uid_YYYY-MM-DD
+    if m:
+        try:
+            return m.group(1), int(datetime.datetime(int(m.group(2)), int(m.group(3)), int(m.group(4))).timestamp() * 1000)
+        except ValueError:
+            pass
+    return eid, 0
 
 
 def _ev_find(ref, api):
@@ -1615,11 +1698,15 @@ def apply_ev(item, api=None, now=None):
         if b["op"] == "add":
             st, en = _ev_when(b["start"], b["min"], b["ad"])
             body = {"summary": b["t"], "start": st, "end": en}
+            if b["loc"]:
+                body["location"] = b["loc"]
+            if b["link"]:
+                body["description"] = "Link: " + b["link"]
             if b["rep"]:
                 body["recurrence"] = [EV_REPEATS[b["rep"]]]
             res = api("POST", "/calendars/primary/events?sendUpdates=none", body) or {}
             _ev_log({"k": "add", "gid": str(res.get("id") or b["id"]), "uid": str(res.get("iCalUID") or ""), "t": b["t"], "s": b["start"],
-                     "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "rep": b["rep"], "at": now_ms})
+                     "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "rep": b["rep"], "loc": b["loc"], "link": b["link"], "at": now_ms})
             return True
         target = _ev_find(b["ref"], api)
         if not target:
@@ -1634,6 +1721,11 @@ def apply_ev(item, api=None, now=None):
             return True
         st, en = _ev_when(b["start"], b["min"], b["ad"])
         body = {"summary": b["t"]} if b["t"] else {}
+        if "loc" in item:
+            body["location"] = b["loc"]
+        if "link" in item:
+            kept = [ln for ln in str(target.get("description") or "").splitlines() if not ln.startswith("Link: ")]
+            body["description"] = "\n".join(kept + (["Link: " + b["link"]] if b["link"] else [])).strip()
         if series:
             # the whole series: keep each one's date, take the new time of day and length
             master = api("GET", f"/calendars/primary/events/{gid}") or {}
@@ -1650,7 +1742,8 @@ def apply_ev(item, api=None, now=None):
                 body["recurrence"] = [EV_REPEATS[b["rep"]]]
         api("PATCH", f"/calendars/primary/events/{gid}?sendUpdates=none", body)
         _ev_log({"k": "edit", "ref": b["ref"], **({"uid": uid} if series else {}), "t": b["t"], "s": b["start"],
-                 "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "at": now_ms})
+                 "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "at": now_ms,
+                 **({"loc": b["loc"]} if "loc" in item else {}), **({"link": b["link"]} if "link" in item else {})})
         return True
     except Exception as e:  # noqa: BLE001 -- not his event, no permission, offline
         print("secretary ev:", str(e)[:200], file=sys.stderr, flush=True)
@@ -1672,6 +1765,14 @@ def _ev_overlay(items, lo, hi, now_ms, mk):
                 if it["ref"] == x.get("ref") or (x.get("uid") and uid_of(it["ref"]) == x["uid"]):
                     if x.get("t"):
                         it["t"] = x["t"]
+                    for f in ("loc", "link"):
+                        if f in x:
+                            if x[f]:
+                                it[f] = x[f]
+                            else:
+                                it.pop(f, None)
+                    if "loc" in x:
+                        it["place"] = bool(x["loc"])
                     if it["ref"] == x.get("ref"):
                         it["s"], it["e"] = x["s"], x["e"]
                         if x.get("ad"):

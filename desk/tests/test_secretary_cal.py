@@ -67,10 +67,11 @@ class Day(unittest.TestCase):
             self.assertEqual(secretary.cal_role(t), want, t)
         self.assertEqual(secretary.cal_role("Replies + messages", meet=True), "")  # a call link keeps it an event
 
-    def test_the_phone_gets_no_link_and_no_place_text(self):
+    def test_the_phone_gets_the_place_but_no_call_link(self):
         d = self.day()
         self.assertNotIn("meet.example", json.dumps(d))
-        self.assertNotIn("Riverside", json.dumps(d))
+        # the place name reaches his phone since 2026-12-26 (he asked: tap it to open Google Maps)
+        self.assertEqual(self.by_title(d, "Dinner with a friend (booked)")["loc"], "Riverside Cafe")
         self.assertEqual(self.by_title(self.day(local=True), "Client call")["url"], "https://meet.example/abc-defg-hij")
 
     def test_a_placed_task_is_a_block_and_leaves_the_pool(self):
@@ -265,3 +266,29 @@ class OddIds(unittest.TestCase):
         self.assertEqual(secretary._ev_split("event:abc_1798336800"), ("abc", 1798336800000))
         self.assertEqual(secretary._ev_split("event:abc_\u00b2"), ("abc_\u00b2", 0))  # a superscript two: no crash
         self.assertEqual(secretary._ev_split("event:abc"), ("abc", 0))
+
+
+class Checkable(unittest.TestCase):
+    def test_check_only_for_things_to_do(self):
+        self.assertTrue(secretary.cal_check("Worry time (15 min)", "flex"))
+        self.assertTrue(secretary.cal_check("Money: check today's spending", "care"))
+        self.assertFalse(secretary.cal_check("Sleep", "care"))
+        self.assertFalse(secretary.cal_check("Team call", "flex", meet=True))
+        self.assertFalse(secretary.cal_check("Lunch at the cafe", "care", place=True))
+        self.assertFalse(secretary.cal_check("Bus to the airport (booked)", "fix"))
+        self.assertFalse(secretary.cal_check("Invite", "flex", mine=False))
+
+    def test_all_day_ids_carry_their_date(self):
+        uid, ms = secretary._ev_split("event:abc_2026-12-26")
+        self.assertEqual(uid, "abc")
+        self.assertGreater(ms, 0)
+
+
+class Stays(unittest.TestCase):
+    def test_booking_then_his_own_words(self):
+        bk = [{"title": "Old Hostel", "place": "Da Nang", "date": "2026-12-24", "end": "2026-12-26", "booked": "2026-12-01"},
+              {"title": "City Hostel", "place": "Hanoi", "date": "2026-12-26", "end": "2026-12-28", "booked": "2026-12-25"}]
+        self.assertEqual(secretary._stay_for("2026-12-26", bk, {})["t"], "City Hostel")
+        self.assertEqual(secretary._stay_for("2026-12-25", bk, {})["t"], "Old Hostel")
+        self.assertIsNone(secretary._stay_for("2026-12-28", bk, {}))  # checkout day: no booking that night
+        self.assertEqual(secretary._stay_for("2026-12-28", bk, {"2026-12-28": {"t": "Friend's flat", "place": "Hanoi"}})["src"], "me")
