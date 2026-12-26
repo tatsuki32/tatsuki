@@ -38,6 +38,11 @@ class Repeats(unittest.TestCase):
         self.assertIsNone(self.r.status(it, datetime.date(2030, 1, 24)))
         self.assertEqual(self.r.status(it, datetime.date(2030, 2, 24))["label"], "tomorrow")
 
+    def test_first_monday(self):
+        it = {"id": "m", "t": "Mentor", "every": "month", "on": {"nth": 1, "wd": 0}, "start": "2030-01-01"}
+        self.assertTrue(self.r.occurs(it, datetime.date(2030, 1, 7)))
+        self.assertFalse(self.r.occurs(it, datetime.date(2030, 1, 14)))
+
     def test_done_and_idea_once(self):
         self.r.save({"items": [{"id": "walk", "t": "Walk", "every": "day", "start": "2030-01-01", "done": []}]})
         asked = []

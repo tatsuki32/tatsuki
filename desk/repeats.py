@@ -59,7 +59,12 @@ def occurs(it, d):
         return d.weekday() in (it.get("on") or [])
     if ev == "month":
         months = it.get("months") or []
-        return d.day == int(it.get("on") or 1) and (not months or d.month in months)
+        if months and d.month not in months:
+            return False
+        on = it.get("on")
+        if isinstance(on, dict):  # {"nth": 1, "wd": 0} = the first Monday of the month
+            return d.weekday() == int(on.get("wd", 0)) and (d.day - 1) // 7 + 1 == int(on.get("nth", 1))
+        return d.day == int(on or 1)
     return False
 
 
@@ -67,6 +72,8 @@ def status(it, today):
     """What to show today: None, or {date, label, behind, done}."""
     done = set(it.get("done") or [])
     if it.get("every") == "day":
+        if not occurs(it, today):
+            return None
         missed = 0
         d = today - datetime.timedelta(days=1)
         for _ in range(LOOKBACK):  # days in a row, back from yesterday
@@ -135,7 +142,7 @@ def _ask_claude(it, behind):
     """One small change, in plain English, from Claude (Max, through claude -p). '' when it can't."""
     hist = ", ".join((it.get("done") or [])[-10:]) or "none yet"
     when = {"day": "every day", "week": "every week on " + ",".join("Mon Tue Wed Thu Fri Sat Sun".split()[i] for i in it.get("on") or []),
-            "month": "every month on day " + str(it.get("on"))}.get(it.get("every"), "")
+            "month": "every month" + (" on the first " + "Mon Tue Wed Thu Fri Sat Sun".split()[int(it["on"].get("wd", 0))] if isinstance(it.get("on"), dict) else " on day " + str(it.get("on")))}.get(it.get("every"), "")
     prompt = (f"A person with ADHD has a repeating thing: \"{it.get('t')}\" ({when}, {dict(m='morning', a='afternoon', e='evening').get(it.get('part') or 'm')}). "
               f"It is {behind} days behind. Days it was done: {hist}. "
               "Write ONE small, concrete change he can try this week, in 1-2 short sentences of plain English. "
