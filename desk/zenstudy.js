@@ -3,6 +3,7 @@
    it ends; a lower one when it stops by itself. The time comes from the player, so skipping, pausing and speed are
    always right. ZEN Study puts its player in a same-origin iframe, so the top page reads it; a player from another
    site (an embedded YouTube) runs its own copy inside its frame.
+   A stop he did not make is kept in the extension (the last 50) and listed in its popup.
    Nothing is pressed or changed on the site, and nothing is sent anywhere. */
 (function () {
   "use strict";
@@ -17,7 +18,8 @@
   function newState() {
     return { key: null, armed: false, mode: "idle", since: 0, lastTime: -1, movedAt: 0, rung: 0, rangAt: 0, quiet: false };
   }
-  // s: {key, duration, time, paused, ended, rate, byHand}. Returns {mode, left, ring: null | "end" | "stop"}.
+  // s: {key, duration, time, paused, ended, rate, byHand}. Returns {mode, left, ring: null | "end" | "stop", log}.
+  // log: true once for each stop he did not make himself (it goes into the list in the popup)
   function step(st, s, now) {
     if (!s || !(s.duration > 0) || !isFinite(s.duration)) {
       if (st.key !== null) Object.assign(st, newState());
@@ -43,7 +45,7 @@
       st.rung++; st.rangAt = now;
       ring = mode === "ended" ? "end" : "stop";
     }
-    return { mode, left, ring };
+    return { mode, left, ring, log: ring === "stop" && st.rung === 1 && (mode === "frozen" || !s.byHand) };
   }
   // is this a video he watches? v: {duration, muted, loop, w, h, ad}; site: "zen" | "youtube" | ""
   function worth(v, site) {
@@ -136,6 +138,10 @@
     watch(findVideo());
     const v = video;
     const r = step(st, v && { key: seq, duration: v.duration, time: v.currentTime, paused: v.paused, ended: v.ended, rate: v.playbackRate, byHand, lecture: site === "zen" }, Date.now());
+    if (r.log) { // kept even when the sound is off
+      chrome.runtime.sendMessage({ type: "zenStopped", title: title(), site: siteName(), at: clock(Math.floor(v.currentTime)), of: clock(v.duration),
+        when: r.mode === "frozen" ? st.movedAt : st.since, froze: r.mode === "frozen" }).catch(() => {});
+    }
     if (r.ring && sound !== "off") {
       ringing = true;
       chrome.runtime.sendMessage({ type: "zenAlert", what: r.ring, title: title(), left: clock(r.left), site: siteName(), say: sound === "voice" ? spoken(title(), siteName()) : null }).catch(() => {});

@@ -59,6 +59,19 @@ test("a new video starts a new count", () => {
   assert.equal(clock(step(st, vid({ key: 2, duration: 615, time: 0.5 }), 3000).left), "10:15");
   assert.equal(step(st, null, 4000).mode, "idle");
 });
+test("only a stop he did not make is logged, once", () => {
+  const logs = (o) => {
+    const st = newState();
+    run(st, 0, 10, (s) => vid({ time: s }));
+    let n = 0;
+    for (let s = 11; s <= 200; s++) if (step(st, vid({ time: 10, ...o }), s * 1000).log) n++;
+    return n;
+  };
+  assert.equal(logs({ paused: true }), 1);
+  assert.equal(logs({}), 1); // frozen
+  assert.equal(logs({ paused: true, byHand: true }), 0);
+  assert.equal(logs({ time: 470, paused: true, ended: true }), 0);
+});
 test("clock", () => { assert.equal(clock(3725), "1:02:05"); assert.equal(clock(-1), "0:00"); });
 test("stopped: twice at most; other sites never ring for his own pause", () => {
   let st = newState();
