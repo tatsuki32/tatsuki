@@ -26,14 +26,13 @@ export async function iceFor(env, until, f = fetch) {
 
 export async function revokeTurn(env, users, f = fetch) {
   if (!env.TURN_KEY_ID || !env.TURN_KEY_TOKEN) return 0;
-  let n = 0;
-  for (const u of users || []) {
-    if (!/^[\w.:=+/-]{1,200}$/.test(String(u))) continue;
+  const list = (users || []).filter(u => /^[\w.:=+/-]{1,200}$/.test(String(u))).slice(0, 50);
+  const one = async u => {
     try {
       const r = await f(TURN + encodeURIComponent(env.TURN_KEY_ID) + "/credentials/" + encodeURIComponent(u) + "/revoke", {
-        method: "POST", headers: { Authorization: "Bearer " + env.TURN_KEY_TOKEN } });
-      if (r.ok) n++;
-    } catch (e) { /* it ends by itself within 4 hours anyway */ }
-  }
-  return n;
+        method: "POST", headers: { Authorization: "Bearer " + env.TURN_KEY_TOKEN }, signal: AbortSignal.timeout(5000) });
+      return r.ok ? 1 : 0;
+    } catch (e) { return 0; }  // it ends by itself within 4 hours anyway
+  };
+  return (await Promise.all(list.map(one))).reduce((a, b) => a + b, 0);
 }

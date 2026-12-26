@@ -54,6 +54,23 @@ export class Room {
     const m = JSON.stringify(msg);
     for (const s of this.joined(but)) { try { s.send(m); } catch (e) { /* that one is gone */ } }
   }
+  /* the relay (TURN) for people inside: one set of credentials per room, reused while it has 15+ minutes left, so a room
+     can't mint them without end. Every username is kept until it expires, for revokeTurn when the link is removed. */
+  async relay(t = Date.now()) {
+    const meta = await this.meta(t);
+    if (!meta) return [];
+    const have = await this.ctx.storage.get("relay");
+    if (have && have.exp - t > 15 * 60000) return have.ice;
+    const until = Math.min(roomUntil(meta), t + 4 * 3600000), ice = await iceFor(this.env, until);
+    const users = ice.map(x => x.username).filter(Boolean);
+    if (users.length) {
+      await this.ctx.storage.put("relay", { ice, exp: until });
+      const keep = ((await this.ctx.storage.get("turn")) || []).filter(x => x.exp > t);
+      await this.ctx.storage.put("turn", [...keep, ...users.map(u => ({ u, exp: until }))]);
+    }
+    return ice;
+  }
+
   async notes() { return (await this.ctx.storage.get("notes")) || []; }
   async meta(t = Date.now()) { const m = await this.ctx.storage.get("meta"); return m && roomUntil(m) > t ? m : null; }
 
@@ -100,9 +117,9 @@ export class Room {
     if (path === "/end" && post) {  // the link was removed. Before the "is it still open" check: a room past its time must close too
       const turn = (await this.ctx.storage.get("turn")) || [];
       await this.ctx.storage.deleteAll();  // first, so nobody new gets in even if a socket below misbehaves
-      await revokeTurn(this.env, turn);  // the relay passwords handed out in this room stop working now
       this.cast({ t: "closed" });
       for (const s of this.ctx.getWebSockets()) { try { s.close(4002, "closed"); } catch (e) { /* gone */ } }
+      await revokeTurn(this.env, turn.map(x => x.u));  // then the relay passwords handed out here stop working
       return Response.json({ ok: true });
     }
     if (path === "/ws") {
@@ -160,6 +177,10 @@ export class Room {
     if (typeof raw !== "string" || raw.length > (me.owner ? REC_B64 + 2000 : 20000)) return;  // only the host sends recording pieces
     let m;
     try { m = JSON.parse(raw); } catch (e) { return; }
+    if (m?.t !== "ping" && !(await this.meta())) {  // the link was removed or ran out: nothing more happens here
+      try { ws.send(JSON.stringify({ t: "closed" })); ws.close(4002, "closed"); } catch (e) { /* gone */ }
+      return;
+    }
     if (m?.t === "hello") {
       if (me.name) return;
       if (this.joined(ws).length >= MAX_PEERS) {
@@ -171,9 +192,11 @@ export class Room {
       if (!me.owner && /joseph|ジョセフ/i.test(me.name)) me.name = "Guest";  // nobody else may pass as Joseph (the role in Joseph's prompt is set by code, not by names)
       me.media = cleanMedia(m.media);
       ws.serializeAttachment(me);
-      const meta = await this.meta(), ice = await iceFor(this.env, meta ? roomUntil(meta) : 0);
-      const users = ice.map(x => x.username).filter(Boolean);
-      if (users.length) await this.ctx.storage.put("turn", [...((await this.ctx.storage.get("turn")) || []), ...users].slice(-200));  // cancelled when the link is removed
+      const ice = await this.relay();
+      if (!(await this.meta())) {  // closed while the relay was asked for
+        try { ws.send(JSON.stringify({ t: "closed" })); ws.close(4002, "closed"); } catch (e) { /* gone */ }
+        return;
+      }
       ws.send(JSON.stringify({ t: "welcome", you: me.id, owner: !!me.owner, max: MAX_PEERS, peers: this.joined(ws).map(s => pub(this.who(s))), notes: await this.notes(), ice }));
       this.cast({ t: "join", peer: pub(me) }, ws);
       return;
