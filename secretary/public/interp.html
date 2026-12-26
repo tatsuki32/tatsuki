@@ -200,7 +200,7 @@ function talk(){
 function pick(side,code){if(!NAME[code])return;if(code===S[other(side)])S[other(side)]=S[side];S[side]=code;keep();drawPair();drawTalk();drawType()}
 function drawPair(){const locked=S.lines.length>0,opts=c=>LANGS.map(l=>`<option value="${l[0]}"${l[0]===c?" selected":""}>${esc(l[1])}</option>`).join("");
   const a=$("#la"),b=$("#lb");if(!a)return;a.innerHTML=opts(S.a);b.innerHTML=opts(S.b);
-  app.classList.toggle("has",locked);a.disabled=b.disabled=locked;a.title=b.title=locked?"Done first, then pick other languages":""}
+  app.classList.toggle("has",locked);a.disabled=b.disabled=false;a.title=b.title=locked?"You can switch languages any time. Each line keeps its own":""}
 function drawTalk(){for(const side of ["a","b"]){const el=$("#b"+side);if(!el)continue;const on=S.listening===side;
   el.className="say"+(on?" on":"");el.setAttribute("aria-pressed",on);el.setAttribute("lang",S[side]);
   el.innerHTML=`${MIC}<span>${esc(NAME[S[side]])}</span><span class="k">${side==="a"?"1":"2"}</span>`}}

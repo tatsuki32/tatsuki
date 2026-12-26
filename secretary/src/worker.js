@@ -132,7 +132,7 @@ export function cleanDay(d) {
       place: !!b.place, room: !!b.room, done: !!b.done, first: clip(b.first, 200) }));
   const pool = (Array.isArray(d.pool) ? d.pool : []).slice(0, 12).filter(p => p && p.id)
     .map(p => ({ id: clip(p.id, 60), t: clip(p.t, 160), d: Math.max(5, Math.min(240, +p.d || 30)), ic: icon(p.ic), first: clip(p.first, 200), due: !!p.due }));
-  const allDay = (Array.isArray(d.allDay) ? d.allDay : []).slice(0, 10).map(a => ({ t: clip(a && a.t, 160), s: +(a && a.s) || 0, e: +(a && a.e) || 0 }));
+  const allDay = (Array.isArray(d.allDay) ? d.allDay : []).slice(0, 10).map(a => ({ t: clip(a && a.t, 160), s: +(a && a.s) || 0, e: +(a && a.e) || 0, ...(a && (a.k === "off" || a.k === "todo") ? { k: a.k } : {}) }));
   const mins = (v, dflt) => Number.isFinite(+v) && +v >= 0 && +v < 1440 ? +v : dflt;
   return { at: +d.at || 0, tz: Math.max(-840, Math.min(840, +d.tz || 0)), d0: +d.d0 || 0, wake: mins(d.wake, 270), bed: mins(d.bed, 1290), blocks, pool, allDay };
 }

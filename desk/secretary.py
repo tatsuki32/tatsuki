@@ -1190,6 +1190,22 @@ CAL_ICONS = (("moon", r"sleep|wind[- ]down|bedtime|寝る"), ("cloud", r"worry|�
              ("book", r"\bread|study|learn|lesson|esperanto|english|anki|cards|勉強|読む"),
              ("laptop", r"write|\bcode|build|draft|\bplan|review|blog|proposal|report|slides|書く"), ("cup", r"\btea\b|coffee|\bbreak\b|\brest\b|休憩"))
 CAL_BREAK_ICONS = ("spark", "cup", "sun")
+# not events (2026-12-26, his words): a day-off marker is a label for the day, not a block of time;
+# replies, messages and "pick and book …" are tasks, kept off the time grid
+CAL_OFF = re.compile(r"\bplay day\b|\bday off\b|\brest day\b|休みの日|オフの日", re.I)
+CAL_TODO = re.compile(r"^(replies|reply|messages?|evening contact|contact|e-?mail|inbox|pick|plan|decide|check)\b|replies \+ messages|返信|連絡", re.I)
+
+
+def cal_role(title, meet=False, place=False):
+    """'todo' (a task in disguise), 'off' (a day-off label) or '' (a real event). A call link or a place keeps it an event."""
+    if meet or place:
+        return ""
+    t = re.sub(r"^[^\w]+", "", (title or "").strip())  # "📞 Evening contact …" → "Evening contact …"
+    if CAL_TODO.search(t):
+        return "todo"
+    return "off" if CAL_OFF.search(t) else ""
+
+
 CAL_SKIP = re.compile(r"^10 min get ready$", re.I)  # a leftover daily 1:00 AM event he said to leave out (2026-12-25)
 
 
@@ -1283,7 +1299,15 @@ def cal_range(now=None, local=False):
         if en < lo or CAL_SKIP.match(title.strip()):
             continue
         meet, place = bool(e.get("meet")), bool(str(e.get("location") or "").strip())
-        k = cal_kind(title, meet, place, e.get("mine"))
+        role = cal_role(title, meet, place)
+        if role == "todo":
+            continue
+        if role == "off":
+            whole = True
+            day_lt = time.localtime(st / 1000)
+            st = int(time.mktime((day_lt.tm_year, day_lt.tm_mon, day_lt.tm_mday, 0, 0, 0, 0, 0, -1)) * 1000)
+            en = st + 86400000
+        k = "care" if role == "off" else cal_kind(title, meet, place, e.get("mine"))
         r = {"ref": "event:" + eid, "t": title, "s": st, "e": max(en, st + (0 if whole else 5 * 60000)), "k": k,
              "ic": cal_icon(title, k, meet, place), "done": _win_id("event-" + eid) in wins}
         if whole:
@@ -1322,7 +1346,8 @@ def day(now=None, local=False):
         eid, title = str(e["id"])[:200], str(e.get("title") or "Event")[:160]
         if whole:
             if s < d2 and t > d0:
-                all_day.append({"t": title, "s": s, "e": t})
+                role = cal_role(title)
+                all_day.append({"t": title, "s": s, "e": t, **({"k": role} if role else {})})
             continue
         mv = moves.get(eid)
         if mv:
@@ -1330,6 +1355,12 @@ def day(now=None, local=False):
         if not (s < d2 and t > d0) or CAL_SKIP.match(title.strip()):
             continue
         meet, place = bool(e.get("meet")), bool(str(e.get("location") or "").strip())
+        role = cal_role(title, meet, place)
+        if role:
+            # a label on the day's line ("Day off: …", "To do: …"), not a block on the dial, the road or the grid
+            if s < d2 and t > d0:
+                all_day.append({"t": title, "s": s, "e": t, "k": role})
+            continue
         k = cal_kind(title, meet, place, e.get("mine"))
         b = {"ref": "event:" + eid, "t": title, "s": s, "e": max(t, s + 5 * 60000), "k": k, "ic": cal_icon(title, k, meet, place),
              "place": place, "room": meet, "done": _win_id("event-" + eid) in wins}

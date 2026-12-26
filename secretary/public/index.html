@@ -102,6 +102,7 @@ body.oncall #tab-me{display:block;inset:0;z-index:20;background:linear-gradient(
 /* small keypad phones (about 240x320) */
 @media (max-width:300px){:root{--tabh:52px}body{font-size:14px}h1{font-size:22px}.wrap{padding:8px;gap:8px}.tab svg{width:20px;height:20px}.tab span.l{display:none}
   .rowc,.lbl{gap:24px}.round{width:56px;height:56px;font-size:22px}.lbl span{width:56px}.callbig{font-size:16px;padding:8px 16px}.chat{max-height:40vh}.grid2{grid-template-columns:minmax(0,1fr)}}
+.cf{position:fixed;left:50%;top:46%;width:10px;height:14px;border-radius:4px;z-index:60;pointer-events:none;animation:cf 1s ease-out forwards}@keyframes cf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
 </style>
 </head>
 <body>
@@ -171,6 +172,13 @@ const sunday=(d=new Date())=>dayStr(addDays((7-d.getDay())%7,d));
 const hm=ms=>new Date(ms).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
 const mins=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?m+"m":Math.floor(m/60)+"h"+(m%60?" "+m%60+"m":"")};
 const newAid=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,"0")).join("");
+const CHEERS=["★ Nice!","★ Done!","★ Yes!","★ One down.","★ Look at you."];
+/* a small burst from the middle of the screen when a task is done (2026-12-26: "it should feel good") */
+function cheer(){if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;const cols=["#A99BFF","#6FD9A8","#FFAE7A","#7CC4FF","#FFD84D","#FF9FB5"];
+  for(let i=0;i<24;i++){const c=document.createElement("i");c.className="cf";c.style.background=cols[i%6];c.style.setProperty("--x",(Math.random()*280-140)+"px");
+    c.style.setProperty("--y",(Math.random()*-280-40)+"px");c.style.setProperty("--r",(Math.random()*540-270)+"deg");document.body.appendChild(c);setTimeout(()=>c.remove(),1100)}
+  try{const a=new (window.AudioContext||window.webkitAudioContext)(),t0=a.currentTime;[660,880,1320].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.type="sine";
+    g.gain.setValueAtTime(0,t0+i*.08);g.gain.linearRampToValueAtTime(.12,t0+i*.08+.02);g.gain.exponentialRampToValueAtTime(.001,t0+i*.08+.25);o.connect(g).connect(a.destination);o.start(t0+i*.08);o.stop(t0+i*.08+.3)});setTimeout(()=>a.close(),900)}catch(e){}}
 function toast(t){const d=document.createElement("div");d.className="toast";d.setAttribute("role","status");d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2600)}
 const noKey=()=>`<div class="card"><h1>Secretary</h1><p class="sub" style="margin-top:8px">Open the setup link from the Desk once (Secretary → Use on iPhone). Then everything opens here.</p></div>`;
 
@@ -229,7 +237,7 @@ function taskRow(t){
     <button class="t-title" data-edit="${esc(t.id)}" style="border:0;background:none;text-align:left;padding:0;display:flex;flex-direction:column;gap:4px">${esc(t.title)}${chips?`<span class="chips">${chips}</span>`:""}</button></div>`;
 }
 function doneTask(id,el){const t=T.list.find(x=>x.id===id);if(!t)return;el&&el.classList.add("on");
-  setTimeout(()=>{taskAct("edit",id,{status:"done"});toast("Done: "+t.title);S.tab==="today"?rToday(true):rTasks(true)},350)}
+  setTimeout(()=>{taskAct("edit",id,{status:"done"});cheer();toast(CHEERS[Math.floor(Math.random()*CHEERS.length)]+" "+t.title);S.tab==="today"?rToday(true):rTasks(true)},350)}
 async function rTasks(quick){
   const el=$("#tasks");if(!KEY){el.innerHTML=noKey();return}
   if(!quick||!T.loaded){if(!T.loaded)el.innerHTML=`<div class="hd"><h1>Tasks</h1></div><p class="sub">Loading…</p>`;await loadTasks()}

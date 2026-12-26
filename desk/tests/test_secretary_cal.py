@@ -49,16 +49,23 @@ class Day(unittest.TestCase):
         self.assertIn("Client call", titles)
         self.assertIn("Saturday morning out (booked)", titles)
         self.assertNotIn("10 min Get ready", titles)  # the leftover he said to leave out
-        self.assertEqual([a["t"] for a in d["allDay"]], ["Rent due"])
+        # replies are a to-do on the day's line, not a block (2026-12-26)
+        self.assertNotIn("Replies + messages", titles)
+        self.assertEqual([(a["t"], a.get("k")) for a in d["allDay"]], [("Replies + messages", "todo"), ("Rent due", None)])
         self.assertEqual((d["wake"], d["bed"], d["d0"]), (270, 1290, self.d0))
 
     def test_kinds_and_icons(self):
         d = self.day()
-        call, dinner, walk, replies = (self.by_title(d, t) for t in ("Client call", "Dinner with a friend (booked)", "Morning walk", "Replies + messages"))
+        call, dinner, walk = (self.by_title(d, t) for t in ("Client call", "Dinner with a friend (booked)", "Morning walk"))
         self.assertEqual((call["k"], call["ic"], call["room"]), ("fix", "video", True))
         self.assertEqual((dinner["k"], dinner["ic"], dinner["place"]), ("fix", "meal", True))
         self.assertEqual((walk["k"], walk["ic"]), ("care", "sun"))
-        self.assertEqual((replies["k"], replies["ic"]), ("flex", "chat"))
+
+    def test_roles(self):
+        for t, want in (("Play day (booked)", "off"), ("Day off", "off"), ("Replies + messages", "todo"), ("📞 Evening contact check", "todo"),
+                        ("Pick and book this Saturday's play day", "todo"), ("Saturday morning out (booked)", ""), ("Bus to the airport", "")):
+            self.assertEqual(secretary.cal_role(t), want, t)
+        self.assertEqual(secretary.cal_role("Replies + messages", meet=True), "")  # a call link keeps it an event
 
     def test_the_phone_gets_no_link_and_no_place_text(self):
         d = self.day()
