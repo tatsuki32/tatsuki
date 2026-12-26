@@ -22,10 +22,11 @@ const post = async (e, path, body, key = "") => {
   const r = await api(new Request("https://x" + path, { method: "POST", headers: { "content-type": "application/json", "x-sync-key": key }, body: JSON.stringify(body) }), e, path);
   return { status: r.status, body: await r.json() };
 };
+let CID = "";
 const codeFromLog = async fn => {
   const old = console.log; let code = "";
   console.log = s => { const m = /FAKE LOGIN CODE (\d{6})/.exec(String(s)); if (m) code = m[1]; };
-  try { await fn(); } finally { console.log = old; }
+  try { const r = await fn(); CID = r.body.cid; } finally { console.log = old; }
   return code;
 };
 
@@ -41,11 +42,11 @@ test("the right code gives a 90-day session that opens the API; it works once", 
   const e = env();
   const code = await codeFromLog(() => post(e, "/api/login/start", { email: "owner@example.com" }));
   assert.equal((await post(e, "/api/login/verify", { code: code === "000000" ? "111111" : "000000" })).status, 401);
-  const ok = await post(e, "/api/login/verify", { code });
+  const ok = await post(e, "/api/login/verify", { code, cid: CID });
   assert.equal(ok.status, 200);
   assert.match(ok.body.token, /^s1\.\d{10}\.[0-9a-f]{64}$/);
   assert.ok(ok.body.exp - Date.now() > 89 * 86400e3);
-  assert.equal((await post(e, "/api/login/verify", { code })).status, 401);  // one use
+  assert.equal((await post(e, "/api/login/verify", { code, cid: CID })).status, 401);  // one use
   const r = await api(new Request("https://x/api/mac", { headers: { "x-sync-key": ok.body.token } }), e, "/api/mac");
   assert.notEqual(r.status, 403);
 });
@@ -54,8 +55,8 @@ test("five wrong tries end the code", async () => {
   const e = env();
   const code = await codeFromLog(() => post(e, "/api/login/start", { email: "owner@example.com" }));
   const wrong = code === "123456" ? "654321" : "123456";
-  for (let i = 0; i < 5; i++) assert.equal((await post(e, "/api/login/verify", { code: wrong })).status, 401);
-  assert.equal((await post(e, "/api/login/verify", { code })).status, 401);
+  for (let i = 0; i < 5; i++) assert.equal((await post(e, "/api/login/verify", { code: wrong, cid: CID })).status, 401);
+  assert.equal((await post(e, "/api/login/verify", { code, cid: CID })).status, 401);
 });
 
 test("an old or forged session is refused, and a new SYNC_KEY signs phones out", async () => {
@@ -69,4 +70,22 @@ test("an old or forged session is refused, and a new SYNC_KEY signs phones out",
   assert.equal(await sessionOk(s.token, { ...e, SYNC_KEY: "new-pass" }, t), false);
   const r = await api(new Request("https://x/api/mac", { headers: { "x-sync-key": "s1.9999999999.abc" } }), e, "/api/mac");
   assert.equal(r.status, 403);
+});
+
+test("the code works only for the device that asked, and guesses sent together still count", async () => {
+  const e = env();
+  const code = await codeFromLog(() => post(e, "/api/login/start", { email: "owner@example.com" }));
+  assert.equal((await post(e, "/api/login/verify", { code, cid: "0".repeat(32) })).status, 401);  // another device
+  const wrong = code === "123456" ? "654321" : "123456";
+  const rs = await Promise.all([...Array(8)].map(() => post(e, "/api/login/verify", { code: wrong, cid: CID })));
+  assert.ok(rs.every(r => r.status === 401));
+  assert.equal((await post(e, "/api/login/verify", { code, cid: CID })).status, 401);  // 5 tries were used up
+});
+
+test("a stranger's guesses with made-up ids touch nothing", async () => {
+  const e = env();
+  const code = await codeFromLog(() => post(e, "/api/login/start", { email: "owner@example.com" }));
+  const mine = CID;
+  for (let i = 0; i < 40; i++) assert.equal((await post(e, "/api/login/verify", { code: "123456", cid: i.toString(16).padStart(32, "0") })).status, 401);
+  assert.equal((await post(e, "/api/login/verify", { code, cid: mine })).status, 200);
 });
