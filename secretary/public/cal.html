@@ -202,6 +202,11 @@ a{color:inherit}
 .ghost{position:absolute;left:1px;right:2px;z-index:5;border-radius:8px;background:var(--y,#F5C842);color:#22263A;font-size:13px;font-weight:800;padding:2px 6px;box-shadow:0 6px 16px rgba(34,38,58,.25);pointer-events:none;opacity:.92}
 .ev.lift{opacity:.35}
 .g-col{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.todos{margin-top:8px}.todos:empty{display:none}.td-cap{font-size:13px;font-weight:800;opacity:.75;margin-bottom:4px}.td-star{color:#F0B81E;letter-spacing:1px}
+.td-row{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.75);border-radius:14px;padding:6px 10px;margin:4px 0}
+.td-row .ev-box{width:22px;height:22px;margin:0}.td-t{flex:1;min-width:0;border:0;background:none;text-align:left;font:inherit;font-size:15px;font-weight:800;color:inherit;padding:4px 0;overflow-wrap:anywhere}
+.td-w{font-size:13px;font-weight:800;opacity:.6;flex:none}.td-done{font-size:13px;font-weight:800;opacity:.7}
+.chiptodo .ev-box{width:14px;height:14px;border-width:2px;margin-right:4px;vertical-align:-2px}.chipdone{color:#F0B81E;background:none!important;border:0!important}
 .ev-box{display:inline-block;flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--ki,#22263A);background:#fff;vertical-align:-4px;margin-right:4px;cursor:pointer}
 .ev.chk .ev-box{float:left;margin:1px 4px 0 0}.l-row .ev-box{width:22px;height:22px}
 .ev-star{position:absolute;z-index:2;font-size:15px;line-height:1;color:#F0B81E;text-shadow:0 1px 0 #fff;pointer-events:none}
@@ -274,7 +279,7 @@ a{color:inherit}
       <div class="seg dayseg" role="group" aria-label="Which day"><button data-day="0" aria-pressed="true">Today</button><button data-day="1" aria-pressed="false">Tomorrow</button></div>
     </div>
     <div class="nav"><button class="btn sm" data-step="-1" aria-label="Back">‹</button><div class="lbl" id="navLbl"></div><button class="btn sm" data-step="1" aria-label="Next">›</button><button class="btn sm" data-today>Today</button></div>
-    <p class="allday" id="allDay"></p>
+    <p class="allday" id="allDay"></p><div class="todos" id="todoStrip"></div>
     <div id="hup" aria-live="polite"></div>
   </header>
   <main class="views" id="views" data-view="A">
@@ -350,6 +355,17 @@ function merged(){
   }
   return bl;
 }
+const WIN=ms=>{const h=new Date(ms).getHours();return h<12?"Morning":h<17?"Afternoon":"Evening"};
+const todoBox=e=>`<span class="ev-box" data-chk="${esc(e.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(e.t)}"></span>`;
+function todosOn(d){return allEvents().filter(e=>e.chk&&!isAllDay(e)&&e.s>=d&&e.s<addD(d,1))}
+function todoStrip(){
+  const el=$("#todoStrip");if(!el)return;
+  if(!["A","B"].includes(S.view)){el.innerHTML="";return}
+  const all=todosOn(dayStart(S.dayIx)),open=all.filter(e=>!e.done),dn=all.length-open.length;
+  el.innerHTML=all.length?`<div class="td-cap">To do${S.dayIx?" tomorrow":" today"}${dn?` <span class="td-star">${"★".repeat(Math.min(dn,8))}</span>`:""}</div>`+
+    open.map(e=>`<div class="td-row">${todoBox(e)}<button class="td-t" data-far="${esc(e.ref)}">${esc(e.t)}</button><span class="td-w">${WIN(e.s)}</span></div>`).join("")
+    +(open.length?"":`<div class="td-done">All done. Nice.</div>`):"";
+}
 function compute(){
   const d0=dayStart(S.dayIx),d1=dayStart(S.dayIx+1);
   WAKE=(D.day&&D.day.wake)||270;BED=(D.day&&D.day.bed)||1290;
@@ -357,7 +373,7 @@ function compute(){
   EV=merged().filter(b=>b.s<d1&&b.e>d0).map(b=>{const s=Math.max(0,(b.s-d0)/6e4);let e=Math.min(1440,(b.e-d0)/6e4);
     if(b.done&&nowM>=0&&s<=nowM&&e>nowM)e=Math.max(s+5,nowM);  // finished early: the rest of its time is open again
     return{id:b.ref,t:b.t,k:b.k,ic:b.ic,s,e:Math.max(e,s+5),ms:b.s,me:b.e,room:!!b.room,place:!!b.place,leave:b.place?s-15:undefined,first:b.first||"",url:b.url||"",done:!!b.done,chk:!!b.chk,loc:b.loc||"",link:b.link||"",rep:!!b.rep}})
-    .filter(e=>!(e.done&&e.chk))  // a checked to-do leaves the calendar (it is in the Done list now)
+    .filter(e=>!e.chk)  // things he does alone are to-dos, not hours: they sit in the To do row, and their time is free time
     .sort((a,b)=>a.s-b.s||a.e-b.e);
 }
 const pool=()=>{const have=new Set(merged().map(b=>b.ref));return((D.day&&D.day.pool)||[]).filter(p=>!have.has("task:"+p.id))};
@@ -713,10 +729,10 @@ const G={key:"",
     const n=this.span(),st=this.start(),list=allEvents(),td=dayStart(0),cols=`44px repeat(${n},minmax(0,1fr))`;
     const days=[...Array(n)].map((_,i)=>addD(st,i));
     const head=`<div class="g-head" style="grid-template-columns:${cols}"><div></div>${days.map(d=>{const x=new Date(d);return`<div class="${d===td?"td":""}">${x.toLocaleDateString("en-US",{weekday:"short"})}<b>${x.getDate()}</b></div>`}).join("")}</div>`;
-    const alls=days.map(d=>evsOn(list,d).filter(isAllDay));
-    const allRow=alls.some(a=>a.length)?`<div class="g-all" style="grid-template-columns:${cols}"><div></div>${alls.map(a=>`<div class="c">${a.map(e=>`<button class="chipev k-${e.k}" data-far="${esc(e.ref)}">${esc(e.t)}</button>`).join("")}</div>`).join("")}</div>`:"";
+    const alls=days.map(d=>evsOn(list,d).filter(e=>isAllDay(e)||(e.chk&&e.s>=d)));
+    const allRow=alls.some(a=>a.length)?`<div class="g-all" style="grid-template-columns:${cols}"><div></div>${alls.map(a=>`<div class="c">${a.map(e=>e.chk?(e.done?`<span class="chipev k-${e.k} chipdone" aria-label="${esc(e.t)}: done">★</span>`:`<button class="chipev k-${e.k} chiptodo" data-far="${esc(e.ref)}">${todoBox(e)}${esc(e.t)}</button>`):`<button class="chipev k-${e.k}" data-far="${esc(e.ref)}">${esc(e.t)}</button>`).join("")}</div>`).join("")}</div>`:"";
     const H=48,colsH=days.map(d=>{
-      const its=layout(evsOn(list,d).filter(e=>!isAllDay(e)).map(ev=>{const s0=Math.max(0,(ev.s-d)/6e4);return{ev,s:s0,e:Math.max(Math.min(1440,(ev.e-d)/6e4),s0+15)}}));
+      const its=layout(evsOn(list,d).filter(e=>!isAllDay(e)&&!e.chk).map(ev=>{const s0=Math.max(0,(ev.s-d)/6e4);return{ev,s:s0,e:Math.max(Math.min(1440,(ev.e-d)/6e4),s0+15)}}));
       const rest=REST.includes(new Date(d).getDay());
       return`<div class="g-col${rest?" rest":""}" data-d="${d}">${its.map(x=>{const top=x.s/60*H,h=Math.max(18,(x.e-x.s)/60*H-2),w=100/x.n,l=x.col*w;
         if(x.ev.done&&x.ev.chk)return`<span class="ev-star" style="top:${top}px;left:calc(${l}% + 2px)" title="${esc(x.ev.t)}: done" aria-label="${esc(x.ev.t)}: done">★</span>`;
@@ -742,7 +758,7 @@ const G={key:"",
     for(const e of list){const d=Math.max(dayOf(e.s),from);if(d!==last){last=d;const x=new Date(d);
         html+=`<div class="l-day${d===td?" td":""}">${x.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}<small>${d===td?"Today":d===addD(td,1)?"Tomorrow":""}</small></div>`}
       if(e.done&&e.chk)continue;
-      html+=`<button class="l-row k-${e.k}${e.done?" done":""}" data-far="${esc(e.ref)}"><span class="tm">${isAllDay(e)?"All day":tm(e.s)}</span>${e.chk?`<span class="ev-box" data-chk="${esc(e.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(e.t)}"></span>`:sk(e.ic||"spark",24)}<span class="t">${esc(e.t)}</span></button>`;cnt++}
+      html+=`<button class="l-row k-${e.k}${e.done?" done":""}" data-far="${esc(e.ref)}"><span class="tm">${isAllDay(e)?"All day":e.chk?WIN(e.s):tm(e.s)}</span>${e.chk?`<span class="ev-box" data-chk="${esc(e.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(e.t)}"></span>`:sk(e.ic||"spark",24)}<span class="t">${esc(e.t)}</span></button>`;cnt++}
     const r=(D.day&&D.day.range)||D.range||[],lastAt=r.length?r[r.length-1].s:0;
     $("#pL .panel").innerHTML=`<div class="l-scroll">${html||`<p class="l-day">Nothing on the calendar here.</p>`}${to<lastAt?`<button class="btn wide" style="width:100%" data-lmore>Show more</button>`:`<p class="l-day"><small>That's as far as your calendar goes.</small></p>`}</div>`;
   }
@@ -750,7 +766,7 @@ const G={key:"",
 function openFar(ref){
   const e=allEvents().find(x=>x.ref===ref);if(!e)return;
   const d0=dayStart(0),d2=dayStart(2);
-  if(!e.ad&&e.s>=d0&&e.s<d2&&merged().some(b=>b.ref===ref)){S.dayIx=e.s>=dayStart(1)?1:0;compute();openEvent(ref);return}
+  if(!e.ad&&!e.chk&&e.s>=d0&&e.s<d2&&merged().some(b=>b.ref===ref)){S.dayIx=e.s>=dayStart(1)?1:0;compute();openEvent(ref);return}
   const x=new Date(e.s),when=x.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"})+(isAllDay(e)?" · All day":" · "+fmt(minsOf(e.s))+" – "+fmt(minsOf(e.e)));
   sheet(`<div class="sheet k-${e.k}" role="dialog" aria-label="${esc(e.t)}"><div class="grab"></div>
     <div class="sh-head"><span class="bub">${sk(e.ic||"spark",34)}</span><div><div class="cap">${KL[e.k]||""}</div><div class="ttl">${esc(e.t)}</div></div></div>
@@ -887,7 +903,7 @@ function head(){
   if(!S.dayIx&&(nm>=bed||nm<wake))parts.push("Bedtime. Sleep well");else if(!S.dayIx&&nm>=bed-30)parts.push("Bedtime in "+Math.round(bed-nm)+" min");
   if(dayOff)parts.push("Day off"+(off.length?": "+[...new Set(off)].join(", "):""));if(todo.length)parts.push("To do: "+todo.join(", "));if(rest.length)parts.push("All day: "+rest.join(" · "));
   const sy=stayOn(ymd(d0)),hs=$("#hStay");hs.innerHTML=sk("home",20);hs.classList.toggle("off",!sy);hs.setAttribute("aria-label",sy?"Tonight: "+sy.t:"Where do I sleep tonight?");
-  $("#allDay").textContent=parts.join("  ·  ");$("#hAdd").hidden=!DEMO&&!LOCAL&&!KEY;
+  $("#allDay").textContent=parts.join("  ·  ");todoStrip();$("#hAdd").hidden=!DEMO&&!LOCAL&&!KEY;
   for(const n of (D.day&&D.day.notes)||[]){const k="cal-note:"+n;try{if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,"1");toast(n)}}catch(e){}}$("#allDay").classList.toggle("off",!!dayOff);
   const h=hupOf(S.now),hk=h?h.e.id+(h.go?"g":"l"):"";
   $("#hup").innerHTML=h?`<div class="hup">${sk("bell",28)}<span>${hupLine(h)}</span></div>`:"";
