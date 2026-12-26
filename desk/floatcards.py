@@ -512,14 +512,14 @@ def phone_pool(cards, n=PHONE_POOL, now=None):
 
 
 def phone_acts(acts, now=None):
-    """What the phone showed and what he pressed there: [{c: card id, a: show|ok|known, at: ms}]. Returns how many counted."""
+    """What the phone showed and what he pressed there: [{c: card id, a: show|ok|known|new|seen|mostly|know, at: ms}]. Returns how many counted."""
     now = now or now_ms()
     done = 0
     for a in (acts if isinstance(acts, list) else [])[:200]:
         if not isinstance(a, dict):
             continue
         cid, what = str(a.get("c") or ""), a.get("a")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid) or what not in ("show", "ok", "known"):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid) or what not in ("show", "ok", "known", "new", "seen", "mostly", "know"):
             continue
         try:
             at = int(a.get("at"))

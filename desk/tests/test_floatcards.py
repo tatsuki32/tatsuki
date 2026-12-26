@@ -256,6 +256,12 @@ class Phone(Base):
         ids = [c["id"] for c in fc.phone_pool(CARDS, now=NOW)["cards"]]
         self.assertEqual(sorted(ids), ["d", "g"])  # a waits for its step, b is known, c was just shown
 
+    def test_the_phone_sends_the_four_answers(self):
+        fc.phone_acts([{"c": "a", "a": "seen", "at": NOW}, {"c": "b", "a": "mostly", "at": NOW},
+                       {"c": "d", "a": "know", "at": NOW}], now=NOW)
+        w = fc._read("words.json", {})
+        self.assertEqual((w["a"]["step"], w["b"]["step"], w["d"]["state"]), (2, 4, "known"))
+
 
 class Night(unittest.TestCase):
     def test_bedtime_to_half_past_four(self):
