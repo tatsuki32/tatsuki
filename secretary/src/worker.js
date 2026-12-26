@@ -29,6 +29,7 @@
    Claude call. Nothing of a turn is kept here. POST /api/interp/words {a, b, lines} -> {words} (up to 12 to learn, from the other
    language's side). POST /api/interp/save {id, a, b, lines, words} waits in the outbox for the Mac (the talk and the words he
    picked). It works at night too: only calls are held back then. The same monthly budget as the calls. */
+import { login, keyOk } from "./login.js";
 import { Room, ROOM_ID } from "./room.js";
 import { cleanTasks, cleanTaskAct } from "./tasks.js";
 import { routineSync } from "./routinesync.js";
@@ -518,7 +519,8 @@ export async function api(req, env, path, wait = p => p) {
   if (path === "/api/vapid") return json({ key: env.VAPID_PUBLIC || "" });
   const pr = path.match(/^\/api\/room\/([a-z0-9]{1,40})(\/ws)?$/);
   if (pr && m === "GET") return roomPublic(req, env, pr[1], !!pr[2]);
-  if (!env.SYNC_KEY || !(await same(req.headers.get("x-sync-key") || "", env.SYNC_KEY))) return json({ error: "forbidden" }, 403);
+  if (path === "/api/login/start" || path === "/api/login/verify") return login(req, env, path);
+  if (!(await keyOk(req.headers.get("x-sync-key") || "", env))) return json({ error: "forbidden" }, 403);  // the Mac's key, or a phone that signed in
   const b = m === "GET" ? {} : await body(req);
   let p;
   if (path === "/api/push/subscribe" && m === "POST") {

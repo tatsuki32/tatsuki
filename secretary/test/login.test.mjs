@@ -1,0 +1,72 @@
+// The sign-in with a 6-digit code (src/login.js). Made-up address only; node:sqlite stands in for D1.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { api } from "../src/worker.js";
+import { sessionOk, makeSession } from "../src/login.js";
+
+function d1() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+  });
+  return { prepare: sql => stmt(sql) };
+}
+const env = () => ({ DB: d1(), SYNC_KEY: "test-pass", OWNER_EMAIL: "owner@example.com", LOGIN_FAKE: "1" });
+const post = async (e, path, body, key = "") => {
+  const r = await api(new Request("https://x" + path, { method: "POST", headers: { "content-type": "application/json", "x-sync-key": key }, body: JSON.stringify(body) }), e, path);
+  return { status: r.status, body: await r.json() };
+};
+const codeFromLog = async fn => {
+  const old = console.log; let code = "";
+  console.log = s => { const m = /FAKE LOGIN CODE (\d{6})/.exec(String(s)); if (m) code = m[1]; };
+  try { await fn(); } finally { console.log = old; }
+  return code;
+};
+
+test("only his address gets a code, and the answer looks the same", async () => {
+  const e = env();
+  const none = await codeFromLog(() => post(e, "/api/login/start", { email: "someone@example.com" }));
+  assert.equal(none, "");
+  const code = await codeFromLog(() => post(e, "/api/login/start", { email: " Owner@Example.com " }));
+  assert.match(code, /^\d{6}$/);
+});
+
+test("the right code gives a 90-day session that opens the API; it works once", async () => {
+  const e = env();
+  const code = await codeFromLog(() => post(e, "/api/login/start", { email: "owner@example.com" }));
+  assert.equal((await post(e, "/api/login/verify", { code: code === "000000" ? "111111" : "000000" })).status, 401);
+  const ok = await post(e, "/api/login/verify", { code });
+  assert.equal(ok.status, 200);
+  assert.match(ok.body.token, /^s1\.\d{10}\.[0-9a-f]{64}$/);
+  assert.ok(ok.body.exp - Date.now() > 89 * 86400e3);
+  assert.equal((await post(e, "/api/login/verify", { code })).status, 401);  // one use
+  const r = await api(new Request("https://x/api/mac", { headers: { "x-sync-key": ok.body.token } }), e, "/api/mac");
+  assert.notEqual(r.status, 403);
+});
+
+test("five wrong tries end the code", async () => {
+  const e = env();
+  const code = await codeFromLog(() => post(e, "/api/login/start", { email: "owner@example.com" }));
+  const wrong = code === "123456" ? "654321" : "123456";
+  for (let i = 0; i < 5; i++) assert.equal((await post(e, "/api/login/verify", { code: wrong })).status, 401);
+  assert.equal((await post(e, "/api/login/verify", { code })).status, 401);
+});
+
+test("an old or forged session is refused, and a new SYNC_KEY signs phones out", async () => {
+  const e = env();
+  const t = Date.now();
+  const old = await makeSession(e, t - 91 * 86400e3);
+  assert.equal(await sessionOk(old.token, e, t), false);
+  const s = await makeSession(e, t);
+  assert.equal(await sessionOk(s.token, e, t), true);
+  assert.equal(await sessionOk(s.token.slice(0, -1) + (s.token.endsWith("0") ? "1" : "0"), e, t), false);
+  assert.equal(await sessionOk(s.token, { ...e, SYNC_KEY: "new-pass" }, t), false);
+  const r = await api(new Request("https://x/api/mac", { headers: { "x-sync-key": "s1.9999999999.abc" } }), e, "/api/mac");
+  assert.equal(r.status, 403);
+});

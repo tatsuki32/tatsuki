@@ -36,6 +36,10 @@ new_sqlite_classes = ["Clock"]
 tag = "v2"
 new_sqlite_classes = ["Room"]
 
+# sign-in codes (src/login.js) go only to his address verified in Email Routing; OWNER_EMAIL and MAIL_FROM are secrets
+[[send_email]]
+name = "MAIL"
+
 [vars]
 CAP_USD = "15"
 VAPID_PUBLIC = "BHm7A-Q7j_ZlAekgbWlMfXlM8y-swZn2KJUWDjJc59h9Ky9Gh-NiVSIkePDnKXax8JuxbvjHGA4OKsGqV73Jm-A"

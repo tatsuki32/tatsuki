@@ -308,6 +308,7 @@ a{color:inherit}
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const QS=new URLSearchParams(location.search), DEMO=QS.has("demo");
 const LOCAL=!DEMO&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.pathname.startsWith("/cal/");
+{const k0=localStorage.getItem("sec-key")||"",m=/^s1\.(\d{10})\./.exec(k0);if(k0&&!(m&&+m[1]*1000>Date.now()))localStorage.removeItem("sec-key")}  // only a signed-in session (90 days) opens the app
 const KEY=localStorage.getItem("sec-key")||"";
 const KL={fix:"Can't move",flex:"Can move",care:"Care",sleep:"Sleep"};
 const BREAKS=[{t:"Stretch by the window",d:5,ic:"spark"},{t:"Make tea, no phone",d:10,ic:"cup"},{t:"Walk around the block",d:15,ic:"sun"}];
@@ -591,16 +592,15 @@ function openEvent(id){
   sheet(`<div class="sheet k-${e.k}" role="dialog" aria-label="${esc(e.t)}"><div class="grab"></div>
     <div class="sh-head"><span class="bub">${sk(e.ic,34)}</span><div><div class="cap">${KL[e.k]} · ${fmt(e.s)} – ${fmt(e.e)}</div><div class="ttl">${esc(e.t)}</div></div></div>
     <div class="sh-rows">
-      ${e.room?`<div class="sh-row">${sk("video",24)}<span>${e.url?"Call link":"Has a call link (in the invite)"}</span>${e.url?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">Join</a>`:""}</div>`:""}
       ${c?`<div class="sh-row call">${sk("video",24)}<span>Your call room</span><button class="btn sm" data-copycall="${c.id}">Copy link</button><button class="btn sm primary" data-joincall="${c.id}">Join</button></div>`
-        :canCall?`<div class="sh-row call">${sk("video",24)}<span>${e.room?"Or use your own call room":"No call link yet"}</span><button class="btn sm" data-mkcall="${esc(e.id)}">Make one</button></div>`:""}
+:""}
       ${placeRows(e,e.ms)}
       ${e.first?`<div class="sh-row">${sk("spark",24)}<span>First step: ${esc(e.first)}</span></div>`:""}
       ${e.done?`<div class="sh-row">${sk("check",24)}<span>Done</span></div>`:""}
     </div>
     <div class="row-btns">${!e.done&&(e.chk||(!S.dayIx&&st!=="next"))?`<button class="btn primary" data-done="${esc(e.id)}">${e.chk?"Check off":"Done"}</button>`:""}${editable(e.id)?`<button class="btn" data-evedit="${esc(e.id)}">Edit</button>`:""}<button class="btn" data-close>Close</button></div>
     ${editable(e.id)?`<button class="btn quiet" data-evdel="${esc(e.id)}">Delete this event</button>`:""}
-    ${c?`<button class="btn quiet" data-rmcall="${c.id}">Remove the call link</button>`:""}</div>`);
+    ${c?`<button class="btn quiet" data-rmcall="${c.id}">Remove the call link</button>`:canCall&&!e.room?`<button class="btn quiet" data-mkcall="${esc(e.id)}">Make my own call link</button>`:""}</div>`);
 }
 let pickCtx=null;
 function openPick(mode,at){
@@ -778,7 +778,6 @@ function openFar(ref){
   sheet(`<div class="sheet k-${e.k}" role="dialog" aria-label="${esc(e.t)}"><div class="grab"></div>
     <div class="sh-head"><span class="bub">${sk(e.ic||"spark",34)}</span><div><div class="cap">${KL[e.k]||""}</div><div class="ttl">${esc(e.t)}</div></div></div>
     <div class="sh-rows"><div class="sh-row">${sk("bell",24)}<span>${esc(when)}</span></div>
-      ${e.room?`<div class="sh-row">${sk("video",24)}<span>${e.url?"Call link":"Has a call link (in the invite)"}</span>${e.url?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">Join</a>`:""}</div>`:""}
       ${placeRows(e,e.s)}
       ${e.done?`<div class="sh-row">${sk("check",24)}<span>Done</span></div>`:""}</div>
     <div class="row-btns">${e.chk&&!e.done&&!isAllDay(e)?`<button class="btn primary" data-done="${esc(e.ref)}">Check off</button>`:""}${editable(e.ref)?`<button class="btn${e.chk&&!e.done?"":" primary"}" data-evedit="${esc(e.ref)}">Edit</button>`:""}<button class="btn" data-close>Close</button></div>
@@ -801,8 +800,10 @@ function placeRows(e,ms){
     for(const x of [from,to&&(!from||to.t!==from.t)?to:null].filter(Boolean))
       h+=`<div class="sh-row">${sk("home",24)}<span>From ${esc(x.t)}</span><a class="btn sm" href="${esc(mapsDir(stayQ(x),e.loc))}" target="_blank" rel="noopener">Route</a></div>`;}
   else if(e.place)h+=`<div class="sh-row">${sk("pin",24)}<span>Has a place${e.leave!==undefined?` · leave by ${fmt(e.leave)}`:""}</span></div>`;
-  if(e.note)h+=`<div class="sh-note">${linkify(e.note)}</div>`;
-  else if(e.link)h+=`<div class="sh-row">${sk("spark",24)}<span class="lnk">${esc(e.link.replace(/^https:\/\//,"").slice(0,60))}</span><a class="btn sm" href="${esc(e.link)}" target="_blank" rel="noopener">Open</a></div>`;
+  // one Notes box, like Google Calendar's: the call link and any link live in it, no extra buttons (2026-12-26)
+  const note=e.note||"",extra=[e.url,e.link].filter(u=>u&&!note.includes(u));
+  const all=[...extra,note].filter(Boolean).join("\n");
+  if(all)h+=`<div class="sh-note">${linkify(all)}</div>`;
   return h}
 let stayCtx=null;
 function openStay(){
@@ -921,7 +922,7 @@ function head(){
 }
 function paint(){
   S.now=S.dayIx?-1:realNow();compute();head();
-  if(!DEMO&&!LOCAL&&!KEY){$("#pA .screen").innerHTML=`<div class="card setup"><div class="ttl">One step first</div><p class="sub">Open the setup link from the Desk once (Secretary → Use on iPhone). Then the Calendar opens here.</p><div class="row-btns"><a class="btn primary" href="/">Back to Secretary</a></div></div>`;return}
+  if(!DEMO&&!LOCAL&&!KEY){$("#pA .screen").innerHTML=`<div class="card setup"><div class="ttl">One step first</div><p class="sub">Sign in on the Secretary home first (your email and a 6-digit code). Then the Calendar opens here.</p><div class="row-btns"><a class="btn primary" href="/">Back to Secretary</a></div></div>`;return}
   if(!["A","B"].includes(S.view)){G.paint();return}
   const g=sig();
   if(g!==lastSig||paint.force){lastSig=g;paint.force=false;if(shown("A"))A.build();if(shown("B"))B.build();else B.built=false}

@@ -8,6 +8,7 @@
    its id), every check from either side is kept (earliest time), and its run ("<id>Run") is the one that ended last.
    The day's goal counts ("goals") can go down as well as up, so they come from the newer doc as they are. So a run on the phone and checks on the Mac never erase each other.
    (An unchecked box can come back if the other side still has it; that is the price of never losing a check.) */
+import { keyOk } from "./login.js";
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const MAX_BODY = 2_000_000;
 
@@ -72,7 +73,7 @@ function mergeList(a, b, isLog) {
 export async function routineSync(request, env) {
   if (!env.ROUTINE || !env.SYNC_KEY) return json({ error: "not set up" }, 500);
   const k = request.headers.get("x-sync-key") || "";
-  if (!(await same(k, env.SYNC_KEY)) && !(env.ROUTINE_KEY && await same(k, env.ROUTINE_KEY))) return json({ error: "locked" }, 401);
+  if (!(await keyOk(k, env)) && !(env.ROUTINE_KEY && await same(k, env.ROUTINE_KEY))) return json({ error: "locked" }, 401);
   let state = (await env.ROUTINE.get("state", "json")) || { routines: [], routinelog: [] };
   if (request.method === "POST") {
     const text = await request.text();

@@ -70,6 +70,7 @@ input[type=text]{width:100%;min-width:0;padding:8px 12px;border-radius:8px;borde
    ?demo=1: no key, made-up answers. */
 const $=s=>document.querySelector(s), app=$("#app");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+{const k0=localStorage.getItem("sec-key")||"",m=/^s1\.(\d{10})\./.exec(k0);if(k0&&!(m&&+m[1]*1000>Date.now()))localStorage.removeItem("sec-key")}  // only a signed-in session (90 days) opens the app
 const DEMO=new URLSearchParams(location.search).has("demo"), KEY=localStorage.getItem("sec-key")||"";
 /* code, its own name, the locale for hearing and speaking: the same list as INTERP_LANGS in src/worker.js */
 const LANGS=[["ja","日本語","ja-JP"],["en","English","en-US"],["vi","Tiếng Việt","vi-VN"],["ru","Русский","ru-RU"],["zh","中文（普通话）","zh-CN"],["zh-TW","中文（台灣）","zh-TW"],
@@ -276,7 +277,7 @@ document.addEventListener("keydown",e=>{S.gesture=true;if(/^(INPUT|SELECT)$/.tes
   else if((e.key==="Escape"||e.key==="Backspace"||e.key==="GoBack")&&k.back){e.preventDefault();k.back()}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopRec(true);else{awake();ringTick()}});
 if("serviceWorker" in navigator&&!DEMO)navigator.serviceWorker.register("/sw.js");
-if(!KEY&&!DEMO)app.innerHTML=`<div class="top"><a class="btn" href="/">Back</a><h1>Interpreter</h1></div><p>Open the setup link from the Desk once (Secretary → Use on iPhone).</p>`;
+if(!KEY&&!DEMO)app.innerHTML=`<div class="top"><a class="btn" href="/">Back</a><h1>Interpreter</h1></div><p>Sign in on the Secretary home first (your email and a 6-digit code).</p>`;
 else{load();talk();awake();ringTick();setInterval(ringTick,6000);
   if(!S.srOff)setTimeout(()=>{if(S.view==="talk"&&!S.rec&&!S.gesture)listen("a")},400)}  // it starts listening by itself where the phone lets it
 </script>

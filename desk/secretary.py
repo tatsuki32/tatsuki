@@ -2143,11 +2143,11 @@ def relay_poll(ask=None, now=None):
 
 
 def phone_link():
-    """The iPhone's one-time setup link: the passphrase rides in the # part, never sent to a server."""
-    url, key = relay_config(), relay_key()
-    if not url or not key:
+    """The phone app's address. Since 2026-12-26 the phone signs in with his email and a 6-digit code, so no passphrase rides along."""
+    url = relay_config()
+    if not url:
         return 404, {"error": "The iPhone app is not set up yet (bash desk/secretary_setup.sh)"}
-    return 200, {"url": f"{url}/#key={key}"}
+    return 200, {"url": url + "/"}
 
 
 # ---------- the page ----------

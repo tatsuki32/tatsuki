@@ -103,6 +103,13 @@ body.oncall #tab-me{display:block;inset:0;z-index:20;background:linear-gradient(
 @media (max-width:300px){:root{--tabh:52px}body{font-size:14px}h1{font-size:22px}.wrap{padding:8px;gap:8px}.tab svg{width:20px;height:20px}.tab span.l{display:none}
   .rowc,.lbl{gap:24px}.round{width:56px;height:56px;font-size:22px}.lbl span{width:56px}.callbig{font-size:16px;padding:8px 16px}.chat{max-height:40vh}.grid2{grid-template-columns:minmax(0,1fr)}}
 .cf{position:fixed;left:50%;top:46%;width:10px;height:14px;border-radius:4px;z-index:60;pointer-events:none;animation:cf 1s ease-out forwards}@keyframes cf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+#login{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg,#FFF8EE)}
+.lg-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px}.lg-card h1{margin:0}
+.lg-in{font:inherit;font-size:18px;font-weight:800;padding:12px 14px;border-radius:14px;border:2px solid rgba(34,38,58,.15);background:#fff;width:100%;box-sizing:border-box}
+.lg-in#lgC{letter-spacing:6px;text-align:center;font-size:24px}
+.lg-go{font:inherit;font-size:18px;font-weight:800;padding:12px;border-radius:14px;border:0;background:var(--y,#F5C842);color:#22263A;box-shadow:0 4px 0 rgba(34,38,58,.18);cursor:pointer}
+.lg-again{font:inherit;font-size:15px;font-weight:800;border:0;background:none;color:inherit;opacity:.7;padding:6px;cursor:pointer}
+@media (max-width:300px){.lg-in{font-size:15px;padding:8px 10px}.lg-in#lgC{font-size:20px;letter-spacing:3px}.lg-go{font-size:15px;padding:8px}}
 </style>
 </head>
 <body>
@@ -147,7 +154,8 @@ body.oncall #tab-me{display:block;inset:0;z-index:20;background:linear-gradient(
 const $=s=>document.querySelector(s), app=$("#app");
 const LIZ=(k="")=>'<svg class="liz '+k+'" viewBox="0 0 120 120" aria-hidden="true"><g class="lz-body"><g class="lz-crest" stroke="#1B1B18" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M42 34l6-13 6 11 6-14 6 14 6-11 6 13z" fill="#4E9F5D"/></g><path d="M60 104c-28 0-46-14-46-36 0-22 19-37 46-37s46 15 46 37c0 22-18 36-46 36z" fill="#7FC8B8" stroke="#1B1B18" stroke-width="3.6"/><g fill="#5BAE9D"><circle cx="60" cy="42" r="3.2"/><circle cx="51" cy="47" r="2"/><circle cx="69" cy="47" r="2"/><circle cx="96" cy="74" r="2.6"/><circle cx="24" cy="74" r="2.6"/></g><g class="lz-eyes"><g stroke="#1B1B18" stroke-width="3.4"><ellipse cx="38" cy="58" rx="12" ry="13" fill="#fff"/><ellipse cx="82" cy="58" rx="12" ry="13" fill="#fff"/></g><g class="lz-look"><ellipse cx="40" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><ellipse cx="84" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><circle cx="42.5" cy="55" r="2" fill="#fff"/><circle cx="86.5" cy="55" r="2" fill="#fff"/></g></g><ellipse cx="30" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><ellipse cx="90" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><path class="lz-smile" d="M44 84q16 13 32 0" stroke="#1B1B18" stroke-width="4" stroke-linecap="round" fill="none"/><path class="lz-open" d="M46 82q14 2 28 0q-2 14-14 14t-14-14z" fill="#E0483A" stroke="#1B1B18" stroke-width="3.6" stroke-linejoin="round"/><circle cx="54" cy="73" r="1.8" fill="#1B1B18"/><circle cx="66" cy="73" r="1.8" fill="#1B1B18"/><g stroke="#1B1B18" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 70q0 22 22 25" fill="none"/><rect x="7" y="60" width="11" height="15" rx="5" fill="#E0483A"/><circle cx="38" cy="95" r="4" fill="#F5D34A"/></g></g></svg>';
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const m0=location.hash.match(/key=([^&]+)/);if(m0){localStorage.setItem("sec-key",decodeURIComponent(m0[1]));history.replaceState(null,"","/")}
+if(/key=/.test(location.hash))history.replaceState(null,"","/");  // the old setup link: sign in with your email instead (2026-12-26)
+{const k0=localStorage.getItem("sec-key")||"",m=/^s1\.(\d{10})\./.exec(k0);if(k0&&!(m&&+m[1]*1000>Date.now()))localStorage.removeItem("sec-key")}  // only a signed-in session (90 days) opens the app
 /* LOCAL: the Mac window (Secretary.app, http://localhost:4747/app/). Its tabs read this Desk directly, with no cloud between. */
 const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.pathname.startsWith("/app");
 const KEY=LOCAL?"local":(localStorage.getItem("sec-key")||"");
@@ -160,7 +168,9 @@ async function api(method,path,body){
       return {today:{date:td,done:(Array.isArray(w)?w:[]).filter(x=>x&&x.date===td&&!x.deleted&&x.title).sort((a,b)=>(a.at||0)-(b.at||0)).map(x=>({kind:x.kind,title:x.title}))}}}
     if(MAPL[path])path=MAPL[path];else if(!path.startsWith("/api/secretary"))throw new Error("Not on the Mac")}
   const r=await fetch(path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j}
+  const j=await r.json().catch(()=>({}));
+  if(r.status===403&&!LOCAL&&KEY){localStorage.removeItem("sec-key");location.reload()}  // the session ran out (90 days): sign in again
+  if(!r.ok)throw new Error(j.error||("Error "+r.status));return j}
 const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone;
 const night=()=>{const d=new Date(),m=d.getHours()*60+d.getMinutes();return m>=21*60+30||m<4*60+30};
 const LINKS={work:{label:"Work",what:"Work profile",url:"https://tatsuki.tany.im/"},blog:{label:"Blog",what:"Tany Blog",url:"https://tany.im/blog/"},
@@ -180,7 +190,29 @@ function cheer(){if(matchMedia("(prefers-reduced-motion: reduce)").matches)retur
   try{const a=new (window.AudioContext||window.webkitAudioContext)(),t0=a.currentTime;[660,880,1320].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.type="sine";
     g.gain.setValueAtTime(0,t0+i*.08);g.gain.linearRampToValueAtTime(.12,t0+i*.08+.02);g.gain.exponentialRampToValueAtTime(.001,t0+i*.08+.25);o.connect(g).connect(a.destination);o.start(t0+i*.08);o.stop(t0+i*.08+.3)});setTimeout(()=>a.close(),900)}catch(e){}}
 function toast(t){const d=document.createElement("div");d.className="toast";d.setAttribute("role","status");d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2600)}
-const noKey=()=>`<div class="card"><h1>Secretary</h1><p class="sub" style="margin-top:8px">Open the setup link from the Desk once (Secretary → Use on iPhone). Then everything opens here.</p></div>`;
+const noKey=()=>(setTimeout(showLogin),"");
+/* sign in: his email, then the 6-digit code it gets. 90 days, then once more. */
+function showLogin(){
+  if(LOCAL||KEY||document.getElementById("login"))return;
+  const d=document.createElement("div");d.id="login";d.setAttribute("role","dialog");d.setAttribute("aria-label","Sign in");
+  d.innerHTML=`<form class="card lg-card" id="lgF" autocomplete="on"><h1>Secretary</h1><p class="sub" id="lgS">Sign in with your email. A 6-digit code comes to it.</p>
+    <input class="lg-in" id="lgE" type="email" inputmode="email" autocomplete="email" placeholder="Your email" aria-label="Email" required>
+    <input class="lg-in" id="lgC" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="6-digit code" aria-label="Code" hidden>
+    <button class="lg-go" id="lgB" type="submit">Send code</button><button class="lg-again" id="lgA" type="button" hidden>Send a new code</button></form>`;
+  document.body.appendChild(d);
+  const $e=d.querySelector("#lgE"),$c=d.querySelector("#lgC"),$b=d.querySelector("#lgB"),$s=d.querySelector("#lgS"),$a=d.querySelector("#lgA");
+  let step=1;
+  const post=async(p,b)=>{const r=await fetch(p,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Something went wrong. Try again.");return j};
+  const send=async()=>{$b.disabled=true;try{await post("/api/login/start",{email:$e.value.trim()});step=2;$e.hidden=true;$c.hidden=false;$a.hidden=false;$b.textContent="Sign in";
+      $s.textContent="If that is your address, a code is on its way. Check your email.";setTimeout(()=>$c.focus(),50)}catch(err){$s.textContent=err.message}$b.disabled=false};
+  d.querySelector("#lgF").onsubmit=async ev=>{ev.preventDefault();
+    if(step===1){if(!$e.value.trim()){$e.focus();return}return send()}
+    const code=$c.value.replace(/\D/g,"");if(code.length!==6){$s.textContent="The code has 6 numbers.";$c.focus();return}
+    $b.disabled=true;try{const j=await post("/api/login/verify",{code});localStorage.setItem("sec-key",j.token);location.reload()}catch(err){$s.textContent=err.message;$c.select()}$b.disabled=false};
+  $a.onclick=()=>send();
+  setTimeout(()=>$e.focus(),50);
+}
+if(!LOCAL&&!KEY)setTimeout(showLogin);
 
 /* ---------- the tabs ---------- */
 const TABS=["today","calendar","tasks","routine","me"];
