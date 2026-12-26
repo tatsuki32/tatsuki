@@ -185,18 +185,19 @@ const store = {
 };
 const MODE_HINT = {
   mic: 'One voice, no split by speaker',
-  meeting: 'Your mic is “Me”. What Zoom or Meet plays on this Mac is “Them”.',
+  meeting: 'Your mic is “Me”. The call is “Them”.',
   inperson: 'One mic in the room. After the text is ready, voices are split into the number of people you choose.',
   lesson: 'Online language lesson or practice (English, Serbian, Russian, Vietnamese or Esperanto; taught mostly in English is fine). Afterwards you get a report: corrections, new words, and your pronunciation checked by Gemini (only your own voice is sent).',
   blog: 'Talk about a trip or something you learned. Drop photos below as you go and say what each one shows. Afterwards it becomes a Tany Blog post.',
   letter: 'This week\'s newsletter. Read the material and ideas below, pick a story, and just talk. Drop photos as you go. Afterwards Claude writes the issue into Campus Letter. Nothing is sent until you press Send there.',
 };
-const VOICES = { mac: 'This Mac', room: 'The room' };
+const VOICES = { tab: 'Chrome tab', mac: 'Zoom app', room: 'The room' };
 const VOICE_HINT = {
-  mac: 'Zoom or Meet on this Mac. Your mic is “Me”; what the call plays here is “Them”, even in earphones.',
+  tab: 'Native Camp, Meet or any call in Chrome, even in earphones. After you press Record, choose the call\'s tab, turn on “Also share tab audio”, and press Share. Nobody sees your screen.',
+  mac: 'The Zoom, Teams or FaceTime app. It can\'t hear calls in Chrome: use “Chrome tab” for those.',
   room: 'Phone on speaker, or face to face. Only the mic records; voices are split into Me and Them afterwards.',
 };
-let voice = VOICES[store.get('tr-voice')] ? store.get('tr-voice') : 'mac';
+let voice = VOICES[store.get('tr-voice2')] ? store.get('tr-voice2') : 'tab'; // a new key: the old “This Mac” recorded silence from Chrome
 let mode = MODES[store.get('tr-mode')] ? store.get('tr-mode') : 'inperson';
 let people = [2, 3, 4].includes(Number(store.get('tr-people'))) ? Number(store.get('tr-people')) : 2;
 // the language a lesson teaches (lesson.py TARGETS). The lesson itself is mostly in English, so the text stays English.
@@ -227,11 +228,13 @@ const rec = {
   active: false, starting: false, sid: null, sent: 0, captured: 0, queue: [], sending: false, finishing: false,
   stream: null, ctx: null, node: null, wakeLock: null, peak: 0, quietSince: 0, netError: false, warning: '', pending: [],
   mode: 'mic', voice: 'mac', clockSent: false, tap: null, tapTimer: null, themQuietSince: 0,
+  web: false, share: null, shareSource: null, shareError: '', themIn: null, themZero: null, themNode: null, themClockSent: false, themPeak: 0,
+  them: { queue: [], pending: [], sent: 0, sending: false },
 };
 
 // 会議のとき、Mac の音を録るアプリの様子を1秒ごとに見る
 async function pollTap() {
-  if (!rec.active || !isMeet(rec.mode)) return;
+  if (!rec.active || !isMeet(rec.mode) || rec.web) return;
   try {
     rec.tap = await api(`/api/sessions/${rec.sid}/tap`);
     if (rec.tap.level > 0.003) rec.themQuietSince = Date.now();
@@ -242,13 +245,14 @@ async function pollTap() {
 
 // 「相手の声」を変える。録音前は次の録音に、録音中はこの時刻から効く
 async function switchVoice(next) {
-  voice = next;
-  store.set('tr-voice', next);
+  if (!rec.active) { voice = next; store.set('tr-voice2', next); }
   if (rec.active && isMeet(rec.mode) && rec.voice !== next) {
+    if (rec.web && next === 'tab' && !(await shareTab())) { renderRecorder(); return; }
     rec.voice = next;
+    if (rec.web && next === 'room') endShare();
     renderRecorder();
     try {
-      await post(`/api/sessions/${rec.sid}/voice`, { voice: next });
+      await post(`/api/sessions/${rec.sid}/voice`, { voice: next === 'room' ? 'room' : 'mac' });
       rec.tap = null;
       rec.themQuietSince = Date.now();
     } catch (e) { rec.warning = `Couldn't switch: ${e.message}`; }
@@ -256,7 +260,55 @@ async function switchVoice(next) {
   renderRecorder();
 }
 
+// The call's tab: Chrome asks which one, then hands its sound to this page. Must be called straight from a click.
+async function shareTab() {
+  rec.shareError = '';
+  try {
+    const options = {
+      video: { frameRate: 1 }, // Chrome shares sound only together with a picture. The picture is never used or kept.
+      audio: { suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      selfBrowserSurface: 'exclude', surfaceSwitching: 'include', monitorTypeSurfaces: 'exclude',
+    };
+    if (window.CaptureController) {
+      options.controller = new CaptureController();
+      try { options.controller.setFocusBehavior('no-focus-change'); } catch (e) { /* Chrome shows the tab, which is fine too */ }
+    }
+    const share = await navigator.mediaDevices.getDisplayMedia(options);
+    if (!share.getAudioTracks().length) {
+      share.getTracks().forEach((t) => t.stop());
+      rec.shareError = 'The tab was shared without its sound. Press “Share the call tab” again and turn on “Also share tab audio”.';
+      return false;
+    }
+    endShare();
+    rec.share = share;
+    share.getTracks().forEach((t) => { t.onended = () => { if (rec.share === share) { endShare(); rec.shareError = 'The call tab is no longer shared, so their voice is not being recorded. Press “Share the call tab”.'; renderRecorder(); } }; });
+    plugShare();
+    rec.themQuietSince = Date.now();
+    return true;
+  } catch (e) {
+    rec.shareError = e.name === 'NotAllowedError' ? 'No tab was shared, so their voice is not being recorded. Press “Share the call tab”.' : `Couldn't share the tab: ${e.message}`;
+    return false;
+  }
+}
+
+function plugShare() {
+  if (!rec.share || !rec.ctx || !rec.themIn) return;
+  if (rec.shareSource) rec.shareSource.disconnect();
+  rec.shareSource = rec.ctx.createMediaStreamSource(new MediaStream(rec.share.getAudioTracks()));
+  rec.shareSource.connect(rec.themIn);
+}
+
+function endShare() {
+  if (rec.shareSource) rec.shareSource.disconnect();
+  if (rec.share) rec.share.getTracks().forEach((t) => { t.onended = null; t.stop(); });
+  rec.share = rec.shareSource = null;
+}
+
 function tapNote() {
+  if (rec.voice === 'tab') {
+    if (!rec.share) return rec.shareError || 'Their voice is not being recorded. Press “Share the call tab”.';
+    return Date.now() - rec.themQuietSince > 30000 ? 'No sound from the shared tab for over 30 seconds. Is it the call\'s tab?' : '';
+  }
   if (rec.voice !== 'mac') return '';
   const t = rec.tap;
   if (!t || t.state === 'starting') return 'Starting meeting audio…';
@@ -275,15 +327,20 @@ async function startRecording() {
   renderRecorder();
   try {
     const deviceId = $('mic') && $('mic').value;
+    const web = isMeet(mode) && voice !== 'mac';
+    rec.shareError = '';
+    if (web && voice === 'tab') await shareTab(); // first: Chrome allows it only right after the click. If it fails, your own voice is still recorded
     rec.stream = await navigator.mediaDevices.getUserMedia({
       audio: { deviceId: deviceId ? { exact: deviceId } : undefined, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true },
     });
     loadMics();
+    rec.web = web;
     await buildAudioGraph();
     const language = $('language').value;
-    const meta = await post('/api/sessions', { language, mode, voice, people, lesson_lang: lessonLang });
+    const meta = await post('/api/sessions', { language, mode, voice: voice === 'room' ? 'room' : 'mac', them_web: web, people, lesson_lang: lessonLang });
     Object.assign(rec, { active: true, sid: meta.id, lessonLang, sent: 0, captured: 0, queue: [], pending: [], finishing: false, netError: false,
-      quietSince: Date.now(), mode, voice, clockSent: false, tap: null, themQuietSince: Date.now() });
+      quietSince: Date.now(), mode, voice, clockSent: false, tap: null, themQuietSince: Date.now(),
+      themClockSent: false, themPeak: 0, them: { queue: [], pending: [], sent: 0, sending: false } });
     if (isMeet(mode)) pollTap();
     rec.stream.getTracks().forEach((t) => {
       t.onended = () => { rec.warning = 'The microphone was disconnected. Everything up to now is saved. Check the connection, then press Stop.'; renderRecorder(); };
@@ -291,6 +348,7 @@ async function startRecording() {
       t.onunmute = () => { rec.warning = ''; renderRecorder(); };
     });
     rec.node.port.onmessage = onAudio;
+    if (rec.themNode) rec.themNode.port.onmessage = onThem;
     try { rec.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* なくても録音は続く */ }
     renderRecorder();
     refreshList();
@@ -319,7 +377,57 @@ async function buildAudioGraph() {
   rec.ctx = graph.ctx;
   rec.node = graph.node;
   rec.ctx.onstatechange = () => { if (rec.active && rec.ctx && rec.ctx.state === 'suspended') rec.ctx.resume().catch(() => {}); };
+  if (rec.web) {
+    // Their side runs on the same clock as the mic from start to end. A silent source keeps it going while no tab is shared.
+    rec.themIn = new GainNode(rec.ctx, { channelCount: 1, channelCountMode: 'explicit' });
+    rec.themZero = new ConstantSourceNode(rec.ctx, { offset: 0 });
+    rec.themNode = new AudioWorkletNode(rec.ctx, 'pcm-capture', { numberOfOutputs: 0 });
+    rec.themZero.connect(rec.themIn);
+    rec.themIn.connect(rec.themNode);
+    rec.themZero.start();
+    plugShare();
+  }
   if (rec.ctx.state === 'suspended') await rec.ctx.resume();
+}
+
+// Their voice, one second at a time
+function onThem(event) {
+  const { pcm, peak } = event.data;
+  const lane = rec.them;
+  if (!rec.themClockSent && rec.sid) {
+    rec.themClockSent = true;
+    post(`/api/sessions/${rec.sid}/clock`, { them_start: Date.now() / 1000 - pcm.byteLength / 32000 }).catch(() => { rec.themClockSent = false; });
+  }
+  lane.pending.push(new Uint8Array(pcm));
+  rec.themPeak = peak;
+  if (peak > 0.003) rec.themQuietSince = Date.now();
+  if (lane.pending.length >= 2 || rec.finishing) flushThem();
+}
+
+function flushThem() {
+  const lane = rec.them;
+  if (!lane.pending.length) return;
+  lane.queue.push(new Blob(lane.pending));
+  lane.pending = [];
+  sendThem(rec.sid, lane);
+}
+
+async function sendThem(sid, lane) {
+  if (lane.sending) return;
+  lane.sending = true;
+  while (lane.queue.length) {
+    const blob = lane.queue[0];
+    try {
+      const { size } = await api(`/api/sessions/${sid}/chunk?track=them&offset=${lane.sent}`, { method: 'POST', body: blob });
+      if (size === lane.sent + blob.size) { lane.sent = size; lane.queue.shift(); } else if (size > lane.sent) lane.sent = size - blob.size; else throw new Error('a part is missing');
+      rec.netError = false;
+    } catch (e) {
+      rec.netError = true;
+      renderMeter();
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  lane.sending = false;
 }
 
 // マイクの音声が1秒届くたびに動く。タイマーと違い、裏のタブでも間引かれない。
@@ -376,26 +484,28 @@ async function sendQueue() {
 }
 
 function cleanupAudio() {
+  endShare();
   if (rec.stream) rec.stream.getTracks().forEach((t) => { t.onended = t.onmute = t.onunmute = null; t.stop(); });
   if (rec.ctx) rec.ctx.close().catch(() => {});
   if (rec.wakeLock) rec.wakeLock.release().catch(() => {});
-  rec.stream = rec.ctx = rec.node = rec.wakeLock = null;
+  rec.stream = rec.ctx = rec.node = rec.wakeLock = rec.themIn = rec.themZero = rec.themNode = null;
 }
 
 async function stopRecording() {
   if (!rec.active || rec.finishing) return;
   rec.finishing = true;
   renderRecorder();
-  await new Promise((resolve) => {
+  await Promise.all([rec.node, rec.themNode].filter(Boolean).map((node) => new Promise((resolve) => {
     const onLast = (event) => { if (event.data.last) resolve(); };
-    rec.node.port.addEventListener('message', onLast);
-    rec.node.port.postMessage('flush');
+    node.port.addEventListener('message', onLast);
+    node.port.postMessage('flush');
     setTimeout(resolve, 1000);
-  });
+  })));
   cleanupAudio();
   clearTimeout(rec.tapTimer);
   flushPending();
-  while (rec.queue.length || rec.sending) await new Promise((r) => setTimeout(r, 200));
+  flushThem();
+  while (rec.queue.length || rec.sending || rec.them.queue.length || rec.them.sending) await new Promise((r) => setTimeout(r, 200));
   const sid = rec.sid;
   for (;;) {
     try { await post(`/api/sessions/${sid}/finish`); break; } catch (e) { await new Promise((r) => setTimeout(r, 2000)); }
@@ -417,7 +527,7 @@ function renderMeter() {
   if (!$('timer')) return;
   $('timer').textContent = clock(rec.captured / 32000);
   $('level').style.width = `${Math.min(100, Math.sqrt(rec.peak) * 100)}%`;
-  if ($('themLevel')) $('themLevel').style.width = `${Math.min(100, Math.sqrt((rec.tap && rec.tap.level) || 0) * 100)}%`;
+  if ($('themLevel')) $('themLevel').style.width = `${Math.min(100, Math.sqrt((rec.web ? rec.share && rec.themPeak : rec.tap && rec.tap.level) || 0) * 100)}%`;
   const unsent = Math.round((rec.captured - rec.sent) / 32000);
   let note = `Saved ${clock(rec.sent / 32000)}`;
   if (rec.netError) note = `Can't reach the recorder. Still trying (${unsent} sec not saved yet). Keep this page open.`;
@@ -443,8 +553,9 @@ function renderRecorder() {
   $('lessonBar').style.display = lessonMode ? 'flex' : 'none';
   document.querySelectorAll('#lessonLangs button').forEach((el) => { el.disabled = rec.active; el.setAttribute('aria-pressed', String(el.dataset.lang === (rec.active ? rec.lessonLang : lessonLang))); });
   document.querySelectorAll('#people button').forEach((el) => { el.disabled = rec.active; el.setAttribute('aria-pressed', String(Number(el.dataset.people) === people)); });
-  document.querySelectorAll('#voices button').forEach((el) => { el.disabled = rec.finishing; el.setAttribute('aria-pressed', String(el.dataset.voice === v)); });
-  $('themRow').style.display = meeting && v === 'mac' ? 'contents' : 'none';
+  document.querySelectorAll('#voices button').forEach((el) => { el.disabled = rec.finishing || (rec.active && (el.dataset.voice === 'mac') === rec.web && !(el.dataset.voice === 'room')); el.setAttribute('aria-pressed', String(el.dataset.voice === v)); });
+  $('shareBtn').style.display = rec.active && !rec.finishing && meeting && v === 'tab' && !rec.share ? '' : 'none';
+  $('themRow').style.display = meeting && v !== 'room' ? 'contents' : 'none';
   $('modeHint').textContent = meeting ? (lessonMode ? (v === 'room' ? LESSON_ROOM + ' ' : MODE_HINT.lesson + ' ') : '') + VOICE_HINT[v] + (rec.active ? ' Let everyone know you\'re recording.' : '') : MODE_HINT[mode];
   $('recWarn').textContent = !rec.active && rec.warning ? rec.warning : '';
   $('recWarn').style.display = !rec.active && rec.warning ? 'block' : 'none';
@@ -487,7 +598,7 @@ function renderHome() {
       <div class="voicebar" id="peopleBar"><span class="hint">People</span><div class="modes" id="people" role="group" aria-label="How many people are talking?">${[2, 3, 4].map((n) => `<button data-people="${n}" aria-pressed="${n === people}">${n}</button>`).join('')}</div></div>
       <div class="hint" id="modeHint"></div>
       <section class="minutes briefbox" id="briefBox" style="display:none"></section>
-      ${isMeet(mode) && !status.tap_ready ? '<div class="notice soft">Meeting audio needs a one-time setup: run desk/transcribe/setup.sh. Until then only your mic is recorded.</div>' : ''}
+      ${isMeet(mode) && voice === 'mac' && !status.tap_ready ? '<div class="notice soft">Meeting audio needs a one-time setup: run desk/transcribe/setup.sh. Until then only your mic is recorded.</div>' : ''}
       <div class="timer" id="timer">00:00:00</div>
       <button class="rec" id="recBtn">Record</button>
       <div class="meters">
@@ -495,6 +606,7 @@ function renderHome() {
         <span id="themRow" style="display:contents"><span>Them</span><div class="meter them"><i id="themLevel"></i></div></span>
       </div>
       <div class="hint" id="recNote"></div>
+      <button id="shareBtn" style="display:none">Share the call tab</button>
       <div class="controls">
         <select id="mic" aria-label="Microphone"><option value="">Default microphone</option></select>
         <select id="language" aria-label="Language">${Object.entries(LANG).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
@@ -506,6 +618,7 @@ function renderHome() {
     <input type="file" id="file" accept="audio/*,.m4a,.mp3,.wav,.aiff,.aac,.caf,.docx,.doc,.rtf,.odt,.pdf,.txt,.md" multiple hidden>
     <div class="adds" id="adds"><button id="pasteBtn">Paste text</button><button id="linkBtn">Google Docs link</button></div>
     <div id="addForm"></div>`;
+  $('shareBtn').onclick = async () => { await shareTab(); renderRecorder(); };
   $('recBtn').onclick = () => (rec.active ? stopRecording() : startRecording());
   document.querySelectorAll('.modes button[data-mode]').forEach((el) => {
     el.onclick = () => { mode = el.dataset.mode; store.set('tr-mode', mode); renderHome(); };
@@ -1316,7 +1429,7 @@ function drawLesson(sid, d) {
     (x) => `<li>${tlink(x.t)} <b>${esc(x.a)}</b> — ${esc(x.b)}</li>`);
   const fixes = (r.fixes || []).map((x) => `<div class="lrow">${tlink(atSec(x.at))}<span class="lk">${esc(LKIND[x.kind] || '')}</span>
     <div class="said">${esc(x.said)}</div><div class="better">→ ${esc(x.better)}</div><div class="why">${esc(x.why)}</div></div>`).join('');
-  const pron = d.voice ? `${v.partial ? '<p class="hint">Only the parts recorded with “This Mac” were checked. The parts with “The room” have the teacher on the mic too, so they stayed on this Mac.</p>' : ''}${v.overall ? `<p>${esc(v.overall)}</p>` : ''}${v.focus && v.focus.length ? `<p class="hint">Practice first</p><ol>${v.focus.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+  const pron = d.voice ? `${v.partial ? '<p class="hint">Only the parts where you were alone on the mic were checked. The parts with “The room” have the teacher on the mic too, so they stayed on this Mac.</p>' : ''}${v.overall ? `<p>${esc(v.overall)}</p>` : ''}${v.focus && v.focus.length ? `<p class="hint">Practice first</p><ol>${v.focus.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
     ${(v.issues || []).map((x) => `<div class="lrow">${tlink(x.t)}<b>${esc(x.word)}</b>
       <div class="said">You: /${esc(x.you_ipa)}/ ${esc(x.you_kana)}</div><div class="better">${esc(tg.short)}: /${esc(x.us_ipa)}/ ${esc(x.us_kana)}</div><div class="why">${esc(x.tip)}</div></div>`).join('')}` : '';
   const flow = list(v.flow, (x) => `<li>${tlink(x.t)} <b>${esc(x.phrase)}</b> — ${esc(x.how)}</li>`);

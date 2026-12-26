@@ -16,6 +16,8 @@ Desk のサーバー(4747)が起動時に立ち上げる(desk/transcribe_desk.py
   - mode 'meeting': マイク(audio.pcm)=Me、Mac の音(them.pcm、TatsukiAudioTap が録る)=Them。トラックごとに文字にして時刻で並べる。
   - mode 'inperson': マイク1本を、文字にしたあと sherpa-onnx で2人(A / B)に分ける。取り込んだ録音にも後からかけられる。
   - 名前は meta の speakers、行ごとの直しは speakers.json。
+  - 相手の声がブラウザのタブのとき(meta の them_web)は、録音画面がそのタブの音をもらい、them.pcm へ送る。アプリは使わない
+    (Chrome のページの音は、macOS の録り方では無音になるため。2026-12-26)。
   - 会議の「相手の声」(meta の src_log): 'mac' は Mac の音を録る、'room' はマイクだけ(iPhone のスピーカー・対面)。
     録音中にも切り替えられ、'room' の間のマイクは声で2人に分けて Me / Them を推測する。
 
@@ -323,7 +325,7 @@ def matches(meta, q):
         return False
 
 
-def create_session(title, language, source, status, mode='mic', voice='mac', people=2, purpose='', lesson_lang='en'):
+def create_session(title, language, source, status, mode='mic', voice='mac', people=2, purpose='', lesson_lang='en', them_web=False):
     sid = uuid.uuid4().hex
     os.makedirs(sdir(sid))
     now = time.time()
@@ -339,9 +341,11 @@ def create_session(title, language, source, status, mode='mic', voice='mac', peo
         meta['people'] = people if people in PEOPLE else 2
     if meta['mode'] == 'meeting':
         meta['src_log'] = [[0.0, voice if voice in VOICES else 'mac']]
+        if them_web:
+            meta['them_web'] = True
     write_json(os.path.join(sdir(sid), 'meta.json'), meta)
     open(pcm_path(sid), 'ab').close()
-    if meta['mode'] == 'meeting' and meta['src_log'][0][1] == 'mac':
+    if meta['mode'] == 'meeting' and meta['src_log'][0][1] == 'mac' and not them_web:
         start_tap(sid)
     return meta
 
@@ -379,6 +383,8 @@ def switch_voice(sid, voice):
         log = [x for x in (meta.get('src_log') or [[0.0, 'mac']]) if x[0] < t] or []
         log.append([round(t, 2), voice])
         meta = update_meta(sid, src_log=log)
+    if meta.get('them_web'):
+        return meta  # the page itself sends (or holds back) the tab's sound
     if voice == 'mac':
         start_tap(sid)
     else:
@@ -644,6 +650,8 @@ def tap_state(sid):
     """アプリが書く tap.json。5秒以上更新がなければ止まったものとして見せる。"""
     tap = read_json(os.path.join(sdir(sid), 'tap.json'), None)
     meta = load_meta(sid) or {}
+    if meta.get('them_web'):
+        return {'state': 'web'}
     if tap is None:
         if meta.get('tap_error') == 'missing':
             return {'state': 'error', 'error': 'missing'}
@@ -679,7 +687,7 @@ def tend_taps():
     """録音中の会議のアプリを生かし続け、落ちていたら立ち上げ直す。keep_awake から5秒ごとに呼ぶ。"""
     now = time.time()
     for meta in list_sessions():
-        if meta.get('mode') != 'meeting' or meta['status'] != 'recording' or current_voice(meta) != 'mac':
+        if meta.get('mode') != 'meeting' or meta['status'] != 'recording' or current_voice(meta) != 'mac' or meta.get('them_web'):
             continue
         sid = meta['id']
         touch(os.path.join(sdir(sid), 'alive'))
@@ -730,22 +738,23 @@ def mix_tracks(sid, meta):
     os.replace(tmp, mix_path(sid))
 
 
-def append_chunk(sid, offset, body):
+def append_chunk(sid, offset, body, track='me'):
     """同じ位置を再送されても音声が重複しないよう、バイト位置で管理する。"""
     with lock:
         meta = load_meta(sid)
         if meta is None:
             return None
-        size = pcm_size(sid)
+        path = track_pcm(sid, track)
+        size = file_size(path)
         if size % 2:  # 書き込み途中で落ちた場合の端数
-            with open(pcm_path(sid), 'r+b') as f:
+            with open(path, 'r+b') as f:
                 f.truncate(size - 1)
             size -= 1
         if offset > size:
             return size  # 抜けがある。ブラウザ側は返されたsizeから送り直す
         skip = size - offset
         if skip < len(body):
-            with open(pcm_path(sid), 'ab') as f:
+            with open(path, 'ab') as f:
                 f.write(body[skip:])
                 f.flush()
                 os.fsync(f.fileno())
@@ -950,7 +959,7 @@ def prepare_meeting(sid, meta):
     tap = read_json(os.path.join(sdir(sid), 'tap.json'), {}) or {}
     fields = {}
     if 'them_offset' not in meta:
-        mic, them = meta.get('mic_start'), tap.get('started')
+        mic, them = meta.get('mic_start'), meta.get('them_start') or tap.get('started')
         fields['them_offset'] = round(them - mic, 3) if mic and them else 0.0
     if tap.get('apps'):
         fields['tap_apps'] = tap['apps']
@@ -1416,7 +1425,8 @@ class Handler(BaseHTTPRequestHandler):
                 title = str(data.get('title') or '')[:200] or time.strftime(fmt)
                 voice = data.get('voice') if data.get('voice') in VOICES else 'mac'
                 people = data.get('people') if data.get('people') in PEOPLE else 2
-                return self.send_obj(public_meta(create_session(title, language, 'recording', 'recording', mode, voice, people, purpose, lesson_lang)))
+                return self.send_obj(public_meta(create_session(title, language, 'recording', 'recording', mode, voice, people, purpose, lesson_lang,
+                                                                bool(data.get('them_web')))))
         if parts[1:] == ['letter', 'brief']:
             if method == 'GET':
                 return self.send_obj({'brief': newsletter.last_brief(), 'running': brief_job['running']})
@@ -1502,7 +1512,10 @@ class Handler(BaseHTTPRequestHandler):
                 offset = int(query.get('offset', [''])[0])
             except ValueError:
                 return self.fail(400, 'Bad offset')
-            return self.send_obj({'size': append_chunk(sid, offset, self.body())})
+            track = 'them' if query.get('track', [''])[0] == 'them' else 'me'
+            if track == 'them' and not meta.get('them_web'):  # the app writes them.pcm in this one
+                return self.fail(409, 'This recording does not take the other voice from the page')
+            return self.send_obj({'size': append_chunk(sid, offset, self.body(), track)})
         if action == 'minutes':
             if method == 'POST' and len(rest) == 1:
                 if meta['status'] in ACTIVE or meta['status'] == 'recording':
@@ -1527,12 +1540,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_obj({'taskId': task_id})
         if action == 'clock' and method == 'POST':
             # 録音画面が、マイクの最初の音の時刻を知らせる(Them とのずれの計算に使う)
+            data = self.body_json()
+            key = 'them_start' if 'them_start' in data else 'mic_start'
             try:
-                mic_start = float(self.body_json().get('mic_start'))
+                start = float(data.get(key))
             except (TypeError, ValueError):
                 return self.fail(400, 'Bad time')
-            if not meta.get('mic_start'):
-                update_meta(sid, mic_start=mic_start)
+            if not meta.get(key):
+                update_meta(sid, **{key: start})
             return self.send_obj({'ok': True})
         if action == 'voice' and method == 'POST':
             voice = self.body_json().get('voice')

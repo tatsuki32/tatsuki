@@ -235,6 +235,27 @@ class TranscribeSpeakers(unittest.TestCase):
         self.assertEqual(s.speaker_for({'start': 1.5, 'end': 4.0}, turns), 'B')
         self.assertEqual(s.speaker_for({'start': 6.0, 'end': 7.0}, turns), 'B')
 
+    def test_the_call_tab_sends_the_other_voice_through_the_page(self):
+        s = self.s
+        calls, real = [], s.start_tap
+        s.start_tap = calls.append
+        try:
+            sid = s.create_session('Lesson', 'en', 'recording', 'recording', 'meeting', them_web=True)['id']
+            s.switch_voice(sid, 'room')
+            s.switch_voice(sid, 'mac')
+            s.tend_taps()
+        finally:
+            s.start_tap = real
+        self.assertEqual(calls, [])  # the app is never started: the page has the sound
+        self.assertEqual(s.tap_state(sid), {'state': 'web'})
+        self.assertEqual(s.append_chunk(sid, 0, b'\x01\x00' * 100, 'them'), 200)
+        self.assertEqual(s.append_chunk(sid, 0, b'\x01\x00' * 100, 'them'), 200)  # sent twice: kept once
+        self.assertEqual(s.append_chunk(sid, 400, b'\x01\x00', 'them'), 200)       # a gap: the page sends again from here
+        self.assertEqual((s.file_size(s.track_pcm(sid, 'them')), s.pcm_size(sid)), (200, 0))
+        now = time.time()
+        s.update_meta(sid, mic_start=now, them_start=now + 1.5)
+        self.assertEqual(s.prepare_meeting(sid, s.load_meta(sid))['them_offset'], 1.5)
+
     def test_lost_tap_is_shown_and_missing_app_is_reported(self):
         s = self.s
         sid = s.create_session('Call', 'en', 'recording', 'recording', 'meeting')['id']
