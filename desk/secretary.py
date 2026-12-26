@@ -1196,6 +1196,14 @@ CAL_OFF = re.compile(r"\bplay day\b|\bday off\b|\brest day\b|休みの日|オフ
 CAL_TODO = re.compile(r"^(replies|reply|messages?|evening contact|contact|e-?mail|inbox|pick|plan|decide|check)\b|replies \+ messages|返信|連絡", re.I)
 
 
+def _place_text(v):
+    """The place as words for the phone: no links (a call link and its passcode often sit in the location)."""
+    t = re.sub(r"(?i)\b(?:https?://|www\.)\S+", " ", str(v or ""))
+    t = re.sub(r"(?i)\b(?:passcode|password|pwd|pin|meeting id)\s*[:：]?\s*\S+", " ", t)
+    t = " ".join(t.split()).strip(" ,;·-")
+    return t[:200] if re.search(r"\w{2}", t) else ""
+
+
 CAL_SLEEP = re.compile(r"\bsleep|\bzzz\b|\bbed\b|bedtime|wind[- ]down|寝る|睡眠", re.I)
 
 
@@ -1322,7 +1330,9 @@ def cal_range(now=None, local=False):
             r["ad"] = True
         if place:
             r["place"] = True
-            r["loc"] = str(e.get("location") or "").strip()[:200]
+            lc = _place_text(e.get("location"))
+            if lc:
+                r["loc"] = lc
         if str(e.get("link") or "").startswith("https://"):
             r["link"] = str(e["link"])[:500]
         if not whole and cal_check(title, k, meet, place, e.get("mine")):
@@ -1383,12 +1393,9 @@ def stays(now=None, local=False):
     for e, whole, s, t in _cal_events():
         m = re.match(r"^\W*(?:stay at|stay:|hotel:|宿[:：])\s*(.+)$", str(e.get("title") or ""), re.I)
         if whole and m:
-            d = datetime.datetime.fromtimestamp(s / 1000)
-            while d.timestamp() * 1000 < t:
-                k = d.strftime("%Y-%m-%d")
-                bk.append({"title": m.group(1).strip()[:120], "place": str(e.get("location") or "")[:120], "date": k,
-                           "end": (d + datetime.timedelta(days=1)).strftime("%Y-%m-%d"), "booked": "", "via": "calendar"})
-                d += datetime.timedelta(days=1)
+            bk.append({"title": m.group(1).strip()[:120], "place": _place_text(e.get("location"))[:120],
+                       "date": datetime.datetime.fromtimestamp(s / 1000).strftime("%Y-%m-%d"),
+                       "end": datetime.datetime.fromtimestamp(t / 1000).strftime("%Y-%m-%d"), "booked": "", "via": "calendar"})
     out = {}
     base = datetime.datetime.fromtimestamp(now)
     for i in (-1, 0, 1):
@@ -1434,7 +1441,9 @@ def day(now=None, local=False):
         b = {"ref": "event:" + eid, "t": title, "s": s, "e": max(t, s + 5 * 60000), "k": k, "ic": cal_icon(title, k, meet, place),
              "place": place, "room": meet, "done": _win_id("event-" + eid) in wins}
         if place:
-            b["loc"] = str(e.get("location") or "").strip()[:200]
+            lc = _place_text(e.get("location"))
+            if lc:
+                b["loc"] = lc
         if str(e.get("link") or "").startswith("https://"):
             b["link"] = str(e["link"])[:500]
         if cal_check(title, k, meet, place, e.get("mine")):

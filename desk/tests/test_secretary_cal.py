@@ -292,3 +292,10 @@ class Stays(unittest.TestCase):
         self.assertEqual(secretary._stay_for("2026-12-25", bk, {})["t"], "Old Hostel")
         self.assertIsNone(secretary._stay_for("2026-12-28", bk, {}))  # checkout day: no booking that night
         self.assertEqual(secretary._stay_for("2026-12-28", bk, {"2026-12-28": {"t": "Friend's flat", "place": "Hanoi"}})["src"], "me")
+
+
+class PlaceText(unittest.TestCase):
+    def test_no_links_or_passcodes_reach_the_phone(self):
+        self.assertEqual(secretary._place_text("https://zoom.us/j/123?pwd=abc"), "")
+        self.assertEqual(secretary._place_text("Room 4, https://zoom.us/j/123 Passcode: 9911"), "Room 4")
+        self.assertEqual(secretary._place_text("Old Market, Hanoi"), "Old Market, Hanoi")

@@ -69,11 +69,10 @@ def parse(text, guests=False, owner=""):
             if name in MEET_FIELDS and MEET.search(value):
                 cur["meet"] = True
             if name == "DESCRIPTION" and "link" not in cur:
-                # only the first plain link he put in the notes (2026-12-26: links on events); the rest of the notes is not kept
-                for u in re.findall(r"https://[^\s<>\"\\]+", value):
-                    if not MEET.search(u):
-                        cur["link"] = u[:500]
-                        break
+                # only the "Link: https://…" line the Secretary writes for him (2026-12-26); other links in invitations are not kept
+                m = re.search(r"(?:^|\\n)Link: (https://[^\s<>\"\\]+)", value)
+                if m and not MEET.search(m.group(1)):
+                    cur["link"] = m.group(1)[:500]
             if name in ("ATTENDEE", "ORGANIZER"):
                 cur["people"] = True
                 g = GUEST.search(line)
@@ -140,10 +139,10 @@ def _plain_row(e, ts):
     if e.get("all_day"):
         s, en = start.date().isoformat(), end.date().isoformat()
         return {"id": f"{uid}_{s}", "title": e.get("summary") or "(No title)", "start": s, "end": en or s,
-                "allDay": True, "location": e.get("location", ""), "url": "", **({"link": e["link"]} if e.get("link") else {})}
+                "allDay": True, "location": e.get("location", ""), "url": "", **({"link": e["link"]} if e.get("link") and _mine(e) else {})}
     s, en = start.astimezone(), end.astimezone()  # the Mac's own time zone, like the rest of the Desk
     marks = {k: True for k, v in (("meet", e.get("meet")), ("mine", _mine(e))) if v}
-    if e.get("link"):
+    if e.get("link") and _mine(e):
         marks["link"] = e["link"]
     return {"id": f"{uid}_{int(ts)}", "title": e.get("summary") or "(No title)", "start": s.isoformat(timespec="seconds"),
             "end": en.isoformat(timespec="seconds"), "allDay": False, "location": e.get("location", ""), "url": "", **marks}
