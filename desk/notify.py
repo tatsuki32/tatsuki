@@ -75,6 +75,7 @@ DEFAULTS = {
     "sound": True,
     "focusOnlyNow": True,
     "pauseUntil": 0,
+    "event30Fixed": True,  # 30 minutes before only for events that can't move (call link, place, someone else's, booking). 2026-12-26
 }
 LOCK = threading.Lock()
 
@@ -115,7 +116,7 @@ def clean_settings(raw, base=None):
     for k in SLOTS:
         if minute((raw.get("digests") or {}).get(k)):
             out["digests"][k] = raw["digests"][k]
-    for k in ("sound", "focusOnlyNow"):
+    for k in ("sound", "focusOnlyNow", "event30Fixed"):
         if isinstance(raw.get(k), bool):
             out[k] = raw[k]
     if isinstance(raw.get("pauseUntil"), (int, float)) and not isinstance(raw.get("pauseUntil"), bool):
@@ -233,6 +234,16 @@ def in_ring(minute, s):
 
 # ---------- what could be told ----------
 
+def fixed_event(e):
+    """An event that can't move: the same guess as the Calendar's lavender blocks (secretary.cal_kind)."""
+    try:
+        import secretary
+    except Exception:
+        return True
+    return secretary.cal_kind(str(e.get("title") or ""), bool(e.get("meet")),
+                              bool(str(e.get("location") or "").strip()), e.get("mine")) == "fix"
+
+
 def instant(now, data, s, tz=None):
     """The things tied to a moment: each has an id, so it is told once."""
     out = []
@@ -242,7 +253,7 @@ def instant(now, data, s, tz=None):
             continue
         left = st - now
         line = f"{hhmm(st, tz)} {short(e.get('title') or 'Event')}"
-        if 0 < left <= 30 * MIN:
+        if 0 < left <= 30 * MIN and (not s.get("event30Fixed") or fixed_event(e)):
             out.append({"id": f"event30:{e['id']}:{int(st)}", "kind": "event30", "tier": "now",
                         "title": f"Event in {max(1, round(left / 60))} min", "body": line, "link": "#calendar"})
         # the 6-hours-before heads-up was dropped (2026-11-20): 30 minutes before and the 3-minute alarm are enough
