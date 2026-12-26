@@ -115,7 +115,7 @@
   function build() {
     const host = document.createElement("div");
     host.id = "zen-timer-host";
-    host.style.cssText = "all:initial;position:fixed;z-index:2147483646;right:16px;bottom:16px;";
+    host.style.cssText = "all:initial;position:fixed;z-index:2147483646;right:16px;bottom:56px;"; // above the site's own 認証中 badge
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       .p{display:flex;align-items:center;gap:16px;padding:8px 16px;border-radius:16px;background:#1c1d21;color:#f2f2f4;
