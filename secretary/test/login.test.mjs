@@ -89,3 +89,13 @@ test("a stranger's guesses with made-up ids touch nothing", async () => {
   for (let i = 0; i < 40; i++) assert.equal((await post(e, "/api/login/verify", { code: "123456", cid: i.toString(16).padStart(32, "0") })).status, 401);
   assert.equal((await post(e, "/api/login/verify", { code, cid: mine })).status, 200);
 });
+
+test("after the day's ceiling even the right code is refused, with the same answer", async () => {
+  const e = env();
+  await e.DB.prepare("INSERT INTO kv (k, v) VALUES (?, '30')").bind("loginfail:" + new Date().toISOString().slice(0, 10)).run();
+  const code = await codeFromLog(() => post(e, "/api/login/start", { email: "owner@example.com" }));
+  assert.equal(code, "");  // no code is made
+  const r = await post(e, "/api/login/verify", { code: "123456", cid: CID });
+  assert.equal(r.status, 401);
+  assert.equal(r.body.error, (await post(e, "/api/login/verify", { code: "1", cid: "x" })).body.error);
+});

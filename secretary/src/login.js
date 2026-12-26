@@ -72,7 +72,8 @@ export async function login(req, env, path, t = Date.now()) {
       // send limits, each reserved in one statement: 3 an hour from one address, 10 an hour in all
       const ip = String(req.headers.get("cf-connecting-ip") || "-").slice(0, 64), hr = Math.floor(t / 3600e3);
       const take = (k, cap) => env.DB.prepare("INSERT INTO kv (k, v) VALUES (?1, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1 WHERE CAST(v AS INTEGER) < ?2 RETURNING v").bind(k, cap).first();
-      if (await take(`loginip:${hr}:${ip}`, IP_SENDS_HOUR) && await take(`loginsend:${hr}`, SENDS_HOUR)) {
+      const closed = +(((await env.DB.prepare("SELECT v FROM kv WHERE k=?").bind("loginfail:" + day(t)).first()) || {}).v || 0) >= FAILS_DAY;
+      if (!closed && await take(`loginip:${hr}:${ip}`, IP_SENDS_HOUR) && await take(`loginsend:${hr}`, SENDS_HOUR)) {
         const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1e6, code = String(n).padStart(6, "0");
         await kvPut(env, "login:" + cid, { h: await codeHash(env, code), exp: t + CODE_MIN * 60e3, tries: 0 });
         await mail(env, email, code);
@@ -82,22 +83,23 @@ export async function login(req, env, path, t = Date.now()) {
   }
   if (path === "/api/login/verify") {
     const code = String(b.code || "").replace(/\D/g, ""), cid = String(b.cid || "");
-    if (!/^[0-9a-f]{32}$/.test(cid)) return json({ error: "That code has run out. Ask for a new one." }, 401);
+    const NO = json({ error: "That code did not work. Check it, or ask for a new one." }, 401);  // one answer for every miss
+    if (!/^[0-9a-f]{32}$/.test(cid)) return NO;
+    const failKey = "loginfail:" + day(t);
+    if (+(((await env.DB.prepare("SELECT v FROM kv WHERE k=?").bind(failKey).first()) || {}).v || 0) >= FAILS_DAY) return NO;  // the day's ceiling, before any code is looked at
     // each try is counted first, in one statement, so guesses sent together cannot slip past the limit.
     // Only this device's code is touched: a stranger's guesses cannot use up his tries.
     const row = await env.DB.prepare("UPDATE kv SET v = json_set(v, '$.tries', json_extract(v, '$.tries') + 1) WHERE k = ?1 AND json_extract(v, '$.exp') >= ?2 AND json_extract(v, '$.tries') < ?3 RETURNING v")
       .bind("login:" + cid, t, TRIES).first();
-    if (!row) return json({ error: "That code has run out. Ask for a new one." }, 401);
+    if (!row) return NO;
     const rec = JSON.parse(row.v);
     if (code.length !== 6 || !(await eq(await codeHash(env, code), rec.h))) {
       // a high ceiling over all devices for the day (only real codes, which only reach his inbox, can add to it)
-      const d = await env.DB.prepare("INSERT INTO kv (k, v) VALUES (?1, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1 WHERE CAST(v AS INTEGER) < ?2 RETURNING v")
-        .bind("loginfail:" + day(t), FAILS_DAY).first();
-      if (!d) await env.DB.prepare("DELETE FROM kv WHERE k LIKE 'login:%'").run();
-      return json({ error: d ? "That code is not right." : "Too many tries today. Try again tomorrow." }, d ? 401 : 429);
+      await env.DB.prepare("INSERT INTO kv (k, v) VALUES (?1, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1").bind(failKey).run();
+      return NO;
     }
     const used = await env.DB.prepare("DELETE FROM kv WHERE k = ?1 AND json_extract(v, '$.h') = ?2 RETURNING k").bind("login:" + cid, rec.h).first();
-    if (!used) return json({ error: "That code has run out. Ask for a new one." }, 401);  // one use, even when two arrive together
+    if (!used) return NO;  // one use, even when two arrive together
     return json(await makeSession(env, t));
   }
   return json({ error: "not found" }, 404);
