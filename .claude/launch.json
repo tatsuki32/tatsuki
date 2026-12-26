@@ -458,7 +458,7 @@
       "runtimeExecutable": "bash",
       "runtimeArgs": [
         "-c",
-        "cd secretary && D=/tmp/claude/secretary-test && rm -rf $D && npx wrangler d1 execute tatsuki-secretary --local --persist-to $D --file schema.sql -y >/dev/null && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --persist-to $D --port ${PORT:-8762} --ip 127.0.0.1 --var SYNC_KEY:test-pass --var FAKE_CLAUDE:1"
+        "cd secretary && D=/tmp/claude/secretary-test && rm -rf $D && npx wrangler d1 execute tatsuki-secretary --local --persist-to $D --file schema.sql -y >/dev/null && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH=/tmp/claude/wl exec npx wrangler dev --local --persist-to $D --port ${PORT:-8762} --ip 127.0.0.1 --var SYNC_KEY:test-pass --var FAKE_CLAUDE:1 --var LOGIN_FAKE:1 --var OWNER_EMAIL:owner@example.com"
       ],
       "port": 8762
     }
