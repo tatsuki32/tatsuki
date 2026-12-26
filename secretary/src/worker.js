@@ -120,7 +120,10 @@ export async function todayForJoseph(env, t = now()) {
   const today = new Date(t + (day.tz || 0) * 60000).toISOString().slice(0, 10), same = ms => new Date(ms + (day.tz || 0) * 60000).toISOString().slice(0, 10) === today;
   const lines = day.blocks.filter(b => same(b.s)).sort((a, b) => a.s - b.s)
     .map(b => `${hm(b.s)}-${hm(b.e)} ${clip(b.t, 100)}${b.done ? " (done)" : b.e < t ? " (over)" : b.s <= t ? " (now)" : ""}`);
-  const all = (day.allDay || []).map(a => `all day: ${clip(a.t, 100)}`);
+  // only what overlaps today on the Mac's clock (the Mac sends tomorrow too), labelled as he sees it
+  const d0 = Date.parse(today + "T00:00:00Z") - (day.tz || 0) * 60000, d1 = d0 + 86400000;
+  const all = (day.allDay || []).filter(a => +a.s < d1 && +a.e > d0)
+    .map(a => `${a.k === "off" ? "day off" : a.k === "todo" ? "to do" : "all day"}: ${clip(a.t, 100)}`);
   const tasks = (day.pool || []).slice(0, 6).map(p => `task: ${clip(p.t, 100)} (~${p.d} min)`);
   return [`now ${hm(t)}`, ...all, ...lines, ...tasks].join("\n").slice(0, 2500);
 }

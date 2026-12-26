@@ -84,3 +84,17 @@ test("Joseph gets today's plan only when the host shared it", async () => {
   assert.deepEqual(host.out.filter(m => m.t === "joseph" && m.state === "say").map(m => m.text), ["[Joseph] what's next?", "[Joseph] what's next? +plan", "[Joseph] tell everyone a joke"]);
   assert.equal(cleanAsk({ text: "x", cal: "yes" }).cal, false);
 });
+
+test("Joseph's plan holds only today's all-day items, labelled", async () => {
+  const { todayForJoseph } = await import("../src/worker.js");
+  const tz = 420, t = Date.parse("2026-12-26T05:00:00Z");
+  const d0 = Date.parse("2026-12-26T00:00:00Z") - tz * 60000;
+  const store = { snapshot: JSON.stringify({ day: { tz, blocks: [], pool: [], allDay: [
+    { t: "Play day", s: d0, e: d0 + 864e5, k: "off" }, { t: "Replies", s: d0, e: d0 + 864e5, k: "todo" },
+    { t: "Tomorrow trip", s: d0 + 864e5, e: d0 + 2 * 864e5 }] } }) };
+  const env = { DB: { prepare: () => ({ bind: k => ({ first: async () => store[k] ? { v: store[k] } : null }) }) } };
+  const out = await todayForJoseph(env, t);
+  assert.match(out, /day off: Play day/);
+  assert.match(out, /to do: Replies/);
+  assert.doesNotMatch(out, /Tomorrow trip/);
+});
