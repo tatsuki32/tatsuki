@@ -414,13 +414,16 @@ def public(card, w=None, fill=None):
     return {"id": card["id"], "term": " ".join(str(card.get("term") or "").split()), "lang": card.get("lang") or "",
             "ipa": ipa.strip("/ "), "meaning": ja or en, "meaningEn": en if ja else "",
             "def": f.get("def") or en or "", "tip": tip[:200], "pos": str(card.get("pos") or "").strip().lower()[:20] or f.get("pos") or "",
-            "other": f.get("other") or {}, "voice": card.get("lang") in VOICE,
+            "other": f.get("other") or {}, "voice": card.get("lang") in VOICE or card.get("lang") in OMNI,
             "learning": w.get("state") == "learning", "step": w.get("step", -1)}
 
 
-# ---------- the voice (English is American, and Russian) ----------
-
-VOICE = {"en": "en_US", "ru": "ru_"}
+# ---------- the voice ----------
+# The Mac's best voice for the locale (English is American, Portuguese is Brazilian, Arabic is Modern Standard,
+# Chinese is Mainland Mandarin). Languages the Mac cannot speak go to OmniVoice on this Mac (desk/eo_tts.py).
+VOICE = {"en": "en_US", "ru": "ru_", "de": "de_DE", "es": "es_ES", "fr": "fr_FR", "pt": "pt_BR", "id": "id_ID",
+         "vi": "vi_VN", "zh": "zh_CN", "cmn": "zh_CN", "hi": "hi_IN", "ar": "ar_"}
+OMNI = {"eo", "sr", "sw", "ky", "tg"}
 
 
 def speak_card(cards, card_id):
@@ -434,17 +437,26 @@ def speak_card(cards, card_id):
 def speak(text, lang):
     """-> (200, m4a) from the Mac's best voice (en: an American one). Made once per word and kept in voice/."""
     text = " ".join(str(text or "").split())[:80]
-    if lang not in VOICE or not text:
+    if (lang not in VOICE and lang not in OMNI) or not text:
         return 400, {"error": "bad request"}
     import hashlib
     path = _path(os.path.join("voice", hashlib.sha1(f"{lang}:{text}".encode()).hexdigest()[:20] + ".m4a"))
     if os.path.exists(path):
         with open(path, "rb") as f:
             return 200, f.read()
-    import reader
-    vs = [v for v in reader.voices() if v["lang"].startswith(VOICE[lang]) and not reader.NOVELTY.match(v["name"])]
-    vs.sort(key=lambda v: reader.voice_rank(v["name"]))
-    code, body = reader.speak({"text": text, "lang": lang, "rate": 0.9, "voice": vs[0]["name"] if vs else ""})
+    if lang in OMNI:
+        import eo_tts
+        try:
+            code, body = 200, eo_tts.speak(text, "female", "eo" if lang == "eo" else lang, 0.9)
+        except eo_tts.Unavailable:
+            return 503, {"error": "no voice"}
+    else:
+        import reader
+        vs = [v for v in reader.voices() if v["lang"].startswith(VOICE[lang]) and not reader.NOVELTY.match(v["name"])]
+        if not vs:  # never read a word with another language's voice
+            return 503, {"error": "no voice"}
+        vs.sort(key=lambda v: reader.voice_rank(v["name"]))
+        code, body = reader.speak({"text": text, "lang": lang, "rate": 0.9, "voice": vs[0]["name"]})
     if code == 200 and len(body) < 2000:  # an empty sound (no voice could speak): never keep it
         return 500, {"error": "no sound"}
     if code == 200:

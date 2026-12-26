@@ -5,7 +5,7 @@
    dictionary). Tap 2: the Japanese meaning. Later taps switch between the two. A clearly different second meaning
    (English "company": a business / being with someone) shows under it. Then he says how well he knew it, word by
    word: Know it (never again) / Not sure (back in 3 days) / Forgot it (4 hours) / New to me (10 minutes, then
-   spaced repetition). English and Russian words have a speaker button (English in an American voice). A popup goes once its words are all answered, or when its time is up.
+   spaced repetition). Words have a speaker button when a voice exists (English American, Portuguese Brazilian; eo, sr, sw, ky, tg by OmniVoice). A popup goes once its words are all answered, or when its time is up.
    Every 3rd round the server adds `cheer`: after the words fade, a short note of praise (today / this month).
    One file for every surface: the Desk page, the Transcribe page and the Site Timer extension (a copy).
 
@@ -118,21 +118,26 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
     const bottom = cfg.bottom || (() => 16);
     const speakMode = cfg.speak || (cfg.request ? "browser" : "server");
     let audio = null;
+    const BCP = { en: "en-US", ru: "ru-RU", de: "de-DE", es: "es-ES", fr: "fr-FR", pt: "pt-BR", id: "id-ID", vi: "vi-VN",
+      zh: "zh-CN", cmn: "zh-CN", hi: "hi-IN", ar: "ar", eo: "eo", sr: "sr", sw: "sw", ky: "ky", tg: "tg" };
+    function play(src, c) {
+      try { if (audio) audio.pause(); } catch (e) {}
+      audio = new Audio(src);
+      audio.play().catch(() => browserSay(c.term, c.lang));
+    }
     function say(c) {
-      const lang = c.lang === "ru" ? "ru" : "en";
-      if (speakMode === "server") {
-        try { if (audio) audio.pause(); } catch (e) {}
-        audio = new Audio(`/api/floatcards/speak?id=${encodeURIComponent(c.id)}`);
-        audio.play().catch(() => browserSay(c.term, lang));
-      } else browserSay(c.term, lang);
+      if (cfg.audio) cfg.audio(c.id).then(u => u ? play(u, c) : browserSay(c.term, c.lang), () => browserSay(c.term, c.lang));  // Chrome: the Desk's voice through the extension
+      else if (speakMode === "server") play(`/api/floatcards/speak?id=${encodeURIComponent(c.id)}`, c);
+      else browserSay(c.term, c.lang);
     }
     function browserSay(text, lang) {
       if (!window.speechSynthesis) return;
-      const want = lang === "ru" ? "ru" : "en-US";
+      const want = BCP[lang] || lang;
       const vs = speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith(want));
+      if (!vs.length) return;  // never read a word with another language's voice
       const best = vs.find(v => /google|premium|enhanced|samantha|milena/i.test(v.name)) || vs[0];
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = lang === "ru" ? "ru-RU" : "en-US"; u.rate = 0.9; if (best) u.voice = best;
+      u.lang = want; u.rate = 0.9; if (best) u.voice = best;
       speechSynthesis.cancel(); speechSynthesis.speak(u);
     }
     let pops = [], timer = 0, cheerNext = null, placed = [], waits = [], rectTimer = 0;

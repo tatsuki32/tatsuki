@@ -4,7 +4,8 @@
    repetition; desk/floatcards.py next_step). Close answers nothing; so does waiting.
    The words come from the Desk's cards: the Mac puts the next 40 in the Secretary's snapshot (desk/floatcards.py phone_pool,
    GET /api/words) and takes back what was shown and pressed (POST /api/words/act -> the outbox -> phone_acts).
-   Keypad phones: arrows move, OK / Enter presses, 1-4 press that word, Back closes.
+   Keypad phones: arrows move, OK / Enter presses, 1-4 press that word, Back closes. Say reads the word with the
+   phone's own voice for that language (no button when the phone has none).
    A page can say it is busy: window.wordsBusy = () => true (a call, an open sheet). ?demo=1 uses made-up words. */
 (function () {
   "use strict";
@@ -62,6 +63,18 @@
   }
   const GRADES = [["know", "Know it"], ["mostly", "Not sure"], ["seen", "Forgot it"], ["new", "New to me"]];
   const SAID = { know: "Learned. You won't see it again.", mostly: "Back in 3 days.", seen: "Back in 4 hours.", new: "Back in 10 minutes." };
+  const BCP = { en: "en-US", ru: "ru-RU", de: "de-DE", es: "es-ES", fr: "fr-FR", pt: "pt-BR", id: "id-ID", vi: "vi-VN",
+    zh: "zh-CN", cmn: "zh-CN", hi: "hi-IN", ar: "ar", eo: "eo", sr: "sr", sw: "sw", ky: "ky", tg: "tg" };
+  function voiceFor(lang) {   // the phone's own voices: never another language's voice
+    if (!window.speechSynthesis) return null;
+    const want = BCP[lang] || lang, vs = speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith(want));
+    return vs.length ? (vs.find(v => /premium|enhanced|google/i.test(v.name)) || vs[0]) : null;
+  }
+  function sayWord(c) {
+    const v = voiceFor(c.lang); if (!v) return;
+    const u = new SpeechSynthesisUtterance(c.term); u.voice = v; u.lang = v.lang; u.rate = 0.9;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
   function choose() {
     const now = Date.now(), fresh = (pool || []).filter(c => { const s = st.seen[c.id]; return !s || (!s.a && now - s.t > COOL); });
     const out = [], langs = new Set();
@@ -99,6 +112,7 @@
 .wd-acts[hidden]{display:none}
 .wd-acts button{min-height:40px;border-radius:8px;border:1px solid #4a4d57;background:transparent;font-size:14px;font-weight:700}
 .wd-acts .wd-ok{background:#e3bd6a;border-color:#e3bd6a;color:#1a1408}
+.wd-say{float:right;min-width:40px;min-height:36px;margin:8px 8px 0 0;border-radius:8px;border:1px solid #4a4d57;background:transparent;font-size:13px;font-weight:700}
 .wd-row.done{opacity:.55}
 .wd-row.done .wd-acts{display:none}
 .wd-said{font-size:12px;color:#e3bd6a;padding:0 16px 8px 40px}
@@ -141,7 +155,7 @@
     const back = document.createElement("div"); back.className = "wd-back";
     const el = document.createElement("section"); el.className = "wd"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Words to learn");
     el.innerHTML = `<div class="wd-head"><b>${cards.length} ${cards.length === 1 ? "word" : "words"}</b><span class="wd-hint">Press a word to see what it means</span><button class="wd-x">Close</button></div>
-      <ol class="wd-list">${cards.map((c, i) => `<li class="wd-row" data-i="${i}">
+      <ol class="wd-list">${cards.map((c, i) => `<li class="wd-row" data-i="${i}">${voiceFor(c.lang) ? `<button class="wd-say" data-s="${i}" aria-label="Say ${esc(c.term)}">Say</button>` : ""}
         <button class="wd-w" data-w="${i}"><span class="wd-n">${i + 1}</span><span class="wd-t" lang="${esc(c.lang)}">${esc(c.term)}${c.ipa ? `<i>/${esc(c.ipa)}/</i>` : ""}</span>
           <span class="wd-meta">${esc([LANGS[c.lang] || String(c.lang || "").toUpperCase(), POS[c.pos] || c.pos].filter(Boolean).join(" · "))}</span><span class="wd-m wait">Press to see</span></button>
         <div class="wd-acts" hidden>${GRADES.map(([a, t], k) => `<button${k === 3 ? ' class="wd-ok"' : ""} data-a="${a}" data-r="${i}">${t}</button>`).join("")}</div></li>`).join("")}</ol>`;
@@ -154,6 +168,7 @@
     el.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.classList.contains("wd-x")) closeRound();
+      else if (b.dataset.s != null) { sayWord(cards[+b.dataset.s]); touch(); }
       else if (b.dataset.w != null) press(+b.dataset.w);
       else if (b.dataset.a) answer(+b.dataset.r, b.dataset.a);
     };

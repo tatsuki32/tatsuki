@@ -223,11 +223,12 @@ class Grades(Base):
         self.assertEqual(fc.today(NOW)["ok"], 1)
         self.assertEqual(fc.today(NOW)["known"], 1)
 
-    def test_voice_only_english_and_russian(self):
-        self.assertEqual(fc.speak("kato", "eo")[0], 400)
+    def test_voice_for_the_languages_it_can_speak(self):
+        self.assertEqual(fc.speak("toki", "tok")[0], 400)  # Toki Pona: no voice anywhere
         self.assertEqual(fc.speak_card(CARDS, "nope")[0], 404)
-        self.assertEqual(fc.speak_card(CARDS, "b")[0], 400)  # Esperanto: no voice here
-        self.assertFalse(fc.public(card("b", "kato", "eo"))["voice"])
+        self.assertFalse(fc.public(card("t", "toki", "tok"))["voice"])
+        for lang in ("eo", "sr", "sw", "ky", "tg", "de", "es", "fr", "pt", "id", "vi", "zh", "hi", "ar"):
+            self.assertTrue(fc.public(card("x", "w", lang))["voice"], lang)
 
 
 class Phone(Base):
