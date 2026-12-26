@@ -644,6 +644,8 @@ document.addEventListener("keydown",ev=>{
 });
 addEventListener("resize",()=>{paint.force=true;paint()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+if(window.parent!==window){$("#hBack").style.display="none";  // inside the Secretary app's Calendar tab: the tab bar is the way back
+  document.addEventListener("keydown",e=>{if(/^[1-5]$/.test(e.key)&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))parent.postMessage({tab:+e.key},location.origin)})}
 if(LOCAL){const b=$("#hBack");b.textContent="Desk";b.href="/#secretary"}
 if(DEMO)$("#hBack").href="/?";
 try{const c=JSON.parse(localStorage.getItem("cal-day")||"null");if(c&&!DEMO&&(LOCAL||KEY)){D.day=c.day;D.acts=c.acts||[];D.at=c.at||0}}catch(e){}

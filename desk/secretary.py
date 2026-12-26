@@ -29,6 +29,7 @@ one thing kept word for word, and only when he pressed "Save to Desk" on the pho
 """
 import datetime
 import glob
+import hashlib
 import json
 import os
 import re
@@ -1546,6 +1547,26 @@ def interp_remove(tid):
     return True
 
 
+_last_tasks = ["", 0.0]
+
+
+def phone_tasks():
+    """The open tasks and the picker names for the Tasks tab (desk/secretary_tasks.py)."""
+    import secretary_tasks
+    try:
+        import task_skip
+        types = [x for _, xs in task_skip.TYPE_GROUPS for x in xs]
+    except Exception:  # noqa: BLE001
+        types = []
+    types += [str(x.get("name") or "") for x in _col("tasktypes") if not x.get("deleted") and not x.get("retired")]
+    return secretary_tasks.phone_list(_col("tasks"), _col("projects"), _col("genres"), [t for t in types if t])
+
+
+def apply_task(item):
+    import secretary_tasks
+    return secretary_tasks.apply(item, _change, _win)
+
+
 def relay_poll(ask=None, now=None):
     """Every 10 s: the Mac's heartbeat, a snapshot every 5 minutes, answers given on the phone, and what the calls thought in
     the cloud did (applied here, then acknowledged)."""
@@ -1553,11 +1574,17 @@ def relay_poll(ask=None, now=None):
     body = {"ack": state(now).get("ack", 0)}
     if now - _last_snap[0] > SNAP_EVERY:
         body["snapshot"] = snapshot(now)
+    tl = phone_tasks()
+    th = hashlib.sha1(json.dumps(tl, sort_keys=True).encode()).hexdigest()
+    if th != _last_tasks[0] or now - _last_tasks[1] > 3600:
+        body["tasks"] = tl  # only when the list changed (or once an hour), to keep the cloud's reads and writes small
     got = relay("POST", "/api/mac/poll", body)
     if not got:
         return None
     if "snapshot" in body:
         _last_snap[0] = now
+    if "tasks" in body:
+        _last_tasks[0], _last_tasks[1] = th, now
     ring_st = got.get("ring") or {}
     if ring_st.get("id") and ring_st.get("answer"):
         try:
@@ -1578,6 +1605,9 @@ def relay_poll(ask=None, now=None):
                 _last_snap[0] = 0
             elif item.get("kind") == "interp":  # a talk he saved in the phone's Interpreter
                 apply_interp(item)
+            elif item.get("kind") == "task":  # the Tasks tab on the phone: add / edit
+                apply_task(item)
+                _last_tasks[0] = ""
             else:
                 apply_outbox(item)
         except Exception as e:  # noqa: BLE001 -- one bad item must not stop the rest
@@ -1685,6 +1715,12 @@ def handle(method, parts, rec):
                 return code if code != 200 else 400, d
             subprocess.run(["/usr/bin/pbcopy"], input=d["url"].encode(), timeout=5)
             return 200, {"ok": True}
+        if method == "GET" and parts == ["tasks"]:  # the Tasks tab on the Mac reads the Desk directly
+            return 200, dict(phone_tasks(), local=True)
+        if method == "POST" and parts == ["tasks", "act"]:
+            import secretary_tasks
+            t = apply_task(rec)
+            return (200, {"ok": True, "task": secretary_tasks.phone_task(t)}) if t else (400, {"error": "That could not be done"})
         if method == "GET" and len(parts) == 1:
             return 200, {"call": get_call(parts[0])}
         if method in ("PUT", "POST") and parts == ["settings"]:

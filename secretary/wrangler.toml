@@ -16,6 +16,10 @@ binding = "DB"
 database_name = "tatsuki-secretary"
 database_id = "0e15eb62-2813-4ef9-b465-60703526c5a9"
 
+[[kv_namespaces]]
+binding = "ROUTINE"  # the Routine tab: the same store as the old Pages app (routine/wrangler.toml)
+id = "0824fd59797b4d40b55bb4ee22ba2811"
+
 [[durable_objects.bindings]]
 name = "CLOCK"
 class_name = "Clock"

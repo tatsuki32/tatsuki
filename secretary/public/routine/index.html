@@ -246,7 +246,7 @@ async function load(){
   if(!S.routines.length){try{const v=await fetch("seed.json",{cache:"no-store"}).then(x=>x.json());S.routines=v.routines||[];S.log=v.routinelog||[];persist()}catch(e){}}
 }
 /* sync: send everything, get back the merged state (the server merges per doc, newest wins; a day's checks are joined) */
-const syncKey=()=>{try{return localStorage.getItem("rt-key")||""}catch(e){return ""}};
+const syncKey=()=>{try{return localStorage.getItem("rt-key")||localStorage.getItem("sec-key")||""}catch(e){return ""}};  // inside the Secretary app its passphrase works too
 let syncT=0, syncing=false;
 const syncSoon=()=>{clearTimeout(syncT);syncT=setTimeout(sync,1500)};
 async function sync(){
@@ -717,6 +717,8 @@ document.addEventListener("keydown",e=>{
   if(k===" "){e.preventDefault();rpPause()}else if(k==="Enter"||k==="ArrowRight"){e.preventDefault();rpNext("done")}else if(k==="s"||k==="S")rpNext("skip");else if(k==="+"||k==="=")rpAdd();else if(k==="l"||k==="L")$('#rp [data-rp="list"]')?.click();else if(k==="Escape")rpEnd();
 });
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(P&&P.phase==="run")rpWake(true);sync()}});
+/* inside the Secretary app's Routine tab: keys 1-5 switch tabs (not during a run) */
+if(window.parent!==window)document.addEventListener("keydown",e=>{if(!P&&/^[1-5]$/.test(e.key)&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))parent.postMessage({tab:+e.key},location.origin)});
 window.addEventListener("online",sync);
 /* on the Mac (localhost), 22:00-07:00 is quiet: the start screen opens without the alarm sound (same as desk/routine_alarm.py) */
 const macQuiet=()=>{if(!/^(localhost|127\.0\.0\.1)$/.test(location.hostname))return false;const h=new Date(Date.now()+HCMC).getUTCHours();return h>=22||h<7};

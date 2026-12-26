@@ -1167,7 +1167,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, {"error": "not found"})
 
     def routine_file(self, path):
-        """The Routine app (routine/public) at /routine/. Here it reads and writes this Desk's routines directly.
+        """The Routine app (secretary/public/routine) at /routine/. Here it reads and writes this Desk's routines directly.
         Only plain file names in that one folder are served."""
         if path == "/routine":
             self.send_response(301)
@@ -1179,7 +1179,7 @@ class Handler(BaseHTTPRequestHandler):
         if "/" in name or name.startswith(".") or ext not in self.ROUTINE_TYPES:
             return self.send(404, {"error": "not found"})
         try:
-            with open(os.path.join(ROOT, "..", "routine", "public", name), "rb") as f:
+            with open(os.path.join(ROOT, "..", "secretary", "public", "routine", name), "rb") as f:
                 return self.send(200, f.read(), self.ROUTINE_TYPES[ext])
         except OSError:
             return self.send(404, {"error": "not found"})

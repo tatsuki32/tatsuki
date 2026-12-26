@@ -30,6 +30,8 @@
    language's side). POST /api/interp/save {id, a, b, lines, words} waits in the outbox for the Mac (the talk and the words he
    picked). It works at night too: only calls are held back then. The same monthly budget as the calls. */
 import { Room, ROOM_ID } from "./room.js";
+import { cleanTasks, cleanTaskAct } from "./tasks.js";
+import { routineSync } from "./routinesync.js";
 export { Room };
 const ID = /^c[0-9a-f]{12}$/;
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -574,6 +576,23 @@ export async function api(req, env, path, wait = p => p) {
     const [status, out] = await (p[1] === "turn" ? interpTurn(env, b) : p[1] === "words" ? interpWords(env, b) : interpSave(env, b));
     return json(out, status);
   }
+  if (path === "/api/tasks" && m === "GET") {  // the Tasks tab: the Desk's open tasks and what he changed since
+    const d = (await kvGet(env, "tasks", {})) || {}, seen = await macSeen(env), t = now();
+    const acts = ((await kvGet(env, "taskacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
+    return json({ tasks: d.tasks || [], projects: d.projects || [], genres: d.genres || [], types: d.types || [], at: d.at || 0, acts,
+      mac: { seen, awake: t - seen < MAC_AWAKE } });
+  }
+  if (path === "/api/tasks/act" && m === "POST") {
+    const t = now(), act = cleanTaskAct(b, t);
+    if (!act) return json({ error: "That could not be done" }, 400);
+    const acts = ((await kvGet(env, "taskacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
+    if (!acts.some(a => a.aid === act.aid)) {
+      acts.push(act);
+      await kvPut(env, "taskacts", acts.slice(-300));
+      await env.DB.prepare("INSERT INTO outbox (body, at) VALUES (?, ?)").bind(JSON.stringify({ kind: "task", ...act }), t).run();
+    }
+    return json({ ok: true });
+  }
   if (path === "/api/cal/act" && m === "POST") {
     const t = now(), act = cleanAct(b, t);
     if (!act) return json({ error: "That could not be done" }, 400);
@@ -649,6 +668,7 @@ export async function api(req, env, path, wait = p => p) {
       await calPush(env, snap, t);  // an event made a moment ago may already be inside its 10 minutes
       await arm(env, snap);
     }
+    if (b.tasks && typeof b.tasks === "object") await kvPut(env, "tasks", { ...cleanTasks(b.tasks), at: t });  // only when changed
     if (+b.ack > 0) await env.DB.prepare("DELETE FROM outbox WHERE id<=?").bind(+b.ack).run();
     if (Math.random() < 0.02) {  // now and then: forget old words
       await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000),
@@ -669,6 +689,7 @@ export default {
   async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
     if (path.startsWith("/api/")) return api(req, env, path, p => ctx.waitUntil(p));
+    if (path === "/routine/api/sync") return routineSync(req, env);  // the Routine tab (moved in from tatsuki-routine.pages.dev)
     if (/^\/j\/[a-z0-9]{1,40}\/?$/.test(path)) return env.ASSETS.fetch(new Request(new URL("/call", req.url), { headers: req.headers }));  // the call page, whatever the room
     return env.ASSETS.fetch(req);
   },

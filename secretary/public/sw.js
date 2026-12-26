@@ -20,7 +20,7 @@ self.addEventListener("push", e => {
       return self.registration.showNotification("Secretary", { body: "Tap to open", tag: "sec", data: { url: "/" } });
     }
     if (n && n.kind === "cal") return self.registration.showNotification(String(n.title || "Calendar").slice(0, 80), { body: String(n.body || "").slice(0, 200),
-      tag: "cal", renotify: true, vibrate: [200, 100, 200], data: { url: "/cal" } });
+      tag: "cal", renotify: true, vibrate: [200, 100, 200], data: { url: "/#calendar" } });
     return ringing();
   })());
 });

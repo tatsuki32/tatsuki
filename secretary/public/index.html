@@ -4,121 +4,354 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#101214">
+<meta name="theme-color" content="#FFFDF8">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Secretary">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <title>Secretary</title>
 <style>
-:root{--bg:#101214;--ink:#f2f2f4;--muted:#a0a1aa;--gold:#e2b866;--green:#2f9e5b;--red:#d0463b;--card:rgba(255,255,255,.08)}
-*{box-sizing:border-box}html,body{margin:0;height:100%}
-body{background:radial-gradient(circle at 50% 30%,#2c3a35,var(--bg) 70%);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;
-  display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom))}
-main{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
-h1{font-size:28px;margin:0}.sub{font-size:14px;color:var(--muted);margin:0}.why{margin:0}.task{font-weight:700;padding:8px 16px;border-radius:8px;background:var(--card);margin:0;overflow-wrap:anywhere}
-button{font:inherit;cursor:pointer}.btn{border:1px solid rgba(255,255,255,.25);background:transparent;color:var(--ink);border-radius:8px;padding:8px 16px}
-.btn.primary{background:var(--gold);color:#1a1408;border-color:var(--gold);font-weight:700;padding:16px 24px;font-size:20px;border-radius:40px}
-.row{display:flex;gap:80px;justify-content:center}.lbl{display:flex;gap:80px;justify-content:center;font-size:12px;color:var(--muted);margin-top:-8px}.lbl span{width:72px}
-.round{width:72px;height:72px;border-radius:50%;border:0;font-size:28px;color:#fff}.yes{background:var(--green)}.no{background:var(--red)}.mic{background:#3a3d45}.mic.on{background:var(--green)}
-.round:focus-visible,.btn:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
-.pulse{width:120px;height:120px;display:flex;align-items:center;justify-content:center;margin:16px 0}.pulse span{width:72px;height:72px;border-radius:50%;background:var(--gold);animation:p 1.4s ease-out infinite}
-@keyframes p{0%{box-shadow:0 0 0 0 rgba(226,184,102,.6)}100%{box-shadow:0 0 0 40px rgba(226,184,102,0)}}@media (prefers-reduced-motion:reduce){.pulse span{animation:none}}
-.chat{width:100%;max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:8px}.msg{margin:0;padding:8px 16px;border-radius:16px;max-width:85%;text-align:left;overflow-wrap:anywhere}
-.her{background:var(--card);align-self:flex-start}.me{background:#2f6e4b;align-self:flex-end}
-.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.chip{font-size:14px;padding:4px 12px;border-radius:16px;background:var(--card)}
-input{font:inherit;width:100%;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:var(--ink)}
-.minutes{width:100%;max-height:40vh;overflow:auto;text-align:left;white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.5;background:var(--card);padding:8px 16px;border-radius:8px;margin:0}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:600 900;font-display:swap;src:url(/nunito.woff2) format("woff2")}
+:root{--ink:#33354A;--muted:#8B8DA3;--paper:#FFFDF8;--line:#EFEBE2;--lipc:rgba(51,53,74,.09);--yel:#FFD84D;--yel-lip:#E5B81F;--yel-bg:#FFF4C2;
+  --fix:#A99BFF;--fixb:#EEEAFF;--fixi:#4B3BB8;--flex:#6FD9A8;--flexb:#DDF7EA;--flexi:#147A50;--care:#FFAE7A;--careb:#FFEBDC;--carei:#B04E12;--free:#7CC4FF;--freeb:#E2F1FF;--freei:#2462B0;
+  --green:#3FB981;--red:#E86A5A;--card:#fff;--tabh:64px}
+*{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%}
+body{background:linear-gradient(#E6F4FF,var(--paper) 40%);background-attachment:fixed;color:var(--ink);
+  font:700 15px/1.45 "Nunito","Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yel-lip);outline-offset:3px}
+/* the shell: five panes and the tab bar */
+.pane{position:fixed;inset:0 0 calc(var(--tabh) + env(safe-area-inset-bottom)) 0;overflow:auto;display:none;-webkit-overflow-scrolling:touch}
+.pane.on{display:block}
+.pane.frame{overflow:hidden}.pane.frame iframe{border:0;width:100%;height:100%;display:block;background:var(--paper)}
+.wrap{max-width:560px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 24px;display:flex;flex-direction:column;gap:12px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;height:calc(var(--tabh) + env(safe-area-inset-bottom));padding:6px 4px env(safe-area-inset-bottom);
+  background:#fff;border-top:2px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));z-index:10}
+.tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:900;color:var(--muted);border-radius:12px}
+.tab svg{width:26px;height:26px}
+.tab[aria-selected="true"]{color:var(--ink)}
+.tab[aria-selected="true"]::after{content:"";width:22px;height:4px;border-radius:2px;background:var(--yel)}
+.tab .n{font-size:10px;color:var(--muted);font-weight:700}
+@media (min-width:860px){:root{--tabh:0px}
+  .tabbar{top:0;bottom:0;right:auto;width:96px;height:auto;grid-template-columns:none;grid-auto-rows:80px;align-content:start;border-top:0;border-right:2px solid var(--line);padding:24px 8px}
+  .pane{inset:0 0 0 96px}}
+/* shared pieces (same look as the Calendar) */
+h1{font-size:30px;line-height:1.1;margin:0;font-weight:900}
+h2{font-size:13px;margin:8px 0 0;color:var(--muted);font-weight:900}
+.sub{font-size:13px;color:var(--muted);margin:0;font-weight:700}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pill{background:#fff;border-radius:12px;padding:4px 10px;font-size:13px;font-weight:900;box-shadow:0 3px 0 var(--lipc);white-space:nowrap}
+.card{background:var(--card);border-radius:20px;padding:12px 14px;box-shadow:0 4px 0 var(--lipc)}
+.btn{border:0;background:#fff;border-radius:14px;min-height:44px;padding:8px 16px;font-weight:900;box-shadow:0 4px 0 var(--lipc);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 var(--lipc)}
+.btn.primary{background:var(--yel);box-shadow:0 4px 0 var(--yel-lip)}
+.btn svg{width:22px;height:22px;flex:none}
+#addF .btn{width:48px;padding:0;flex:none}
+.btn.wide{width:100%}
+.btn.small{min-height:36px;padding:4px 12px;font-size:13px}
+.btn[aria-pressed="true"]{background:var(--yel);box-shadow:0 4px 0 var(--yel-lip)}
+.ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none}
+.ico svg{width:24px;height:24px}
+.k-fix{background:var(--fixb);color:var(--fixi)}.k-flex{background:var(--flexb);color:var(--flexi)}.k-care{background:var(--careb);color:var(--carei)}.k-free{background:var(--freeb);color:var(--freei)}
+.row{display:flex;align-items:center;gap:10px}
+.left{margin-left:auto;background:var(--yel);border-radius:10px;padding:4px 8px;font-size:13px;font-weight:900;box-shadow:0 3px 0 var(--yel-lip);white-space:nowrap}
+.check{width:28px;height:28px;border-radius:9px;border:2.5px solid #D6D2C6;background:#fff;flex:none;display:grid;place-items:center;padding:0}
+.check.on{background:var(--flex);border-color:var(--flex)}
+.check.on::after{content:"";width:10px;height:6px;border:solid #fff;border-width:0 0 3px 3px;transform:rotate(-45deg) translate(1px,-1px)}
+.t-title{flex:1;overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:12px;font-weight:900;padding:2px 8px;border-radius:8px;background:var(--line);color:var(--ink);white-space:nowrap}
+.chip.due{background:var(--yel-bg)}.chip.doing{background:var(--flexb);color:var(--flexi)}.chip.paused{background:var(--fixb);color:var(--fixi)}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--care);border-radius:5px}
+.empty{color:var(--muted);text-align:center;padding:16px 0;margin:0}
+.seg{display:flex;background:rgba(255,255,255,.7);border-radius:14px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:none;min-height:36px;border-radius:11px;font-size:13px;font-weight:900}
+.seg button[aria-pressed="true"]{background:#fff;box-shadow:0 3px 0 var(--lipc)}
+input[type=text],input[type=date],input[type=number],select,textarea{width:100%;border:2px solid var(--line);background:#fff;border-radius:12px;padding:8px 10px;font-size:16px;font-weight:700}
+textarea{min-height:96px;resize:vertical;font-weight:600}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:900}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.tile{border:0;background:#fff;border-radius:18px;padding:12px;box-shadow:0 4px 0 var(--lipc);display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;text-decoration:none;font-weight:900;min-height:96px}
+a.tile{color:inherit}
+.tile small{font-weight:700;color:var(--muted);font-size:12px}
+.sheet{position:fixed;inset:0;background:rgba(51,53,74,.35);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{background:var(--paper);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.toast{position:fixed;left:50%;bottom:calc(var(--tabh) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:8px 14px;font-size:13px;z-index:40;max-width:90vw}
+/* the call (ring / talk / end) takes the whole screen, above the tabs */
+#app{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+body.oncall .tabbar{display:none}
+body.oncall #tab-me{display:block;inset:0;z-index:20;background:linear-gradient(#FFF4C2,var(--paper) 60%)}
+.why{margin:0}
+.callbig{font-size:20px;padding:14px 28px;border-radius:40px}
+.rowc{display:flex;gap:80px;justify-content:center}.lbl{display:flex;gap:80px;justify-content:center;font-size:12px;color:var(--muted);margin-top:-8px}.lbl span{width:72px}
+.round{width:72px;height:72px;border-radius:50%;border:0;font-size:28px;color:#fff;box-shadow:0 5px 0 var(--lipc)}.yes{background:var(--green)}.no{background:var(--red)}.mic{background:#9AA0B4}.mic.on{background:var(--green)}
+.chat{width:100%;max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:8px}.msg{margin:0;padding:8px 14px;border-radius:16px;max-width:85%;text-align:left;overflow-wrap:anywhere;box-shadow:0 3px 0 var(--lipc)}
+.her{background:#fff;align-self:flex-start}.me{background:var(--flexb);align-self:flex-end}
+.minutes{width:100%;max-height:40vh;overflow:auto;text-align:left;white-space:pre-wrap;font:600 14px/1.5 inherit;background:#fff;padding:8px 14px;border-radius:12px;margin:0}
 .liz{width:120px;height:120px;display:block;overflow:visible}.liz .lz-body{transform-origin:60px 104px;animation:lzbob 2.6s ease-in-out infinite}.liz .lz-eyes{transform-box:fill-box;transform-origin:center;animation:lzblink 4.2s infinite}.liz .lz-look{animation:lzlook 7s ease-in-out infinite}.liz .lz-crest{transform-origin:60px 34px;animation:lzcrest 2.6s ease-in-out infinite}.liz .lz-open{opacity:0}.liz.ring .lz-body{animation:lzhop .55s ease-in-out infinite}.liz.talk .lz-smile{animation:lzshut .32s steps(1) infinite}.liz.talk .lz-open{animation:lzopen .32s steps(1) infinite}.liz.think .lz-look{animation:lzthink 1.6s ease-in-out infinite}@keyframes lzbob{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-3px) scale(1.02,.98)}}@keyframes lzhop{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-10px) rotate(-5deg)}75%{transform:translateY(-10px) rotate(5deg)}}@keyframes lzblink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}@keyframes lzlook{0%,40%,100%{transform:translate(0,0)}50%,60%{transform:translate(-3px,0)}70%,80%{transform:translate(2px,1px)}}@keyframes lzthink{0%,100%{transform:translate(-2px,-3px)}50%{transform:translate(2px,-3px)}}@keyframes lzcrest{0%,100%{transform:rotate(0)}50%{transform:rotate(3deg)}}@keyframes lzopen{0%{opacity:1}50%{opacity:0}}@keyframes lzshut{0%{opacity:0}50%{opacity:1}}@media (prefers-reduced-motion:reduce){.liz *{animation:none!important}}
 .liz.small{width:72px;height:72px}
-.menu{position:fixed;top:12px;right:12px;width:48px;height:48px;border-radius:12px;border:1px solid #3a3d45;background:var(--card);color:var(--ink);font-size:24px;line-height:1;cursor:pointer}
-.quick{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.list{width:100%;display:flex;flex-direction:column;gap:8px;text-align:left}.list .btn{width:100%;text-align:left}
-.done{width:100%;margin:0;padding:0;list-style:none;text-align:left;display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto}
-.done li{background:var(--card);padding:8px 16px;border-radius:8px;overflow-wrap:anywhere}.done .k{font-size:12px;color:var(--muted);margin-right:8px}
-.tabs{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}.tabs .btn{padding:8px 12px;font-size:14px}.tabs .btn[aria-pressed="true"]{background:var(--gold);color:#1a1408;border-color:var(--gold)}
-.qr{width:min(240px,70vw);height:auto;display:block;border-radius:8px;background:#fff;padding:8px}
-.big{font-size:20px;font-weight:700;margin:0}
-@media (max-width:380px){.row,.lbl{gap:48px}}
+.qrtabs{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.qr{width:min(240px,70vw);height:auto;display:block;border-radius:12px;background:#fff;padding:8px;box-shadow:0 4px 0 var(--lipc);margin:0 auto}
+.big{font-size:20px;font-weight:900;margin:0}
+.done-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.done-list li{background:#fff;padding:8px 12px;border-radius:12px;overflow-wrap:anywhere;box-shadow:0 3px 0 var(--lipc)}.done-list .k{font-size:12px;color:var(--muted);margin-right:8px}
+@media (max-width:380px){.rowc,.lbl{gap:48px}}
 /* small keypad phones (about 240x320) */
-@media (max-width:300px){body{padding:8px;font-size:14px}h1{font-size:20px}main{gap:8px}.row,.lbl{gap:24px}.round{width:56px;height:56px;font-size:22px}.lbl span{width:56px}
-  .pulse{width:72px;height:72px;margin:4px 0}.pulse span{width:48px;height:48px}.btn.primary{font-size:16px;padding:8px 16px}.chat{max-height:40vh}}
+@media (max-width:300px){:root{--tabh:52px}body{font-size:14px}h1{font-size:22px}.wrap{padding:8px;gap:8px}.tab svg{width:20px;height:20px}.tab span.l{display:none}
+  .rowc,.lbl{gap:24px}.round{width:56px;height:56px;font-size:22px}.lbl span{width:56px}.callbig{font-size:16px;padding:8px 16px}.chat{max-height:40vh}.grid2{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
-<main id="app" aria-live="polite"><p class="sub">Loading…</p></main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="4" fill="currentColor"/><rect x="5" y="10" width="14" height="9" rx="2" fill="#fff"/><rect x="7" y="2" width="3" height="5" rx="1.5" fill="currentColor"/><rect x="14" y="2" width="3" height="5" rx="1.5" fill="currentColor"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="currentColor"/><path d="M7.5 12.5l3 3 6-7" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-loop" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M21 4v6h-6z" fill="currentColor"/></symbol>
+<symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5" fill="currentColor"/><path d="M3 21c1-5 5-7 9-7s8 2 9 7z" fill="currentColor"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.6 2.5l3 .5 1.4 4.2-2.1 1.6a12 12 0 0 0 6.3 6.3l1.6-2.1 4.2 1.4.5 3c.1 1-.7 2-1.8 2A17 17 0 0 1 4.5 4.3c0-1.1 1-1.9 2.1-1.8z" fill="currentColor"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor"/><rect x="13" y="3" width="8" height="8" rx="2" fill="currentColor"/><rect x="3" y="13" width="8" height="8" rx="2" fill="currentColor"/><rect x="14" y="14" width="3" height="3" rx="1" fill="currentColor"/><rect x="18" y="18" width="3" height="3" rx="1" fill="currentColor"/></symbol>
+<symbol id="i-talk" viewBox="0 0 24 24"><path d="M3 5a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H9l-4 3v-3.2A3 3 0 0 1 3 10z" fill="currentColor"/><path d="M19 8h1a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2v3l-3.5-3H12a2 2 0 0 1-2-2v-.5h4a5 5 0 0 0 5-5z" fill="currentColor" opacity=".6"/></symbol>
+<symbol id="i-video" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="4" fill="currentColor"/><path d="M17 10l5-3v10l-5-3z" fill="currentColor"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 2a6 6 0 0 0-6 6v4l-2 4h16l-2-4V8a6 6 0 0 0-6-6z" fill="currentColor"/><circle cx="12" cy="20" r="2.4" fill="currentColor"/></symbol>
+<symbol id="i-cards" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="16" rx="3" fill="currentColor" opacity=".6"/><rect x="7" y="2" width="15" height="16" rx="3" fill="currentColor"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></symbol>
+</defs></svg>
+
+<section class="pane" id="tab-today" role="tabpanel" aria-label="Today"><div class="wrap" id="today"></div></section>
+<section class="pane frame" id="tab-calendar" role="tabpanel" aria-label="Calendar"></section>
+<section class="pane" id="tab-tasks" role="tabpanel" aria-label="Tasks"><div class="wrap" id="tasks"></div></section>
+<section class="pane frame" id="tab-routine" role="tabpanel" aria-label="Routine"></section>
+<section class="pane" id="tab-me" role="tabpanel" aria-label="Me"><div class="wrap"><main id="app" aria-live="polite"><p class="sub">Loading…</p></main></div></section>
+
+<nav class="tabbar" role="tablist" aria-label="Sections">
+  <button class="tab" role="tab" data-tab="today"><svg aria-hidden="true"><use href="#i-sun"/></svg><span class="l">Today</span></button>
+  <button class="tab" role="tab" data-tab="calendar"><svg aria-hidden="true"><use href="#i-cal"/></svg><span class="l">Calendar</span></button>
+  <button class="tab" role="tab" data-tab="tasks"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="l">Tasks</span></button>
+  <button class="tab" role="tab" data-tab="routine"><svg aria-hidden="true"><use href="#i-loop"/></svg><span class="l">Routine</span></button>
+  <button class="tab" role="tab" data-tab="me"><svg aria-hidden="true"><use href="#i-me"/></svg><span class="l">Me</span></button>
+</nav>
 <script>
 "use strict";
-/* AI Secretary on the phone (iPhone and Android). The cloud thinks (secretary/src/worker.js), so it works while the Mac
-   sleeps; this page listens (the browser's speech recognition), speaks (speechSynthesis) and shows the minutes.
-   Keys for keypad phones: OK / Enter = answer, or talk; Back / Esc = decline, or hang up. The passphrase comes once in the
-   setup link's # part. The Interpreter (two people, two languages) is its own page: interp.html. */
+/* The Secretary app: one app on iPhone, Retro 2 and the Mac, five tabs.
+   Today (now / next, today's tasks, routines) · Calendar (cal.html, the Dial and the Path) · Tasks (the Desk's open tasks:
+   see, add, Done, change any field) · Routine (routine/, moved in from tatsuki-routine.pages.dev) · Me (call the secretary,
+   my QR links, the Interpreter, call rooms, alerts, words). When the secretary rings, the call takes the whole screen.
+   The cloud thinks the calls (secretary/src/worker.js), so they work while the Mac sleeps. Changes to tasks wait in the cloud's
+   outbox and on this phone (when offline) until the Mac applies them once (desk/secretary_tasks.py).
+   Keys for keypad phones: 1-5 switch tabs, arrows move, OK / Enter presses, Back / Esc closes or goes back.
+   The passphrase comes once in the setup link's # part. */
 const $=s=>document.querySelector(s), app=$("#app");
 const LIZ=(k="")=>'<svg class="liz '+k+'" viewBox="0 0 120 120" aria-hidden="true"><g class="lz-body"><g class="lz-crest" stroke="#1B1B18" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M42 34l6-13 6 11 6-14 6 14 6-11 6 13z" fill="#4E9F5D"/></g><path d="M60 104c-28 0-46-14-46-36 0-22 19-37 46-37s46 15 46 37c0 22-18 36-46 36z" fill="#7FC8B8" stroke="#1B1B18" stroke-width="3.6"/><g fill="#5BAE9D"><circle cx="60" cy="42" r="3.2"/><circle cx="51" cy="47" r="2"/><circle cx="69" cy="47" r="2"/><circle cx="96" cy="74" r="2.6"/><circle cx="24" cy="74" r="2.6"/></g><g class="lz-eyes"><g stroke="#1B1B18" stroke-width="3.4"><ellipse cx="38" cy="58" rx="12" ry="13" fill="#fff"/><ellipse cx="82" cy="58" rx="12" ry="13" fill="#fff"/></g><g class="lz-look"><ellipse cx="40" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><ellipse cx="84" cy="59" rx="5.5" ry="7" fill="#1B1B18"/><circle cx="42.5" cy="55" r="2" fill="#fff"/><circle cx="86.5" cy="55" r="2" fill="#fff"/></g></g><ellipse cx="30" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><ellipse cx="90" cy="82" rx="6.5" ry="4.5" fill="#F29CB7"/><path class="lz-smile" d="M44 84q16 13 32 0" stroke="#1B1B18" stroke-width="4" stroke-linecap="round" fill="none"/><path class="lz-open" d="M46 82q14 2 28 0q-2 14-14 14t-14-14z" fill="#E0483A" stroke="#1B1B18" stroke-width="3.6" stroke-linejoin="round"/><circle cx="54" cy="73" r="1.8" fill="#1B1B18"/><circle cx="66" cy="73" r="1.8" fill="#1B1B18"/><g stroke="#1B1B18" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 70q0 22 22 25" fill="none"/><rect x="7" y="60" width="11" height="15" rx="5" fill="#E0483A"/><circle cx="38" cy="95" r="4" fill="#F5D34A"/></g></g></svg>';
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const m0=location.hash.match(/key=([^&]+)/);if(m0){localStorage.setItem("sec-key",decodeURIComponent(m0[1]));history.replaceState(null,"","/")}
 const KEY=localStorage.getItem("sec-key")||"";
-const S={view:"home",call:null,hist:[],after:0,added:[],ringT:null,poll:null,rec:null,ac:null,mac:null,msg:""};
+const S={view:"home",call:null,hist:[],after:0,added:[],ringT:null,poll:null,rec:null,ac:null,mac:null,msg:"",tab:"today"};
 async function api(method,path,body){const r=await fetch(path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j}
 const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone;
 const night=()=>{const d=new Date(),m=d.getHours()*60+d.getMinutes();return m>=21*60+30||m<4*60+30};
 const LINKS={work:{label:"Work",what:"Work profile",url:"https://tatsuki.tany.im/"},blog:{label:"Blog",what:"Tany Blog",url:"https://tany.im/blog/"},
   casual:{label:"Casual",what:"About me (casual)",url:"https://tatsuki-about.tany.im/"},company:{label:"Company",what:"Tany LLC",url:"https://tany.im/"}};
-const MENU=`<button class="menu" id="menuBtn" aria-label="Menu">☰</button>`;
+const ICON=(id,cls="")=>`<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const dayStr=(d=new Date())=>d.toLocaleDateString("sv");
+const addDays=(n,d=new Date())=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const sunday=(d=new Date())=>dayStr(addDays((7-d.getDay())%7,d));
+const hm=ms=>new Date(ms).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+const mins=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?m+"m":Math.floor(m/60)+"h"+(m%60?" "+m%60+"m":"")};
+const newAid=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,"0")).join("");
+function toast(t){const d=document.createElement("div");d.className="toast";d.setAttribute("role","status");d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2600)}
+const noKey=()=>`<div class="card"><h1>Secretary</h1><p class="sub" style="margin-top:8px">Open the setup link from the Desk once (Secretary → Use on iPhone). Then everything opens here.</p></div>`;
+
+/* ---------- the tabs ---------- */
+const TABS=["today","calendar","tasks","routine","me"];
+const FRAMES={calendar:"/cal.html",routine:"/routine/"};
+function go(tab){
+  if(!TABS.includes(tab))tab="today";if(document.body.classList.contains("oncall"))return;
+  S.tab=tab;try{localStorage.setItem("sec-tab",tab)}catch(e){}
+  document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===tab)));
+  TABS.forEach(t=>$("#tab-"+t).classList.toggle("on",t===tab));
+  if(FRAMES[tab]&&!$("#tab-"+tab+" iframe")){const f=document.createElement("iframe");f.src=FRAMES[tab];f.title=tab==="calendar"?"Calendar":"Routine";
+    f.setAttribute("allow","microphone; autoplay");$("#tab-"+tab).append(f)}
+  history.replaceState(null,"","#"+tab);
+  if(tab==="today")rToday();else if(tab==="tasks")rTasks();else if(tab==="me"&&S.view!=="home"&&!["ring","talk","end"].includes(S.view))home();
+}
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>go(b.dataset.tab));
+addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.tab>=1&&e.data.tab<=5)go(TABS[e.data.tab-1])});
+
+/* ---------- Tasks: the Desk's open tasks, and what he changed here ---------- */
+const T={list:[],projects:[],genres:[],types:[],at:0,loaded:false,filter:localStorage.getItem("sec-tfilter")||"today",mac:null};
+const queue=()=>{try{return JSON.parse(localStorage.getItem("sec-taskq")||"[]")}catch(e){return []}};
+const setQueue=q=>{try{localStorage.setItem("sec-taskq",JSON.stringify(q.slice(-200)))}catch(e){}};
+const OPEN=["notyet","doing","paused"];
+function applyAct(list,a){
+  if(a.op==="add"){if(!list.some(t=>t.id===a.id))list.push({id:a.id,title:"",status:"notyet",note:"",due:"",plan:"",project:"",genre:"",cat:"",est:0,first:"",urgent:false,...a.fields,at:a.at});return}
+  const t=list.find(x=>x.id===a.id);if(t)Object.assign(t,a.fields,{at:a.at});
+}
+async function loadTasks(){
+  try{const d=await api("GET","/api/tasks");const list=d.tasks||[];
+    [...(d.acts||[]).filter(a=>a.at>(d.at||0)),...queue()].sort((x,y)=>x.at-y.at).forEach(a=>applyAct(list,a));
+    Object.assign(T,{list,projects:d.projects||[],genres:d.genres||[],types:d.types||[],at:d.at||0,loaded:true,mac:d.mac||null,err:""})}
+  catch(e){T.err=e.message;if(!T.loaded){T.list=[];queue().forEach(a=>applyAct(T.list,a))}}
+  return T;
+}
+async function flush(){
+  let q=queue();while(q.length){try{await api("POST","/api/tasks/act",q[0])}catch(e){if(/could not be done/.test(e.message)){q.shift();setQueue(q);continue}return}q.shift();setQueue(q)}
+}
+function taskAct(op,id,fields){
+  const a={op,id,aid:newAid(),fields,at:Date.now()};applyAct(T.list,a);setQueue([...queue(),a]);flush();
+}
+const bucket=t=>{const td=dayStr(),su=sunday(),d=[t.plan,t.due].filter(Boolean).sort()[0]||"";
+  if(t.status==="doing"||(d&&d<=td))return"today";if(d&&d<=su)return"week";if(d)return"later";return"none"};
+const BUCKET={today:"Today",week:"This week",later:"Later",none:"No date"};
+const STATUS={notyet:"Not yet",doing:"In progress",paused:"Paused",done:"Done",dropped:"Not doing",archived:"Archived"};
+function niceDay(d){if(!d)return"";const td=dayStr();if(d===td)return"today";if(d===dayStr(addDays(1)))return"tomorrow";if(d<td)return"overdue";
+  return new Date(d+"T12:00").toLocaleDateString([], {month:"short",day:"numeric"})}
+function taskRow(t){
+  const p=T.projects.find(x=>x.id===t.project);
+  const chips=[t.status!=="notyet"?`<span class="chip ${t.status}">${STATUS[t.status]}</span>`:"",t.due?`<span class="chip due">Due ${esc(niceDay(t.due))}</span>`:"",
+    t.plan&&t.plan!==t.due?`<span class="chip">Plan ${esc(niceDay(t.plan))}</span>`:"",p?`<span class="chip">${esc((p.emoji?p.emoji+" ":"")+p.name)}</span>`:"",t.est?`<span class="chip">${t.est}m</span>`:""].join("");
+  return `<div class="card row" data-task="${esc(t.id)}"><button class="check" data-done="${esc(t.id)}" aria-label="Mark ${esc(t.title)} done"></button>
+    <button class="t-title" data-edit="${esc(t.id)}" style="border:0;background:none;text-align:left;padding:0;display:flex;flex-direction:column;gap:4px">${esc(t.title)}${chips?`<span class="chips">${chips}</span>`:""}</button></div>`;
+}
+function doneTask(id,el){const t=T.list.find(x=>x.id===id);if(!t)return;el&&el.classList.add("on");
+  setTimeout(()=>{taskAct("edit",id,{status:"done"});toast("Done: "+t.title);S.tab==="today"?rToday(true):rTasks(true)},350)}
+async function rTasks(quick){
+  const el=$("#tasks");if(!KEY){el.innerHTML=noKey();return}
+  if(!quick||!T.loaded){if(!T.loaded)el.innerHTML=`<div class="hd"><h1>Tasks</h1></div><p class="sub">Loading…</p>`;await loadTasks()}
+  if(S.tab!=="tasks")return;
+  const open=T.list.filter(t=>OPEN.includes(t.status)),f=T.filter;
+  const groups=f==="all"?["today","week","later","none"]:f==="week"?["today","week"]:["today"];
+  const sorted=open.slice().sort((a,b)=>(b.status==="doing")-(a.status==="doing")||((a.plan||a.due||"9")<(b.plan||b.due||"9")?-1:1));
+  const html=groups.map(g=>{const xs=sorted.filter(t=>bucket(t)===g);return xs.length?`${groups.length>1?`<h2>${BUCKET[g]} · ${xs.length}</h2>`:""}${xs.map(taskRow).join("")}`:""}).join("");
+  el.innerHTML=`<div class="hd"><h1>Tasks</h1><span class="pill">${open.length} open</span></div>
+    <form id="addF" class="row"><input type="text" id="addT" placeholder="Add a task" aria-label="Add a task" autocomplete="off"><button class="btn primary" aria-label="Add">${ICON("plus")}</button></form>
+    <div class="seg" role="group" aria-label="Show">${[["today","Today"],["week","This week"],["all","All"]].map(([k,l])=>`<button data-f="${k}" aria-pressed="${f===k}">${l}</button>`).join("")}</div>
+    ${html||`<p class="empty">${f==="today"?"Nothing for today. Pick one from This week, or add one.":"No open tasks here."}</p>`}
+    ${T.err?`<p class="sub">Offline: ${esc(T.err)}. Changes are kept and sent later.</p>`:T.mac&&!T.mac.awake?`<p class="sub">Your Mac is asleep. Changes reach the Desk when it wakes.</p>`:""}`;
+  el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{T.filter=b.dataset.f;localStorage.setItem("sec-tfilter",T.filter);rTasks(true)});
+  wireTaskRows(el);
+  $("#addF").onsubmit=e=>{e.preventDefault();const v=$("#addT").value.trim();if(!v)return;
+    const fields={title:v};if(T.filter==="today")fields.plan=dayStr();else if(T.filter==="week")fields.plan=sunday();
+    taskAct("add","t"+Date.now().toString(16)+newAid().slice(0,4),fields);toast("Added");rTasks(true);setTimeout(()=>$("#addT")?.focus(),0)};
+}
+function wireTaskRows(el){el.querySelectorAll("[data-done]").forEach(b=>b.onclick=()=>doneTask(b.dataset.done,b));
+  el.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editTask(b.dataset.edit))}
+function opts(list,cur,none){return `<option value="">${none}</option>`+list.map(x=>{const id=typeof x==="string"?x:x.id,n=typeof x==="string"?x:((x.emoji?x.emoji+" ":"")+x.name);
+  return `<option value="${esc(id)}"${id===cur?" selected":""}>${esc(n)}</option>`}).join("")}
+function editTask(id){
+  const t=T.list.find(x=>x.id===id);if(!t)return;
+  const sh=document.createElement("div");sh.className="sheet";sh.setAttribute("role","dialog");sh.setAttribute("aria-modal","true");sh.setAttribute("aria-label","Edit task");
+  const WHEN=[["Today",dayStr()],["Tomorrow",dayStr(addDays(1))],["This week",sunday()],["Next week",sunday(addDays(7))],["Someday",""]];
+  sh.innerHTML=`<div><div class="hd"><b>Edit task</b><button class="btn small" data-x>Close</button></div>
+    <label class="f">Title<input type="text" id="eT" value="${esc(t.title)}"></label>
+    ${t.first?`<p class="sub">First 5 minutes: ${esc(t.first)}</p>`:""}
+    <label class="f">When<div class="chips" id="eW">${WHEN.map(([l,v])=>`<button class="btn small" data-w="${v}" aria-pressed="${t.plan===v}">${l}</button>`).join("")}</div>
+      <input type="date" id="eP" value="${esc(t.plan)}" aria-label="Plan date"></label>
+    <div class="grid2"><label class="f">Status<select id="eS">${Object.entries(STATUS).map(([k,l])=>`<option value="${k}"${k===t.status?" selected":""}>${l}</option>`).join("")}</select></label>
+      <label class="f">Due<input type="date" id="eD" value="${esc(t.due)}"></label></div>
+    <div class="grid2"><label class="f">Project<select id="eJ">${opts(T.projects,t.project,"No project")}</select></label>
+      <label class="f">Minutes<input type="number" id="eM" min="0" max="1440" inputmode="numeric" value="${t.est||""}"></label></div>
+    <div class="grid2"><label class="f">Genre<select id="eG">${opts(T.genres,t.genre,"No genre")}</select></label>
+      <label class="f">Type<select id="eC">${opts(T.types,t.cat,"No type")}</select></label></div>
+    <label class="f">Note<textarea id="eN">${esc(t.note)}</textarea></label>
+    <label class="row" style="font-weight:900"><input type="checkbox" id="eU"${t.urgent?" checked":""} style="width:22px;height:22px"> Urgent</label>
+    <div class="grid2"><button class="btn" data-x>Cancel</button><button class="btn primary" data-save>Save</button></div></div>`;
+  document.body.append(sh);const was=document.activeElement;$("#eT").focus();
+  const close=()=>{sh.remove();was&&was.focus&&was.focus()};
+  sh.querySelectorAll("[data-x]").forEach(b=>b.onclick=close);sh.onclick=e=>{if(e.target===sh)close()};
+  sh.querySelectorAll("[data-w]").forEach(b=>b.onclick=e=>{e.preventDefault();$("#eP").value=b.dataset.w;sh.querySelectorAll("[data-w]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))});
+  sh._close=close;
+  sh.querySelector("[data-save]").onclick=()=>{
+    const now={title:$("#eT").value.trim()||t.title,plan:$("#eP").value,status:$("#eS").value,due:$("#eD").value,project:$("#eJ").value,est:+$("#eM").value||0,
+      genre:$("#eG").value,cat:$("#eC").value,note:$("#eN").value,urgent:$("#eU").checked};
+    const diff={};for(const k in now)if(String(now[k]??"")!==String(t[k]??""))diff[k]=now[k];
+    if(Object.keys(diff).length){taskAct("edit",id,diff);toast(diff.status&&!OPEN.includes(diff.status)?STATUS[diff.status]+": "+t.title:"Saved")}
+    close();S.tab==="today"?rToday(true):rTasks(true)};
+}
+
+/* ---------- Routine: today's progress for the Today tab (the tab itself is routine/) ---------- */
+async function routineToday(){
+  try{const r=await fetch("/routine/api/sync",{headers:{"x-sync-key":KEY},cache:"no-store"});if(!r.ok)return [];const st=await r.json();
+    const set=(st.routinelog||[]).find(d=>d.id==="settings")||{},day=(st.routinelog||[]).find(d=>d.id===dayStr())||{};
+    const lists=(Array.isArray(set.lists)&&set.lists.length?set.lists:[{id:"morning",name:"Morning",emoji:"🌅"},{id:"night",name:"Night",emoji:"🌙"}]);
+    return lists.map(l=>{const items=(st.routines||[]).filter(x=>x.when===l.id&&!x.deleted&&x.kind!=="goal");const marks=day[l.id]&&typeof day[l.id]==="object"?day[l.id]:{};
+      return {id:l.id,name:l.name||l.id,emoji:l.emoji||"",at:l.at||"",total:items.length,done:items.filter(x=>marks[x.id]).length}}).filter(l=>l.total)}
+  catch(e){return []}
+}
+
+/* ---------- Today ---------- */
+async function rToday(quick){
+  const el=$("#today");if(!KEY){el.innerHTML=noKey();return}
+  const head=`<div class="hd"><h1>Today</h1><span class="pill">${esc(new Date().toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"}))}</span></div>`;
+  if(!el.innerHTML||!quick)el.innerHTML=head+`<p class="sub">Loading…</p>`;
+  const [cal,,rts,td]=await Promise.all([api("GET","/api/cal").catch(()=>null),quick&&T.loaded?null:loadTasks(),routineToday(),api("GET","/api/today").catch(()=>null)]);
+  if(S.tab!=="today")return;
+  const now=Date.now(),blocks=((cal&&cal.day&&cal.day.blocks)||[]).filter(b=>b.k!=="sleep"&&!b.done);
+  const cur=blocks.find(b=>b.s<=now&&b.e>now),nxt=blocks.find(b=>b.s>now);
+  const blk=(b,label,right)=>`<button class="card row" data-go="calendar" style="border:0;text-align:left;width:100%"><span class="ico k-${esc(b.k)}">${ICON(b.ref.startsWith("task:")?"check":"cal")}</span>
+    <span style="flex:1"><span class="sub">${label}</span><br>${esc(b.t)}</span><span class="left">${right}</span></button>`;
+  const todays=T.list.filter(t=>OPEN.includes(t.status)&&bucket(t)==="today").sort((a,b)=>(b.status==="doing")-(a.status==="doing"));
+  const done=(td&&td.today&&td.today.date===dayStr())?td.today.done:[];
+  el.innerHTML=head+
+    (cur?blk(cur,"Now · until "+hm(cur.e),mins(cur.e-now)+" left"):"")+
+    (nxt?blk(nxt,"Next · "+hm(nxt.s),"in "+mins(nxt.s-now)):(!cur?`<div class="card"><p class="sub">Nothing else on the calendar today.</p></div>`:""))+
+    `<h2>Today's tasks · ${todays.length}</h2>`+(todays.length?todays.slice(0,6).map(taskRow).join(""):`<p class="empty">Nothing planned for today.</p>`)+
+    (todays.length>6?`<button class="btn wide" data-go="tasks">See all ${todays.length}</button>`:"")+
+    (rts.length?`<h2>Routines</h2>`+rts.map(r=>`<button class="card" data-go="routine" style="border:0;text-align:left;width:100%;display:flex;flex-direction:column;gap:6px">
+      <span class="row"><span>${esc((r.emoji?r.emoji+" ":"")+r.name)}</span><span class="sub" style="margin-left:auto">${r.done} of ${r.total}</span></span>
+      <span class="bar"><i style="width:${Math.round(100*r.done/r.total)}%"></i></span></button>`).join(""):"")+
+    (done.length?`<h2>Done today · ${done.length}</h2><ul class="done-list">${done.slice(-5).reverse().map(w=>`<li>${esc(w.title)}</li>`).join("")}</ul>`:"");
+  el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));wireTaskRows(el);
+}
+
+/* ---------- Me: the secretary, my links, the Interpreter, call rooms, settings ---------- */
 async function pushSub(){try{const reg=await navigator.serviceWorker.ready;return await reg.pushManager.getSubscription()}catch(e){return null}}
 function back(){return `<button class="btn" id="backBtn">Back</button>`}
 function wireBack(){$("#backBtn").onclick=home;S.keys={back:home}}
-async function menu(){
-  S.view="menu";const sub=await pushSub();
-  app.innerHTML=`${LIZ("small")}<h1>Menu</h1><div class="list">
-    ${standalone()?`<button class="btn" id="mAlert">Call alerts: ${sub?"On — tap to turn off":"Off — tap to turn on"}</button>`:""}
-    <button class="btn" id="mWords">Words to learn: ${window.Words&&Words.isOn()?"On — tap to turn off":"Off — tap to turn on"}</button>
-    ${window.Words&&Words.isOn()?`<button class="btn" id="mWordsNow">Show words now</button>`:""}
-    <a class="btn" id="mInterp" href="/interp.html" style="text-decoration:none">Interpreter (two languages)</a>
-    <button class="btn" id="mToday">Today</button><button class="btn" id="mLinks">My links (QR)</button>
-    ${night()?"":`<button class="btn" id="mCall">Call the secretary</button>`}</div>${back()}<p class="sub">${esc(S.msg)}</p>`;
-  $("#mAlert")?.addEventListener("click",async()=>{if(sub){try{await api("POST","/api/push/unsubscribe",{endpoint:sub.endpoint});await sub.unsubscribe();S.msg="Call alerts are off."}catch(e){S.msg=e.message}menu()}else turnOnPush()});
-  $("#mToday").onclick=today;$("#mLinks").onclick=()=>links("work");$("#mCall")?.addEventListener("click",startCall);wireBack();
-  $("#mWords").onclick=()=>{if(window.Words){Words.set(!Words.isOn());S.msg=Words.isOn()?"Words are on: four words every couple of minutes while this app is open.":"Words are off."}menu()};
-  $("#mWordsNow")?.addEventListener("click",()=>Words.now());
-}
-async function today(){
-  S.view="today";app.innerHTML=`${LIZ("small think")}<h1>Today</h1><p class="sub">Loading…</p>${back()}`;wireBack();
-  try{const d=await api("GET","/api/today"),t=d.today,done=(t&&t.date===new Date().toLocaleDateString("sv"))?t.done:[];
-    const KIND={task:"Task",event:"Event",focus:"Focus",self:"Routine",dropped:"Not doing",cards:"Cards",reflect:"Reflection",replies:"Replies",meetskip:"Meeting skipped"};
-    const when=x=>new Date(x).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
-    app.innerHTML=`${LIZ("small")}<h1>Today</h1><p class="big">${done.length} done</p>
-      ${done.length?`<ul class="done">${done.slice().reverse().map(w=>`<li><span class="k">${esc(KIND[w.kind]||w.kind||"Done")}</span>${esc(w.title)}</li>`).join("")}</ul>`:`<p class="why">Nothing marked done on the Desk yet today. One small thing counts.</p>`}
-      ${d.meetings.length?`<p class="sub">Next: ${d.meetings.map(m=>esc(when(m.start)+" "+m.title)).join(" · ")}</p>`:""}
-      <p class="sub">${d.at?"From your Mac, "+esc(when(d.at)):"Your Mac hasn't sent today's list yet."}</p>${back()}`;wireBack()}
-  catch(e){app.innerHTML=`<h1>Today</h1><p class="why">${esc(e.message)}</p>${back()}`;wireBack()}
+function callMode(on){document.body.classList.toggle("oncall",!!on);if(on){TABS.forEach(t=>$("#tab-"+t).classList.toggle("on",t==="me"))}else go(S.tab)}
+async function home(){
+  S.view="home";stopRing();callMode(false);
+  if(!KEY){app.innerHTML=noKey();return}
+  const sub=standalone()?await pushSub():null;
+  app.innerHTML=`${LIZ()}<h1>Secretary</h1>
+    <p class="sub" id="macSt">${S.mac==null?"":S.mac?"Your Mac is awake.":"Your Mac is asleep. You can still talk; tasks reach the Desk when it wakes."}</p>
+    <button class="btn primary callbig" id="callBtn"${night()?" disabled":""}>${ICON("phone")} Call the secretary</button>
+    ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}
+    <div class="tiles" style="width:100%">
+      <button class="tile" id="linksBtn"><span class="ico k-free">${ICON("qr")}</span>My links<small>QR for work, blog, casual, company</small></button>
+      <a class="tile" href="/interp.html"><span class="ico k-flex">${ICON("talk")}</span>Interpreter<small>Two people, two languages</small></a>
+      <button class="tile" id="roomsBtn"><span class="ico k-fix">${ICON("video")}</span>Call rooms<small>Your video call links</small></button>
+      ${standalone()?`<button class="tile" id="alertBtn"><span class="ico k-care">${ICON("bell")}</span>Call alerts<small>${sub?"On · tap to turn off":"Off · tap to turn on"}</small></button>`:""}
+      <button class="tile" id="wordsBtn"><span class="ico k-free">${ICON("cards")}</span>Words to learn<small>${window.Words&&Words.isOn()?"On · tap to turn off":"Off · tap to turn on"}</small></button>
+    </div>
+    ${standalone()?"":(/Android/i.test(navigator.userAgent)?`<p class="sub">To get calls: Chrome ⋮ (top right) → Add to Home screen or Install app, then open it from the Home screen.</p>`:`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`)}
+    <p class="sub">${esc(S.msg)}</p>`;
+  $("#callBtn").onclick=startCall;S.keys={ok:startCall};
+  $("#linksBtn").onclick=()=>links("work");$("#roomsBtn").onclick=rooms;
+  $("#alertBtn")?.addEventListener("click",async()=>{if(sub){try{await api("POST","/api/push/unsubscribe",{endpoint:sub.endpoint});await sub.unsubscribe();S.msg="Call alerts are off."}catch(e){S.msg=e.message}home()}else turnOnPush()});
+  $("#wordsBtn").onclick=()=>{if(window.Words){Words.set(!Words.isOn());S.msg=Words.isOn()?"Words are on: four words every couple of minutes while this app is open.":"Words are off."}home()};
 }
 function links(k){
   S.view="links";const L=LINKS[k];
   app.innerHTML=`<h1>Tatsuki Mitsuhashi</h1><p class="sub">Founder, Tany LLC · Scan to open</p>
-    <div class="tabs" role="group" aria-label="Which link">${Object.entries(LINKS).map(([id,x])=>`<button class="btn" data-k="${id}" aria-pressed="${id===k}">${x.label}</button>`).join("")}</div>
+    <div class="qrtabs" role="group" aria-label="Which link">${Object.entries(LINKS).map(([id,x])=>`<button class="btn small" data-k="${id}" aria-pressed="${id===k}">${x.label}</button>`).join("")}</div>
     <img class="qr" src="/qr/${k}.svg" alt="QR code for ${esc(L.what)}"><p class="big">${esc(L.what)}</p><p class="sub">${esc(L.url.replace(/^https:\/\//,"").replace(/\/$/,""))}</p>${back()}`;
   app.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>links(b.dataset.k));wireBack();
   const ks=Object.keys(LINKS);S.keys={back:home,ok:()=>links(ks[(ks.indexOf(k)+1)%ks.length])};
 }
-const newId=()=>"c"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>b.toString(16).padStart(2,"0")).join("");
-
-function home(){
-  S.view="home";stopRing();
-  if(!KEY){app.innerHTML=`<h1>Secretary</h1><p class="why">Open the setup link from the Desk once (Secretary → Use on iPhone).</p>`;return}
-  const push="Notification" in window&&Notification.permission==="granted";
-  app.innerHTML=`${MENU}${LIZ()}<p class="sub">AI secretary</p><h1>Secretary</h1>
-    <p class="sub" id="macSt">${S.mac==null?"":S.mac?"Your Mac is awake.":"Your Mac is asleep. You can still talk; tasks reach the Desk when it wakes."}</p>
-    <button class="btn primary" id="callBtn"${night()?" disabled":""}>Call the secretary</button>
-    ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}
-    ${standalone()?(push?`<p class="sub">Call alerts are on.</p>`:`<button class="btn" id="pushBtn">Turn on call alerts</button>`):(/Android/i.test(navigator.userAgent)?`<p class="sub">To get calls: Chrome ⋮ (top right) → Add to Home screen or Install app, then open it from the Home screen.</p>`:`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`)}
-    <div class="quick"><a class="btn" id="interpBtn" href="/interp.html" style="text-decoration:none">Interpreter</a><a class="btn" id="calBtn" href="/cal.html" style="text-decoration:none">Calendar</a><button class="btn" id="todayBtn">Today</button><button class="btn" id="linksBtn">My links</button></div>
-    <p class="sub">${esc(S.msg)}</p>`;
-  $("#callBtn").onclick=startCall;S.keys={ok:startCall};$("#pushBtn")?.addEventListener("click",turnOnPush);
-  $("#menuBtn").onclick=menu;$("#todayBtn").onclick=today;$("#linksBtn").onclick=()=>links("work");
+async function rooms(){
+  S.view="rooms";app.innerHTML=`<h1>Call rooms</h1><p class="sub">Loading…</p>${back()}`;wireBack();
+  try{const d=await api("GET","/api/rooms"),rs=(d.rooms||[]).slice().sort((a,b)=>(a.start||0)-(b.start||0));
+    app.innerHTML=`<h1>Call rooms</h1><p class="sub">Make a room from an event in the Calendar tab. Up to ${d.max||5} people, plus Joseph.</p>
+      <div style="width:100%;display:flex;flex-direction:column;gap:8px;text-align:left">${rs.length?rs.map(r=>`<div class="card row"><span class="ico k-fix">${ICON("video")}</span>
+        <span style="flex:1">${esc(r.name||"Call")}<br><span class="sub">${r.start?esc(new Date(r.start).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"})):""}</span></span>
+        <a class="btn small primary" href="/j/${esc(r.id)}">Join</a></div>`).join(""):`<p class="empty">No open rooms.</p>`}</div>${back()}`;wireBack()}
+  catch(e){app.innerHTML=`<h1>Call rooms</h1><p class="why">${esc(e.message)}</p>${back()}`;wireBack()}
 }
+const newId=()=>"c"+[...crypto.getRandomValues(new Uint8Array(6))].map(b=>b.toString(16).padStart(2,"0")).join("");
 async function turnOnPush(){
   try{if(await Notification.requestPermission()!=="granted")throw new Error("Notifications were not allowed");
     const reg=await navigator.serviceWorker.ready,{key}=await api("GET","/api/vapid");
@@ -133,9 +366,9 @@ function startRing(){try{const ac=new (window.AudioContext||window.webkitAudioCo
   beat();S.ac=ac;S.ringT=setInterval(beat,4000);if(navigator.vibrate)navigator.vibrate([400,200,400])}catch(e){}}
 function stopRing(){clearInterval(S.ringT);if(S.ac){S.ac.close().catch(()=>{});S.ac=null}}
 function ringing(r){
-  if(S.view==="ring"&&S.call?.id===r.id)return;S.view="ring";S.call={id:r.id};startRing();
+  if(S.view==="ring"&&S.call?.id===r.id)return;S.view="ring";S.call={id:r.id};callMode(true);startRing();
   app.innerHTML=`<p class="sub">Desk · AI secretary</p><h1>Secretary</h1><p class="why">${esc(r.text)}</p>${LIZ("ring")}
-    <div class="row"><button class="round no" id="no" aria-label="Decline">✕</button><button class="round yes" id="yes" aria-label="Accept">✆</button></div>
+    <div class="rowc"><button class="round no" id="no" aria-label="Decline">✕</button><button class="round yes" id="yes" aria-label="Accept">✆</button></div>
     <div class="lbl"><span>Decline</span><span>Accept</span></div><button class="btn" id="later">Later (in 30 min)</button>`;
   const ans=async a=>{stopRing();try{await api("POST",`/api/ring/${r.id}/answer`,{action:a})}catch(e){S.msg=e.message;return home()}
     if(a==="accept"){talk(r.id);send("")}else home()};
@@ -147,13 +380,13 @@ async function startCall(){
   try{await api("POST","/api/call",{id})}catch(e){S.msg=e.message;return home()}
   talk(id);send("")
 }
-function talk(id){S.keys={ok:()=>S.rec?S.rec.stop():listen(),back:hangUp};S.view="talk";S.call={id};S.hist=[];S.after=0;S.added=[];S.t0=Date.now();draw("Connecting…");clearInterval(S.poll);S.poll=setInterval(pollReply,1200)}
+function talk(id){S.keys={ok:()=>S.rec?S.rec.stop():listen(),back:hangUp};S.view="talk";S.call={id};callMode(true);S.hist=[];S.after=0;S.added=[];S.t0=Date.now();draw("Connecting…");clearInterval(S.poll);S.poll=setInterval(pollReply,1200)}
 function draw(st){
   if(S.view!=="talk")return;S.msg=st??S.msg;
   app.innerHTML=`${LIZ("small "+(S.msg==="Speaking…"?"talk":S.msg==="Thinking…"||S.msg==="Connecting…"?"think":""))}<div class="chat">${S.hist.slice(-6).map(m=>`<p class="msg ${m.role==="user"?"me":"her"}">${esc(m.content)}</p>`).join("")}</div>
     ${S.added.length?`<div class="chips">${S.added.map(a=>`<span class="chip">+ ${esc(a)}</span>`).join("")}</div>`:""}
     <p class="sub" role="status">${esc(S.msg)}</p><form id="f" style="width:100%"><input id="t" placeholder="Or type here" autocomplete="off" aria-label="Type instead of talking"></form>
-    <div class="row"><button class="round mic${S.rec?" on":""}" id="mic" aria-label="Talk">🎙</button><button class="round no" id="end" aria-label="Hang up">✕</button></div>
+    <div class="rowc"><button class="round mic${S.rec?" on":""}" id="mic" aria-label="Talk">🎙</button><button class="round no" id="end" aria-label="Hang up">✕</button></div>
     <div class="lbl"><span>Talk</span><span>Hang up</span></div>`;
   const ch=$(".chat");ch.scrollTop=ch.scrollHeight;
   $("#mic").onclick=()=>S.rec?S.rec.stop():listen();$("#end").onclick=hangUp;
@@ -179,7 +412,7 @@ function listen(){
 }
 async function hangUp(){const id=S.call?.id;try{S.rec?.abort()}catch(e){}speechSynthesis.cancel();
   try{await api("POST",`/api/call/${id}/say`,{kind:"hangup",text:"",history:S.hist})}catch(e){}ended()}
-function ended(){clearInterval(S.poll);S.view="end";S.minutes="";try{S.rec?.abort()}catch(e){}
+function ended(){clearInterval(S.poll);S.view="end";callMode(true);S.minutes="";try{S.rec?.abort()}catch(e){}
   const close=()=>{S.call=null;home()};S.keys={ok:close,back:close};drawEnd();
   let n=0;const get=async()=>{if(S.view!=="end"||S.minutes||n++>10)return;try{const r=await api("GET",`/api/call/${S.call.id}`);if(r.minutes){S.minutes=r.minutes;return drawEnd()}}catch(e){}setTimeout(get,1500)};get()}
 function drawEnd(){
@@ -188,23 +421,42 @@ function drawEnd(){
     <button class="btn" id="ok">Close</button>`;
   $("#ok").onclick=()=>{S.call=null;home()};
   $("#copy")?.addEventListener("click",async e=>{try{await navigator.clipboard.writeText(S.minutes);e.target.textContent="Copied"}catch(x){e.target.textContent="Couldn't copy"}})}
+
 async function tick(){
   if(!KEY||document.hidden)return;
-  try{const m=await api("GET","/api/mac");if(S.mac!==m.awake){S.mac=m.awake;if(S.view==="home")home()}}catch(e){}
-  if(["home","ring","menu","today","links"].includes(S.view)){try{const {ring}=await api("GET","/api/ring");if(ring)ringing(ring);else if(S.view==="ring"){S.msg="";home()}}catch(e){}}
+  try{const m=await api("GET","/api/mac");if(S.mac!==m.awake){S.mac=m.awake;if(S.view==="home"&&S.tab==="me")home()}}catch(e){}
+  if(!["ring","talk","end"].includes(S.view)||S.view==="ring"){try{const {ring}=await api("GET","/api/ring");if(ring)ringing(ring);else if(S.view==="ring"){S.msg="";home()}}catch(e){}}
+  flush();
 }
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
-/* keypad phones: OK / Enter and Back / Esc (not while typing in the box) */
-document.addEventListener("keydown",e=>{if(e.target.tagName==="INPUT"&&e.key!=="Escape")return;const k=S.keys||{};
-  if((e.key==="Enter"||e.key==="Call"||e.key==="Accept")&&k.ok){e.preventDefault();k.ok()}
-  else if((e.key==="Escape"||e.key==="Backspace"||e.key==="EndCall"||e.key==="GoBack")&&k.back){e.preventDefault();k.back()}});
+/* keys: 1-5 switch tabs, arrows move between buttons, OK / Enter presses, Back / Esc closes the sheet or goes back */
+const focusables=()=>{const sh=$(".sheet");const root=sh||(document.body.classList.contains("oncall")?$("#tab-me"):document);
+  return [...root.querySelectorAll(sh||document.body.classList.contains("oncall")?"button,a,input,select,textarea":`#tab-${S.tab} button,#tab-${S.tab} a,#tab-${S.tab} input,#tab-${S.tab} select,#tab-${S.tab} textarea,.tab`)]
+    .filter(x=>!x.disabled&&x.offsetParent!==null)};
+document.addEventListener("keydown",e=>{
+  const typing=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName),sh=$(".sheet"),call=document.body.classList.contains("oncall");
+  if(["Escape","GoBack","EndCall"].includes(e.key)||(e.key==="Backspace"&&!typing)){
+    if(sh){e.preventDefault();sh._close();return}
+    if(S.keys&&S.keys.back&&(call||S.tab==="me")){e.preventDefault();S.keys.back();return}
+    return}
+  if(typing)return;
+  if(/^[1-5]$/.test(e.key)&&!sh&&!call){e.preventDefault();go(TABS[+e.key-1]);return}
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){const f=focusables();if(!f.length)return;e.preventDefault();
+    const i=f.indexOf(document.activeElement);f[(i<0?0:i+(e.key==="ArrowDown"?1:-1)+f.length)%f.length].focus();return}
+  if((e.key==="Enter"||e.key==="Call"||e.key==="Accept")&&S.keys&&S.keys.ok&&(call||S.tab==="me")&&(document.activeElement===document.body||e.key!=="Enter")){e.preventDefault();S.keys.ok()}
+});
 /* the notification's Answer / Later buttons (Android) open /?act=… */
 const ACT=new URLSearchParams(location.search).get("act");if(ACT)history.replaceState(null,"","/");
 async function fromNotice(){if(!ACT||!KEY)return;try{const {ring}=await api("GET","/api/ring");if(!ring)return;
   if(ACT==="answer"){await api("POST",`/api/ring/${ring.id}/answer`,{action:"accept"});talk(ring.id);send("")}
-  else if(ACT==="later"){await api("POST",`/api/ring/${ring.id}/answer`,{action:"later"});S.msg="It will call again in 30 minutes."}}catch(e){S.msg=e.message}if(S.view==="home")home()}
-S.keys={};home();fromNotice();tick();setInterval(tick,3000);document.addEventListener("visibilitychange",tick);
-window.wordsBusy=()=>["ring","talk","end"].includes(S.view);  // no words over a call (words.js)
+  else if(ACT==="later"){await api("POST",`/api/ring/${ring.id}/answer`,{action:"later"});S.msg="It will call again in 30 minutes."}}catch(e){S.msg=e.message}}
+S.keys={};
+const first=(location.hash.slice(1).split(/[/?]/)[0])||localStorage.getItem("sec-tab")||"today";
+home().then(()=>{go(TABS.includes(first)?first:"today");fromNotice()});tick();setInterval(tick,3000);
+document.addEventListener("visibilitychange",()=>{tick();if(!document.hidden&&S.tab==="today")rToday(true)});
+addEventListener("online",flush);
+setInterval(()=>{if(!document.hidden&&S.tab==="tasks"&&!$(".sheet"))rTasks()},60000);
+window.wordsBusy=()=>["ring","talk","end"].includes(S.view)||!!$(".sheet");  // no words over a call or an open sheet (words.js)
 </script>
 <script src="/words.js"></script>
 </body>
