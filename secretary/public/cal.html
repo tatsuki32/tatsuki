@@ -209,7 +209,10 @@ a{color:inherit}
 .chiptodo .ev-box{width:14px;height:14px;border-width:2px;margin-right:4px;vertical-align:-2px}.chipdone{color:#F0B81E;background:none!important;border:0!important}
 .ev-box{display:inline-block;flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--ki,#22263A);background:#fff;vertical-align:-4px;margin-right:4px;cursor:pointer}
 .ev.chk .ev-box{float:left;margin:1px 4px 0 0}.l-row .ev-box{width:22px;height:22px}
-.ev-star{position:absolute;z-index:2;font-size:15px;line-height:1;color:#F0B81E;text-shadow:0 1px 0 #fff;pointer-events:none}
+.ev-star{position:absolute;z-index:2;font-size:18px;line-height:1;color:#F0B81E;text-shadow:0 1px 0 #fff;border:0;background:none;padding:2px;cursor:pointer}
+.td-star .star{border:0;background:none;color:#F0B81E;font-size:18px;padding:0 2px;cursor:pointer;line-height:1}
+.mc.mcdone{background:none;color:#F0B81E;font-size:13px}.l-row .l-star{color:#F0B81E;font-size:20px}
+.l-row.done .t::before{content:none}
 .stay{background:var(--card,#fff);border-radius:16px;padding:12px 14px;margin:8px 0;box-shadow:0 2px 0 rgba(34,38,58,.08)}.stay .ttl{font-size:18px}.stay .btn{white-space:normal;height:auto;min-height:36px;text-align:center}.stay .row-btns{flex-wrap:wrap}
 .sh-row .lnk{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .ev{position:absolute;border:0;border-left:4px solid var(--kl);background:var(--kb);color:var(--ki);border-radius:8px;padding:2px 4px;font-size:13px;font-weight:800;line-height:1.2;text-align:left;overflow:hidden;overflow-wrap:normal;word-break:normal;hyphens:auto}
@@ -361,10 +364,10 @@ function todosOn(d){return allEvents().filter(e=>e.chk&&!isAllDay(e)&&e.s>=d&&e.
 function todoStrip(){
   const el=$("#todoStrip");if(!el)return;
   if(!["A","B"].includes(S.view)){el.innerHTML="";return}
-  const all=todosOn(dayStart(S.dayIx)),open=all.filter(e=>!e.done),dn=all.length-open.length;
-  el.innerHTML=all.length?`<div class="td-cap">To do${S.dayIx?" tomorrow":" today"}${dn?` <span class="td-star">${"★".repeat(Math.min(dn,8))}</span>`:""}</div>`+
+  const d0=dayStart(S.dayIx),all=todosOn(d0),open=all.filter(e=>!e.done),dn=allEvents().filter(e=>e.done&&e.s>=d0&&e.s<addD(d0,1));
+  el.innerHTML=all.length||dn.length?`<div class="td-cap">To do${S.dayIx?" tomorrow":" today"}${dn.length?` <span class="td-star">${dn.map(e=>`<button class="star" data-far="${esc(e.ref)}" aria-label="Done: ${esc(e.t)}">★</button>`).join("")}</span>`:""}</div>`+
     open.map(e=>`<div class="td-row">${todoBox(e)}<button class="td-t" data-far="${esc(e.ref)}">${esc(e.t)}</button><span class="td-w">${WIN(e.s)}</span></div>`).join("")
-    +(open.length?"":`<div class="td-done">All done. Nice.</div>`):"";
+    +(open.length||!all.length?"":`<div class="td-done">All done. Nice.</div>`):"";
 }
 function compute(){
   const d0=dayStart(S.dayIx),d1=dayStart(S.dayIx+1);
@@ -373,7 +376,7 @@ function compute(){
   EV=merged().filter(b=>b.s<d1&&b.e>d0).map(b=>{const s=Math.max(0,(b.s-d0)/6e4);let e=Math.min(1440,(b.e-d0)/6e4);
     if(b.done&&nowM>=0&&s<=nowM&&e>nowM)e=Math.max(s+5,nowM);  // finished early: the rest of its time is open again
     return{id:b.ref,t:b.t,k:b.k,ic:b.ic,s,e:Math.max(e,s+5),ms:b.s,me:b.e,room:!!b.room,place:!!b.place,leave:b.place?s-15:undefined,first:b.first||"",url:b.url||"",done:!!b.done,chk:!!b.chk,loc:b.loc||"",link:b.link||"",rep:!!b.rep}})
-    .filter(e=>!e.chk)  // things he does alone are to-dos, not hours: they sit in the To do row, and their time is free time
+    .filter(e=>!e.chk&&!e.done)  // done things leave (only a star stays, in the To do row);  things he does alone are to-dos, not hours: they sit in the To do row, and their time is free time
     .sort((a,b)=>a.s-b.s||a.e-b.e);
 }
 const pool=()=>{const have=new Set(merged().map(b=>b.ref));return((D.day&&D.day.pool)||[]).filter(p=>!have.has("task:"+p.id))};
@@ -729,13 +732,13 @@ const G={key:"",
     const n=this.span(),st=this.start(),list=allEvents(),td=dayStart(0),cols=`44px repeat(${n},minmax(0,1fr))`;
     const days=[...Array(n)].map((_,i)=>addD(st,i));
     const head=`<div class="g-head" style="grid-template-columns:${cols}"><div></div>${days.map(d=>{const x=new Date(d);return`<div class="${d===td?"td":""}">${x.toLocaleDateString("en-US",{weekday:"short"})}<b>${x.getDate()}</b></div>`}).join("")}</div>`;
-    const alls=days.map(d=>evsOn(list,d).filter(e=>isAllDay(e)||(e.chk&&e.s>=d)));
+    const alls=days.map(d=>evsOn(list,d).filter(e=>isAllDay(e)||(e.chk&&!e.done&&e.s>=d)));
     const allRow=alls.some(a=>a.length)?`<div class="g-all" style="grid-template-columns:${cols}"><div></div>${alls.map(a=>`<div class="c">${a.map(e=>e.chk?(e.done?`<span class="chipev k-${e.k} chipdone" aria-label="${esc(e.t)}: done">★</span>`:`<button class="chipev k-${e.k} chiptodo" data-far="${esc(e.ref)}">${todoBox(e)}${esc(e.t)}</button>`):`<button class="chipev k-${e.k}" data-far="${esc(e.ref)}">${esc(e.t)}</button>`).join("")}</div>`).join("")}</div>`:"";
     const H=48,colsH=days.map(d=>{
-      const its=layout(evsOn(list,d).filter(e=>!isAllDay(e)&&!e.chk).map(ev=>{const s0=Math.max(0,(ev.s-d)/6e4);return{ev,s:s0,e:Math.max(Math.min(1440,(ev.e-d)/6e4),s0+15)}}));
+      const its=layout(evsOn(list,d).filter(e=>!isAllDay(e)&&(!e.chk||e.done)).map(ev=>{const s0=Math.max(0,(ev.s-d)/6e4);return{ev,s:s0,e:Math.max(Math.min(1440,(ev.e-d)/6e4),s0+15)}}));
       const rest=REST.includes(new Date(d).getDay());
       return`<div class="g-col${rest?" rest":""}" data-d="${d}">${its.map(x=>{const top=x.s/60*H,h=Math.max(18,(x.e-x.s)/60*H-2),w=100/x.n,l=x.col*w;
-        if(x.ev.done&&x.ev.chk)return`<span class="ev-star" style="top:${top}px;left:calc(${l}% + 2px)" title="${esc(x.ev.t)}: done" aria-label="${esc(x.ev.t)}: done">★</span>`;
+        if(x.ev.done)return`<button class="ev-star" data-far="${esc(x.ev.ref)}" style="top:${top}px;left:calc(${l}% + 2px)" aria-label="Done: ${esc(x.ev.t)}">★</button>`;
         return`<button class="ev k-${x.ev.k}${x.ev.done?" done":""}${x.ev.chk?" chk":""}" data-far="${esc(x.ev.ref)}" style="top:${top}px;height:${h}px;left:calc(${l}% + 1px);width:calc(${w}% - 3px)">${x.ev.chk&&!x.ev.done?`<span class="ev-box" data-chk="${esc(x.ev.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(x.ev.t)}"></span>`:""}<span class="t">${esc(x.ev.t)}</span>${h>=40?`<span class="tm">${tm(x.ev.s)}</span>`:""}</button>`}).join("")}</div>`}).join("");
     const times=[...Array(24)].map((_,h)=>`<div>${h?(h%12||12)+(h<12?"a":"p"):""}</div>`).join("");
     const p=$("#pG .panel");p.innerHTML=head+allRow+`<div class="g-scroll"><div class="g-body" style="grid-template-columns:${cols};height:${24*H}px"><div class="g-times">${times}</div>${colsH}</div></div>`;
@@ -748,7 +751,7 @@ const G={key:"",
     const narrow=innerWidth<500,cap=narrow?2:3;
     let cells="";for(let i=0;i<42;i++){const d=addD(st,i),x=new Date(d);if(i>=35&&x.getMonth()!==m)break;
       const evs=evsOn(list,d),sh=evs.slice(0,cap);
-      cells+=`<button class="m-cell${x.getMonth()!==m?" out":""}${d===td?" td":""}" data-mday="${d}" aria-label="${x.toDateString()}, ${evs.length} events"><span class="n">${x.getDate()}</span>${sh.map(e=>`<span class="mc k-${e.k}">${esc(e.t)}</span>`).join("")}${evs.length>cap?`<span class="more">+${evs.length-cap}</span>`:""}</button>`}
+      cells+=`<button class="m-cell${x.getMonth()!==m?" out":""}${d===td?" td":""}" data-mday="${d}" aria-label="${x.toDateString()}, ${evs.length} events"><span class="n">${x.getDate()}</span>${sh.map(e=>e.done?`<span class="mc mcdone" aria-label="Done">★</span>`:`<span class="mc k-${e.k}">${esc(e.t)}</span>`).join("")}${evs.length>cap?`<span class="more">+${evs.length-cap}</span>`:""}</button>`}
     const wk=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
     $("#pM .panel").innerHTML=`<div class="g-head" style="grid-template-columns:repeat(7,minmax(0,1fr))">${wk.map(w=>`<div>${w}</div>`).join("")}</div><div class="m-grid">${cells}</div>`;
   },
@@ -757,7 +760,7 @@ const G={key:"",
     let html="",last=0,cnt=0;
     for(const e of list){const d=Math.max(dayOf(e.s),from);if(d!==last){last=d;const x=new Date(d);
         html+=`<div class="l-day${d===td?" td":""}">${x.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}<small>${d===td?"Today":d===addD(td,1)?"Tomorrow":""}</small></div>`}
-      if(e.done&&e.chk)continue;
+      if(e.done){html+=`<button class="l-row done" data-far="${esc(e.ref)}" aria-label="Done: ${esc(e.t)}"><span class="tm">${isAllDay(e)?"All day":e.chk?WIN(e.s):tm(e.s)}</span><span class="l-star">★</span></button>`;cnt++;continue}
       html+=`<button class="l-row k-${e.k}${e.done?" done":""}" data-far="${esc(e.ref)}"><span class="tm">${isAllDay(e)?"All day":e.chk?WIN(e.s):tm(e.s)}</span>${e.chk?`<span class="ev-box" data-chk="${esc(e.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(e.t)}"></span>`:sk(e.ic||"spark",24)}<span class="t">${esc(e.t)}</span></button>`;cnt++}
     const r=(D.day&&D.day.range)||D.range||[],lastAt=r.length?r[r.length-1].s:0;
     $("#pL .panel").innerHTML=`<div class="l-scroll">${html||`<p class="l-day">Nothing on the calendar here.</p>`}${to<lastAt?`<button class="btn wide" style="width:100%" data-lmore>Show more</button>`:`<p class="l-day"><small>That's as far as your calendar goes.</small></p>`}</div>`;
@@ -766,7 +769,7 @@ const G={key:"",
 function openFar(ref){
   const e=allEvents().find(x=>x.ref===ref);if(!e)return;
   const d0=dayStart(0),d2=dayStart(2);
-  if(!e.ad&&!e.chk&&e.s>=d0&&e.s<d2&&merged().some(b=>b.ref===ref)){S.dayIx=e.s>=dayStart(1)?1:0;compute();openEvent(ref);return}
+  if(!e.ad&&!e.chk&&!e.done&&e.s>=d0&&e.s<d2&&merged().some(b=>b.ref===ref)){S.dayIx=e.s>=dayStart(1)?1:0;compute();openEvent(ref);return}
   const x=new Date(e.s),when=x.toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"})+(isAllDay(e)?" · All day":" · "+fmt(minsOf(e.s))+" – "+fmt(minsOf(e.e)));
   sheet(`<div class="sheet k-${e.k}" role="dialog" aria-label="${esc(e.t)}"><div class="grab"></div>
     <div class="sh-head"><span class="bub">${sk(e.ic||"spark",34)}</span><div><div class="cap">${KL[e.k]||""}</div><div class="ttl">${esc(e.t)}</div></div></div>
