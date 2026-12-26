@@ -1201,7 +1201,7 @@ NOTE_DROP = re.compile(r"(?i)(?:meet\.google\.com|tel\.meet|zoom\.(?:us|com)|zoo
 
 def _note_text(v, cap=1500):
     """His notes for the phone: lines with a call link or passcode stay on the Mac."""
-    lines = [ln for ln in str(v or "").splitlines() if not NOTE_DROP.search(ln)]
+    lines = str(v or "").splitlines()  # call lines and passcodes too: he wants them on his phone (2026-12-26)
     t = "\n".join(lines).strip()
     t = re.sub(r"\n{3,}", "\n\n", t)
     return t[:cap]
@@ -1353,7 +1353,7 @@ def cal_range(now=None, local=False):
             r["chk"] = True
         if meet:
             r["room"] = True
-            if local and str(e.get("url") or "").startswith("https://"):
+            if str(e.get("url") or "").startswith("https://"):
                 r["url"] = str(e["url"])[:500]
         out.append(r)
     def mk(x, s0, e0, i):
@@ -1465,7 +1465,7 @@ def day(now=None, local=False):
             b["link"] = str(e["link"])[:500]
         if cal_check(title, k, meet, place, e.get("mine")):
             b["chk"] = True
-        if local and meet and str(e.get("url") or "").startswith("https://"):
+        if meet and str(e.get("url") or "").startswith("https://"):
             b["url"] = str(e["url"])[:500]
         blocks.append(b)
     def mk(x, s0, e0, i):
@@ -1754,9 +1754,7 @@ def apply_ev(item, api=None, now=None):
             kept = [ln for ln in str(target.get("description") or "").splitlines() if not ln.startswith("Link: ")]
             body["description"] = "\n".join(kept + (["Link: " + b["link"]] if b["link"] else [])).strip()
         if "note" in item:
-            # his new notes, plus the call-link lines the phone never saw (so the call keeps working)
-            kept = [ln for ln in str(target.get("description") or "").splitlines() if NOTE_DROP.search(ln)]
-            body["description"] = "\n".join([b["note"]] + kept).strip()
+            body["description"] = b["note"]  # the phone sees the whole notes now, so they replace the old ones
         if series:
             # the whole series: keep each one's date, take the new time of day and length
             master = api("GET", f"/calendars/primary/events/{gid}") or {}

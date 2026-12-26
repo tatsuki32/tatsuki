@@ -118,10 +118,10 @@ const DAY = { at: T0, tz: 420, d0: T0 - 3600000, wake: 270, bed: 1290, allDay: [
     { ref: "nope", t: "bad ref", s: 1, e: 2 }, { ref: "event:e2", t: "ends before it starts", s: 5, e: 4 }],
   pool: [{ id: "t2", t: "Read chapter 3", d: 25, ic: "book", due: true }, { id: "t3", t: "No length", ic: "unknown" }] };
 
-test("the day from the Mac is cut to what the page shows: no link, no bad rows", () => {
+test("the day from the Mac is cut to what the page shows: no bad rows", () => {
   const d = cleanDay(DAY);
   assert.deepEqual(d.blocks.map(b => b.ref), ["event:e1", "task:t1"]);
-  assert.equal("url" in d.blocks[0], false);
+  assert.equal(d.blocks[0].url.startsWith("https://"), true);  // his call link reaches his phone (2026-12-26)
   assert.equal(d.blocks[0].room, true);
   assert.deepEqual(d.pool.map(p => [p.id, p.d, p.ic]), [["t2", 25, "book"], ["t3", 30, "check"]]);
   assert.equal(cleanDay(null), null);

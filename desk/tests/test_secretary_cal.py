@@ -69,7 +69,7 @@ class Day(unittest.TestCase):
 
     def test_the_phone_gets_the_place_but_no_call_link(self):
         d = self.day()
-        self.assertNotIn("meet.example", json.dumps(d))
+        self.assertEqual(self.by_title(d, "Client call")["url"], "https://meet.example/abc-defg-hij")  # his call link reaches his phone (2026-12-26)
         # the place name reaches his phone since 2026-12-26 (he asked: tap it to open Google Maps)
         self.assertEqual(self.by_title(d, "Dinner with a friend (booked)")["loc"], "Riverside Cafe")
         self.assertEqual(self.by_title(self.day(local=True), "Client call")["url"], "https://meet.example/abc-defg-hij")
@@ -302,27 +302,22 @@ class PlaceText(unittest.TestCase):
 
 
 class Notes(unittest.TestCase):
-    def test_phone_never_gets_call_lines(self):
-        t = secretary._note_text("Bring passport\nSite: https://expo.example/rs\nZoom: https://zoom.us/j/1\nPasscode: 22")
-        self.assertEqual(t, "Bring passport\nSite: https://expo.example/rs")
-        for line in ("Or dial: (US) +1 555-010-0199 PIN: 123456789#", "More phone numbers: https://tel.meet/abc-defg-hij?pin=1",
-                     "One tap mobile", "+15550100199,,85512345678# US", "Meeting ID: 855 1234 5678", "Access code: 99"):
-            self.assertEqual(secretary._note_text("Agenda\n" + line), "Agenda", line)
+    def test_whole_notes_reach_his_phone(self):
+        t = secretary._note_text("Bring passport\nZoom: https://zoom.us/j/1\nPasscode: 22")
+        self.assertEqual(t, "Bring passport\nZoom: https://zoom.us/j/1\nPasscode: 22")
 
-    def test_new_notes_keep_the_call_lines_in_google(self):
+    def test_new_notes_replace_the_old(self):
         import tempfile
         old, secretary.DIR = secretary.DIR, tempfile.mkdtemp()
         calls = []
 
         def api(m, p, b=None):
             calls.append((m, b))
-            if m == "GET":
-                return {"items": [{"id": "abc", "description": "old words\nZoom: https://zoom.us/j/1"}]}
-            return {}
+            return {"items": [{"id": "abc", "description": "old words"}]} if m == "GET" else {}
         try:
             ms = int(time.time() * 1000)
             self.assertTrue(secretary.apply_ev({"act": "ev", "op": "edit", "ref": "event:abc-uid_1798336800", "t": "",
                                                 "start": ms + 3600e3, "min": 60, "note": "Bring the poster"}, api=api))
-            self.assertEqual(calls[-1][1]["description"], "Bring the poster\nZoom: https://zoom.us/j/1")
+            self.assertEqual(calls[-1][1]["description"], "Bring the poster")
         finally:
             secretary.DIR = old

@@ -68,6 +68,9 @@ def parse(text, guests=False, owner=""):
             name, *ps = head.split(";")
             if name in MEET_FIELDS and MEET.search(value):
                 cur["meet"] = True
+                mu = re.search(MEET.pattern + r"[^\s<>\"\\]*", value, re.I)
+                if mu and (name == "X-GOOGLE-CONFERENCE" or "meeturl" not in cur):
+                    cur["meeturl"] = mu.group(0)[:500]  # the link to join (2026-12-26: he wants it on his phone)
             if name == "DESCRIPTION":
                 cur["desc"] = _desc_text(value)
             if name == "DESCRIPTION" and "link" not in cur:
@@ -167,7 +170,8 @@ def _plain_row(e, ts):
     if e.get("desc") and _his(e):
         marks["note"] = e["desc"]
     return {"id": f"{uid}_{int(ts)}", "title": e.get("summary") or "(No title)", "start": s.isoformat(timespec="seconds"),
-            "end": en.isoformat(timespec="seconds"), "allDay": False, "location": e.get("location", ""), "url": "", **marks}
+            "end": en.isoformat(timespec="seconds"), "allDay": False, "location": e.get("location", ""),
+            "url": e.get("meeturl", "") if _mine(e) else "", **marks}
 
 
 def events(evs, lo, hi):
