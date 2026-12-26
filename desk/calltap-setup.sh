@@ -8,6 +8,6 @@ if [ "${1:-}" = "--rebuild" ] || [ ! -x "$APP/Contents/MacOS/TatsukiCallTap" ]; 
   mkdir -p "$APP/Contents/MacOS"
   swiftc -O -target "$(uname -m)-apple-macos14.4" -framework CoreAudio -framework AVFoundation calltap.swift -o "$APP/Contents/MacOS/TatsukiCallTap"
   cp calltap-info.plist "$APP/Contents/Info.plist"
-  codesign -f -s - -i com.tatsuki.desk.calltap "$APP"
+  codesign -f -s - --options runtime -i com.tatsuki.desk.calltap "$APP"
 fi
 echo "Ready: $APP"

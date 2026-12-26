@@ -14,6 +14,8 @@
 - 今のアプリ（TatsukiAudioTap）は変えていない。試作は入れ替えに使えない。
 - 次の候補は、Chrome の中からタブの音をもらう方法（getDisplayMedia か拡張の tabCapture）。
 
+- 試作は、ほかのプログラムから起動されて好きな場所に録音できる弱点があったので、書く場所を `desk/data/calltap-test/` の中だけ・5分までに直し、Mac からは外した（`~/Applications` にはもうない）。今の TatsukiAudioTap と TatsukiMeetWatch にも同じ形の弱点が残る。
+
 ## 分かっていないこと
 - なぜ Chrome の音声プロセス（audio.mojom.AudioService）の音が macOS の2つの録り方で無音になるのか。Bluetooth のせいではない（Mac のスピーカーでも同じ）。
 - 試作の録音の許可が最後まで通っていたかは、記録の「窓に答えた」までで、許可を選んだことは未確認。

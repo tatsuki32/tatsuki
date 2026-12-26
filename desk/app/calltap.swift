@@ -3,7 +3,7 @@
 //
 //   TatsukiCallTap record <folder> [seconds]
 //     Same files as TatsukiAudioTap: appends 16 kHz mono 16-bit PCM to <folder>/them.pcm, writes <folder>/tap.json every second.
-//     Stops after [seconds], on SIGTERM, when <folder>/stop appears, or (no [seconds]) when <folder>/alive is 60 seconds old.
+//     Stops after [seconds] (300 at most), on SIGTERM, when <folder>/stop appears, or when <folder>/alive is 60 seconds old.
 //   TatsukiCallTap list     prints the apps that use sound now. Records nothing, needs no permission.
 // It only listens: what you hear in your earphones does not change. Nothing is sent anywhere.
 import Foundation
@@ -52,8 +52,18 @@ guard args.count == 3 || args.count == 4, args[1] == "record" else {
     FileHandle.standardError.write("usage: TatsukiCallTap record <folder> [seconds] | list\n".data(using: .utf8)!)
     exit(2)
 }
-let folder = URL(fileURLWithPath: args[2], isDirectory: true)
-let limit = args.count == 4 ? Double(args[3]) : nil
+// Any program of this user can start this app and borrow its permission, so it writes only inside the test folder, and never for long.
+func real(_ p: String) -> String? { realpath(p, nil).map { c in defer { free(c) }; return String(cString: c) } }
+guard let root = real(NSHomeDirectory() + "/TatsukiDesk/desk/data/calltap-test"), let target = real(args[2]), target.hasPrefix(root + "/") else {
+    FileHandle.standardError.write("only folders inside desk/data/calltap-test are allowed\n".data(using: .utf8)!)
+    exit(2)
+}
+let folder = URL(fileURLWithPath: target, isDirectory: true)
+let limit = args.count == 4 ? (Double(args[3]) ?? 0) : 300
+guard limit.isFinite, limit >= 1, limit <= 300 else {
+    FileHandle.standardError.write("seconds must be 1 to 300\n".data(using: .utf8)!)
+    exit(2)
+}
 let pcmURL = folder.appendingPathComponent("them.pcm")
 let statusURL = folder.appendingPathComponent("tap.json")
 
@@ -229,10 +239,9 @@ let launched = Date()
 Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
     let fm = FileManager.default
     if fm.fileExists(atPath: folder.appendingPathComponent("stop").path) { tap.finish() }
-    if let l = limit { if Date().timeIntervalSince(launched) >= l { tap.finish() } } else {
-        let alive = (try? fm.attributesOfItem(atPath: folder.appendingPathComponent("alive").path)[.modificationDate] as? Date) ?? launched
-        if Date().timeIntervalSince(max(alive, launched)) > 60 { tap.finish() }
-    }
+    if Date().timeIntervalSince(launched) >= limit { tap.finish() }
+    let alive = (try? fm.attributesOfItem(atPath: folder.appendingPathComponent("alive").path)[.modificationDate] as? Date) ?? launched
+    if Date().timeIntervalSince(max(alive, launched)) > 60 { tap.finish() }
     tap.queue.async { tap.refresh(); tap.status() }
 }
 RunLoop.main.run()
