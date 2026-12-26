@@ -36,11 +36,12 @@ QUOTA_MS = 60 * 60 * 1000  # free limit used up: try again this much later
 QUOTA_RETRIES = 26  # about a day of hourly tries (the free limit resets once a day)
 API = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
 DESK = os.environ.get("LEARNVID_DESK") or "http://127.0.0.1:4747"
-TIMEOUT = 300
+TIMEOUT = 600  # a long video takes Gemini several minutes
 STATUSES = ("new", "summary", "watched")
 
 _lock = threading.Lock()
 _running = set()
+_slots = threading.Semaphore(2)  # videos Claude added: two at a time (12 at once timed out, 2026-12-26)
 
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -147,6 +148,7 @@ def add(rec):
             "why": _clip(rec.get("why"), 400),
             "ask": _clip(rec.get("ask"), 400),
             "by": by,
+            "full": bool(rec.get("full")),
             "addedAt": _now(),
             "status": "new",
             "deleted": False,
@@ -188,6 +190,13 @@ def remove(vid):
 
 LANG = "en"  # 2026-12-20: summaries in English, harder words with (IPA, Japanese) the first time
 VERSION = 2  # 2026-12-05: the content itself (scenes with who, when, what, numbers; facts; lessons; background), not a short gist
+
+MORE = """
+This reader usually watches this channel every day and wants to know everything in the video without opening it. So be fuller than above:
+- sections: 10-20 items that cover the whole video from start to end with no gaps, 4-10 sentences each. Say who said what (in your own words), how each person reacted, the turning points, prices, numbers, recipes and amounts, and the jokes that matter.
+- Do not tease or hold anything back: answer the question in the title, and say how it ended.
+- overview: start with the answer to the title.
+"""
 
 PROMPT = """You help someone read the content of a YouTube video before deciding to watch it. Watch the whole video (sound and picture) and write in English (American spelling).
 Do not summarize abstractly. Do not write impressions of how the video is made ("well-paced", "clearly explained"); write what is actually said and shown.
@@ -247,7 +256,7 @@ def _fake(url):
             "verdict": "テストなので見なくてよい。", "trust": "テスト用の偽物。"}, "fake"
 
 
-def _ask_gemini(url):
+def _ask_gemini(url, more=False):
     """(answer dict, model) or raises LearnError with a sentence for the page."""
     if FAKE:
         return _fake(url)
@@ -255,12 +264,13 @@ def _ask_gemini(url):
     if not key:
         raise LearnError("Gemini key is not set. Add it to the keychain as tatsuki-desk-gemini.")
     body = json.dumps({
-        "contents": [{"parts": [{"file_data": {"file_uri": url}}, {"text": PROMPT}]}],
+        "contents": [{"parts": [{"file_data": {"file_uri": url}}, {"text": PROMPT + (MORE if more else "")}]}],
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": SCHEMA,
-                             "mediaResolution": "MEDIA_RESOLUTION_LOW", "temperature": 0.3, "maxOutputTokens": 16384},
+                             "mediaResolution": "MEDIA_RESOLUTION_LOW", "temperature": 0.3, "maxOutputTokens": 32768},
     }).encode()
     last = "Gemini did not answer."
     denied = ""
+    quota = False
     for model in MODELS:
         req = urllib.request.Request(API % model, data=body, method="POST",
                                      headers={"Content-Type": "application/json", "x-goog-api-key": key})
@@ -277,7 +287,8 @@ def _ask_gemini(url):
                 last = "Gemini is busy or unavailable right now (%d). Try again later." % e.code
                 continue  # try the next model
             if e.code == 429:
-                raise QuotaError("Gemini's free limit is used up for now. The Desk tries again every hour.")
+                quota = True
+                continue  # the free limit is counted per model
             if e.code in (400, 403) and ("private" in msg.lower() or "unavailable" in msg.lower()):
                 raise LearnError("Gemini can only read public videos.")
             if e.code == 403:
@@ -285,13 +296,15 @@ def _ask_gemini(url):
                 continue  # another model may be allowed to read it
             raise LearnError("Gemini said no (%d). %s" % (e.code, msg[:160]))
         except (urllib.error.URLError, TimeoutError, OSError):
-            raise LearnError("Could not reach Gemini. Check the internet connection.")
+            raise BusyError("Could not reach Gemini, or it took too long. The Desk tries again by itself.")
         try:
             text = data["candidates"][0]["content"]["parts"][0]["text"]
             return json.loads(text), model
         except (KeyError, IndexError, TypeError, ValueError):
             reason = ((data.get("candidates") or [{}])[0] or {}).get("finishReason") or (data.get("promptFeedback") or {}).get("blockReason")
             raise LearnError("Gemini's answer could not be read%s." % (" (%s)" % reason if reason else ""))
+    if quota:
+        raise QuotaError("Gemini's free limit is used up for now. The Desk tries again every hour.")
     if denied:
         raise LearnError(denied)
     raise BusyError(last)
@@ -315,7 +328,7 @@ def _clean(ans, model):
         dur = max(0, int(ans.get("durationSec") or 0))
     except (TypeError, ValueError):
         dur = 0
-    return {"state": "done", "v": VERSION, "text": _clip(ans.get("overview"), 1000), "sections": secs[:16],
+    return {"state": "done", "v": VERSION, "text": _clip(ans.get("overview"), 1000), "sections": secs[:24],
             "facts": lines("facts", 20, 300), "lessons": lines("lessons", 6, 400), "background": _clip(ans.get("background"), 1500),
             "verdict": _clip(ans.get("verdict"), 400), "trust": _clip(ans.get("trust"), 600),
             "title": _clip(ans.get("title"), 200), "channel": _clip(ans.get("channel"), 120),
@@ -330,7 +343,7 @@ def summarize(vid):
     tries = (row.get("summary") or {}).get("tries") or 0
     _update(vid, lambda r: r.update({"summary": {"state": "running", "tries": tries, "at": _now()}}))
     try:
-        ans, model = _ask_gemini(row["url"])
+        ans, model = _ask_gemini(row["url"], bool(row.get("full")))
         s = _clean(ans, model)
         if not s["text"] and not s["sections"]:
             raise LearnError("Gemini's answer was empty.")
@@ -361,7 +374,11 @@ def kick(vid):
 
     def run():
         try:
-            summarize(vid)
+            if (get(vid) or {}).get("by") == "me":
+                summarize(vid)  # a link he pasted himself does not wait in line
+            else:
+                with _slots:
+                    summarize(vid)
         except LearnError:
             pass
         finally:
@@ -374,7 +391,7 @@ def due(now=None):
     """Ids whose summary should start now: cut off (pending, running) or waiting and past nextAt."""
     now = now or _now()
     out = []
-    for r in _read():
+    for r in sorted(_read(), key=lambda r: (not r.get("full"), -(r.get("addedAt") or 0))):  # the daily channels first, newest first
         s = r.get("summary") or {}
         if r.get("deleted"):
             continue
@@ -393,7 +410,7 @@ def watch():
         except Exception:
             pass
         try:
-            import learnvid_channels  # the chosen channels, every 3 days
+            import learnvid_channels  # the chosen channels: daily ones at 22:00 Japan time, the rest every 3 days
             learnvid_channels.tick()
         except Exception:
             pass
