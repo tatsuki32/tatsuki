@@ -33,6 +33,7 @@
 - Secretary の通訳（Interpreter、`secretary/public/interp.html`、2026-12-25）：2つの言語を選び、話すと「直した文＋訳」が出て読み上げる。Done で語を選んで Desk へ（会話は `#secretary` の Conversations、語はカード）。main に。Worker は 12-25 の夜に通話の直しと一緒に公開済み。本物の鍵での速さ・iPhone での音声認識・ベトナム語の聞き取りは未確認。記録 `memory/episodic/sessions/2026-12-25-interpreter.md`。
 - 動画タイマー（全サイト。`desk/zenstudy.js`、Site Timer 0.12.0、2026-12-26）：残り時間・終わりのチャイムとタイトルの読み上げ・停止の知らせ。main に。使い捨ての Chrome では音と通知まで確認。本人の Chrome でも ZEN Study の表示・停止・終わりを確認。YouTube は未確認。記録 `memory/episodic/sessions/2026-12-26-zenstudy-timer.md`。
 - 予定と習慣の実験（2026-12-26〜）：1週目は通知と秘書の電話を設定だけで減らした。振り返りは 12/29・1/1・1/5。記録 `memory/episodic/sessions/2026-12-26-adhd-experiment.md`。
+- Transcribe の「This Mac」で相手の声が無音（2026-12-26）：Chrome のページの音が macOS の2つの録り方のどちらでも 0。それまでは The room＋スピーカー。次はタブの音をもらう方法。記録 `memory/episodic/sessions/2026-12-26-call-sound-capture.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。
