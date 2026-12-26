@@ -1,5 +1,5 @@
 # 今の状態（STATE）
-最終更新：2026-12-26（ZEN Study の動画タイマー）
+最終更新：2026-12-26（予定と習慣の実験 1週目）
 ## 進行中の作業
 - Desk は Mac 専用（データは非公開リポジトリに15分ごとに保管）。本線は main に一本化（2026-11-09）：`desk/page-cards`・プロジェクト・持ち物・Mac だけにあった変更を全部 main に入れ、Mac は main で `desk/pull.sh` が5分ごとに取り込む。 Desk のタブ（2026-11-21、main 入り。⌘T・⌘W は本人確認待ち。記録 `memory/episodic/sessions/2026-11-21-desk-tabs.md`）。
 - 作りたい機能リスト（全11件）：全部 main にマージ済み（tatsuki32/tatsuki#9）。使ってみて直す段階。③ は `/recap`。⑦ ペルソナは仮の設定。
@@ -32,6 +32,7 @@
 - Calendar（ADHD カレンダー）の作り直し（2026-12-25）：文字盤と道のデザインに本人の OK。要件定義を書き、第1段「今日を見る」（`secretary/public/cal.html`、Mac は `/cal/`）を main に。Worker の deploy と 4747 の再起動は済み、Mac の `/cal/` は動作中。スマホ側は Cloudflare の D1 の1日の読み取り上限（原因は Rhizome Box の全件読み。題の索引を使う書き方に直して deploy 済み）で 12-26 の朝7時まで止まり、未確認。実機も未確認。同じ日に Calendar の通知（10分前のプッシュ、ベルで選ぶ）とスマホの単語カード（Secretary のアプリで2分ごとに4語、レトロ2のキー対応）を作って試験済み、Google タスクと Desk を1つにまとめる話・OKR は本人が考え中（要件定義の10章）。記録 `memory/episodic/sessions/2026-12-25-calendar-alerts-phone-words.md`。さらに同じ日、自分の通話の部屋（リンクを開いて名前を入れるだけ、最大5人、`secretary/src/room.js`・`public/call.html`、Calendar の予定から作る）を公開し（同じ日に deploy と 4747 の再起動）、本番で2画面の通話を確認。本物のカメラ・別々の回線・iPhone・レトロ2は未確認。通知・単語カード・Calendar のスマホ側は D1 の上限が戻る 12-26 朝7時から確かめる。次は通話を Mac の議事録・5分ごとのサマリー・Google ドキュメントのコメントにつなぐ（要件定義の11章）。記録 `memory/episodic/sessions/2026-12-25-call-room.md`。記録 `memory/episodic/sessions/2026-12-25-calendar-stage1.md`。
 - Secretary の通訳（Interpreter、`secretary/public/interp.html`、2026-12-25）：2つの言語を選び、話すと「直した文＋訳」が出て読み上げる。Done で語を選んで Desk へ（会話は `#secretary` の Conversations、語はカード）。main に。Worker は 12-25 の夜に通話の直しと一緒に公開済み。本物の鍵での速さ・iPhone での音声認識・ベトナム語の聞き取りは未確認。記録 `memory/episodic/sessions/2026-12-25-interpreter.md`。
 - 動画タイマー（全サイト。`desk/zenstudy.js`、Site Timer 0.12.0、2026-12-26）：残り時間・終わりのチャイムとタイトルの読み上げ・停止の知らせ。main に。使い捨ての Chrome では音と通知まで確認。本人の Chrome でも ZEN Study の表示・停止・終わりを確認。YouTube は未確認。記録 `memory/episodic/sessions/2026-12-26-zenstudy-timer.md`。
+- 予定と習慣の実験（2026-12-26〜）：1週目は通知と秘書の電話を設定だけで減らした。振り返りは 12/29・1/1・1/5。記録 `memory/episodic/sessions/2026-12-26-adhd-experiment.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。
