@@ -1,8 +1,11 @@
 <!doctype html><meta charset="utf-8"><title>Call sound test</title>
 <!-- Plays soft beeps through a WebRTC loop, the way a call plays the other person's voice. Used to test calltap / audiotap. -->
 <body style="font:16px system-ui;padding:40px"><h1>Call sound test</h1>
+<p><button id="lesson" style="font-size:24px;padding:20px 32px">レッスンの音を試す（10秒）</button></p>
+<p id="r" style="font-size:24px;font-weight:700"></p>
+<details><summary>Other tests</summary>
 <button id="plain">Play as a call</button> <button id="mic">Play as a call, with the mic on</button> <button id="web">Play as a normal web sound</button> <button id="tab">Record this tab for 10 seconds</button> <button id="stop">Stop</button>
-<p id="s">Not playing</p><p id="r"></p><audio id="a" autoplay></audio>
+<p id="s">Not playing</p></details><audio id="a" autoplay></audio>
 <script>
 const $ = (i) => document.getElementById(i); let off = [];
 function stop() { off.forEach((f) => f()); off = []; $('a').srcObject = null; $('s').textContent = 'Not playing'; }
@@ -34,20 +37,22 @@ $('plain').onclick = () => play(false); $('mic').onclick = () => play(true); $('
   const t = setInterval(() => { g.gain.setTargetAtTime(.12, c.currentTime, .02); g.gain.setTargetAtTime(0, c.currentTime + .5, .02); }, 1000);
   off.push(() => clearInterval(t), () => c.close()); $('s').textContent = 'Normal web sound · playing';
 };
-$('tab').onclick = async () => {   // the other way: Chrome hands over the tab's own sound (one "Share this tab" press)
+const record = async (own) => {   // the other way: Chrome hands over the tab's own sound (one "Share this tab" press)
   try {
-    if (!off.length) await play(false);
-    const d = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: false }, preferCurrentTab: true, selfBrowserSurface: 'include' });
+    if (own && !off.length) await play(false);
+    const d = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: false }, preferCurrentTab: own, selfBrowserSurface: own ? 'include' : 'exclude' });
     const end = () => d.getTracks().forEach((x) => x.stop());
-    if (!d.getAudioTracks().length) { end(); $('r').textContent = 'No sound was shared. Turn on "Also share tab audio" and try again.'; return; }
+    if (!d.getAudioTracks().length) { end(); $('r').textContent = '音が共有されていません。「タブの音声も共有」をオンにして、もう一度押してください。'; return; }
     const c = new AudioContext(), a = c.createAnalyser(), b = new Float32Array(2048); c.createMediaStreamSource(d).connect(a);
     let top = 0, n = 0;
     const t = setInterval(() => {
       a.getFloatTimeDomainData(b); top = Math.max(top, ...b.map(Math.abs));
-      $('r').textContent = `Recording this tab: loudest ${top.toFixed(3)}`;
-      if (++n >= 100) { clearInterval(t); end(); c.close(); $('r').textContent = top > .005 ? `It works. The tab's sound was recorded (loudest ${top.toFixed(3)}).` : 'Silent. This way does not work either.'; }
+      $('r').textContent = `録っています… 先生に話してもらってください（${top.toFixed(3)}）`;
+      if (++n >= 100) { clearInterval(t); end(); c.close(); $('r').textContent = top > .005 ? `✅ 録れました（${top.toFixed(3)}）` : '❌ 無音でした'; }
     }, 100);
-  } catch (e) { $('r').textContent = 'Not recorded: ' + e.message; }
+  } catch (e) { $('r').textContent = '録れませんでした: ' + e.message; }
 };
+$('tab').onclick = () => record(true);
+$('lesson').onclick = () => record(false);   // the sound is only measured, never kept
 $('stop').onclick = stop;
 </script>
