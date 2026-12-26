@@ -341,9 +341,28 @@ async function routineToday(){
 }
 
 /* ---------- Today ---------- */
+// "Read my day": the rest of today, read aloud in plain sentences (2026-12-26)
+function dayText(blocks,now,todays,done){
+  const left=blocks.filter(b=>b.e>now&&!b.chk&&!b.done),h=t=>new Date(t).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+  const out=[`Here is the rest of your day. It is ${h(now)}.`];
+  if(!left.length)out.push("Nothing else is on the calendar today.");
+  else{out.push(left.length===1?"One thing is left on the calendar.":`${left.length} things are left on the calendar.`);
+    left.slice(0,6).forEach(b=>out.push(b.s<=now?`Now, ${b.t}, until ${h(b.e)}.`:`At ${h(b.s)}, ${b.t}.`));
+    if(left.length>6)out.push(`And ${left.length-6} more.`)}
+  const solo=blocks.filter(b=>b.chk&&!b.done);
+  if(solo.length)out.push(`To do today: ${solo.slice(0,4).map(b=>b.t).join(", ")}.`);
+  if(todays.length)out.push(`${todays.length} task${todays.length>1?"s":""} for today. First: ${todays.slice(0,3).map(t=>t.title).join(", ")}.`);
+  if(done.length)out.push(`You already finished ${done.length}. Nice.`);
+  return out.join(" ")}
+function readDay(btn){
+  if(speechSynthesis.speaking){speechSynthesis.cancel();btn.textContent="Read my day";return}
+  if(!S.dayText)return;btn.textContent="Stop";
+  const u=new SpeechSynthesisUtterance(S.dayText);u.lang="en-US";u.rate=0.95;u.onend=u.onerror=()=>{btn.textContent="Read my day"};
+  speechSynthesis.cancel();speechSynthesis.speak(u)}
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#tRead");if(b)readDay(b)});
 async function rToday(quick){
   const el=$("#today");if(!KEY){el.innerHTML=noKey();return}
-  const head=`<div class="hd"><h1>Today</h1><span class="pill">${esc(new Date().toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"}))}</span></div>`;
+  const head=`<div class="hd"><h1>Today</h1><span class="pill">${esc(new Date().toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"}))}</span><button class="btn small" id="tRead" aria-label="Read my day aloud" style="margin-left:auto">Read my day</button></div>`;
   if(!el.innerHTML||!quick)el.innerHTML=head+`<p class="sub">Loading…</p>`;
   const [cal,,rts,td]=await Promise.all([api("GET","/api/cal").catch(()=>null),quick&&T.loaded?null:loadTasks(),routineToday(),api("GET","/api/today").catch(()=>null)]);
   if(S.tab!=="today")return;
@@ -364,6 +383,7 @@ async function rToday(quick){
       <span class="row"><span>${esc((r.emoji?r.emoji+" ":"")+r.name)}</span><span class="sub" style="margin-left:auto">${r.done} of ${r.total}</span></span>
       <span class="bar"><i style="width:${Math.round(100*r.done/r.total)}%"></i></span></button>`).join(""):"")+
     (done.length?`<h2>Done today · ${done.length}</h2><ul class="done-list">${done.slice(-5).reverse().map(w=>`<li>${esc(w.title)}</li>`).join("")}</ul>`:"");
+  S.dayText=dayText(blocks,now,todays,done);
   el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go));wireTaskRows(el);$("#tDecide")?.addEventListener("click",decide);
 }
 /* Missed: one card at a time. Nothing moves or disappears by itself; he decides each one. */
