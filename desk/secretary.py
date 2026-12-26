@@ -955,10 +955,16 @@ def rec_take(rid, name, r):
             return resp.status == 200
 
 
+def repeats_tick():
+    """Once an hour: Claude's one change to try for a repeat that is 3+ days behind (repeats.py)."""
+    import repeats
+    repeats.watch()
+
+
 def watch():
     time.sleep(60)
     while True:
-        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick, rec_tick):
+        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick, rec_tick, repeats_tick):
             try:
                 fn()
             except Exception as e:  # noqa: BLE001 -- never stop the server's thread
@@ -1505,6 +1511,13 @@ def day(now=None, local=False):
         if isinstance(b, dict) and b.get("s", 0) < d2 and b.get("e", 0) > d0:
             blocks.append({"ref": "break:" + str(b.get("id")), "t": str(b.get("t") or "Break")[:80], "s": int(b["s"]), "e": int(b["e"]), "k": "care",
                            "ic": b.get("ic") if b.get("ic") in CAL_BREAK_ICONS else "spark", "place": False, "room": False, "done": bool(b.get("done"))})
+    try:  # his repeating solo things, kept on the Desk (repeats.py)
+        import repeats
+        for b in repeats.blocks(now):
+            b["ic"] = cal_icon(b["t"], "flex")
+            blocks.append(b)
+    except Exception as e:  # noqa: BLE001
+        print("repeats:", e, file=sys.stderr, flush=True)
     blocks.sort(key=lambda b: (b["s"], b["e"]))
     due, plan = menubar.tasks(tasks, now_ms)
     by_id = {str(t.get("id")): t for t in tasks}
@@ -1570,6 +1583,14 @@ def apply_cal(item, now=None):
                     _win("event-" + rid, "event", e.get("title") or "Event", rid, t, menubar._hcmc_day(s))
                     return True
             return False
+        if kind == "rep":
+            import repeats
+            with LOCK:
+                got = repeats.mark_done(item.get("ref"))
+            if got:
+                it, dd = got
+                _win(f"rep-{it['id']}-{dd}", "event", it.get("t"), it["id"], ms)
+            return bool(got)
         if kind == "break":
             with LOCK:
                 d = _read(_cal_path(), {}) or {}

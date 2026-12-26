@@ -109,7 +109,7 @@ export const isNight = (t, tzMin) => { const m = localMinutes(t, tzMin); return 
 
 const CAL_KINDS = ["fix", "flex", "care"];
 const CAL_ICONS = ["sun", "chat", "video", "camera", "check", "cloud", "phone", "meal", "coin", "moon", "book", "laptop", "cup", "spark", "pin", "people"];
-const CAL_REF = /^(event|task|break):[^\s]{1,200}$/;
+const CAL_REF = /^(event|task|break|rep):[^\s]{1,200}$/;
 const icon = v => CAL_ICONS.includes(v) ? v : "check";
 
 /* the day the Mac sent, cut to what the page shows */
