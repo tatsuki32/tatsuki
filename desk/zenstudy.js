@@ -56,8 +56,20 @@
     const n = Math.max(0, Math.ceil(sec)), h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = String(n % 60).padStart(2, "0");
     return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
   }
+  // the title as a short thing to say: no site name, brackets, links or emoji, 40 characters at most
+  function spoken(title, name) {
+    let t = String(title || "").replace(/https?:\/\/\S+/g, " ").replace(/[【\[(（〔].*?[】\])）〕]/g, " ").replace(/[\p{Extended_Pictographic}\uFE0F#]/gu, " ");
+    t = t.split(/\s[|｜–—]\s|[|｜]/)[0].replace(/\s+/g, " ").trim();
+    if (name && t.toLowerCase().endsWith(name.toLowerCase())) t = t.slice(0, -name.length).replace(/[\s\-:・]+$/, "");
+    if (t.length > 40) { const cut = t.slice(0, 40); t = /\s\S*$/.test(cut) ? cut.replace(/\s\S*$/, "") : cut; }
+    return t;
+  }
+  function howLong(sec) {
+    const n = Math.max(1, Math.round(sec / 60)), h = Math.floor(n / 60), m = n % 60, u = (x, w) => `${x} ${w}${x === 1 ? "" : "s"}`;
+    return [h && u(h, "hour"), m && u(m, "minute")].filter(Boolean).join(" ");
+  }
   // ---- end zen-pure ----
-  if (typeof window === "undefined") { globalThis.ZenTimer = { newState, step, clock, worth }; return; } // the tests
+  if (typeof window === "undefined") { globalThis.ZenTimer = { newState, step, clock, worth, spoken, howLong }; return; } // the tests
   if (window.__zenTimer) return;
   const inFrame = window !== window.top;
   if (inFrame) { try { if (window.top.document) return; } catch { /* another site's page: this frame looks after itself */ } }
@@ -65,10 +77,11 @@
   window.__zenTimer = true;
 
   const st = newState();
-  let on = true, touchedAt = 0, byHand = false, video = null, seq = 0, ringing = false, timer = null, ui = null;
+  let sound = "voice", touchedAt = 0, byHand = false, video = null, seq = 0, ringing = false, timer = null, ui = null;
+  const said = new Set(); // videos whose start was said (an ad in the middle must not say it again)
 
   const store = chrome.storage && chrome.storage.local;
-  store.get("zenAlarm").then((x) => { on = x.zenAlarm !== false; tick(); });
+  store.get("zenAlarm").then((x) => { sound = x.zenAlarm === false ? "off" : x.zenAlarm === "chime" ? "chime" : "voice"; tick(); });
 
   function findVideo() {
     const docs = [document];
@@ -102,7 +115,16 @@
   }
   function fresh() { seq++; } // the same player got another video
 
+  function siteName() {
+    if (site) return site === "zen" ? "ZEN Study" : "YouTube";
+    const m = document.querySelector('meta[property="og:site_name"]');
+    return (m && m.content.trim().slice(0, 30)) || location.hostname.replace(/^www\./, "");
+  }
   function title() {
+    if (site === "zen" && video) { // the lesson's own name; the page title is only the chapter
+      const h = video.ownerDocument.querySelector("header h3");
+      if (h && h.textContent.trim()) return h.textContent.trim();
+    }
     const t = document.title.replace(/\s*-\s*(ZEN Study|YouTube)\s*$/, "").replace(/^\(\d+\)\s*/, "").trim();
     return t || location.hostname;
   }
@@ -114,9 +136,16 @@
     watch(findVideo());
     const v = video;
     const r = step(st, v && { key: seq, duration: v.duration, time: v.currentTime, paused: v.paused, ended: v.ended, rate: v.playbackRate, byHand, lecture: site === "zen" }, Date.now());
-    if (r.ring && on) {
+    if (r.ring && sound !== "off") {
       ringing = true;
-      chrome.runtime.sendMessage({ type: "zenAlert", what: r.ring, title: title(), left: clock(r.left) }).catch(() => {});
+      chrome.runtime.sendMessage({ type: "zenAlert", what: r.ring, title: title(), left: clock(r.left), site: siteName(), say: sound === "voice" ? spoken(title(), siteName()) : null }).catch(() => {});
+    }
+    if (r.mode === "playing" && Date.now() - st.since >= 2000) {
+      const id = location.pathname + location.search + Math.round(v.duration);
+      if (!said.has(id)) {
+        said.add(id);
+        if (sound === "voice") chrome.runtime.sendMessage({ type: "zenStart", long: howLong(r.left) }).catch(() => {});
+      }
     }
     if (ringing && (r.mode === "playing" || r.mode === "idle")) hush();
     draw(r, v);
@@ -148,7 +177,10 @@
     const q = (x) => root.querySelector(x);
     q("button").addEventListener("click", () => {
       if (ringing) hush();
-      else { on = !on; store.set({ zenAlarm: on }); }
+      else {
+        sound = { voice: "chime", chime: "off", off: "voice" }[sound];
+        store.set({ zenAlarm: { voice: true, chime: "chime", off: false }[sound] });
+      }
       tick();
     });
     return { host, p: q(".p"), t: q(".t"), s: q(".s"), i: q(".bar i"), b: q("button") };
@@ -164,10 +196,9 @@
     ui.t.textContent = r.mode === "ended" ? "Done" : clock(r.left);
     ui.s.textContent = { playing: `ends ${ends}`, paused: "paused", frozen: "stuck", ended: "video finished" }[r.mode];
     ui.i.style.width = `${Math.min(100, (v.currentTime / v.duration) * 100)}%`;
-    ui.b.textContent = ringing ? "OK" : on ? "🔔" : "🔕";
-    ui.b.title = ringing ? "Got it" : on ? "Alarm on. Press to turn it off" : "Alarm off. Press to turn it on";
+    ui.b.textContent = ringing ? "OK" : { voice: "🔔", chime: "🎵", off: "🔕" }[sound];
+    ui.b.title = ringing ? "Got it" : { voice: "Chime and voice. Press for the chime only", chime: "Chime only. Press to turn it off", off: "Off. Press to turn it on" }[sound];
     ui.b.setAttribute("aria-label", ui.b.title);
-    ui.b.setAttribute("aria-pressed", String(on));
   }
 
   for (const e of ["pointerdown", "keydown"]) document.addEventListener(e, touch, true);

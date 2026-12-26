@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "../zenstudy.js";
-const { newState, step, clock, worth } = globalThis.ZenTimer;
+const { newState, step, clock, worth, spoken, howLong } = globalThis.ZenTimer;
 
 const vid = (o) => ({ key: 1, duration: 470, time: 0, paused: false, ended: false, rate: 1, byHand: false, lecture: true, ...o });
 // run one sample a second; f(second) gives the player's state
@@ -74,4 +74,12 @@ test("which videos count", () => {
   for (const o of [{ duration: Infinity }, { duration: NaN }, { duration: 20 }, { loop: true }, { w: 100 }, { ad: true }, { muted: true }]) assert.ok(!worth({ ...v, ...o }, ""), JSON.stringify(o));
   assert.ok(worth({ ...v, muted: true }, "youtube"));
   assert.ok(worth({ ...v, duration: 30, muted: true }, "zen"));
+});
+test("what is said", () => {
+  assert.equal(spoken("オリエンテーション", "ZEN Study"), "オリエンテーション");
+  assert.equal(spoken("【公式】🎬 How to learn faster | Some Channel", "YouTube"), "How to learn faster");
+  assert.equal(spoken("My talk - Vimeo", "Vimeo"), "My talk");
+  assert.ok(spoken("a very long title that goes on and on and on and never ends", "").length <= 40);
+  assert.equal(spoken("", "x"), "");
+  assert.equal(howLong(557), "9 minutes"); assert.equal(howLong(60), "1 minute"); assert.equal(howLong(3900), "1 hour 5 minutes"); assert.equal(howLong(3600), "1 hour");
 });
