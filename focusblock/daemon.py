@@ -59,6 +59,7 @@ DEFAULT_CONFIG = {
     # then they stay shut for `rest` seconds. Only apply-rules.sh changes this.
     "ration": None,
     "session": None,
+    "claude": None,  # the running Claude pass: {"start", "end", "what", "why"}
     "skips": {},
     "saved_proxies": None,
 }
@@ -239,6 +240,37 @@ def pass_end(now=None):
     p = CFG.get("pass") or {}
     end = p.get("end", 0)
     return end if end > (now or time.time()) else 0
+
+
+# ---------------------------------------------------------------- Claude pass
+# While Claude does a task he asked for, it may open the services below for a few minutes, without a
+# password, even when a locked schedule blocks them (his decision, 2026-12-26). Everything else stays
+# blocked: only these names work, so YouTube, manga and adult sites can never be opened this way.
+# It closes by itself, shows a notification, and every use is logged with its reason.
+CLAUDE_MAX = 10 * 60
+CLAUDE_SERVICES = {
+    "whatsapp": {"apps": ["WhatsApp"], "hosts": ["whatsapp.com", "whatsapp.net", "wa.me"]},
+    "telegram": {"apps": ["Telegram"], "hosts": ["telegram.org", "t.me"]},
+    "slack": {"apps": ["Slack"], "hosts": ["slack.com"]},
+    "discord": {"apps": ["Discord"], "hosts": ["discord.com"]},
+    "zalo": {"apps": ["Zalo"], "hosts": ["zalo.me"]},
+    "gmail": {"apps": ["Mail"], "hosts": ["mail.google.com", "gmail.com"]},
+    "linkedin": {"apps": ["LinkedIn"], "hosts": ["linkedin.com"]},
+}
+
+
+def claude_pass(now=None):
+    """The running pass with its apps and hosts, or None."""
+    c = CFG.get("claude") or {}
+    if c.get("end", 0) <= (now or time.time()):
+        return None
+    known = [CLAUDE_SERVICES[w] for w in c.get("what", []) if w in CLAUDE_SERVICES]
+    return dict(c, apps=[a for k in known for a in k["apps"]], hosts=[h for k in known for h in k["hosts"]])
+
+
+def claude_open(host):
+    c = POLICY.get("claude")
+    return bool(c) and c["end"] > time.time() and _match(host.lower().strip("[]").rstrip("."), c["hosts"])
 
 
 # ---------------------------------------------------------------- attempts
@@ -491,11 +523,11 @@ _kill_seen = {}
 _last_notice = {}
 
 
-def enforce_apps(mode, names):
+def enforce_apps(mode, names, open_apps=()):
     names = set(names)
     now = time.time()
     for pid, uid, bundle, name in running_apps():
-        if uid == 0 or name in ALWAYS_ALLOWED_APPS or pid == os.getpid():
+        if uid == 0 or name in ALWAYS_ALLOWED_APPS or name in open_apps or pid == os.getpid():
             continue
         if mode == "block":
             blocked = name in names
@@ -573,6 +605,8 @@ def enforcer():
                 st = active_state()
                 apps_cfg = dict(CFG["apps"])
                 web_cfg = dict(CFG["web"])
+                cp = claude_pass()
+            open_apps = cp["apps"] if cp else ()
             want_global = st["webGlobal"] and (web_cfg["mode"] == "allow" or bool(web_cfg["list"]))
             want_web = want_global or bool(st["webExtra"]) or bool(st["webPatterns"]) or bool(CFG.get("ration"))
             hosts = list(web_cfg["list"])
@@ -581,7 +615,7 @@ def enforcer():
             POLICY.update({"active": want_web, "global": want_global, "mode": web_cfg["mode"],
                            "list": hosts, "extra": list(st["webExtra"]),
                            "frontAllow": list(CFG.get("frontAllow") or []),
-                           "patterns": list(st["webPatterns"]), "ration": CFG.get("ration")})
+                           "patterns": list(st["webPatterns"]), "ration": CFG.get("ration"), "claude": cp})
             if want_web and (not proxy_on or time.time() - last_check > 15):
                 if not proxy_on or not proxy_still_applied():
                     apply_proxy()
@@ -590,9 +624,9 @@ def enforcer():
                 restore_proxy()
                 proxy_on = False
             if st["appsGlobal"] and (apps_cfg["mode"] == "allow" or apps_cfg["list"]):
-                enforce_apps(apps_cfg["mode"], apps_cfg["list"])
+                enforce_apps(apps_cfg["mode"], apps_cfg["list"], open_apps)
             if st["appsExtra"]:
-                enforce_apps("block", st["appsExtra"])
+                enforce_apps("block", st["appsExtra"], open_apps)
         except Exception as e:
             log("enforcer error:", repr(e))
         time.sleep(1)
@@ -758,7 +792,7 @@ def host_blocked(host, record=True, front=True):
     if not POLICY["active"] and not POLICY.get("ration"):
         return False
     h = host.lower().strip("[]").rstrip(".")
-    if _match(h, ALWAYS_ALLOWED_HOSTS):
+    if _match(h, ALWAYS_ALLOWED_HOSTS) or claude_open(h):
         return False
     if POLICY["active"] and (_match(h, POLICY.get("extra", [])) or _pattern_hit(h)):
         pass  # a schedule blocks it: fall through below
@@ -849,7 +883,7 @@ async def handle_proxy(reader, writer):
                 return
             r2, w2 = await asyncio.wait_for(asyncio.open_connection(host, int(port or 443)), 15)
             r = POLICY.get("ration") or {}
-            if host_blocked(host, record=False, front=False) or _match(host.lower(), r.get("hosts", [])):
+            if claude_open(host) or host_blocked(host, record=False, front=False) or _match(host.lower(), r.get("hosts", [])):
                 track = (host, (writer, w2))
                 FRONT_TUNNELS.add(track)
             writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
@@ -917,6 +951,7 @@ def public_state():
         "web": CFG["web"],
         "schedules": CFG["schedules"],
         "attempts": attempts_today(),
+        "claude": claude_pass(),
         "dev": DEV,
     }
 
@@ -1071,6 +1106,28 @@ class Handler(BaseHTTPRequestHandler):
             save_config()
             record_attempt("passes", "count")
             log("site pass for 5 minutes")
+            return 200, public_state()
+        if p == "/api/claude":
+            what = body.get("what")
+            why = " ".join(str(body.get("why") or "").split())[:120]
+            if not isinstance(what, list) or not what or any(w not in CLAUDE_SERVICES for w in what):
+                return 400, {"error": "what must be from: " + ", ".join(sorted(CLAUDE_SERVICES))}
+            if not why:
+                return 400, {"error": "why is needed"}
+            secs = float(body.get("minutes") or 5) * 60
+            if not 0 < secs <= CLAUDE_MAX:
+                return 400, {"error": "minutes must be 1 to %d" % (CLAUDE_MAX // 60)}
+            what = sorted(set(what))
+            CFG["claude"] = {"start": now, "end": now + secs, "what": what, "why": why}
+            save_config()
+            log("claude pass: %s for %d s: %s" % (",".join(what), secs, why))
+            notify("Claude opened %s for %d min" % (", ".join(what), round(secs / 60) or 1))
+            return 200, public_state()
+        if p == "/api/claudeend":
+            if CFG.get("claude"):
+                CFG["claude"] = None
+                save_config()
+                log("claude pass closed")
             return 200, public_state()
         if p == "/api/passend":
             CFG["pass"] = None

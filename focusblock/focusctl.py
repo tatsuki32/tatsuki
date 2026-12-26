@@ -4,6 +4,8 @@ can be lifted even when every browser is blocked.
 
   focusctl.py status        prints "idle" or a short description of the running block
   focusctl.py stop          reads the password from stdin and stops the block
+  focusctl.py claude-open <service,...> <minutes> <why>   opens them for up to 10 minutes (no password)
+  focusctl.py claude-close  closes them again now
 """
 import json
 import sys
@@ -42,5 +44,19 @@ def stop():
         sys.exit(json.load(e).get("error", "解除できませんでした"))
 
 
+def claude_open():
+    try:
+        c = call("/api/claude", {"what": sys.argv[2].split(","), "minutes": float(sys.argv[3]),
+                                 "why": " ".join(sys.argv[4:])})["claude"]
+    except urllib.error.HTTPError as e:
+        sys.exit(json.load(e).get("error", "could not open"))
+    print("open: %s until %s" % (", ".join(c["what"]), time.strftime("%H:%M:%S", time.localtime(c["end"]))))
+
+
+def claude_close():
+    call("/api/claudeend", {})
+    print("closed")
+
+
 if __name__ == "__main__":
-    {"status": status, "stop": stop}[sys.argv[1]]()
+    {"status": status, "stop": stop, "claude-open": claude_open, "claude-close": claude_close}[sys.argv[1]]()
