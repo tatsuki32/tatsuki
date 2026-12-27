@@ -73,7 +73,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 {const k0=localStorage.getItem("sec-key")||"",m=/^s1\.(\d{10})\./.exec(k0);if(k0&&!(m&&+m[1]*1000>Date.now()))localStorage.removeItem("sec-key")}  // only a signed-in session (90 days) opens the app
 const DEMO=new URLSearchParams(location.search).has("demo"), KEY=localStorage.getItem("sec-key")||"";
 /* code, its own name, the locale for hearing and speaking: the same list as INTERP_LANGS in src/worker.js */
-const LANGS=[["ja","日本語","ja-JP"],["en","English","en-US"],["vi","Tiếng Việt","vi-VN"],["ru","Русский","ru-RU"],["zh","中文（普通话）","zh-CN"],["zh-TW","中文（台灣）","zh-TW"],
+const LANGS=[["ja","日本語","ja-JP"],["en","English","en-US"],["eo","Esperanto","eo"],["vi","Tiếng Việt","vi-VN"],["ru","Русский","ru-RU"],["zh","中文（普通话）","zh-CN"],["zh-TW","中文（台灣）","zh-TW"],
   ["ko","한국어","ko-KR"],["fr","Français","fr-FR"],["de","Deutsch","de-DE"],["es","Español","es-ES"],["it","Italiano","it-IT"],["pt","Português","pt-BR"],["th","ไทย","th-TH"],
   ["id","Bahasa Indonesia","id-ID"],["ar","العربية","ar-SA"],["hi","हिन्दी","hi-IN"],["tr","Türkçe","tr-TR"],["uk","Українська","uk-UA"],["pl","Polski","pl-PL"],
   ["nl","Nederlands","nl-NL"],["sv","Svenska","sv-SE"],["sr","Српски","sr-RS"],["hr","Hrvatski","hr-HR"]];
@@ -124,6 +124,7 @@ function listen(side){
   if(S.view!=="talk")return;
   if(S.rec){const same=S.listening===side;stopRec(!same);if(same)return}  // the same button again: stop, and take what was heard
   const code=S[side];
+  if(code==="eo")return typeIn(side,"Phones can't listen in Esperanto yet. Type it below.");  // no recogniser and no keyboard mic has it
   if(S.srOff)return typeIn(side,navigator.standalone===true?NOMIC:`Type in ${NAME[code]} below. The keyboard's mic key works too.`);
   if(S.noSR[code])return typeIn(side,`This phone can't listen in ${NAME[code]}. Type it below.`);
   try{speechSynthesis.cancel()}catch(e){}

@@ -328,7 +328,7 @@ export async function think(env, id, text, hist, kind) {
 /* ---------- the interpreter ---------- */
 
 const INTERP_LANGS = {  // not exported (see MODEL): the same list as public/interp.html
-  ja: "Japanese", en: "English", vi: "Vietnamese", ru: "Russian", zh: "Chinese (Mandarin, simplified)",
+  ja: "Japanese", en: "English", eo: "Esperanto", vi: "Vietnamese", ru: "Russian", zh: "Chinese (Mandarin, simplified)",
   "zh-TW": "Chinese (Taiwan, traditional)", ko: "Korean", fr: "French", de: "German", es: "Spanish", it: "Italian", pt: "Portuguese",
   th: "Thai", id: "Indonesian", ar: "Arabic", hi: "Hindi", tr: "Turkish", uk: "Ukrainian", pl: "Polish", nl: "Dutch", sv: "Swedish",
   sr: "Serbian", hr: "Croatian" };

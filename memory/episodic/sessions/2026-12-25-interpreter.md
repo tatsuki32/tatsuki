@@ -28,3 +28,8 @@
 - Desk の試験の `_last_snap` はモジュールの中に残る。`relay_poll` を呼ぶ試験が増えると、後の試験の「最初の poll は snapshot つき」が崩れた。`Base.setUp` で 0 に戻す。
 - この環境の Python 3.13 は `audioop` がなく Desk のサーバーが起きない。`python3.12` で起こす。
 - `test_dayview` はこの環境の時間帯（UTC）で1本落ちる。本人の時間帯（Asia/Ho_Chi_Minh）では通る。今回の変更とは関係なし。
+
+## 2026-12-27 エスペラントを追加
+- 言語一覧の3か所（ページ・Worker・Desk）に `eo` を足した。一覧がずれないか見る試験を1本足した。
+- 端末にエスペラントの音声認識と声はないので、入力は文字、訳は画面で見せる。
+- 待ち：Mac で `cd ~/TatsukiDesk/secretary && npx wrangler deploy`。本物の Claude での訳の質は未確認。

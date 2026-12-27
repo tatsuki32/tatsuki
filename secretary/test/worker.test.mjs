@@ -471,3 +471,16 @@ test("Done: words come back, Save to Desk waits in the outbox once with the pick
   const big = (await call(e, "POST", "/api/mac/poll", { ack: out[0].oid })).body.outbox[0];
   assert.deepEqual([big.lines.length, big.lines[0].heard, big.lines[399].src.length], [400, "", 503]);  // a very long talk: kept, without what was heard
 });
+
+test("Esperanto is in the interpreter, and the page, the Worker and the Desk hold the same languages", async () => {
+  const { readFileSync } = await import("node:fs");
+  const at = p => readFileSync(new URL(p, import.meta.url), "utf8");
+  const page = [...at("../public/interp.html").match(/const LANGS=\[([\s\S]*?)\]\];/)[1].matchAll(/\["([a-zA-Z-]+)","/g)].map(m => m[1]);
+  const keys = (s, re) => [...s.match(re)[1].matchAll(/(?:^|[{,\s])"?([a-z]{2}(?:-[A-Z]{2})?)"?:\s*"/g)].map(m => m[1]);
+  const worker = keys(at("../src/worker.js"), /const INTERP_LANGS = \{([\s\S]*?)\};/), desk = keys(at("../../desk/secretary.py"), /\nINTERP_LANGS = \{([\s\S]*?)\}/);
+  assert.ok(page.includes("eo"));
+  assert.deepEqual([...worker].sort(), [...page].sort());
+  assert.deepEqual([...desk].sort(), [...page].sort());
+  const [st, out] = await interpTurn({ FAKE_CLAUDE: "1" }, { text: "ありがとう", from: "ja", to: "eo" });
+  assert.deepEqual([st, out.tr], [200, "[eo] ありがとう"]);
+});

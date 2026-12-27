@@ -1965,7 +1965,7 @@ def apply_outbox(item):
 # ---------- the Interpreter's talks (saved on the phone, kept here) ----------
 
 INTERP_ID = re.compile(r"[a-z0-9]{6,20}")
-INTERP_LANGS = {"ja": "Japanese", "en": "English", "vi": "Vietnamese", "ru": "Russian", "zh": "Chinese", "zh-TW": "Chinese (Taiwan)", "ko": "Korean",
+INTERP_LANGS = {"ja": "Japanese", "en": "English", "eo": "Esperanto", "vi": "Vietnamese", "ru": "Russian", "zh": "Chinese", "zh-TW": "Chinese (Taiwan)", "ko": "Korean",
                 "fr": "French", "de": "German", "es": "Spanish", "it": "Italian", "pt": "Portuguese", "th": "Thai", "id": "Indonesian",
                 "ar": "Arabic", "hi": "Hindi", "tr": "Turkish", "uk": "Ukrainian", "pl": "Polish", "nl": "Dutch", "sv": "Swedish",
                 "sr": "Serbian", "hr": "Croatian"}  # the same list as secretary/src/worker.js
