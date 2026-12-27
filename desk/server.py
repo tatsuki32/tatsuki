@@ -49,6 +49,7 @@ def gallery():  # Tany Blog's photo record (desk/blog_gallery.py), loaded when f
 import blog_admin  # Tany Blog: posts queued on tany.im/blog/admin are published at their slot (desk/blog_admin.py)
 import secretary  # AI Secretary: a phone-call screen when a task stopped moving (desk/secretary.py)
 import ideaears  # Idea Ears: ideas heard while he talks -> research, spec, mock screens, Build (desk/ideaears.py)
+import teamboard  # Team Board: one request, a small team of agents on a board a person can read and stop (desk/teamboard.py)
 import team  # Agents: the roster of 100 roles, meeting prep, lead finder, watchman (desk/team.py)
 import learnvid  # Learn videos: YouTube to learn from, summary by Gemini first (desk/learnvid.py)
 import aitatsuki
@@ -1476,6 +1477,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if path == "/api/teamboard" or path.startswith("/api/teamboard/"):  # Team Board: the goals, one goal with its jobs and posts
+            return self.send(*teamboard.handle("GET", path.split("/")[3:], {}))
         if path == "/api/team":  # Agents: the roster, the briefs and what looks stopped (desk/team.py)
             return self.send(200, team.view())
         if path == "/api/learnvids":  # Learn videos: the list and each summary (desk/learnvid.py)
@@ -1937,6 +1940,14 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(out, (bytes, bytearray)):
                 return self.send(code, out, "audio/mp4")
             return self.send(code, out)
+        if urlsplit(self.path).path == "/api/teamboard" or urlsplit(self.path).path.startswith("/api/teamboard/"):  # Team Board: start, stop, go on, a note
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415, {"error": "json only"})
+            try:
+                rec = self.body()
+            except (ValueError, json.JSONDecodeError):
+                return self.send(400, {"error": "bad json"})
+            return self.send(*teamboard.handle(method, urlsplit(self.path).path.split("/")[3:], rec))
         if urlsplit(self.path).path.startswith("/api/team/"):  # Agents: retire a role, mark a brief as read
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415, {"error": "json only"})
@@ -2688,6 +2699,8 @@ if __name__ == "__main__":
         threading.Thread(target=anki.watch, args=(cards.Store(load_locked, upsert),), daemon=True).start()
     if PORT == 4747 or os.environ.get("REFLECT_DIR"):  # Reflections: what ran late, every 10 minutes (a test server only with its own folder)
         threading.Thread(target=reflect.watch, args=(load, save, LOCK), daemon=True).start()
+    if PORT == 4747 or teamboard.FAKE or os.environ.get("BOARD_DIR"):
+        teamboard.watch()  # Team Board: two workers wait for a request
     if PORT == 4747:  # a test server on another port shows nothing
         try:
             # 2026-11-29: once.py gained "2026-11-29-habits" (Claude-command habit out; sleep, steps and spending habits in)

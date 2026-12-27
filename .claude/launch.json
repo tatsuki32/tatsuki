@@ -11,6 +11,15 @@
       "port": 4756
     },
     {
+      "name": "desk-teamboard-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "T=/tmp/claude/desk-teamboard-test && rm -rf $T && mkdir -p $T && cd desk && export DESK_DATA_DIR=$T TEAMBOARD_FAKE=1 TEAMBOARD_FAKE_SECS=4 && DESK_PORT=${PORT:-4751} exec python3 server.py"
+      ],
+      "port": 4751
+    },
+    {
       "name": "desk-team-test",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": [

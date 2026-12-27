@@ -2105,6 +2105,23 @@ html.calm *,html.calm *::before,html.calm *::after{animation:none!important;tran
 .agtpick b{display:block}
 .agtpick span{display:block;font-size:var(--t1);color:var(--muted);margin-top:2px;line-height:1.5}
 .agtft{display:flex;justify-content:space-between;align-items:center;padding:0 var(--s2) var(--s1);font-size:var(--t1);color:var(--muted)}
+.tbd{display:grid;gap:var(--s4);max-width:1200px;grid-template-columns:minmax(0,1fr)}
+.tbd h1,.tbd h2{margin:0}.tbd h2{font-size:var(--t4);margin-bottom:var(--s2)}
+.tbdgo{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.tbdrow{display:flex;gap:var(--s3);align-items:baseline;padding:var(--s3) 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
+.tbdrow b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--t3)}.tbdrow:hover b{text-decoration:underline}
+.tbdrow span,.tbdmeta{font-size:var(--t2);color:var(--muted)}
+.tbdcols{display:grid;gap:var(--s5);grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+@media(max-width:1000px){.tbdcols{grid-template-columns:minmax(0,1fr)}}
+.tbdjob{border-top:1px solid var(--line)}
+.tbdjob>button{display:grid;grid-template-columns:88px minmax(0,1fr);gap:var(--s2);width:100%;text-align:left;background:none;border:0;padding:12px 0;color:var(--ink);cursor:pointer;font-size:var(--t3)}
+.tbdjob>button:hover b{text-decoration:underline}.tbdjob b{display:block;font-weight:400;overflow-wrap:anywhere}
+.tbdjob small,.tbdst{font-size:var(--t1);color:var(--muted)}.tbdst{padding-top:3px}.tbdst.on{color:var(--ink);font-weight:700}
+.tbdin{padding:0 0 var(--s3);font-size:var(--t2);overflow-wrap:anywhere}.tbdin h2{font-size:var(--t3);margin:var(--s3) 0 var(--s1)}
+.tbdin h3{font-size:var(--t2);margin:var(--s3) 0 var(--s1)}.tbdin ol,.tbdin ul{margin:0;padding-left:1.4em}.tbdin .btn{margin-top:var(--s2)}
+.tbdpost{padding:var(--s2) 0 var(--s2) var(--s3);border-left:2px solid var(--line);overflow-wrap:anywhere}
+.tbdpost.you{border-color:var(--accent)}
+.tbdpost p{margin:2px 0 0;font-size:var(--t3);line-height:1.6;white-space:pre-line}.tbdpost small{font-size:var(--t1);color:var(--muted)}.tbdpost small b{color:var(--ink)}
 .agtft button{background:none;border:0;color:var(--muted);font-size:var(--t1);min-height:24px;cursor:pointer;text-decoration:underline}
 .lv{max-width:1200px}
 .lvask{display:flex;gap:var(--s2);margin:var(--s3) 0 var(--s2)}
@@ -3135,7 +3152,7 @@ S.projects=[];S.sections=[];S.okrs=[];S.krOpen={};S.projFilter="all";S.pDone=fal
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const okUrl=u=>/^(https:\/\/|file:\/\/|#)/.test(u||"");
-const viewId=()=>{const h=(location.hash||"").slice(1);if(h==="mail")return "tasks";if(h==="inbox")return "presents";if(/^project\//.test(h))return "project";if(/^minutes\//.test(h))return "minutes";if(/^people\//.test(h))return "people";if(/^heard\//.test(h))return "heard";if(/^meetcheck\//.test(h))return "meetcheck";if(/^reflect\//.test(h))return "reflect";if(/^forms\//.test(h))return "forms";if(/^task\//.test(h))return "tasks";if(/^concept\//.test(h))return "translate";if(/^langmap[\/?]/.test(h)||/^language\//.test(h))return "langmap";if(/^reader\//.test(h))return "reader";if(/^words\//.test(h))return "words";if(h==="cards/review")return "cards";return VIEWS.some(v=>v.id===h&&v.g!=="hidden")?h:"home"}; // the morning mail screen moved into the tasks
+const viewId=()=>{const h=(location.hash||"").slice(1);if(h==="mail")return "tasks";if(h==="inbox")return "presents";if(/^project\//.test(h))return "project";if(/^minutes\//.test(h))return "minutes";if(/^people\//.test(h))return "people";if(/^heard\//.test(h))return "heard";if(/^teamboard\//.test(h))return "teamboard";if(/^meetcheck\//.test(h))return "meetcheck";if(/^reflect\//.test(h))return "reflect";if(/^forms\//.test(h))return "forms";if(/^task\//.test(h))return "tasks";if(/^concept\//.test(h))return "translate";if(/^langmap[\/?]/.test(h)||/^language\//.test(h))return "langmap";if(/^reader\//.test(h))return "reader";if(/^words\//.test(h))return "words";if(h==="cards/review")return "cards";return VIEWS.some(v=>v.id===h&&v.g!=="hidden")?h:"home"}; // the morning mail screen moved into the tasks
 const viewLabel=id=>(VIEWS.find(v=>v.id===id)||{}).label||id;
 /* Old mail data has Japanese topics: keep those titles in Japanese, new ones in English */
 const JA_RE=/[ぁ-んァ-ン一-龥]/;
@@ -3154,6 +3171,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="heritage")+1,0,{id:"transla
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"words",e:"📒",label:"Words",g:"read"}); // every word looked up or put in Anki, per language; Rhizome Box word pages (desk/words.py)
 if(LOCALAPI) VIEWS.push({id:"secretary",e:"📞",label:"Secretary",g:"today"}); // AI Secretary: calls when a task stopped moving (desk/secretary.py)
 if(LOCALAPI) VIEWS.push({id:"heard",e:"💡",label:"Ideas heard",g:"write"}); // Idea Ears: ideas heard while talking -> research, spec, mock screens, Build (desk/ideaears.py)
+if(LOCALAPI) VIEWS.push({id:"teamboard",e:"📌",label:"Team Board",g:"write"}); // one request, a few agents, one board you can read and stop (desk/teamboard.py)
 if(LOCALAPI) VIEWS.push({id:"agents",e:"🍜",label:"Agents",g:"write"}); // pick from 100 roles; meeting prep, lead finder and watchman always on duty (desk/team.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="words")+1,0,{id:"learnvids",e:"🎬",label:"Learn videos",g:"read"}); // YouTube to learn from: summary by Gemini first, Watch after (desk/learnvid.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="translate")+1,0,{id:"langmap",e:"🗺️",label:"Language Map",g:"read"}); // every country and its languages, regions and peoples, with my learned words (desk/langmap.py)
@@ -7249,7 +7267,7 @@ const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make
 const VG_OF={recap:"do",day:"do",secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",talk:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
-  agents:"make",heard:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
+  agents:"make",teamboard:"make",heard:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
   settings:"mac",money:"mac",pc:"mac",netspeed:"mac",wifi:"mac",usage:"mac",claudeusage:"mac",screentime:"mac",webhistory:"mac",tools:"mac",lifeos:"mac",gear:"mac",mailclean:"mac",accounts:"mac",bank:"mac",showcase:"mac",
   insights:"look",wins:"look",presents:"look",aidone:"look",ideas:"look",reflect:"look",notdoing:"look",genres:"look",log:"look"};
 const vgOf=v=>VG_OF[v.id]||(v.id.startsWith("body")?"body":{today:"do",body:"body",read:"learn",write:"make",in:"look",tool:"mac"}[v.g]||"mac");
@@ -7534,7 +7552,7 @@ function home(){
   ${uniLine(true)}
   ${mdlLine()}
   ${mtgHomeLine()}
-  ${agtHome()}${ieHome()}${secHome()}
+  ${agtHome()}${tbdHome()}${ieHome()}${secHome()}
   ${rflHome()}
   ${pplHome()}
   ${summaryTiles()}
@@ -8673,6 +8691,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="day"){$("#view").innerHTML=searchResults()+dayView();wire();wireDv();return}
   if(viewId()==="heard"){ieLoad();ieDraw();return}
   if(viewId()==="agents"){agtLoad();agtDraw();return}
+  if(viewId()==="teamboard"){tbdLoad();tbdDraw();return}
   if(viewId()==="learnvids"){lvLoad();lvDraw();return}
   if(viewId()==="gallery"){if($("#phkView")){renderNav();return}$("#view").innerHTML=searchResults()+PHK_CSS+`<div class="phk money"><h1>Photo Picker</h1><div id="phkView"><p class="phk-empty">Loading…</p></div></div>`;wire();phkLoad();return}
   if(viewId()==="netspeed"){nsLoad();$("#view").innerHTML=searchResults()+nsView();wire();wireNs();return}
@@ -9212,7 +9231,7 @@ function agtView(){
   const names=a.pick.map(id=>a.d.roles.find(r=>r.id===id)?.name).filter(Boolean);
   return `<div class="agt">${head}
     <form class="agtask" id="agtAsk"><h2>Ask for work</h2><textarea id="agtText" maxlength="3000" placeholder="What do you want done?" aria-label="What do you want done?">${esc(a.ask)}</textarea>
-      <div class="agtgo"><button class="btn primary" type="submit">Start in Terminal</button><span class="due" role="status">${esc(a.msg||(names.length?`Your team (${names.length} of ${a.d.max}): ${names.join(", ")}`:"No one picked: Claude chooses 2 to 5."))}</span>${names.length?`<button class="btn sm" type="button" data-agtclear>Clear</button>`:""}</div></form>
+      <div class="agtgo"><button class="btn primary" type="submit">Start in Terminal</button><button class="btn" type="button" data-agtboard>Start on the Team Board</button><span class="due" role="status">${esc(a.msg||(names.length?`Your team (${names.length} of ${a.d.max}): ${names.join(", ")}`:"No one picked: Claude chooses 2 to 5."))}</span>${names.length?`<button class="btn sm" type="button" data-agtclear>Clear</button>`:""}</div></form>
     <section><h2>Always on duty</h2>${agtDuty()}</section>${agtRead()}
     <section><h2>Pick your team</h2><input class="agtq" id="agtQ" type="search" placeholder="Search roles, in English or Japanese" value="${esc(a.q)}" aria-label="Search roles" autocomplete="off">
       <div class="chips">${chip("","All",live.length)}${depts.map(d=>chip(d,d,live.filter(r=>r.dept===d).length)).join("")}${agtOld()?chip("idle","Not used in 30 days",live.filter(r=>!r.last||Date.now()/1000-r.last>30*86400).length):""}${ret?chip("retired","Retired",ret):""}</div>
@@ -9238,11 +9257,84 @@ function wireAgt(){
   $("#agtQ").oninput=e=>{a.q=e.target.value;$("#agtGrid").innerHTML=agtGrid();wireAgtGrid()};
   v.querySelectorAll("[data-agtdept]").forEach(b=>b.onclick=()=>{a.dept=b.dataset.agtdept;agtDraw();$(`[data-agtdept="${CSS.escape(a.dept)}"]`)?.focus({preventScroll:true})});
   v.querySelectorAll("[data-agtclear]").forEach(b=>b.onclick=()=>{a.pick=[];a.msg="";agtDraw()});
+  $("[data-agtboard]").onclick=()=>{const q=a.ask.trim();if(!q){toast("Write what you want done first");$("#agtText").focus();return}
+    tbdStart(q,a.pick).then(()=>{a.ask="";a.pick=[]}).catch(e=>toast(e.message))};
   v.querySelectorAll("[data-agtclose]").forEach(b=>b.onclick=()=>{a.open=null;agtDraw()});
   v.querySelectorAll("[data-agtopen]").forEach(b=>b.onclick=async()=>{const id=b.dataset.agtopen,x=a.d.briefs.find(y=>y.id===id);a.open=id;agtDraw();$("#agtRead")?.scrollIntoView({block:"nearest"});
     if(x&&!x.seen){try{await api("PUT","/api/team/briefs/"+encodeURIComponent(id),{seen:true});x.seen=true;agtDraw()}catch(e){}}});
   $("#agtAsk").onsubmit=async e=>{e.preventDefault();const q=a.ask.trim();if(!q){toast("Write what you want done first");$("#agtText").focus();return}
     try{await api("POST","/api/claude",{cmd:"/team",arg:(a.pick.length?a.pick.join(", ")+" :: ":"")+q});a.msg="Your team is starting in Terminal.";a.ask="";a.pick=[];agtDraw()}catch(err){a.msg="Could not open Terminal.";agtDraw()}};
+}
+/* Team Board (desk/teamboard.py): one request -> jobs -> agents that may ask each other -> a check -> one answer.
+   Every post is short enough to read, every job says who asked for it and why, and Stop ends the agents at work. */
+S.tbd={d:null,g:null,ask:"",note:"",open:null,msg:"",busy:false,err:"",t:null};
+const TBD_JOB={open:"Waiting",working:"Working",done:"Done",failed:"Not finished",skipped:"Left out"};
+const TBD_STAGE={plan:"Splitting the work",work:"Working",check:"Checking the results",join:"Writing the answer"};
+const tbdId=()=>(location.hash.match(/^#teamboard\/(g-[0-9a-f]{12})$/)||[])[1]||"";
+const tbdState=g=>g.state==="running"?(g.queued?"Waiting for the one before":g.waiting?"Claude is busy. Trying again soon":TBD_STAGE[g.stage]):({done:"Answer ready",stopped:"Stopped",error:"Needs you"})[g.state];
+async function tbdApi(method,path,body){const r=await fetch("/api/teamboard"+path,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Could not reach the Desk");return j}
+async function tbdStart(ask,roles){const r=await tbdApi("POST","",{ask,roles:roles||[]});S.tbd.g=r.goal;S.tbd.open=null;S.tbd.d=null;location.hash="teamboard/"+r.goal.id}
+async function tbdLoad(){
+  const a=S.tbd,id=tbdId();clearTimeout(a.t);
+  if(!LOCALAPI||a.busy)return;
+  a.busy=true;let changed=false;
+  try{const r=await tbdApi("GET",id?"/"+id:""),k=id?"g":"d",v=id?r.goal:r;changed=!!a.err||JSON.stringify(a[k])!==JSON.stringify(v);a[k]=v;a.err="";
+    if(id&&v.state==="done"&&!v.seen&&tbdId()===id){a.d=null;tbdApi("POST","/"+id+"/seen",{}).catch(()=>{})}}
+  catch(e){changed=a.err!==e.message;a.err=e.message}
+  a.busy=false;
+  if(viewId()==="teamboard"){if(id!==tbdId())return tbdLoad();if(changed)tbdDraw();a.t=setTimeout(tbdLoad,3000)}
+  else if(changed&&viewId()==="home")render();
+}
+function tbdHome(){
+  if(!LOCALAPI)return "";const a=S.tbd;if(!a.d){if(!a.err)tbdLoad();return ""}
+  const r=a.d.goals.filter(g=>g.state==="done"&&!g.seen),e=a.d.goals.filter(g=>g.state==="error").length,n=a.d.goals.filter(g=>g.state==="running").length;
+  const t=[r.length?`Team answer ready: ${esc(r[0].title)}${r.length>1?` and ${r.length-1} more`:""}`:"",n?`${n} request${n>1?"s":""} with the team`:"",e?`${e} team request${e>1?"s need":" needs"} you`:""].filter(Boolean);
+  return t.length?`<p class="sub"><a href="#teamboard${r.length===1?"/"+esc(r[0].id):""}">${t.join(" · ")} →</a></p>`:"";
+}
+function tbdListView(){
+  const a=S.tbd,gs=a.d?.goals;
+  return `<div class="tbd"><div><h1>Team Board</h1><p class="due">Write one request. A few agents split it, ask each other for help, check it, and bring you one answer. They can search the web and nothing else.</p></div>
+    <form class="agtask" id="tbdAsk"><textarea id="tbdText" maxlength="4000" placeholder="What do you want done?" aria-label="What do you want done?">${esc(a.ask)}</textarea>
+      <div class="tbdgo"><button class="btn primary" type="submit">Start the team</button><span class="due" role="status">${esc(a.msg||"Best for work with separate parts, like comparing or researching. To choose who works, use Agents.")}</span></div></form>
+    <section><h2>Requests</h2>${!gs?`<p class="due">${a.err?esc(a.err)+". Restarting the server may help.":"Loading…"}</p>`:gs.map(g=>`<a class="tbdrow" href="#teamboard/${esc(g.id)}"><b>${esc(g.title)}</b><span>${esc(tbdState(g))}${g.state==="running"&&g.jobs?` · ${g.done} of ${g.jobs}`:""}</span></a>`).join("")||`<p class="due">None yet.</p>`}</section></div>`;
+}
+function tbdJob(g,j){
+  const o=S.tbd.open===j.id,ev=(j.evidence||[]).map(e=>`<li><a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.url.replace(/^https?:\/\//,"").slice(0,80))}</a>${e.seen?"":" · not in its search results"}</li>`).join("");
+  return `<div class="tbdjob"><button data-tbdjob="${esc(j.id)}" aria-expanded="${o}"><span class="tbdst${j.state==="working"?" on":""}">${TBD_JOB[j.state]}</span><span><b>${esc(j.title)}</b><small>${esc(j.name)}${j.byAgent?` · asked by ${esc(j.trail[0].by)}`:""}${j.redo?" · fixed once":""}${j.off?" · you did not ask for this":""}</small></span></button>
+    ${o?`<div class="tbdin" data-noauto>${j.result?mnMd(j.result):`<p>${esc(j.ask)}</p>`}${j.unsure?`<h3>Not sure</h3><p>${esc(j.unsure)}</p>`:""}${ev?`<h3>Sources</h3><ul>${ev}</ul>`:""}
+      <h3>Why this job exists</h3><ol>${j.trail.map(t=>`<li>${esc(t.by)}: ${esc(t.why||"no reason given")}</li>`).join("")}</ol></div>`:""}</div>`;
+}
+function tbdGoalView(){
+  const a=S.tbd,g=a.g&&a.g.id===tbdId()?a.g:null,back=`<p><a href="#teamboard">← All requests</a></p>`;
+  if(!g)return `<div class="tbd"><div>${back}<p class="due">${a.err?esc(a.err):"Loading…"}</p></div></div>`;
+  const s=g.stats,live=g.state==="running",ans=g.answer;
+  return `<div class="tbd"><div>${back}<h1>${esc(g.title)}</h1>
+      <p class="tbdmeta" role="status">${esc(tbdState(g))}${g.error?": "+esc(g.error):""}</p>
+      <div class="tbdgo">${live?`<button class="btn" data-tbdop="stop">Stop the team</button>`:g.state!=="done"?`<button class="btn primary" data-tbdop="resume">Go on</button>`:`<button class="btn" data-tbdcopy>Copy the answer</button>`}<button class="btn" data-tbdop="remove">Delete</button></div></div>
+    ${ans?`<article class="agtread" data-noauto>${mnMd(ans.body)}${ans.unsure.length?`<h2>Not sure</h2><ul>${ans.unsure.map(u=>`<li>${esc(u)}</li>`).join("")}</ul>`:""}${ans.next?`<h2>Next step for you</h2><p>${esc(ans.next)}</p>`:""}</article>`:""}
+    <div class="tbdcols"><section><h2>Jobs</h2>${g.jobs.map(j=>tbdJob(g,j)).join("")||`<p class="due">The planner is splitting your request.</p>`}</section>
+    <section><h2>Board</h2><p class="tbdmeta">${s.posts} posts, about ${s.read} min to read. ${s.you} from you, ${s.byAgents} job${s.byAgents===1?"":"s"} asked for by an agent. ${s.runs} of ${g.limits.runs} runs used.${s.unclear?` ${s.unclear} post${s.unclear>1?"s have":" has"} words nobody explained.`:""}</p>
+      ${g.posts.map(p=>`<div class="tbdpost${p.by==="you"?" you":""}"><small><b>${esc(p.name)}</b> · ${esc(new Date(p.at*1000).toLocaleTimeString("en-US",{timeStyle:"short"}))}${p.unclear.length?` · not explained: ${esc(p.unclear.join(", "))}`:""}</small><p data-noauto>${esc(p.text)}</p></div>`).join("")}
+      ${g.state!=="done"?`<form class="agtask" id="tbdNote" style="margin-top:var(--s3)"><textarea id="tbdSay" maxlength="1000" placeholder="Tell the team something. Everyone who starts after this reads it." aria-label="Tell the team">${esc(a.note)}</textarea><div class="tbdgo"><button class="btn" type="submit">Post</button></div></form>`:""}</section></div></div>`;
+}
+function tbdDraw(){
+  const f=document.activeElement,keep=["tbdText","tbdSay"].includes(f?.id)?{id:f.id,a:f.selectionStart,b:f.selectionEnd}:null,job=f?.dataset?.tbdjob;
+  $("#view").innerHTML=searchResults()+(tbdId()?tbdGoalView():tbdListView());wire();wireTbd();
+  if(keep){const el=$("#"+keep.id);if(el){el.focus({preventScroll:true});el.setSelectionRange(keep.a,keep.b)}}
+  else if(job)$(`[data-tbdjob="${CSS.escape(job)}"]`)?.focus({preventScroll:true});
+}
+function wireTbd(){
+  const a=S.tbd,v=$("#view"),id=tbdId();
+  if($("#tbdText")){$("#tbdText").oninput=e=>{a.ask=e.target.value};
+    $("#tbdAsk").onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector("[type=submit]");if(!a.ask.trim()){a.msg="Write what you want done first.";tbdDraw();$("#tbdText").focus();return}
+      b.disabled=true;try{const q=a.ask;await tbdStart(q);a.ask="";a.msg=""}catch(x){a.msg=x.message;tbdDraw()}}}
+  if($("#tbdSay")){$("#tbdSay").oninput=e=>{a.note=e.target.value};
+    $("#tbdNote").onsubmit=async e=>{e.preventDefault();if(!a.note.trim())return;const t=a.note;a.note="";try{a.g=(await tbdApi("POST","/"+id+"/note",{text:t})).goal;tbdDraw()}catch(x){a.note=t;toast(x.message)}}}
+  v.querySelectorAll("[data-tbdjob]").forEach(b=>b.onclick=()=>{a.open=a.open===b.dataset.tbdjob?null:b.dataset.tbdjob;b.focus();tbdDraw()});
+  v.querySelectorAll("[data-tbdop]").forEach(b=>b.onclick=async()=>{const op=b.dataset.tbdop;if(op==="remove"&&!confirm("Delete this request and its board?"))return;
+    b.disabled=true;try{const r=await tbdApi("POST","/"+id+"/"+op,{});a.d=null;if(op==="remove"){a.g=null;location.hash="teamboard"}else{a.g=r.goal;tbdDraw()}}catch(x){b.disabled=false;toast(x.message)}});
+  const c=$("[data-tbdcopy]");if(c)c.onclick=()=>{const x=a.g.answer;navigator.clipboard.writeText(x.body+(x.unsure.length?"\n\nNot sure:\n- "+x.unsure.join("\n- "):"")).then(()=>toast("Copied"),()=>toast("Could not copy"))};
 }
 /* Idea Ears (desk/ideaears.py): press 💡 in the menu bar (or here) to listen for an hour; meetings are heard on their own.
    Every idea said out loud is researched, written up as a spec and drawn as mock screens; Build gives it its own Claude Code talk. */
@@ -14566,7 +14658,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   poststats:"Post Stats: views, likes, comments and replies of my own posts on Instagram, Threads, note, the blog and short links, yesterday and the last 7 or 30 days 投稿 閲覧数 いいね コメント 反応 インサイト",followers:"Instagram followers, fans, who does not follow back, unfollowers, CSV, look up an ID インスタ フォロワー 管理 ファン 片思い",site:"tany.im company site visitors, inquiries, search, SEO, heat map アクセス解析 サイト 計測",
   screentime:"time spent in apps and sites スクリーンタイム",pc:"running apps, memory and CPU, close apps PC メモリ",
   reader:"read a book or pasted text with read-aloud, tap a word for its meaning and add it to Anki 読む 本 リーダー 読み上げ 洋書 epub",cards:"words on their way to Anki, Anki status, send to Anki, flashcards 暗記カード 単語 Anki アンキ 単語帳 復習",
-  heard:"Ideas heard (Idea Ears): press the light bulb in the menu bar to listen for an hour, or meetings; ideas you say become a researched spec with mock screens, then Build starts Claude Code アイデア 録音 聞き取り 要件定義 モック 作る 秘書",agents:"Agents: pick up to 5 of 100 roles (sales, content, clients, money, build, research...) or let Claude pick; meeting briefs, new leads, stopped jobs エージェント 名簿 チーム 選ぶ 待機 会議の準備 案件探し 見張り",learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",gallery:"Photo Picker: swipe the small-camera photos in or out of the blog photo record, write a memo, publish 写真 選ぶ スワイプ ブログ 旅の記録 アルバム エレコム",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
+  heard:"Ideas heard (Idea Ears): press the light bulb in the menu bar to listen for an hour, or meetings; ideas you say become a researched spec with mock screens, then Build starts Claude Code アイデア 録音 聞き取り 要件定義 モック 作る 秘書",teamboard:"Team Board: write one request and a few AI agents split it, ask each other for work, check it and bring one answer; read every post, stop them any time 掲示板 チーム エージェント AI 分担 止める",agents:"Agents: pick up to 5 of 100 roles (sales, content, clients, money, build, research...) or let Claude pick; meeting briefs, new leads, stopped jobs エージェント 名簿 チーム 選ぶ 待機 会議の準備 案件探し 見張り",learnvids:"Learn videos: YouTube videos to learn from, Claude finds them for a topic or paste a link; read a Japanese summary by Gemini before watching 学ぶ 動画 要約 YouTube 勉強 教育",netspeed:"measure internet speed 回線 速度 Wi-Fi",gallery:"Photo Picker: swipe the small-camera photos in or out of the blog photo record, write a memo, publish 写真 選ぶ スワイプ ブログ 旅の記録 アルバム エレコム",aitatsuki:"AI Tatsuki: talk with an AI that speaks in my own voice and thinks like me; pick my voice from recordings 自分の声 AIタツキ 声のクローン VTuber",wifi:"QR code to join this Wi-Fi, share the Wi-Fi password with a guest 共有 接続 パスワード QR",webhistory:"Chrome history, search terms, time on sites Web履歴",
   log:"Claude's daily work report Claude Log 日報",timelog:"time tracking 時間",tools:"all tools as cards ツール",
   lifeos:"Life OS small tools ライフOS",gear:"belongings list, export 持ち物",usage:"which parts of Desk you use 使い方",
   utilities:"QR code, character count, URL shortener, PDF compression 小さな道具 QR 文字数 短縮 PDF圧縮",
