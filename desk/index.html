@@ -15107,7 +15107,7 @@ async function fwLoad(){if(!LOCALAPI)return;try{S.fw=await api("GET","/api/float
 function fwBox(){const f=S.fw;if(!LOCALAPI)return "";if(!f)return `<p class="sub fwbox">Floating words…</p>`;
   const s=f.settings, t=f.today, sel=(k,opts,unit)=>`<select class="wd-field fwsel" data-fwk="${k}" aria-label="${k}">${opts.map(v=>`<option value="${v}" ${s[k]===v?"selected":""}>${v}${unit}</option>`).join("")}</select>`;
   const langs=Object.entries(f.langs||{}).sort((a,b)=>b[1]-a[1]), pickd=s.langs||[];
-  const why={night:"quiet until 4:30",recording:"quiet while recording"}[f.quiet]||"";
+  const why={night:"quiet until 4:30",call:"quiet during Meet or Zoom"}[f.quiet]||"";
   return `<div class="fwbox"><div class="row"><label class="row fwon"><input type="checkbox" id="fwOn" ${s.on?"checked":""}> <span>Floating words</span></label>
     <span class="sub">${sel("count",[1,2,3,4,5,6]," words")} every ${sel("every",[1,2,3,5,10,15,30,60]," min")} for ${sel("seconds",[8,10,15,20,30,45,60]," s")}</span>
     <button class="btn sm" id="fwNow">Show now</button></div>

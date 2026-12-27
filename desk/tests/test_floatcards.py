@@ -264,22 +264,23 @@ class Phone(Base):
         self.assertEqual((w["a"]["step"], w["b"]["step"], w["d"]["state"]), (2, 4, "known"))
 
 
-class Recording(unittest.TestCase):
-    def test_a_lesson_does_not_pause_the_words(self):
-        import json, time
-        d = tempfile.mkdtemp()
-        try:
-            os.environ["TRANSCRIBE_DIR"] = d
-            for sid, purpose in (("a", "lesson"), ("b", None)):
-                os.makedirs(os.path.join(d, "sessions", sid))
-                json.dump({"purpose": purpose}, open(os.path.join(d, "sessions", sid, "meta.json"), "w"))
-            open(os.path.join(d, "sessions", "a", "audio.pcm"), "wb").write(b"x")
-            self.assertFalse(fc.recording(time.time() * 1000))
-            open(os.path.join(d, "sessions", "b", "audio.pcm"), "wb").write(b"x")
-            self.assertTrue(fc.recording(time.time() * 1000))
-        finally:
-            os.environ.pop("TRANSCRIBE_DIR", None)
-            shutil.rmtree(d)
+class Calls(unittest.TestCase):
+    CHROME = ["com.google.Chrome.helper"]
+
+    def test_meet_and_zoom_keep_the_words_away(self):
+        self.assertTrue(fc.call_now(False, ["meet.google.com"], [], False))
+        self.assertTrue(fc.call_now(False, ["app.zoom.us"], [], False))
+        self.assertTrue(fc.call_now(False, [], ["us.zoom.xos"], False))
+        self.assertTrue(fc.call_now(False, [], [], True))
+
+    def test_another_tab_during_the_call(self):
+        self.assertTrue(fc.call_now(True, ["docs.google.com"], self.CHROME, False))
+        self.assertFalse(fc.call_now(True, ["docs.google.com"], [], False))
+
+    def test_everything_else_shows(self):
+        self.assertFalse(fc.call_now(False, ["meetup.com"], self.CHROME, False))
+        self.assertFalse(fc.call_now(False, [], ["com.apple.FaceTime"], False))
+        self.assertFalse(fc.call_now(True, ["nativecamp.net", "meet.google.com"], self.CHROME, False))
 
 
 class Night(unittest.TestCase):

@@ -22,8 +22,9 @@ three places. A surface only asks while it is in front and visible. Surfaces: th
 - OK = "I want to learn this": it comes back after 10 min, 1 h, 4 h, 1 day, 3 days, 7 days, then goes back to
   the ordinary order. Got it = never float again. Doing nothing = it fades; the same word waits 6 hours.
 - The cards' own FSRS state and Anki are never changed (Anki is where the real reviews happen).
-- Quiet: from bedtime (21:30 by default, desk/bedtime.py) until 4:30 on this Mac's clock, and while Transcribe is
-  recording. The pages themselves stay quiet during Study Focus full screen, an open dialog or the AI mini window.
+- Quiet: from bedtime (21:30 by default, desk/bedtime.py) until 4:30 on this Mac's clock, and during a
+  Google Meet or Zoom call (in_call, 2026-12-27: those are work). Recordings, lessons and other calls do not stop
+  the words. The pages themselves stay quiet during Study Focus full screen, an open dialog or the AI mini window.
 - Nothing else is sent anywhere.
 
   python3 desk/floatcards.py status    settings, today's counts, what the next round would be (changes nothing)
@@ -34,6 +35,7 @@ import re
 import urllib.error
 import urllib.request
 import random
+import subprocess
 import sys
 import threading
 import time
@@ -61,7 +63,11 @@ GRADE_BASE = {"new": 0, "seen": 2, "mostly": 4}
 COOLDOWN = 2 * 3600  # a word shown and left alone waits this long
 SLACK = 5  # a surface that asks a few seconds early still gets the round
 UNTIL = 4 * 60 + 30  # the night ends at 4:30 (the same as bedtime.py)
-RECORDING = 30  # audio written this recently means Transcribe is recording
+CALL_SITES = ("meet.google.com", "zoom.us")  # the calls that keep the words away
+LESSON_SITES = ("nativecamp.net",)  # in front: the browser's microphone is a lesson, not the call before it
+BROWSERS = ("com.google.Chrome", "com.brave.Browser", "com.apple.Safari", "com.apple.WebKit", "com.microsoft.edgemac",
+            "company.thebrowser.", "org.mozilla.firefox")
+MIC_BIN = os.path.expanduser("~/Applications/TatsukiMeetWatch.app/Contents/MacOS/TatsukiMeetWatch")
 SURFACES = ("desk", "transcribe", "chrome", "mac", "phone")
 CHEER_EVERY = 3  # every 3rd round ends with a note of praise
 _lock = threading.Lock()
@@ -145,29 +151,62 @@ def is_night(dt, at=None):
     return at <= minute < UNTIL
 
 
-def recording(now=None):
-    """True while a Transcribe recording is still writing audio. A language lesson (Native Camp etc.) does not count:
-    words are welcome there (2026-12-26)."""
-    base = os.path.join(os.environ.get("TRANSCRIBE_DIR") or os.path.join(DATA, "transcribe"), "sessions")
-    now = (now or now_ms()) / 1000
+def mic_apps():
+    """Bundle ids using the microphone now (TatsukiMeetWatch who: needs no permission). Empty when it cannot say."""
     try:
-        names = os.listdir(base)
-    except OSError:
+        r = subprocess.run([MIC_BIN, "who"], capture_output=True, text=True, timeout=5)
+        return [str(u.get("bundle") or "") for u in json.loads(r.stdout).get("users") or []]
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return []
+
+
+def zoom_meeting():
+    """The Zoom app runs its helper CptHost only while it is in a meeting (also with the microphone off)."""
+    try:
+        return subprocess.run(["/usr/bin/pgrep", "-x", "CptHost"], capture_output=True, timeout=5).returncode == 0
+    except (OSError, subprocess.SubprocessError):
         return False
-    for sid in names:
-        try:
-            with open(os.path.join(base, sid, "meta.json"), encoding="utf-8") as f:
-                if json.load(f).get("purpose") == "lesson":
-                    continue
-        except (OSError, ValueError, AttributeError):
-            pass
-        for f in ("audio.pcm", "them.pcm"):
-            try:
-                if now - os.path.getmtime(os.path.join(base, sid, f)) < RECORDING:
-                    return True
-            except OSError:
-                pass
-    return False
+
+
+def front_hosts(now):
+    """The browser's front sites in the last 2 minutes, newest first (Tab Watch writes one line a minute)."""
+    t = now / 1000
+    p = os.path.join(DATA, "screentime", "tabs", time.strftime("%Y-%m-%d", time.localtime(t)) + ".log")
+    try:
+        if t - os.path.getmtime(p) > 150:
+            return []
+        with open(p, encoding="utf-8") as f:
+            lines = f.read().splitlines()[-2:]
+    except OSError:
+        return []
+    return [x.strip().split(" ")[-1].lower() for x in reversed(lines) if x.strip()]
+
+
+def _on(host, sites):
+    return any(host == h or host.endswith("." + h) for h in sites)
+
+
+def call_now(was, hosts, mics, zoom):
+    """Is this a Meet or Zoom call? `was` = it was one at the last look: looking at another tab does not end a call
+    while the browser still uses the microphone."""
+    if zoom or any(b.startswith("us.zoom.") for b in mics):
+        return True
+    if hosts and _on(hosts[0], LESSON_SITES):
+        return False
+    if any(_on(h, CALL_SITES) for h in hosts):
+        return True
+    return was and any(b.startswith(BROWSERS) for b in mics)
+
+
+_call = {"at": 0, "on": False}
+
+
+def in_call(now):
+    if abs(now - _call["at"]) > 10000:  # every surface asks; one look in 10 seconds is enough
+        _call["on"] = call_now(_call["on"], front_hosts(now), mic_apps(), zoom_meeting())
+        _call["at"] = now
+    return _call["on"]
+
 
 
 # ---------- picking ----------
@@ -600,8 +639,8 @@ def cheer(now=None):
 def quiet_reason(now):
     if is_night(datetime.fromtimestamp(now / 1000)):
         return "night"
-    if recording(now):
-        return "recording"
+    if in_call(now):
+        return "call"
     return ""
 
 

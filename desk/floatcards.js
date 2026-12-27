@@ -114,7 +114,8 @@ button.k:hover,button.k:focus-visible{background:var(--fw-bg2)}
     const request = cfg.request || ((method, path, body) => fetch(path, {
       method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, cache: "no-store"
     }).then(r => r.ok ? r.json() : null));
-    const skip = cfg.skip || (() => false);
+    const work = /(^|\.)(meet\.google\.com|zoom\.us)$/.test(location.hostname);  // a work call: never here
+    const skip = () => work || !!(cfg.skip && cfg.skip());
     const bottom = cfg.bottom || (() => 16);
     const speakMode = cfg.speak || (cfg.request ? "browser" : "server");
     let audio = null;

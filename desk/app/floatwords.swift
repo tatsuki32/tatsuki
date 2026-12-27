@@ -8,8 +8,8 @@
 //
 // It stays quiet (window.__fwAllowed = false) while the app in front draws the words itself or must not be covered:
 // a browser (Chrome and the Site Timer extension, Safari, Brave, Arc, Edge, Firefox), the Desk window, tafer, the AI
-// mini window, a call app (Zoom, FaceTime, Teams, Webex, Discord, Slack, Skype), the lock screen, or a pause from the
-// menu. Night and Transcribe recordings are kept quiet by the server.
+// mini window, a work call app (Zoom, Teams, Webex), the lock screen, or a pause from the
+// menu. Night and Google Meet / Zoom calls are kept quiet by the server.
 //
 // Nothing is stored here and nothing is sent anywhere but the Desk on this Mac (127.0.0.1:4747).
 //
@@ -17,7 +17,7 @@
 import Cocoa
 import WebKit
 
-let VERSION = 2
+let VERSION = 3
 var base = "http://127.0.0.1:4747"
 var argv = CommandLine.arguments.dropFirst().makeIterator()
 while let a = argv.next() { if a == "--url", let u = argv.next() { base = u } }
@@ -26,8 +26,8 @@ let QUIET_APPS: Set<String> = [
     "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary", "com.apple.Safari",
     "com.brave.Browser", "company.thebrowser.Browser", "com.microsoft.edgemac", "org.mozilla.firefox",
     "com.tatsuki.desk.app", "com.tatsuki.desk.tafer", "com.tatsuki.desk.aiwindow",
-    "us.zoom.xos", "com.apple.FaceTime", "com.microsoft.teams", "com.microsoft.teams2", "com.cisco.webexmeetingsapp",
-    "Cisco-Systems.Spark", "com.hnc.Discord", "com.tinyspeck.slackmacgap", "com.skype.skype", "com.apple.loginwindow",
+    "us.zoom.xos", "com.microsoft.teams", "com.microsoft.teams2", "com.cisco.webexmeetingsapp",
+    "Cisco-Systems.Spark", "com.apple.loginwindow",
     "com.apple.ScreenSaver.Engine",
 ]
 
