@@ -2988,6 +2988,20 @@ body.sffull{overflow:hidden}
 .mtgcheck{display:flex;gap:var(--s2);align-items:center}
 .mtgintake textarea{min-height:120px}
 .mtgctx summary{cursor:pointer}.mtgctxt{white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--s2) 0 0;font-size:var(--t2)}
+#tlkView .head{margin-bottom:var(--s3)}#tlkView .card{padding:var(--s3)}
+.tlktop{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin:0 0 var(--s3)}.tlktop .sub{margin:0}
+.tlkbox{display:grid;gap:var(--s3)}.tlkbox textarea{min-height:300px;line-height:1.7}
+.tlkrow{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;justify-content:space-between}.tlkrow>*{min-width:0}
+.tlkday{display:flex;gap:var(--s2);align-items:center;font-size:var(--t2)}.tlkday input,.tlkp input[type=date]{background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-s);padding:var(--s1) var(--s2);font:inherit;font-size:var(--t2);min-height:32px}
+.tlkgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.2fr);gap:var(--s3);margin:var(--s3) 0}
+.tlkcol{overflow-wrap:anywhere;font-size:var(--t2);line-height:1.7}.tlkcol h2{display:flex;justify-content:space-between;gap:var(--s2);align-items:center;margin:0 0 var(--s2);padding-bottom:var(--s2);border-bottom:1px solid var(--line);font-size:var(--t3)}
+.tlkcol p{margin:0 0 var(--s3)}.tlkcol p:last-child{margin:0}.tlkcol.main{border-color:var(--accent-2);background:var(--accent-soft)}
+.tlkp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s2);padding:var(--s2) 0;align-items:start}.tlkp input[type=checkbox]{width:18px;height:18px;margin:4px 0 0;accent-color:var(--accent)}
+.tlkp b{overflow-wrap:anywhere}.tlkp .sub{display:block;margin:0;overflow-wrap:anywhere}
+.tlkkeep .tlkp{grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;border-bottom:1px solid var(--line);padding:var(--s3) 0}.tlkkeep .tlkp:last-child{border-bottom:0}
+.tlkfoot{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin-top:var(--s3)}.tlkfoot .sub{flex:1 1 240px;margin:0}
+@media (max-width:1100px){.tlkgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:700px){.tlkgrid{grid-template-columns:minmax(0,1fr)}.tlkkeep .tlkp{grid-template-columns:auto minmax(0,1fr)}.tlkkeep .tlkp>:nth-child(n+3){grid-column:2}}
 .mtghome{margin:0}.mtghome a{color:var(--ink-2)}
 .mtgdots{display:flex;gap:var(--s1);margin:0 0 var(--s3)}
 .mtgdots span{flex:1;height:4px;border-radius:2px;background:var(--line)}
@@ -3159,6 +3173,7 @@ if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"book",e
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"deadlines",e:"📅",label:"Deadlines",g:"today"}); 
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="replies")+1,0,{id:"people",e:"🧑‍🤝‍🧑",label:"People",g:"today"}); // who to ask, who fits an introduction, one person a week to say hi to (desk/people.py) // deadlines found in mail, on the Google calendar "Deadlines" (desk/deadlines.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="notes"),0,{id:"reflect",e:"🪞",label:"Reflections",g:"write"}); // late or missed things, written up and published to Rhizome Box (desk/reflect.py)
+if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"talk",e:"🗨️",label:"Talk",g:"today"}); // a talk with someone, split into me / them / agreed / to think about (desk/talk.py)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"meetcheck",e:"🤝",label:"Meeting check",g:"today"}); // four questions decide whether a meeting earns its place (desk/meetcheck.py)
 VIEWS.splice(VIEWS.findIndex(v=>v.id==="calendar")+1,0,{id:"day",e:"🕒",label:"Day",g:"today"}); // today's events and tasks on one timeline, Now and Next large (champon adhd-calendar-tasks)
 if(LOCALAPI) VIEWS.splice(VIEWS.findIndex(v=>v.id==="memolink")+1,0,{id:"money",e:"💰",label:"Money",g:"write"}); // statements stay on this Mac
@@ -7231,7 +7246,7 @@ function navCount(id){
    The rail holds about ten rows: the four daily screens, Pinned, Recent and Projects. Everything else (all 60-odd screens,
    Not tried yet, Rarely used, Hidden, Tools) is one press away in "All screens" (A key), grouped by what you do. */
 const VGROUPS=[["do","Do today"],["body","Body"],["learn","Learn"],["make","Make & share"],["mac","Money & Mac"],["look","Look back"]];
-const VG_OF={recap:"do",day:"do",secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",notices:"do",glance:"do",followups:"do",
+const VG_OF={recap:"do",day:"do",secretary:"do",people:"do",home:"do",tasks:"do",replies:"do",calendar:"do",habits:"do",deadlines:"do",book:"do",focus:"do",study:"do",timelog:"do",meetcheck:"do",talk:"do",notices:"do",glance:"do",followups:"do",
   footprint:"body",workoutboard:"body",
   reader:"learn",translate:"learn",learnvids:"learn",words:"learn",cards:"learn",langmap:"learn",heritage:"learn",news:"learn",watch:"learn",
   agents:"make",heard:"make",notes:"make",aitatsuki:"make",gallery:"make",post:"make",queue:"make",transcribe:"make",minutes:"make",forms:"make",campus:"make",utilities:"make",memolink:"make",site:"make",followers:"make",poststats:"make",
@@ -8664,6 +8679,7 @@ function render(){queueMicrotask(xlPopPaint);
   if(viewId()==="wifi"){wfLoad();if(!$("#wfView")||!document.activeElement?.closest?.(".wffield"))wfDraw();return} // a redraw from elsewhere never takes the password being typed
   if(viewId()==="transcribe"){trLoad();mnLoad();if(Date.now()-(S.traCheck||0)>60000){S.traCheck=Date.now();trAutoLoad(true)}$("#view").innerHTML=searchResults()+trView();wire();wireTr();return}
   if(viewId()==="reflect"){rflLoad();if(!document.activeElement?.closest?.("#rflView textarea,#rflView input")||!$("#rflView"))rflDraw();return} // a redraw from elsewhere never takes the words being typed
+  if(viewId()==="talk"){if(!$("#tlkView")||!document.activeElement?.closest?.("#tlkView textarea,#tlkView input"))tlkDraw();return} // a redraw from elsewhere never takes the words being typed
   if(viewId()==="meetcheck"){mtgLoad();if(!document.activeElement?.closest?.("#mtgView")||!$("#mtgView"))mtgDraw();return} // a redraw from elsewhere never takes the answer being typed
   if(viewId()==="minutes"){mnLoad();if(document.activeElement?.closest?.(".mnshare,.mntags"))return;
     {const st=mn();if(!st.force&&st.docView&&st.docView===mnId()&&$(".mnframe"))return;st.force=false} /* the embedded Google Doc loads once: a redraw would reload it (a new visit in the browser each time) */$("#view").innerHTML=searchResults()+mnView();wire();wireMn();return}
@@ -10445,6 +10461,115 @@ function wireRfl(){
   on("[data-rfltry]",b=>b.onclick=()=>run("try",async()=>{await rflSave(r);const x=await rflApi("POST","/api/reflect/try",{id:r.id});rflPut(x);toast("Added to Tasks")}));
 }
 
+/* ---------- 🗨️ Talk (#talk): a conversation split into what I said, what they said, what was agreed and what to think about (desk/talk.py).
+   The pasted text lives only in S.tlk (memory) and is dropped once the result is here. Tasks and Notes change only on a press. ---------- */
+/* talk-pure:start — no DOM here; desk/tests/test_talk.py runs this block in node */
+const TLK_ME=/^(?:me|i|myself|僕|ぼく|俺|おれ|私|わたし|自分|tatsuki|たつき|タツキ)$/i;
+function tlkLabels(text){ // who speaks, from "Name: words" lines, also as LINE, WhatsApp and Transcribe write them
+  const n=new Map();
+  String(text||"").split("\n").forEach(l=>{
+    l=l.replace(/[\u200e\u200f\u202a-\u202e]/g,"");const line=/^(?:午前|午後|[AP]M)?\s*\d{1,2}:\d{2}(?:\s?[AP]M)?\t([^\t]{1,30})\t/i.exec(l); let who=line&&line[1];
+    if(!who){l=l.replace(/^\s*\[[^\]]{4,30}\]\s*/,"").replace(/^\s*\d[\d\/.\-]+,?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AP]M)?\s+-\s+/i,"");
+      const m=/^\s*([^:：\t「」。、！？!?]{1,24}?)\s*[:：](?!\/\/)\s*\S/.exec(l);who=m&&!/^[\d\s.,\/()-]+$/.test(m[1])&&m[1]}
+    if(who){who=who.trim();n.set(who,(n.get(who)||0)+1)}});
+  let xs=[...n].map(([name,lines])=>({name,lines}));
+  if(xs.length>6){const few=xs.filter(x=>x.lines>1||TLK_ME.test(x.name));xs=(few.length>1?few:xs).sort((a,b)=>TLK_ME.test(b.name)-TLK_ME.test(a.name)||b.lines-a.lines).slice(0,12)}
+  return xs}
+/* picked: undefined = not asked yet, "" = none of these is me */
+function tlkMe(labels,picked){if(picked===""||labels.some(x=>x.name===picked))return picked;
+  const mine=labels.filter(x=>TLK_ME.test(x.name));return mine.length===1?mine[0].name:labels.length>1||mine.length>1?null:""} // null = ask
+const tlkItems=r=>(r.agreed||[]).map(p=>({...p,on:p.owner==="me"&&!!p.quote,to:p.owner==="me"?"task":"note"}));
+const tlkTitle=(p,who)=>p.owner==="them"?`Waiting for ${who||"them"}: ${p.task}`:p.task;
+const tlkToTask=r=>r.agreed.filter(p=>p.on&&p.to==="task"&&!p.added);
+const tlkMd=d=>d?`${+d.slice(5,7)}/${+d.slice(8,10)}`:"";
+const tlkPlain=s=>String(s||"").replace(/\s+/g," ").replace(/\[/g,"（").replace(/\]/g,"）").trim(); // [ ] would make a link in a note
+const tlkNew=r=>r.agreed.filter(p=>p.on&&p.to==="note"&&!p.noted&&!p.added); // for the note, not saved yet
+const tlkNoted=st=>!!st.r.lineSaved&&!tlkNew(st.r).length;
+function tlkSync(st,p){if(st.line==null)return; // the line was edited by hand: put the promise in or take it out, keep the rest
+  const has=st.line.includes(p.text),want=p.on&&p.to==="note"&&!p.noted;
+  if(want&&!has)st.line=[st.line.trim(),tlkPlain(p.text)].filter(Boolean).join("・");
+  else if(!want)st.line=st.line.replace("・"+tlkPlain(p.text),"")}
+function tlkLine(r){const notes=tlkNew(r).map(p=>p.text+(p.due?` (${tlkMd(p.due)})`:""));
+  const words=[r.lineSaved?"":r.line,...notes].filter(Boolean).join("・");return words?tlkPlain((r.who?r.who+": ":"")+words):""}
+const tlkNote=(p,who)=>[p.text,p.quote?`“${p.quote}”`:"",who?`From a talk with ${who}`:"From a talk",p.past?`The day said was ${p.past}`:""].filter(Boolean).join("\n");
+/* talk-pure:end */
+const TLK_NEW=()=>({step:"paste",tab:"paste",text:"",date:"",me:undefined,busy:false,err:"",r:null,line:null,pick:0,saving:false,secs:0});
+const tlk=()=>S.tlk||(S.tlk=TLK_NEW());
+const tlkOwner=(p,r)=>({me:"Me",them:r.who||"Them",both:"Both"}[p.owner]||"Not clear who");
+const tlkToday=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10); // the Mac's own day
+const tlkDate=d=>new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+function tlkDraw(){if(viewId()!=="talk")return;$("#view").innerHTML=searchResults()+tlkView();wire();wireTlk()}
+function tlkInfo(){const st=tlk(),ls=tlkLabels(st.text),me=tlkMe(ls,st.me);
+  if(ls.length<2&&!me)return st.text.trim()?`<span class="sub">No speaker names found. Claude puts a line it cannot place under “Not clear who”.</span>`:`<span class="sub">Lines like “僕: …” and “田中: …” help to tell who said what.</span>`;
+  return `<div class="chips" role="group" aria-label="Which one is you?"><span class="sub">${me===null?"<b>Which one is you?</b>":"You are"}</span>${ls.map(x=>`<button class="chip" type="button" data-tlkme="${esc(x.name)}" aria-pressed="${me===x.name}">${esc(x.name)} · ${x.lines} line${x.lines===1?"":"s"}</button>`).join("")}<button class="chip" type="button" data-tlkme="" aria-pressed="${me===""}">None of these</button></div>`}
+function tlkView(){const st=tlk();return `<div id="tlkView" data-noauto>${st.r?(st.step==="keep"?tlkKeep(st):tlkResult(st)):tlkPaste(st)}</div>`}
+function tlkPaste(st){
+  const recs=(S.tr?.sessions||[]).filter(x=>["done","partial"].includes(x.status)&&!x.lesson).slice(0,15);
+  return `<header class="head"><div><p class="eyebrow">Nothing is saved unless you choose</p><h1>Talk</h1></div><button class="btn primary" type="button" data-tlkgo ${st.busy?"disabled":""}>${st.busy?"Thinking…":"Think it through <kbd>⌘↵</kbd>"}</button></header>
+  <div class="tlktop"><button class="chip" type="button" data-tlktab="paste" aria-pressed="${st.tab==="paste"}">Paste notes</button><button class="chip" type="button" data-tlktab="rec" aria-pressed="${st.tab==="rec"}">From Transcribe</button><p class="sub">Only this text goes to Claude. The original is not stored.</p></div>
+  ${st.err?`<p class="due" role="alert">${esc(st.err)}</p>`:""}
+  ${st.tab==="rec"?`<section class="card mnlist">${!S.tr&&!st.recErr?`<p class="sub">Loading…</p>`:recs.length?recs.map(x=>`<button class="mnpk" type="button" data-tlkrec="${esc(x.id)}">${esc(x.title||"Recording")}<span class="mns">${esc(fmtDue(x.created*1000))} · ${esc(trLen(x.duration))}</span></button>`).join(""):`<p class="sub">${st.recErr?"Could not read the recordings.":"No finished recordings yet."}</p>`}</section>`
+  :`<section class="card tlkbox"><div class="tlkrow"><label class="tlkday">Day of the talk <input type="date" id="tlkDate" max="${tlkToday()}" value="${esc(st.date||tlkToday())}"></label><span class="pill" id="tlkCount">${st.text.length.toLocaleString("en-US")} characters</span></div>
+    <textarea class="mtgin" id="tlkText" aria-label="The conversation" placeholder="Paste the chat, or write what you two said." ${st.busy?"readonly":""}>${esc(st.text)}</textarea>
+    <div class="tlkrow"><div id="tlkInfo">${tlkInfo()}</div><button class="btn" type="button" data-tlkclear ${st.busy?"disabled":""}>Clear</button></div></section>`}`}
+const tlkList=(xs)=>xs.length?xs.map(x=>`<p>${esc(x)}</p>`).join(""):`<p class="sub">Nothing here.</p>`;
+function tlkMeta(p,r){return [tlkOwner(p,r),p.due?"by "+tlkDate(p.due):p.past?"the day said was "+tlkDate(p.past):"",p.quote?"":"no exact words found, please check",p.added?"in Tasks ✓":p.noted?"in the note ✓":p.on&&p.to==="note"?"note line":""].filter(Boolean).join(" · ")}
+function tlkResult(st){const r=st.r,n=tlkToTask(r).length,card=(t,xs)=>`<section class="card tlkcol"><h2>${t}<span class="pill">${xs.length}</span></h2>${tlkList(xs)}</section>`;
+  return `<header class="head"><div><p class="eyebrow">Talk · original not saved · ${st.secs}s</p><h1>${r.who?"Talk with "+esc(r.who):"Your talk"}</h1></div><button class="btn" type="button" data-tlknew>Paste another</button></header>
+  <div class="tlkgrid">${card("What I said",r.me)}${card(r.who?"What "+esc(r.who)+" said":"What they said",r.them)}
+    <section class="card tlkcol main"><h2>Agreed<span class="pill">${r.agreed.length}</span></h2>${r.agreed.length?r.agreed.map((p,i)=>`<label class="tlkp"><input type="checkbox" data-tlkon="${i}" ${p.on||p.added?"checked":""} ${p.added?"disabled":""}><span><b>${esc(p.text)}</b><span class="sub">${esc(tlkMeta(p,r))}</span></span></label>`).join(""):`<p class="sub">No promises in this talk.</p>`}</section>
+    ${card("To think about",r.think)}</div>
+  ${r.unclear.length?`<section class="card tlkcol"><h2>Not clear who said it<span class="pill">${r.unclear.length}</span></h2>${tlkList(r.unclear)}</section>`:""}
+  <div class="tlkfoot"><p class="sub">Only what was said, sorted. No guesses about feelings, no reply drafts.</p><button class="btn" type="button" data-tlkkeep>Edit first</button><button class="btn" type="button" data-tlknote ${tlkNoted(st)||st.saving?"disabled":""}>${tlkNoted(st)?"Saved to note ✓":"Save to note"}</button><button class="btn primary" type="button" data-tlktasks ${n&&!st.saving?"":"disabled"}>Add ${n} to Tasks</button></div>`}
+function tlkKeep(st){const r=st.r,n=tlkToTask(r).length,on=r.agreed.filter(p=>p.on).length;
+  return `<header class="head"><div><p class="eyebrow">Talk${r.who?" · "+esc(r.who):""}</p><h1>Keep it</h1></div><span class="pill live">Original text not stored</span></header>
+  <section class="card tlkkeep"><div class="tlkrow"><h2 class="mtgq">Promises</h2><span class="sub">${r.agreed.length} found · ${on} selected</span></div>
+  ${r.agreed.map((p,i)=>`<div class="tlkp"><input type="checkbox" data-tlkon="${i}" aria-label="Keep: ${esc(p.text)}" ${p.on||p.added?"checked":""} ${p.added?"disabled":""}><div><b>${esc(p.text)}</b><span class="sub">${p.to==="task"?"Task: "+esc(tlkTitle(p,r.who))+" · ":""}${esc(tlkOwner(p,r))}${p.quote?` · “${esc(p.quote)}”`:" · no exact words found, please check"}${p.past?" · the day said was "+esc(tlkDate(p.past)):""}</span></div>
+    <input type="date" data-tlkdue="${i}" aria-label="Due date" value="${esc(p.due)}" ${p.added?"disabled":""}>
+    ${p.added?`<span class="pill live">In Tasks ✓</span>`:`<div class="chips"><button class="chip" type="button" data-tlkto="${i}" data-v="task" aria-pressed="${p.to==="task"}">Task</button><button class="chip" type="button" data-tlkto="${i}" data-v="note" aria-pressed="${p.to==="note"}">Note line</button></div>`}</div>`).join("")||`<p class="sub">No promises in this talk.</p>`}</section>
+  <section class="card tlkbox" style="margin-top:var(--s3)"><label class="mtgq" for="tlkLine">Line for today's note</label><input class="mtgin" id="tlkLine" maxlength="400" value="${esc(st.line??tlkLine(r))}" ${tlkNoted(st)?"disabled":""}><p class="sub" style="margin:0">One line, added to today's date note. Nothing else from the talk is saved there.</p></section>
+  <div class="tlkfoot">${n?`<button class="btn primary" type="button" data-tlkboth ${st.saving?"disabled":""}>Add ${n} task${n===1?"":"s"}${tlkNoted(st)?"":" and save the line"}</button>`:""}<button class="btn${n?"":" primary"}" type="button" data-tlknote ${tlkNoted(st)||st.saving?"disabled":""}>${tlkNoted(st)?"Saved to note ✓":"Save line only"}</button><button class="btn" type="button" data-tlkback>Back to summary</button></div>`}
+async function tlkGo(){const st=tlk();if(st.busy||st.r)return;
+  if(!st.text.trim()){toast("Paste the conversation first");$("#tlkText")?.focus();return}
+  const me=tlkMe(tlkLabels(st.text),st.me);if(me===null){st.tab="paste";st.err="Which one is you? Pick your name under the text.";tlkDraw();$("[data-tlkme]")?.focus();return}
+  st.busy=true;st.err="";const t0=Date.now();tlkDraw();
+  try{const r=await fetch("/api/talk/split",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:st.text,me,date:st.date||tlkToday()})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"The Desk did not answer. Your text is still here.");
+    st.r={...j,agreed:tlkItems(j)};st.text="";st.step="result";st.line=null;st.secs=Math.max(1,Math.round((Date.now()-t0)/1000))}
+  catch(e){st.err=e instanceof TypeError?"The Desk did not answer. Your text is still here.":e.message}
+  st.busy=false;if(viewId()==="talk")tlkDraw();else toast(st.r?"Your talk is sorted. Open Talk":"Talk: could not sort it")}
+async function tlkSave(tasks,note){const st=tlk(),r=st.r;if(!r||st.saving)return;st.saving=true;let n=0,ok=true,wrote=false;
+  const line=tlkPlain(st.line??tlkLine(r));note=note&&!tlkNoted(st);if(note&&!line){st.saving=false;toast("The line is empty");return}
+  try{
+    if(tasks)for(const p of tlkToTask(r)){await store.putTask({id:p.taskId||(p.taskId=newTaskId()),title:tlkTitle(p,r.who),note:tlkNote(p,r.who),status:"notyet",source:"talk",asTask:true,due:p.due?Date.parse(p.due+"T12:00:00+07:00"):null,createdAt:Date.now()});p.added=true;n++}
+    if(note){const ps=tlkNew(r);await addToDayNote(line);ps.forEach(p=>p.noted=true);r.lineSaved=true;st.line=null;wrote=true}
+  }catch(e){ok=false}
+  st.saving=false;tlkDraw();
+  toast(ok?[n?`Added ${n} task${n===1?"":"s"}`:"",wrote?"Saved to today's note":""].filter(Boolean).join(" · "):"Could not save everything. Press again; nothing is added twice")}
+async function tlkFromRec(id){const st=tlk();if(st.busy||st.r)return;const mine=++st.pick,had=st.text;st.err="";
+  if(had.trim()&&!await askYes("Replace the text in the box with this recording?","Replace"))return;
+  let j=null,err="";try{const r=await fetch(`/api/transcribe/${id}/text`);j=await r.json();if(!r.ok)throw new Error(j.error)}catch(e){err=e.message||"Could not read this recording"}
+  if(S.tlk!==st||st.busy||st.r||st.pick!==mine||st.text!==had)return; // something newer happened: never write over it
+  if(err)st.err=err;else{const x=(S.tr?.sessions||[]).find(s=>s.id===id),d=x&&new Date(x.created*1000);st.text=j.text;st.me=undefined;st.date=d?new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10):"";st.tab="paste"}
+  tlkDraw()}
+function wireTlk(){const v=$("#tlkView"),st=tlk();if(!v)return;
+  const on=(q,f)=>v.querySelectorAll(q).forEach(f),tx=$("#tlkText"),info=()=>{const i=$("#tlkInfo");if(i){i.innerHTML=tlkInfo();pick()}};
+  const pick=()=>on("[data-tlkme]",b=>b.onclick=()=>{if(st.busy)return;st.me=b.dataset.tlkme;st.err="";info()});pick();
+  if(tx){tx.oninput=()=>{st.text=tx.value;$("#tlkCount").textContent=tx.value.length.toLocaleString("en-US")+" characters";info()};
+    tx.onkeydown=e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)&&!e.isComposing){e.preventDefault();tlkGo()}}}
+  $("#tlkDate")&&($("#tlkDate").onchange=e=>st.date=e.target.value);
+  on("[data-tlkgo]",b=>b.onclick=tlkGo);
+  on("[data-tlktab]",b=>b.onclick=async()=>{if(st.busy)return;st.tab=b.dataset.tlktab;tlkDraw();
+    if(st.tab==="rec"){try{S.tr=await api("GET","/api/transcribe");st.recErr=false}catch(e){st.recErr=true}if(st.tab==="rec"&&!st.r)tlkDraw()}});
+  on("[data-tlkrec]",b=>b.onclick=()=>tlkFromRec(b.dataset.tlkrec));
+  on("[data-tlkclear]",b=>b.onclick=()=>{S.tlk=TLK_NEW();tlkDraw();$("#tlkText")?.focus()});
+  on("[data-tlknew]",b=>b.onclick=async()=>{if(!st.r.lineSaved&&!st.r.agreed.some(p=>p.added)&&!await askYes("Nothing from this talk is saved yet. Start a new one?","Start new"))return;S.tlk=TLK_NEW();tlkDraw();$("#tlkText")?.focus()});
+  on("[data-tlkon]",b=>b.onchange=()=>{const p=st.r.agreed[+b.dataset.tlkon];p.on=b.checked;if(p.on&&!p.chosen&&st.step!=="keep")p.to="task";tlkSync(st,p);tlkDraw()});
+  on("[data-tlkdue]",b=>b.onchange=()=>{st.r.agreed[+b.dataset.tlkdue].due=b.value;const l=$("#tlkLine");if(l&&st.line==null)l.value=tlkLine(st.r)});
+  on("[data-tlkto]",b=>b.onclick=()=>{const p=st.r.agreed[+b.dataset.tlkto];p.to=b.dataset.v;p.on=p.chosen=true;tlkSync(st,p);tlkDraw()});
+  $("#tlkLine")&&($("#tlkLine").oninput=e=>st.line=e.target.value);
+  on("[data-tlkkeep]",b=>b.onclick=()=>{st.step="keep";tlkDraw()});on("[data-tlkback]",b=>b.onclick=()=>{st.step="result";tlkDraw()});
+  on("[data-tlknote]",b=>b.onclick=()=>tlkSave(false,true));on("[data-tlktasks]",b=>b.onclick=()=>tlkSave(true,false));on("[data-tlkboth]",b=>b.onclick=()=>tlkSave(true,true))}
 /* ---------- 🤝 Meeting check / Does this need a meeting? (2026-11-29; was "Should we meet?") (#meetcheck, #meetcheck/<id>): a meeting has to earn its place. Four of the owner's answers decide;
    Claude only drafts them (desk/meetcheck.py). Meet → a pre-read Google Doc anyone with the link can comment on. Don't meet → an
    alternative, a reply to copy (never sent) and the time and yen saved. Records: the meetchecks collection (doc _settings holds the rate). */
@@ -14416,6 +14541,7 @@ const FDESC={ // what each screen is for, in plain words (English and Japanese k
   people:"people I know: business cards, Facebook friends, Instagram mutuals; who to ask when stuck, who fits an introduction request 人脈 名刺 紹介 友達 相談 誰に聞く",
   deadlines:"deadlines found in mail: reports, exams, paperwork, put on the Deadlines calendar 締め切り 期限 レポート 課題 試験",
   reflect:"Reflections: write about what ran late or did not happen (past due, done late, due date moved, slow reply, promise, money); causes, if-then plan, publish to Rhizome Box 反省文 振り返り 遅れ",
+  talk:"Talk: paste a conversation with someone or pick a recording; split into what I said, what they said, what was agreed, what to think about; promises become tasks 会話 整理 僕と相手 話した内容 約束",
   meetcheck:"Meeting check (Does this need a meeting?, was Should we meet?). Paste a proposal before you agree to meet. Check if a meeting is needed: decision, decider, cost; pre-read Google Doc or an alternative 会議 判定 事前資料 会議しない",
   focus:"block apps and websites to focus (FocusBlock) 集中 ブロック",
   study:"Pomodoro study session in a forest, a plant that grows, noise, food money jar 勉強 集中タイム ポモドーロ 貯金箱",

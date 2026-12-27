@@ -35,6 +35,7 @@
 - 毎日見る YouTube 6つを毎晩 日本時間22時に確認し、詳しい書き起こしと通知（`desk/learnvid_channels.py`、2026-12-26）：main と本番に。最初の通知は 12-27 の朝で確認待ち。記録 `memory/episodic/sessions/2026-12-26-daily-channels.md`。
 - 予定と習慣の実験（2026-12-26〜）：1週目は通知と秘書の電話を設定だけで減らした。振り返りは 12/29・1/1・1/5。記録 `memory/episodic/sessions/2026-12-26-adhd-experiment.md`。
 - Transcribe の相手の声（2026-12-26）：Chrome の通話は Mac 側から録ると無音だったので、「Chrome tab」（通話のタブを共有）で録る形に。main と本番に。本物のレッスンは確認待ち、自動録音は未対応。記録 `memory/episodic/sessions/2026-12-26-call-sound-capture.md`。
+- Talk（`desk/talk.py`、`#talk`、2026-12-27）：会話を貼ると、僕・相手・決まったこと・考えることに分け、押したときだけタスクとノートへ。main に。本物の会話では確認待ち。記録 `memory/episodic/sessions/2026-12-27-talk.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。
