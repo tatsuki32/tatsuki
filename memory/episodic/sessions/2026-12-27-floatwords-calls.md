@@ -2,7 +2,7 @@
 
 ## ひとこと
 - いま：Meet と Zoom の通話中だけ止める形にした
-- 次：本物の通話で確かめる
+- 次：使ってみて直す
 - 待ち：なし
 
 ## やったこと
@@ -11,4 +11,4 @@
 - Mac の `TatsukiWords` は版3。FaceTime・Slack・Discord・Skype でも出す。Teams と Webex は前のまま出さない。
 
 ## まだ
-- 本物の Meet・Zoom の通話では未確認。
+- ブラウザ版の Zoom は本物の通話中に「call」と判定するのを確認。Meet と Zoom アプリは未確認。
