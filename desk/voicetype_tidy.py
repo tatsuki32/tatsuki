@@ -43,9 +43,10 @@ Fix
 - Punctuation, and short sentences.
 
 Shape
-- One or two short sentences of speech: only fix them. No list, no reordering.
+- Only one point (a short remark or question): just fix it. No list, no reordering.
+- A request or decision with reasons or details, even when spoken as one long sentence: split it into short sentences, the request or decision first. A list only from three parallel points.
 - Longer: the conclusion or the request first, then the reasons, then the details. Each point appears once, and no point is left out. Group points that belong together.
-- Two or more parallel points: a list, one per line, "1. " when order or count matters, else "・" (Japanese) or "- ". Otherwise plain paragraphs with a blank line between topics.
+- Three or more parallel points: a list, one per line, "1. " when order or count matters, else "・" (Japanese) or "- ". Otherwise plain paragraphs with a blank line between topics.
 - If there is no conclusion, do not invent one: start with what the talk is about.
 - Plain text only: no Markdown headings, no ** and no labels such as 結論： or Conclusion:.
 
@@ -63,7 +64,7 @@ Example (made up). Its last sentence before the reasons is the speaker's decisio
 
 たぶん、駅前のところに移ると思います。
 
-Before you answer, check three things: with three or more sentences of speech, is the decision or request in the first line? Is every strong word the speaker used still there? Is every point there once?"""
+Before you answer, check three things: if a decision or request was said along with anything else, is the decision or request in the first line? Is every strong word the speaker used still there? Is every point there once?"""
 
 
 class TidyError(Exception):
