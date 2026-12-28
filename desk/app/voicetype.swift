@@ -58,11 +58,14 @@ let TERMINALS = ["com.apple.terminal", "com.googlecode.iterm2", "dev.warp.", "co
                  "com.microsoft.vscode", "com.vscodium", "com.todesktop.", "com.exafunction.windsurf", "dev.zed.",
                  "com.jetbrains.", "com.google.android.studio", "com.panic.nova", "org.gnu.emacs", "org.vim."]
 
+func oneLine(_ t: String) -> String {
+    t.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+}
+
 /// What may go into the app in front right now. Called at the moment of typing, whichever way the text got here.
 func fitText(_ t: String, app: String?) -> String {
     let a = (app ?? "").lowercased()
-    guard TERMINALS.contains(where: { a.hasPrefix($0) }) else { return t }
-    return t.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+    return TERMINALS.contains(where: { a.hasPrefix($0) }) ? oneLine(t) : t
 }
 
 /// The Desk's answer is checked here too: plain text and line breaks only, never far longer than what was said.
@@ -663,7 +666,7 @@ final class App: NSObject, NSApplicationDelegate {
                 // another app came to the front while waiting: never type into the wrong place
                 let pb = NSPasteboard.general
                 pb.prepareForNewContents(with: .currentHostOnly)  // not sent to the iPhone; clipboard managers skip it
-                pb.setString(fitText(text, app: now?.bundleIdentifier), forType: .string)
+                pb.setString(oneLine(text), forType: .string)  // where it will be pasted is unknown; the menu's "Type the last text again" keeps the lines
                 pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
                 self.bubble.show("Ready. You moved to another app: press ⌘V where you want it", hideAfter: 5)
                 return
