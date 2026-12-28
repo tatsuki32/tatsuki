@@ -7357,7 +7357,8 @@ function settingsView(){
   <div class="setpage">
   <section class="card setsec"><h2>Look</h2>
     <div class="thseg big" role="group" aria-label="Look"><button type="button" data-dtheme="paper">Paper</button><button type="button" data-dtheme="warm">Warm</button><button type="button" data-dtheme="night">Night</button></div>
-    <p class="sub">Paper is white for the day. Warm is book paper for long reading. Night is the dark charcoal.</p></section>
+    <p class="sub">Paper is white for the day. Warm is book paper for long reading. Night is the dark charcoal.</p>
+    ${LOCALAPI&&window.LangMix?sw("langmix",LangMix.on(),"Mixed languages","A few words on each screen also show in another language, small and in color, so you can feel which one is easier to read."):""}</section>
   <section class="card setsec"><h2>Menu</h2>
     <div class="setrow"><div class="setw"><b>Pinned screens · ${pinned.length} of 6</b><span class="sub">${manual?"Chosen by you.":"Until you pin something, these are your most used screens."} Pin with the star in All screens.</span></div><button type="button" class="btn" data-allscreens>Open All screens</button></div>
     ${pinned.length?`<div class="setpins">${pinned.map(id=>`<span class="pill">${esc(v(id)?.label||id)}${manual?` <button type="button" class="setx" data-setunpin="${id}" aria-label="Unpin ${esc(v(id)?.label||id)}">×</button>`:""}</span>`).join("")}</div>`:""}
@@ -7390,6 +7391,7 @@ document.addEventListener("click",e=>{
   if(t){e.preventDefault();const id=t.dataset.setsw,on=t.getAttribute("aria-checked")!=="true";
     if(id==="pickup"||id==="try"){try{localStorage.setItem("desk-row-"+id,on?"on":"off")}catch(x){}render();return}
     if(id==="quick"){try{localStorage.setItem("desk-quickrow",on?"on":"off")}catch(x){}render();return}
+    if(id==="langmix"){window.LangMix?.set(on);render();return}
     if(id==="calm"){document.documentElement.classList.toggle("calm",on);try{localStorage.setItem("desk-calm",on?"1":"0")}catch(x){}render();return}
     if(id==="sound"){S.mute=!on;try{localStorage.setItem("desk-mute",S.mute?"1":"0")}catch(x){}render();return}
     if(id==="auto"){t.dataset.ulay=on?"auto:on":"auto:off";return} // the layout handler below saves it
@@ -18084,6 +18086,8 @@ autoLinkStart();
   })();
 })();
 </script>
+<script src="/langmix.js"></script>
+<script>if(window.LangMix&&LOCALAPI)LangMix.start()</script>
 <script src="/floatcards.js"></script>
 <script>if(window.FloatWords&&LOCALAPI)window.FW=FloatWords.start({surface:"desk",tokens:true,
   skip:()=>/aimini|taferapp/.test(document.documentElement.className)||document.body.classList.contains("sffull")||!!document.querySelector('[aria-modal="true"]'),

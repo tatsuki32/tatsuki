@@ -11,6 +11,15 @@
       "port": 4756
     },
     {
+      "name": "desk-langmix-test",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": [
+        "-c",
+        "T=/tmp/claude/desk-langmix-test && rm -rf $T && python3 desk/tests/dayview_fixture.py $T && cd desk && DESK_DATA_DIR=$T ANKI_URL=http://127.0.0.1:9 DESK_PORT=${PORT:-4750} exec python3 server.py"
+      ],
+      "port": 4750
+    },
+    {
       "name": "desk-teamboard-test",
       "runtimeExecutable": "/bin/sh",
       "runtimeArgs": [

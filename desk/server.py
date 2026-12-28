@@ -1363,6 +1363,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/floatcards.js":  # Floating words: the corner card the Desk and Transcribe pages draw
             with open(os.path.join(ROOT, "floatcards.js"), "rb") as f:
                 return self.send(200, f.read(), "text/javascript; charset=utf-8")
+        if path in ("/langmix.js", "/langmix.json"):  # Mixed languages: a few labels per screen in another language
+            with open(os.path.join(ROOT, path[1:]), "rb") as f:
+                return self.send(200, f.read(), ("text/javascript" if path.endswith(".js") else "application/json") + "; charset=utf-8")
         if path == "/rb-notation.js":  # Rhizome Box's notation, so the Reader draws a page as Rhizome Box does
             body = reader_notes.notation()
             return self.send(200, body, "text/javascript; charset=utf-8") if body else self.send(404, {"error": "not found"})
