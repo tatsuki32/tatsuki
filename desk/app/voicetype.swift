@@ -52,17 +52,26 @@ func cleanText(_ raw: String, lang: String) -> String {
     return t
 }
 
-/// Apps where a line break can run a command: tidied text goes in as one line.
-let TERMINALS = ["com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
-                 "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "com.github.wez.wezterm"]
+/// Apps where a line break can run a command (terminals, and editors with a terminal inside): text goes in as one line.
+let TERMINALS = ["com.apple.terminal", "com.googlecode.iterm2", "dev.warp.", "com.mitchellh.ghostty", "net.kovidgoyal.kitty",
+                 "org.alacritty", "io.alacritty", "com.github.wez.wezterm", "co.zeit.hyper", "org.tabby", "com.raphaelamorim.rio",
+                 "com.microsoft.vscode", "com.vscodium", "com.todesktop.", "com.exafunction.windsurf", "dev.zed.",
+                 "com.jetbrains.", "com.google.android.studio", "com.panic.nova", "org.gnu.emacs", "org.vim."]
 
-/// Tidied text -> what to type in the app in front.
-func fitText(_ t: String, app: String?, lang: String) -> String {
-    var s = t.trimmingCharacters(in: .whitespacesAndNewlines)
-    if let a = app, TERMINALS.contains(a) {
-        s = s.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
-    }
-    if lang != "ja" && !s.isEmpty && !s.contains("\n") { s += " " }
+/// What may go into the app in front right now. Called at the moment of typing, whichever way the text got here.
+func fitText(_ t: String, app: String?) -> String {
+    let a = (app ?? "").lowercased()
+    guard TERMINALS.contains(where: { a.hasPrefix($0) }) else { return t }
+    return t.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+}
+
+/// The Desk's answer is checked here too: plain text and line breaks only, never far longer than what was said.
+func checkedTidy(_ t: String, raw: String, lang: String) -> String? {
+    var s = String(String.UnicodeScalarView(t.unicodeScalars.map {
+        $0 != "\n" && (CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0)) ? " " : $0
+    })).trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.isEmpty || s.count > raw.count * 2 + 200 { return nil }
+    if lang != "ja" && !s.contains("\n") { s += " " }
     return s
 }
 
@@ -98,9 +107,12 @@ func selftest() -> Never {
     check(cleanText(" ... ", lang: "en") == "", "only dots")
     check(cleanText("Привет,  мир", lang: "ru") == "Привет, мир ", "double space")
     check(cleanText("a\rb\u{1B}[2Jc\u{2028}d", lang: "en") == "a b [2Jc d ", "control characters")
-    check(fitText("a\n\n1. b\n", app: "com.apple.Terminal", lang: "ja") == "a 1. b", "one line in a terminal")
-    check(fitText("a\n1. b\n", app: "com.apple.Notes", lang: "en") == "a\n1. b", "line breaks stay elsewhere")
-    check(fitText("Hi.", app: nil, lang: "en") == "Hi. ", "short en gets a space")
+    check(fitText("a\n\n1. b\n", app: "com.apple.Terminal") == "a 1. b", "one line in a terminal")
+    check(fitText("a\nb", app: "com.microsoft.VSCode") == "a b", "one line in an editor with a terminal")
+    check(fitText("a\n1. b", app: "com.apple.Notes") == "a\n1. b", "line breaks stay elsewhere")
+    check(checkedTidy("a\u{1B}[2J\r\nb", raw: "a b", lang: "ja") == "a [2J \nb", "control characters in the answer")
+    check(checkedTidy(String(repeating: "x", count: 500), raw: "a", lang: "ja") == nil, "far too long an answer")
+    check(checkedTidy("Hi.", raw: "hi", lang: "en") == "Hi. ", "short en gets a space")
     let w = wav([0, 1, -1])
     check(w.count == 44 + 6, "wav size")
     check(String(data: w.prefix(4), encoding: .ascii) == "RIFF", "wav header")
@@ -649,8 +661,10 @@ final class App: NSObject, NSApplicationDelegate {
             let now = NSWorkspace.shared.frontmostApplication
             if let f = front, now?.processIdentifier != f.processIdentifier {
                 // another app came to the front while waiting: never type into the wrong place
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+                let pb = NSPasteboard.general
+                pb.prepareForNewContents(with: .currentHostOnly)  // not sent to the iPhone; clipboard managers skip it
+                pb.setString(fitText(text, app: now?.bundleIdentifier), forType: .string)
+                pb.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
                 self.bubble.show("Ready. You moved to another app: press ⌘V where you want it", hideAfter: 5)
                 return
             }
@@ -660,7 +674,7 @@ final class App: NSObject, NSApplicationDelegate {
         bubble.show("✦ Tidying… Esc types it as you said it")
         tidyRaw = { end(raw, "Typed as you said it") }
         tidyJob = askDesk(raw, lang: lang) { text, why in
-            if let t = text { end(fitText(t, app: front?.bundleIdentifier, lang: lang), nil) } else {
+            if let t = text.flatMap({ checkedTidy($0, raw: raw, lang: lang) }) { end(t, nil) } else {
                 if !over { log("error: tidy: \(why)") }
                 end(raw, "Could not tidy it, so it is typed as you said it")
             }
@@ -669,7 +683,8 @@ final class App: NSObject, NSApplicationDelegate {
 
     // MARK: typing
 
-    func type(_ text: String) {
+    func type(_ whole: String) {
+        let text = fitText(whole, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         if IsSecureEventInputEnabled() {
             bubble.show("A password field is open: nothing typed", hideAfter: 2.5)
             return
