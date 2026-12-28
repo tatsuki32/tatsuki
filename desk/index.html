@@ -1701,7 +1701,13 @@ button .awl,.nav .awl,#tabs .awl{border-bottom:0}
 .xlpbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line)}
 .xlpl{border:1px solid var(--line-2);background:transparent;color:var(--ink);border-radius:999px;padding:4px 8px;min-height:32px;font-size:var(--t1);cursor:pointer}
 .xlpl.on{border-color:var(--accent);color:var(--accent)}
-.xlpmore{min-height:32px;font-size:var(--t1)}
+.xlpick{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-start;justify-content:center;padding:10vh 16px 16px;background:rgba(0,0,0,.4)}
+.xlpickbox{width:min(420px,100%);max-height:70vh;display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line-2)}
+.xlpicklist{overflow:auto;min-height:0}
+.xlpicklist button{display:flex;justify-content:space-between;gap:16px;width:100%;min-height:40px;align-items:center;padding:8px;border:0;border-radius:6px;background:none;color:var(--ink);font-size:var(--t2);text-align:left;cursor:pointer}
+.xlpicklist button .sub{text-align:right}
+.xlpicklist button:hover{background:var(--surface)}
+.xlpicklist button[aria-selected=true]{background:var(--surface);box-shadow:inset 0 0 0 1px var(--accent)}
 .xlpx{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:20px;min-width:32px;min-height:32px;cursor:pointer}
 .xlpsrc{margin:8px 0 0;color:var(--muted);font-size:var(--t1)}
 .xlpop .xlout{margin-top:8px}
@@ -8096,9 +8102,9 @@ async function heritageMark(code){
 S.lookups=[];S.concepts=[];S.cards=[];S.xl={to:"",tab:"history",cur:null,busy:false,err:"",lang:"all",st:null,stAt:0,merge:"",text:""};
 const XL_TAG={ja:"ja-JP",en:"en-US",ru:"ru-RU",zh:"zh-CN",vi:"vi-VN",ko:"ko-KR",fr:"fr-FR",de:"de-DE",es:"es-ES",it:"it-IT",pt:"pt-PT",th:"th-TH",id:"id-ID",ar:"ar-SA",hi:"hi-IN",tr:"tr-TR",uk:"uk-UA",pl:"pl-PL",nl:"nl-NL",sv:"sv-SE",sr:"sr-RS"};
 const XL_NAMES={ja:"Japanese",en:"English",ru:"Russian",zh:"Chinese",vi:"Vietnamese",ko:"Korean",fr:"French",de:"German",es:"Spanish",it:"Italian",pt:"Portuguese",th:"Thai",id:"Indonesian",ar:"Arabic",hi:"Hindi",tr:"Turkish",uk:"Ukrainian",pl:"Polish",nl:"Dutch",sv:"Swedish",sr:"Serbian"};
-const xlName=c=>{c=String(c||"").split("-")[0];return (S.xl.st?.names||{})[c]||XL_NAMES[c]||(c?c.toUpperCase():"?")};
+const xlName=c=>{c=String(c||"");const b=c.split("-")[0], n=S.xl.st?.names||{};return n[c]||n[b]||XL_NAMES[b]||(b?b.toUpperCase():"?")};
 const xlLangs=()=>S.xl.st?.langs||["ja","en","ru","zh","vi"];
-const xlTag=l=>XL_TAG[String(l||"").split("-")[0]]||"";
+const xlTag=l=>XL_TAG[String(l||"")]||(/-/.test(l||"")?String(l):XL_TAG[l]||String(l||""));
 const isTr=q=>/^[>＞]/.test(q.trim());
 const trQ=q=>q.trim().replace(/^[>＞]+/,"").trim();
 const xlKey=(text,lang)=>String(lang||"").split("-")[0].toLowerCase()+":"+String(text||"").trim().split(/\s+/).join(" ").toLowerCase();
@@ -8116,11 +8122,40 @@ async function xlLoad(force){
 }
 /* ---------- Translate right where the text is (2026-11-30): a small window under the selection, language buttons on top.
    The last language picked is remembered on this device (desk-xl-to, desk-xl-recent). Everything still lands in lookups. ---------- */
-const XLP_MORE=["en","ja","ru","sr","eo","zh","vi","ko","fr","de","es","it","pt","uk","pl","tr","ar","hi","th","id","nl","sv"];
+/* every language Google Translate has (desk/translate_langs.py), found by typing: English, Japanese, the language's own name, or the code */
+let xlPickEl=null, xlPickIx=null;
+const XL_ALSO={fil:"タガログ語 フィリピン語 Pilipino",my:"ビルマ語 ミャンマー語",fa:"ペルシャ語 イラン語 Farsi",zh:"北京語 普通話 Mandarin",yue:"香港",ak:"トウィ語",si:"シンハラ語",ky:"кыргызча",tg:"тоҷикӣ",mn:"монгол",km:"カンボジア語",ms:"マレーシア語",pap:"パピアメント"};
+const xlRecent=()=>{try{const r=JSON.parse(xlLs("desk-xl-recent","[]"));return Array.isArray(r)?r:[]}catch(e){return []}};
+const xlRemember=c=>xlLsSet("desk-xl-recent",JSON.stringify([c,...xlRecent().filter(x=>x!==c)].slice(0,5)));
+const xlFold=t=>String(t||"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).trim();
+function xlIndex(){const n=S.xl.st?.names||XL_NAMES, size=Object.keys(n).length;if(xlPickIx?.size===size)return xlPickIx.rows;
+  const say=(loc,c)=>{try{const v=new Intl.DisplayNames([loc],{type:"language",fallback:"none"});return v.resolvedOptions().locale.split("-")[0]===loc.split("-")[0]?v.of(c)||"":""}catch(e){return ""}};
+  const rows=Object.keys(n).filter(c=>c!=="zh-CN").map(c=>{const ja=say("ja",c), own=say(c,c);return {c,n:n[c],ja,own,q:[n[c],ja,own,...(XL_ALSO[c]||"").split(" ").filter(Boolean)].map(xlFold)}}).sort((a,b)=>a.n.localeCompare(b.n));
+  xlPickIx={size,rows};return rows}
+function xlFind(q){const f=xlFold(q), rows=xlIndex();
+  if(!f){const top=[...new Set([...xlRecent(),...xlLangs()])];return [...top.map(c=>rows.find(r=>r.c===c)).filter(Boolean),...rows.filter(r=>!top.includes(r.c))]}
+  const score=r=>r.c.toLowerCase()===f?0:r.q.some(x=>x.startsWith(f))?1:r.q.some(x=>x.includes(f))?2:9;
+  return rows.map(r=>[score(r),r]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]).map(x=>x[1])}
+function xlPickClose(){const back=xlPickEl?._back;xlPickEl?.remove();xlPickEl=null;if(back?.isConnected)back.focus()}
+async function xlPick(title,onPick){
+  xlPickClose();const el=xlPickEl=document.createElement("div");el._back=document.activeElement;el.className="xlpick";
+  el.innerHTML=`<div class="xlpickbox" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="row"><b>${esc(title)}</b><button class="xlpx" aria-label="Close" title="Close (Esc)">×</button></div><input class="xlfield" type="search" placeholder="Type a language: Swahili, スワヒリ語, sw" aria-label="Find a language" autocomplete="off"><div class="xlpicklist" role="listbox" data-noauto></div></div>`;
+  document.body.appendChild(el);const inp=el.querySelector("input"), list=el.querySelector(".xlpicklist");let i=0, rows=[];
+  const take=c=>{xlPickClose();xlRemember(c);onPick(c)};
+  const mark=()=>{list.querySelectorAll("button").forEach((b,k)=>b.setAttribute("aria-selected",k===i));list.children[i]?.scrollIntoView?.({block:"nearest"})};
+  const draw=()=>{rows=xlFind(inp.value);i=0;list.innerHTML=rows.map(r=>`<button role="option" data-c="${esc(r.c)}"><span>${esc(r.n)}</span><span class="sub">${esc([r.ja,r.own].filter((x,k,a)=>x&&x!==r.n&&a.indexOf(x)===k).join(" · "))}</span></button>`).join("")||`<p class="sub">No language by that name in Google Translate.</p>`;
+    list.querySelectorAll("button").forEach(b=>b.onclick=()=>take(b.dataset.c));list.scrollTop=0;mark()};
+  inp.oninput=draw;el.querySelector(".xlpx").onclick=xlPickClose;el.onmousedown=e=>{if(e.target===el)xlPickClose()};
+  el.onkeydown=e=>{e.stopPropagation();if(e.isComposing||e.keyCode===229)return;
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();i=Math.max(0,Math.min(rows.length-1,i+(e.key==="ArrowDown"?1:-1)));mark()}
+    else if(e.key==="Enter"&&e.target===inp){e.preventDefault();if(rows[i])take(rows[i].c)}};
+  draw();inp.focus();
+  if(!S.xl.st){await xlLoad(true);if(xlPickEl===el)draw()}
+}
 let xlPopEl=null;
 const xlLs=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}};
 const xlLsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-function xlPopLangs(){let r=[];try{r=JSON.parse(xlLs("desk-xl-recent","[]"))}catch(e){}
+function xlPopLangs(){const r=xlRecent();
   const cur=S.xl.pop?.to||"";return [cur,...r,...xlLangs(),"en","ja","ru","sr","eo"].filter((c,i,a)=>c&&a.indexOf(c)===i).slice(0,5)}
 function xlPopCtx(node){const v=viewId()||"home", t=node?.closest?.("[data-task],[data-topen]"), id=t?.dataset.task||t?.dataset.topen, task=id&&findTask(id);
   return {view:v,...(task?{title:String(taskName(task)).slice(0,120)}:{})}}
@@ -8135,28 +8170,27 @@ function xlPop(text,rect,node){
   xlPopRun(S.xl.pop.to);
 }
 function xlPopRun(to){const p=S.xl.pop;if(!p)return;p.to=to||"";
-  if(to){xlLsSet("desk-xl-to",to);let r=[];try{r=JSON.parse(xlLs("desk-xl-recent","[]"))}catch(e){}xlLsSet("desk-xl-recent",JSON.stringify([to,...r.filter(x=>x!==to)].slice(0,5)))}
+  if(to){xlLsSet("desk-xl-to",to);xlRemember(to)}
   xlRun(p.text,to||null,"desk",p.ctx)}
 function xlPopPaint(){
   if(!xlPopEl||!S.xl.pop)return;const p=S.xl.pop, cur=S.xl.cur?.lookup, to=p.to||(cur&&cur.text===p.text?cur.to:"");
   const btn=c=>`<button class="xlpl${c===to?" on":""}" data-xlpto="${esc(c)}" aria-pressed="${c===to}">${esc(xlName(c))}</button>`;
-  const more=XLP_MORE.filter(c=>!xlPopLangs().includes(c));
-  xlPopEl.innerHTML=`<div class="xlpbar">${xlPopLangs().map(btn).join("")}<select class="xlpmore" aria-label="More languages"><option value="">More…</option>${more.map(c=>`<option value="${esc(c)}">${esc(xlName(c))}</option>`).join("")}</select><button class="xlpx" aria-label="Close" title="Close (Esc)">×</button></div>
+  xlPopEl.innerHTML=`<div class="xlpbar">${xlPopLangs().map(btn).join("")}<button class="xlpl xlpmore">More…</button><button class="xlpx" aria-label="Close" title="Close (Esc)">×</button></div>
     <p class="xlpsrc" data-noauto>${esc(p.text.length>160?p.text.slice(0,160)+"…":p.text)}</p>${S.xl.busy||S.xl.err||(cur&&cur.text===p.text)?xlResult(true):""}`;
   xlPopEl.querySelectorAll("[data-xlpto]").forEach(b=>b.onclick=()=>xlPopRun(b.dataset.xlpto));
-  const m=xlPopEl.querySelector(".xlpmore");m.onchange=()=>{if(m.value)xlPopRun(m.value)};
+  xlPopEl.querySelector(".xlpmore").onclick=()=>xlPick("Translate to",xlPopRun);
   xlPopEl.querySelector(".xlpx").onclick=xlPopClose;
   wireXl();
 }
 function xlPopClose(){xlPopEl?.remove();xlPopEl=null;if(S.xl.pop)S.xl.pop=null}
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&xlPopEl){e.preventDefault();e.stopImmediatePropagation();xlPopClose()}},true);
-document.addEventListener("mousedown",e=>{if(xlPopEl&&!xlPopEl.contains(e.target)&&!e.target.closest?.(".selmenu"))xlPopClose()},true);
-addEventListener("hashchange",()=>{if(xlPopEl)xlPopClose()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&xlPickEl){e.preventDefault();e.stopImmediatePropagation();xlPickClose();return}if(e.key==="Escape"&&xlPopEl){e.preventDefault();e.stopImmediatePropagation();xlPopClose()}},true);
+document.addEventListener("mousedown",e=>{if(xlPopEl&&!xlPickEl&&!xlPopEl.contains(e.target)&&!e.target.closest?.(".selmenu"))xlPopClose()},true);
+addEventListener("hashchange",()=>{if(xlPickEl)xlPickClose();if(xlPopEl)xlPopClose()});
 function xlOpen(text){S.xl.text=(text||"").trim();S.xl.err="";if(viewId()!=="translate"||xlConceptHash())location.hash="translate";if(S.xl.text)xlRun(S.xl.text)}
 async function xlRun(text,to,via,ctx){
   text=(text||"").trim();if(!text)return;
   S.xl.text=text;S.xl.busy=true;S.xl.err="";S.xl.cur=null;render();
-  try{const v=await xlPost("/api/translate",{text,to:to!=null?to||undefined:(S.xl.to||undefined),via:via||"desk",...(ctx?{ctx}:{})});
+  try{const v=await xlPost("/api/translate",{text,to:to!=null?to||undefined:(S.xl.to||undefined),via:via||"desk",...(S.xl.from&&!via&&viewId()==="translate"?{from:S.xl.from}:{}),...(ctx?{ctx}:{})});
     S.xl.cur={...v,at:Date.now()};S.xl.busy=false;
     if(v.lookup&&!S.lookups.some(x=>x.id===v.lookup.id))S.lookups.unshift(v.lookup);
     if(v.lookup?.word&&!v.concept){S.xl.enriching=v.lookup.id;xlEnrich(v.lookup.id)}
@@ -8173,6 +8207,8 @@ async function xlEnrich(id){
 }
 function xlSpeak(text,lang){
   if(!window.speechSynthesis||!text)return toast("Reading aloud is not available here");
+  const base=String(lang||"").split("-")[0], vs=speechSynthesis.getVoices();
+  if(base&&vs.length&&!vs.some(v=>v.lang.toLowerCase().split(/[-_]/)[0]===base))return toast("This Mac has no "+xlName(lang)+" voice");
   try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=xlTag(lang)||"en-US";u.rate=0.95;speechSynthesis.speak(u)}catch(e){toast("Could not read aloud")}
 }
 const xlSpk=(t,l,small)=>`<button class="${small?"xlspk-s":"btn sm"}" data-xlspk="${esc(t)}" data-xllang="${esc(l||"")}" title="Read aloud" aria-label="Read aloud">🔊</button>`;
@@ -8184,7 +8220,7 @@ function xlResult(inline){
   const c=x.cur;if(!c||!c.lookup)return "";
   const lk=c.lookup, card=S.cards.find(k=>k.key===lk.key);
   return `<div class="xlout" data-noauto>
-    <div class="xlres" lang="${esc(xlTag(lk.to))}">${esc(lk.result||"")}</div>
+    <div class="xlres" dir="auto" lang="${esc(xlTag(lk.to))}">${esc(lk.result||"")}</div>
     <div class="row xlmeta"><span class="sub">${esc(xlName(lk.from))} → ${esc(xlName(lk.to))}${c.engine?` · ${c.engine==="google"?"Google":"Claude"}`:""}${c.count>1?` · looked up ×${c.count}`:""}</span>${xlSpk(lk.result,lk.to)}<button class="btn sm" data-xlcopy="${esc(lk.result||"")}">Copy</button>${inline?`<a class="btn sm" href="#translate">Open Translate</a>`:""}</div>
     ${c.why?`<p class="sub xlwhy">${esc(c.why)}</p>`:""}
     ${lk.word?xlWordBox(lk,c.concept,card,inline):""}
@@ -8208,7 +8244,8 @@ function xlView(){
   const st=S.xl.st, langs=xlLangs(), x=S.xl, sugg=(st?.suggestions||[]).length;
   const head=`<header class="head"><div><p class="eyebrow">Read</p><h1>Translate</h1></div><p class="sub xlhead">${st?(st.engine==="google"?"Google Translate":"Claude translates for now")+(st.limit&&st.hasGoogle?` · ${(st.used||0).toLocaleString("en-US")} / ${st.limit.toLocaleString("en-US")} characters this month`:""):""}</p></header>`;
   const box=`<section class="card xlbox"><textarea id="xlIn" class="xlfield" rows="3" placeholder="Type or paste. Enter translates; Shift+Enter makes a new line." aria-label="Text to translate">${esc(x.text||"")}</textarea>
-    <div class="row xlctl"><span class="sub">To</span><div class="chips">${[["","Auto"],...langs.map(l=>[l,xlName(l)])].map(([k,l])=>`<button class="chip" data-xlto="${esc(k)}" aria-pressed="${(x.to||"")===k}">${esc(l)}</button>`).join("")}</div><button class="btn primary" id="xlGo">Translate</button></div>
+    <div class="row xlctl"><span class="sub">From</span><div class="chips"><button class="chip" data-xlfrom="" aria-pressed="${!x.from}">Detect</button>${x.from?`<button class="chip" aria-pressed="true" data-xlpickfrom>${esc(xlName(x.from))}</button>`:""}<button class="chip" data-xlpickfrom>Choose…</button></div></div>
+    <div class="row xlctl"><span class="sub">To</span><div class="chips">${[["","Auto"],...[...new Set([...langs,...xlRecent().slice(0,3),x.to])].filter(Boolean).map(l=>[l,xlName(l)])].map(([k,l])=>`<button class="chip" data-xlto="${esc(k)}" aria-pressed="${(x.to||"")===k}">${esc(l)}</button>`).join("")}<button class="chip" id="xlMore">All languages…</button></div><button class="btn primary" id="xlGo">Translate</button></div>
     ${st&&st.why&&!x.cur&&!x.busy?`<p class="sub xlwhy">${esc(st.why)}</p>`:""}${xlResult(false)}</section>`;
   const tabs=`<div class="mtabs xltabs" role="tablist" aria-label="Translate lists">${[["history","History",S.lookups.length],["words","Words",S.concepts.length],["cards","To Anki",sugg]].map(([k,l,n])=>`<button role="tab" class="mtab" data-xltab="${k}" aria-selected="${x.tab===k}">${l}${n?` <span class="sub">${n}</span>`:""}</button>`).join("")}</div>`;
   const body=x.tab==="words"?xlWords():x.tab==="cards"?xlToCards():xlHistory();
@@ -8297,6 +8334,10 @@ async function xlSaveSettings(){const langs=($("#xlLangs")?.value||"").split(/[,
 function wireXl(){
   const ta=$("#xlIn");if(ta){ta.oninput=()=>{S.xl.text=ta.value};ta.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();xlRun(ta.value)}}}
   $("#xlGo")&&($("#xlGo").onclick=()=>xlRun($("#xlIn").value));
+  const again=()=>{if(S.xl.text)xlRun(S.xl.text);else render()};
+  $("#xlMore")&&($("#xlMore").onclick=()=>xlPick("Translate to",c=>{S.xl.to=c;again()}));
+  document.querySelectorAll("[data-xlpickfrom]").forEach(b=>b.onclick=()=>xlPick("Translate from",c=>{S.xl.from=c;again()}));
+  document.querySelectorAll("[data-xlfrom]").forEach(b=>b.onclick=()=>{S.xl.from="";again()});
   document.querySelectorAll("[data-xlto]").forEach(b=>b.onclick=()=>{S.xl.to=b.dataset.xlto;if(S.xl.text)xlRun(S.xl.text);else render()});
   document.querySelectorAll("[data-xltab]").forEach(b=>b.onclick=()=>{S.xl.tab=b.dataset.xltab;render()});
   document.querySelectorAll("[data-xllf]").forEach(b=>b.onclick=()=>{S.xl.lang=b.dataset.xllf;render()});

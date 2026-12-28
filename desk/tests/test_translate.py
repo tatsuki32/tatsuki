@@ -56,6 +56,29 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual((out["from"], out["to"], out["result"]), ("en", "ja", "使う"))
         self.assertEqual(sent[1]["target"], "ja")
 
+    def test_every_google_language_can_be_the_target(self):
+        import translate_langs
+        self.assertGreater(len(translate_langs.NAMES), 185)
+        for c in translate_langs.NAMES:
+            self.assertTrue(translate_langs.ok(c), c)
+        sent = []
+        for c in ("sw", "haw", "mni-Mtei"):
+            out = translate.translate("water", to=c, gkey="g", g_opener=google([("x", "en")], sent))
+            self.assertEqual((out["to"], sent[-1]["target"]), (c, c))
+        self.assertEqual(translate.put_settings({"langs": ["ja", "mni-Mtei"]})[1]["langs"], ["ja", "mni-Mtei"])
+
+    def test_claude_gets_the_name_of_a_rare_language(self):
+        sent = []
+        translate.translate("water", to="ace", source="en", akey="k", a_opener=claude([{"from": "en", "result": "ie"}], sent))
+        self.assertIn("Acehnese (ace)", sent[0]["messages"][0]["content"])
+        self.assertIn("The text is in: English", sent[0]["messages"][0]["content"])
+
+    def test_saying_another_source_language_asks_again(self):
+        sent = []
+        translate.translate("rok", to="en", gkey="g", g_opener=google([("year", "pl")], sent))
+        out = translate.translate("rok", to="en", source="sr", gkey="g", g_opener=google([("deadline", "")], sent))
+        self.assertEqual((out["from"], out["result"], sent[1]["source"]), ("sr", "deadline", "sr"))
+
     def test_kanji_only_japanese_is_turned_around_after_detection(self):
         sent = []
         out = translate.translate("勉強", gkey="g", g_opener=google([("勉強", "ja"), ("study", "ja")], sent))

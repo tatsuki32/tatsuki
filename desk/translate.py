@@ -43,6 +43,7 @@ claude_max.install()
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lifelog  # noqa: E402  (api_key: the Anthropic key from the keychain)
+import translate_langs  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 GOOGLE_URL = "https://translation.googleapis.com/language/translate/v2"
@@ -54,10 +55,7 @@ MODEL = "claude-haiku-5-5"  # fast: the translation is shown first and the enric
 # the limit matters). The default stays well under that; the person can change it on the Translate screen.
 DEFAULT_LIMIT = 400000
 DEFAULT_LANGS = ["ja", "en", "ru", "zh", "vi"]
-LANG_NAMES = {"ja": "Japanese", "en": "English", "ru": "Russian", "zh": "Chinese", "zh-CN": "Chinese", "zh-TW": "Chinese (Taiwan)",
-              "vi": "Vietnamese", "ko": "Korean", "fr": "French", "de": "German", "es": "Spanish", "it": "Italian",
-              "pt": "Portuguese", "th": "Thai", "id": "Indonesian", "ar": "Arabic", "hi": "Hindi", "tr": "Turkish",
-              "uk": "Ukrainian", "pl": "Polish", "nl": "Dutch", "sv": "Swedish", "sr": "Serbian", "hr": "Croatian"}
+LANG_NAMES = {**translate_langs.NAMES, "zh-CN": "Chinese"}  # everything Google Translate has
 MAX_TEXT = 5000
 WORD_MAX = 3  # a "word" that gets lemma, examples and a concept: this many words or fewer
 CACHE_MAX = 2000
@@ -112,7 +110,7 @@ def _write(name, value):
 
 def settings():
     s = _read("settings.json", {})
-    langs = [x for x in (s.get("langs") or []) if isinstance(x, str) and re.fullmatch(r"[a-zA-Z-]{2,7}", x)] or list(DEFAULT_LANGS)
+    langs = [x for x in (s.get("langs") or []) if translate_langs.ok(x)] or list(DEFAULT_LANGS)
     limit = s.get("limit")
     if not isinstance(limit, int) or limit < 0:
         limit = DEFAULT_LIMIT
@@ -122,7 +120,7 @@ def settings():
 def put_settings(rec):
     s = settings()
     if isinstance(rec.get("langs"), list):
-        langs = [str(x) for x in rec["langs"] if isinstance(x, str) and re.fullmatch(r"[a-zA-Z-]{2,7}", x)]
+        langs = [str(x) for x in rec["langs"] if translate_langs.ok(x)]
         if langs:
             s["langs"] = langs[:12]
     if isinstance(rec.get("limit"), int) and rec["limit"] >= 0:
@@ -305,15 +303,15 @@ def _claude(system, user, schema, key=None, opener=urllib.request.urlopen, max_t
         raise Unavailable("bad answer") from None
 
 
-TRANSLATE_SYSTEM = """You translate for a person who reads Japanese, English, Russian, Chinese and Vietnamese.
-Return JSON: "from" = the ISO 639-1 code of the text's language (zh for Chinese), "result" = the translation into the target
+TRANSLATE_SYSTEM = """You translate between any two languages for a language learner.
+Return JSON: "from" = the ISO 639 code of the text's language (two letters when there is one, zh for Chinese), "result" = the translation into the target
 language. Translate the whole text faithfully; do not add notes. Keep names and numbers as they are."""
 TRANSLATE_SCHEMA = {"type": "object", "properties": {"from": {"type": "string"}, "result": {"type": "string"}},
                     "required": ["from", "result"], "additionalProperties": False}
 
 
-def claude_translate(text, target, key=None, opener=urllib.request.urlopen):
-    v = _claude(TRANSLATE_SYSTEM, f"Target language: {target}\n\nText:\n{text}", TRANSLATE_SCHEMA, key, opener, 2000)
+def claude_translate(text, target, key=None, opener=urllib.request.urlopen, source=None):
+    v = _claude(TRANSLATE_SYSTEM, f"Target language: {translate_langs.name(target)} ({target})\n" + (f"The text is in: {translate_langs.name(source)}\n" if source else "") + f"\nText:\n{text}", TRANSLATE_SCHEMA, key, opener, 2000)
     return norm(v.get("result")), norm(v.get("from"))[:7].lower()
 
 
@@ -396,13 +394,13 @@ def translate(text, to=None, gkey=None, akey=None, g_opener=urllib.request.urlop
     if len(text) > MAX_TEXT:
         raise ValueError(f"The limit is {MAX_TEXT} characters at a time")
     langs = settings()["langs"]
-    source = source.split("-")[0].lower() if source and re.fullmatch(r"[a-zA-Z-]{2,7}", source) else None
+    source = source.split("-")[0].lower() if translate_langs.ok(source) else None
     hint = source or guess_lang(text)
-    if to and not re.fullmatch(r"[a-zA-Z-]{2,7}", to):
+    if to and not translate_langs.ok(to):
         to = None
     target = to or default_target(hint.rstrip("?") if hint and hint != "zh?" else "", langs)
     hit = cache_get(text, target)
-    if hit:
+    if hit and (not source or not hit.get("from") or hit["from"].split("-")[0] == source):  # told another language: the old answer may be wrong
         return {"text": text, "from": source or hit.get("from") or hint.rstrip("?"), "to": target, "result": hit["result"], "engine": hit.get("engine", ""), "cached": True}
     st = engine_state(gkey)
     gkey = gkey or (google_key() if st["engine"] == "google" else None)
@@ -419,11 +417,11 @@ def translate(text, to=None, gkey=None, akey=None, g_opener=urllib.request.urlop
         except Unavailable:
             engine = ""
     if not engine:
-        result, from_lang = claude_translate(text, target, key=akey, opener=a_opener)
+        result, from_lang = claude_translate(text, target, key=akey, opener=a_opener, source=source)
         engine = "claude"
         if not to and from_lang.split("-")[0] == target.split("-")[0]:
             target = default_target(from_lang, langs)
-            result, from_lang = claude_translate(text, target, key=akey, opener=a_opener)
+            result, from_lang = claude_translate(text, target, key=akey, opener=a_opener, source=source)
     from_lang = source or (from_lang or hint.rstrip("?") or "").split("-")[0]  # zh-CN and zh-TW both count as zh: one word, one member
     cache_put(text, target, result, from_lang, engine)
     return {"text": text, "from": from_lang, "to": target, "result": result, "engine": engine, "cached": False}

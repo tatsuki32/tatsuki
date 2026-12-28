@@ -39,6 +39,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import translate_langs
 import cards  # noqa: E402
 
 # The real Anki only from the Desk itself (4747). A test server reaches nothing unless ANKI_URL points at a fake AnkiConnect.
@@ -51,7 +52,7 @@ MOVE_BATCH = 300
 ROOT_DECK = "Desk"
 EVERY = 60
 BATCH = 30
-LANGS = {**cards.LANG_NAMES, "sr": "Serbian", "eo": "Esperanto", "tok": "Toki Pona", "uk": "Ukrainian", "pl": "Polish",
+LANGS = {**translate_langs.NAMES, **cards.LANG_NAMES, "sr": "Serbian", "eo": "Esperanto", "tok": "Toki Pona", "uk": "Ukrainian", "pl": "Polish",
          "nl": "Dutch", "tr": "Turkish", "hi": "Hindi", "el": "Greek", "cs": "Czech", "hr": "Croatian", "bg": "Bulgarian"}
 FRONT = """<div class="term">{{Term}}</div>
 {{#Context}}<div class="ctx">{{Context}}</div>{{/Context}}
