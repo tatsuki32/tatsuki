@@ -115,7 +115,8 @@
     "Vivaldi",
     "WhatsApp",
     "Yandex",
-    "Zalo"
+    "Zalo",
+    "LINE"
    ],
    "siteList": [
     "mail.google.com",
@@ -138,7 +139,9 @@
     "t.me",
     "zalo.me",
     "signal.org",
-    "viber.com"
+    "viber.com",
+    "instagram.com",
+    "line.me"
    ]
   },
   {
@@ -170,7 +173,8 @@
     "Viber",
     "Zalo",
     "Microsoft Teams",
-    "LinkedIn"
+    "LinkedIn",
+    "LINE"
    ],
    "siteList": [
     "mail.google.com",
@@ -191,7 +195,9 @@
     "tiktok.com",
     "reddit.com",
     "signal.org",
-    "viber.com"
+    "viber.com",
+    "instagram.com",
+    "line.me"
    ]
   },
   {
@@ -223,7 +229,8 @@
     "Viber",
     "Zalo",
     "Microsoft Teams",
-    "LinkedIn"
+    "LinkedIn",
+    "LINE"
    ],
    "siteList": [
     "mail.google.com",
@@ -244,7 +251,9 @@
     "tiktok.com",
     "reddit.com",
     "signal.org",
-    "viber.com"
+    "viber.com",
+    "instagram.com",
+    "line.me"
    ]
   }
  ],
@@ -273,6 +282,7 @@
   "hosts": [
    "x.com",
    "twitter.com",
+   "instagram.com",
    "threads.com",
    "threads.net",
    "tiktok.com",
