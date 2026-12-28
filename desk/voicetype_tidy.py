@@ -47,6 +47,9 @@ Shape
 - A request or decision with reasons or details, even when spoken as one long sentence: split it into short sentences, the request or decision first. A list only from three parallel points.
 - Longer: the conclusion or the request first, then the reasons, then the details. Each point appears once, and no point is left out. Group points that belong together.
 - Three or more parallel points: a list, one per line, "1. " when order or count matters, else "・" (Japanese) or "- ". Otherwise plain paragraphs with a blank line between topics.
+- Thinking aloud: when several groups, options or ideas are proposed, first say in one sentence what is proposed overall, naming all of them. Then one numbered item for each, with its examples and its reason in one or two short sentences. Do not put a reason for one group in another.
+- Examples rattled off: say each once, as plain nouns joined with 、 or a comma, near-duplicates merged. Drop the spoken noise around them (とか, なんか, たりとか, わかんないけど said about a word choice). Keep a doubt about the idea itself (たぶん, 〜と思う).
+- An opening reaction (確かに, なるほど) stays, as its own short sentence.
 - If there is no conclusion, do not invent one: start with what the talk is about.
 - Plain text only: no Markdown headings, no ** and no labels such as 結論： or Conclusion:.
 
