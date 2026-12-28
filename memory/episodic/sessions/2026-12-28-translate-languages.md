@@ -11,5 +11,5 @@
 - `desk/anki.py`：デッキ名の言語名に同じ一覧を使う。
 
 ## 分かったこと
-- Chrome の Google 翻訳は打っている途中の文も URL に残るので、History に途中の文が並ぶ（未対応）。
+- Chrome の Google 翻訳は打っている途中の文も URL に残るので、History に途中の文が並んでいた。同じ日に `translate.unfinished` で外し、前の分は論理削除した。
 - `test_anki` の `test_audio_is_aac` はサンドボックスの中では前から落ちる。

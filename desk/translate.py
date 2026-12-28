@@ -728,6 +728,50 @@ def gtranslate_params(url):
     return text, q.get("sl", "auto"), q.get("tl", "")
 
 
+TYPING_WINDOW = 180  # Google Translate puts the half-typed text in the address too: wait this long before taking a page in
+
+
+def _shared(a, b):
+    n = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        n += 1
+    return n
+
+
+def unfinished(rows):
+    """rows: [(seconds, text, target)] in time order -> the indexes that were only steps on the way to another text:
+    the start of a longer (or the same) one typed soon after, a moment of backspacing, or letters the Japanese input changed
+    a second later (「君のこm」 -> 「君の好み」). The same text into another language stays."""
+    rows = [(at, norm(t).lower(), (to or "").lower()) for at, t, to in rows]
+    out = set()
+    for i, (at, t, to) in enumerate(rows):
+        for j in range(i + 1, len(rows)):
+            at2, t2, to2 = rows[j]
+            gap = at2 - at
+            if gap > TYPING_WINDOW:
+                break
+            if to2 != to:
+                continue
+            if t2.startswith(t):
+                out.add(i)
+                break
+            if gap <= 20 and t.startswith(t2):  # erasing: the short leftover is not a lookup
+                out.add(j)
+                continue
+            if gap <= 20 and len(t) == 1 and JA_KANA.search(t):
+                out.add(i)
+                break
+            n = _shared(t, t2)
+            kana = bool(JA_KANA.search(t2))
+            if (kana and gap <= 10 and ((n * 2 >= len(t) and len(t) - n <= 6) or re.fullmatch(r"[a-z]{1,2}", t))) or \
+                    (not kana and gap <= 4 and n * 2 >= len(t) and len(t) - n <= 3 and len(t2) >= len(t)):
+                out.add(i)
+                break
+    return out
+
+
 def ingest(con=None, now=None, limit=200):
     """One pass over the web history: new Google Translate pages and lookup-shaped searches become lookups.
     First pass: all searches so far (they are cheap to keep), translate pages only from here on (older addresses lost their text)."""
@@ -744,13 +788,18 @@ def ingest(con=None, now=None, limit=200):
     added = 0
     try:
         since_v = st.get("visitAt") or (now - 3600)
-        rows = con.execute("SELECT id, at, url FROM visits WHERE deleted = 0 AND site LIKE 'translate.google.%' AND at > ? ORDER BY at LIMIT ?", (since_v, limit)).fetchall()
-        for r in rows:
-            vid, at, url = r[0], r[1], r[2]
+        # a little from before (to see what was being typed), and nothing from the last minutes (it may still be typed)
+        rows = con.execute("SELECT id, at, url FROM visits WHERE deleted = 0 AND site LIKE 'translate.google.%' AND at > ? ORDER BY at, id LIMIT ?",
+                           (since_v - TYPING_WINDOW, limit * 10)).fetchall()
+        pages = [(r[0], r[1], gtranslate_params(r[2])) for r in rows]
+        pages = [p for p in pages if p[2]]
+        steps = unfinished([(at, pr[0], pr[2]) for _, at, pr in pages])
+        for i, (vid, at, pr) in enumerate(pages):
+            if at <= since_v or at > now - TYPING_WINDOW:
+                continue
             st["visitAt"] = max(st.get("visitAt") or 0, at)
-            pr = gtranslate_params(url)
             lid = f"g{vid}"
-            if not pr or lid in have:
+            if i in steps or lid in have:
                 continue
             text, sl, tl = pr
             _upsert("lookups", {"id": lid, "text": text, "from": "" if sl in ("", "auto") else sl, "to": tl or "", "result": "",

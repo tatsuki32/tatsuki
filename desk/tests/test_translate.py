@@ -211,6 +211,32 @@ class TranslateTest(unittest.TestCase):
         self.assertEqual(translate._get("lookups", "g1")["result"], "セレンディピティ")
         self.assertFalse(translate._get("lookups", "g1")["pending"])
 
+    def test_half_typed_text_is_not_a_lookup(self):
+        def kept(*rows):
+            u = translate.unfinished(rows)
+            return [r[1] for i, r in enumerate(rows) if i not in u]
+        self.assertEqual(kept((0, "k", "en"), (1, "こ", "en"), (2, "君のこm", "en"), (3, "君の好み", "en"), (6, "君の好みがあれば", "en")), ["君の好みがあれば"])
+        self.assertEqual(kept((0, "hel", "ja"), (1, "helo", "ja"), (2, "hello", "ja")), ["hello"])
+        self.assertEqual(kept((0, "hello", "ja"), (2, "he", "ja"), (9, "market", "ja")), ["hello", "market"])  # erased, then another word
+        self.assertEqual(kept((0, "hello", "ja"), (3, "hello", "ru")), ["hello", "hello"])  # another language is another lookup
+        self.assertEqual(kept((0, "use", "ja"), (900, "useful", "ja")), ["use", "useful"])
+
+    def test_ingest_waits_until_the_typing_is_over(self):
+        con = chrome_web_sync.connect()
+        try:
+            with con:
+                con.execute("DELETE FROM visits")
+                con.execute("DELETE FROM searches")
+                for i, (at, t) in enumerate([(5000, "mar"), (5002, "market")], 50):
+                    con.execute("INSERT INTO visits(id, at, date, url, title, site, est_sec) VALUES(?, ?, '2026-11-20', ?, '', 'translate.google.com', 5)",
+                                (i, at, "https://translate.google.com/?sl=en&tl=ja&text=" + t))
+            translate._write("ingest.json", {"visitAt": 4900})
+            self.assertEqual(translate.ingest(con, now=5010)["added"], 0)
+            self.assertEqual(translate.ingest(con, now=6000)["added"], 1)
+            self.assertEqual([x["text"] for x in translate._load("lookups")], ["market"])
+        finally:
+            con.close()
+
     def test_keep_params_keeps_the_translated_text(self):
         url, site = chrome_web_sync.clean_url("https://translate.google.com/?sl=auto&tl=ja&text=hello%20world&op=translate")
         self.assertEqual(site, "translate.google.com")
