@@ -1,9 +1,11 @@
 // Voice Type: hold F5 (the microphone key) in any app, talk, let go, and the words are typed where the cursor is.
 // English, Russian, Spanish and Japanese are told apart by whisper on this Mac (desk/transcribe/engine/whisper-server,
-// large-v3-turbo). Nothing leaves the Mac: the audio stays in memory and is dropped once it is text; whisper-server
+// large-v3-turbo). With F5 nothing leaves the Mac: the audio stays in memory and is dropped once it is text; whisper-server
 // listens on 127.0.0.1 only. The log has start and errors, never what was said.
 //
 // Keys: hold F5 = record while held. A short tap (< 0.35 s) keeps recording until the next F5. Esc cancels.
+//       Shift+F5 = the same, but the words (never the audio) go through the Desk to Claude and come back readable:
+//       conclusion first, です・ます (desk/voicetype_tidy.py). Esc while it tidies, or any failure = the words as spoken.
 //       Ctrl+Option+Space = start/stop (Carbon hot key, works even without Accessibility).
 // Speed: once 2 s of speech is in, the first part goes to whisper to find the language while you keep talking
 //        (about 1.8 s on an M1). On release the text is made with that language fixed (about 1.9 s), instead of
@@ -50,6 +52,20 @@ func cleanText(_ raw: String, lang: String) -> String {
     return t
 }
 
+/// Apps where a line break can run a command: tidied text goes in as one line.
+let TERMINALS = ["com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+                 "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "com.github.wez.wezterm"]
+
+/// Tidied text -> what to type in the app in front.
+func fitText(_ t: String, app: String?, lang: String) -> String {
+    var s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let a = app, TERMINALS.contains(a) {
+        s = s.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+    if lang != "ja" && !s.isEmpty && !s.contains("\n") { s += " " }
+    return s
+}
+
 /// 16 kHz mono 16-bit PCM -> a WAV file in memory.
 func wav(_ pcm: [Int16]) -> Data {
     var d = Data()
@@ -82,6 +98,9 @@ func selftest() -> Never {
     check(cleanText(" ... ", lang: "en") == "", "only dots")
     check(cleanText("Привет,  мир", lang: "ru") == "Привет, мир ", "double space")
     check(cleanText("a\rb\u{1B}[2Jc\u{2028}d", lang: "en") == "a b [2Jc d ", "control characters")
+    check(fitText("a\n\n1. b\n", app: "com.apple.Terminal", lang: "ja") == "a 1. b", "one line in a terminal")
+    check(fitText("a\n1. b\n", app: "com.apple.Notes", lang: "en") == "a\n1. b", "line breaks stay elsewhere")
+    check(fitText("Hi.", app: nil, lang: "en") == "Hi. ", "short en gets a space")
     let w = wav([0, 1, -1])
     check(w.count == 44 + 6, "wav size")
     check(String(data: w.prefix(4), encoding: .ascii) == "RIFF", "wav header")
@@ -282,6 +301,25 @@ final class Bubble {
     func hide() { hideWork?.cancel(); panel.orderOut(nil) }
 }
 
+// MARK: - tidying (the Desk's server on this Mac asks Claude)
+
+func askDesk(_ text: String, lang: String, done: @escaping (String?, String) -> Void) -> URLSessionDataTask? {
+    guard let url = URL(string: ProcessInfo.processInfo.environment["VOICETYPE_DESK"] ?? "http://127.0.0.1:4747/api/voicetype/tidy"),
+          let body = try? JSONSerialization.data(withJSONObject: ["text": text, "lang": lang]) else { done(nil, "bad request"); return nil }
+    var q = URLRequest(url: url, timeoutInterval: 45)
+    q.httpMethod = "POST"
+    q.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    q.httpBody = body
+    let task = URLSession.shared.dataTask(with: q) { data, resp, err in
+        let d = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let ok = (resp as? HTTPURLResponse)?.statusCode == 200
+        let why = err != nil ? "the Desk did not answer" : (d["error"] as? String ?? "no answer")
+        DispatchQueue.main.async { done(ok ? d["text"] as? String : nil, why) }
+    }
+    task.resume()
+    return task
+}
+
 // MARK: - the app
 
 final class App: NSObject, NSApplicationDelegate {
@@ -301,6 +339,10 @@ final class App: NSObject, NSApplicationDelegate {
     var latched = false
     var downAt = Date()
     var ignoreUp = false
+    var pressed = false             // F5 is down; its key-up is ours even if Shift was let go first
+    var tidy = false                // this recording was started (or ended) with Shift
+    var tidyJob: URLSessionDataTask?
+    var tidyRaw: (() -> Void)?      // types the words as spoken; set while Claude is working
     var started = Date()
     var detected: String?           // language found while speaking
     var detecting = false
@@ -346,6 +388,8 @@ final class App: NSObject, NSApplicationDelegate {
         let m = NSMenu()
         let head = NSMenuItem(title: "Hold F5 and talk · tap F5 to keep going · Esc cancels", action: nil, keyEquivalent: "")
         head.isEnabled = false; m.addItem(head)
+        let th = NSMenuItem(title: "Shift+F5: Claude tidies it (conclusion first, です・ます)", action: nil, keyEquivalent: "")
+        th.isEnabled = false; m.addItem(th)
         if tap == nil {
             let a = NSMenuItem(title: "Allow Accessibility for F5…", action: #selector(askAccess), keyEquivalent: "")
             a.target = self; m.addItem(a)
@@ -383,7 +427,7 @@ final class App: NSObject, NSApplicationDelegate {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, ctx in
             let me = Unmanaged<App>.fromOpaque(ctx!).takeUnretainedValue()
-            DispatchQueue.main.async { me.recording ? me.finish() : me.begin() }
+            DispatchQueue.main.async { if me.recording { me.finish() } else { me.tidy = false; me.begin() } }
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
         let id = EventHotKeyID(signature: OSType(0x5654_5950), id: 1)  // "VTYP"
@@ -402,9 +446,21 @@ final class App: NSObject, NSApplicationDelegate {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             let repeatKey = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             let mods = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
-            if (code == 96 || code == 176) && mods.isEmpty {
-                if !repeatKey { DispatchQueue.main.async { type == .keyDown ? me.keyDown() : me.keyUp() } }
-                return nil  // F5 is ours: the Mac's own dictation does not also start
+            if code == 96 || code == 176 {
+                let shift = mods == .maskShift
+                if type == .keyDown && (mods.isEmpty || shift || me.pressed) {
+                    if !repeatKey { me.pressed = true; DispatchQueue.main.async { me.keyDown(shift: shift) } }
+                    return nil  // F5 is ours: the Mac's own dictation does not also start
+                }
+                if type == .keyUp && me.pressed {
+                    me.pressed = false
+                    DispatchQueue.main.async { me.keyUp() }
+                    return nil
+                }
+            }
+            if code == 53 && type == .keyDown && !me.recording && me.tidyRaw != nil {
+                DispatchQueue.main.async { me.tidyJob?.cancel(); me.tidyRaw?() }
+                return nil
             }
             if code == 53 && type == .keyDown && me.recording {
                 DispatchQueue.main.async { me.cancel() }
@@ -430,10 +486,11 @@ final class App: NSObject, NSApplicationDelegate {
         buildMenu()
     }
 
-    func keyDown() {
-        if recording { ignoreUp = true; finish(); return }  // the tap that ends a latched recording
+    func keyDown(shift: Bool) {
+        if recording { if shift { tidy = true }; ignoreUp = true; finish(); return }  // the tap that ends a latched recording
         ignoreUp = false
         downAt = Date()
+        tidy = shift
         begin()
     }
 
@@ -452,6 +509,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     func begin() {
         guard !recording else { return }
+        if tidyRaw != nil { bubble.show("Still tidying the last one. Esc types it as you said it.", hideAfter: 3); return }
         if let why = whisper.missing { bubble.show(why, hideAfter: 4); return }
         whisper.warm()
         lock.lock(); pcm = []; lock.unlock()
@@ -503,7 +561,7 @@ final class App: NSObject, NSApplicationDelegate {
         if secs > 300 { finish(); return }  // 5 minutes at most
         lock.lock(); let lv = level; let count = pcm.count; lock.unlock()
         let where_ = detected.map { " · " + (LANG_NAMES[$0] ?? $0) } ?? ""
-        bubble.show((latched ? "Listening… press F5 to finish" : "Listening…") + where_ + String(format: "  %.0fs", secs), level: lv)
+        bubble.show((tidy ? "✦ " : "") + (latched ? "Listening… press F5 to finish" : "Listening…") + where_ + String(format: "  %.0fs", secs), level: lv)
         // find the language while he keeps talking
         if detected == nil && !detecting && count >= 32000 {
             detecting = true
@@ -541,6 +599,8 @@ final class App: NSObject, NSApplicationDelegate {
         if audioData.count < 6400 { bubble.show("Too short", hideAfter: 0.8); return }  // under 0.4 s
         bubble.show(whisper.ready ? "Writing…" : "Writing… (the speech engine is loading)")
         let fixed = lang == "auto" ? nil : lang
+        let wantTidy = tidy
+        let front = NSWorkspace.shared.frontmostApplication
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             // the language found while speaking; a short clip may still be waiting for it
@@ -570,7 +630,39 @@ final class App: NSObject, NSApplicationDelegate {
                 if text.isEmpty { self.bubble.show("Nothing heard", hideAfter: 1); return }
                 self.lastText = text
                 self.buildMenu()
-                self.type(text)
+                let used = language == "auto" ? self.lastLang : language
+                if wantTidy { self.tidyUp(text, lang: used, front: front) } else { self.type(text) }
+            }
+        }
+    }
+
+    // MARK: tidying
+
+    func tidyUp(_ raw: String, lang: String, front: NSRunningApplication?) {
+        var over = false  // exactly one of: Claude's text, or the words as spoken
+        let end: (String, String?) -> Void = { [weak self] text, note in
+            guard let self = self, !over else { return }
+            over = true
+            self.tidyRaw = nil; self.tidyJob = nil
+            self.lastText = text
+            self.buildMenu()
+            let now = NSWorkspace.shared.frontmostApplication
+            if let f = front, now?.processIdentifier != f.processIdentifier {
+                // another app came to the front while waiting: never type into the wrong place
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                self.bubble.show("Ready. You moved to another app: press ⌘V where you want it", hideAfter: 5)
+                return
+            }
+            self.type(text)
+            if let n = note { self.bubble.show(n, hideAfter: 3) }
+        }
+        bubble.show("✦ Tidying… Esc types it as you said it")
+        tidyRaw = { end(raw, "Typed as you said it") }
+        tidyJob = askDesk(raw, lang: lang) { text, why in
+            if let t = text { end(fitText(t, app: front?.bundleIdentifier, lang: lang), nil) } else {
+                if !over { log("error: tidy: \(why)") }
+                end(raw, "Could not tidy it, so it is typed as you said it")
             }
         }
     }
@@ -636,6 +728,17 @@ if let i = CommandLine.arguments.firstIndex(of: "--transcribe"), i + 1 < Command
     print(cleanText(r?["text"] as? String ?? "", lang: lang))
     w.stop()
     exit(0)
+}
+if let i = CommandLine.arguments.firstIndex(of: "--tidy"), i + 1 < CommandLine.arguments.count {
+    // --tidy "<spoken words>" [lang]: the same trip to the Desk and back as Shift+F5, printed
+    let lang = i + 2 < CommandLine.arguments.count ? CommandLine.arguments[i + 2] : "ja"
+    let t0 = Date()
+    _ = askDesk(CommandLine.arguments[i + 1], lang: lang) { text, why in
+        print(text ?? "failed: \(why)")
+        print(String(format: "%.1fs", Date().timeIntervalSince(t0)))
+        exit(text == nil ? 1 : 0)
+    }
+    RunLoop.main.run()
 }
 let app = NSApplication.shared
 let delegate = App(engine: engine)

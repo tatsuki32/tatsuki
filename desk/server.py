@@ -72,6 +72,7 @@ import finder
 import transcribe_desk
 import voice  # Speak into a text box: the mic app records, whisper.cpp writes the text (desk/voice.py)
 import reflect  # Reflections: late or missed things to reflect on, Claude's write-up, Rhizome Box (desk/reflect.py)
+import voicetype_tidy  # Voice Type's Shift+F5: spoken words made readable; nothing is stored (desk/voicetype_tidy.py)
 import talk  # Talk: a pasted conversation split into me / them / agreed / to think about; nothing is stored (desk/talk.py)
 import meetcheck  # Should we meet?: the questions, Claude drafts and the pre-read Google Doc (desk/meetcheck.py)
 import minutes_share  # Minutes → a Google Doc anyone with the link can read, and a thank-you Gmail draft (never sent)
@@ -2010,6 +2011,10 @@ class Handler(BaseHTTPRequestHandler):
             if method != "POST":
                 return self.send(405, {"error": "method not allowed"})
             return self.send(*reflect.handle(urlsplit(self.path).path, rec if isinstance(rec, dict) else {}, load, upsert, LOCK))
+        if urlsplit(self.path).path.startswith("/api/voicetype/"):  # Voice Type (Shift+F5): only an answer, never a record
+            if method != "POST" or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self.send(415 if method == "POST" else 405, {"error": "json only" if method == "POST" else "method not allowed"})
+            return self.send(*voicetype_tidy.handle(urlsplit(self.path).path.split("/")[3], rec if isinstance(rec, dict) else {}))
         if urlsplit(self.path).path.startswith("/api/talk/"):  # Talk: only an answer, never a record
             if method != "POST" or not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.send(415 if method == "POST" else 405, {"error": "json only" if method == "POST" else "method not allowed"})
