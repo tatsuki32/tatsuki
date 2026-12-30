@@ -124,6 +124,13 @@ class OpenUntil(unittest.TestCase):
     def at(self, clock):
         return mock.patch.object(fb.time, "time", return_value=time.mktime(time.strptime(clock, "%Y-%m-%d %H:%M")))
 
+    def test_apps_open_and_close_by_themselves(self):
+        rules = [{"apps": ["Yandex"], "until": "2026-12-30 21:30"}, {"apps": ["LINE"]}]
+        with self.at("2026-12-30 21:29"):
+            self.assertEqual(fb.apps_open_until(rules), ["Yandex"])
+        with self.at("2026-12-30 21:30"):
+            self.assertEqual(fb.apps_open_until(rules), [])
+
     def test_opens_only_its_hosts_and_ends_by_itself(self):
         with self.at("2026-12-30 21:29"):
             self.assertFalse(fb.host_blocked("www.youtube.com", record=False))

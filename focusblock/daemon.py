@@ -58,7 +58,7 @@ DEFAULT_CONFIG = {
     # Rationed sites: open only between hours[0] and hours[1]; each visit opens `use` seconds,
     # then they stay shut for `rest` seconds. Only apply-rules.sh changes this.
     "ration": None,
-    # One-time openings: [{"hosts": [...], "until": "YYYY-MM-DD HH:MM"}] (Mac clock). They pass even a locked
+    # One-time openings: [{"hosts": [...], "apps": [...], "until": "YYYY-MM-DD HH:MM"}] (Mac clock). They pass even a locked
     # schedule and end by themselves. Only apply-rules.sh changes this.
     "openUntil": [],
     "session": None,
@@ -630,7 +630,7 @@ def enforcer():
                 apps_cfg = dict(CFG["apps"])
                 web_cfg = dict(CFG["web"])
                 cp = claude_pass()
-            open_apps = cp["apps"] if cp else ()
+            open_apps = list(cp["apps"] if cp else ()) + apps_open_until(CFG.get("openUntil"))
             want_global = st["webGlobal"] and (web_cfg["mode"] == "allow" or bool(web_cfg["list"]))
             want_web = want_global or bool(st["webExtra"]) or bool(st["webPatterns"]) or bool(CFG.get("ration"))
             hosts = list(web_cfg["list"])
@@ -696,18 +696,26 @@ def _match(h, domains):
     return any(h == d or h.endswith("." + d) for d in domains)
 
 
-def open_until(host, now=None):
-    """True while a one-time opening (see "openUntil") covers host. A bad or missing time never opens."""
-    h = host.lower().strip("[]").rstrip(".")
+def _openings(rules, now=None):
+    """The one-time openings (see "openUntil") still running. A bad or missing time never opens."""
     now = now or time.time()
-    for r in POLICY.get("openUntil") or []:
+    out = []
+    for r in rules or []:
         try:
-            end = datetime.datetime.strptime(r["until"], "%Y-%m-%d %H:%M").timestamp()
+            if now < datetime.datetime.strptime(r["until"], "%Y-%m-%d %H:%M").timestamp():
+                out.append(r)
         except (KeyError, TypeError, ValueError):
             continue
-        if now < end and _match(h, r.get("hosts", [])):
-            return True
-    return False
+    return out
+
+
+def open_until(host, now=None):
+    h = host.lower().strip("[]").rstrip(".")
+    return any(_match(h, r.get("hosts", [])) for r in _openings(POLICY.get("openUntil"), now))
+
+
+def apps_open_until(rules, now=None):
+    return [a for r in _openings(rules, now) for a in r.get("apps", [])]
 
 
 def front_allowed(host):
