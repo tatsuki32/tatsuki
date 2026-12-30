@@ -1,5 +1,5 @@
 # 今の状態（STATE）
-最終更新：2026-12-28（FocusBlock）
+最終更新：2026-12-30（FocusBlock）
 ## 進行中の作業
 - Desk は Mac 専用（データは非公開リポジトリに15分ごとに保管）。本線は main に一本化（2026-11-09）：`desk/page-cards`・プロジェクト・持ち物・Mac だけにあった変更を全部 main に入れ、Mac は main で `desk/pull.sh` が5分ごとに取り込む。 Desk のタブ（2026-11-21、main 入り。⌘T・⌘W は本人確認待ち。記録 `memory/episodic/sessions/2026-11-21-desk-tabs.md`）。
 - 作りたい機能リスト（全11件）：全部 main にマージ済み（tatsuki32/tatsuki#9）。使ってみて直す段階。③ は `/recap`。⑦ ペルソナは仮の設定。
@@ -39,7 +39,7 @@
 - Team Board（`desk/teamboard.py`、`#teamboard`、2026-12-27）：1つ頼むと AI のチームが掲示板で分担し、頼み合い、確認して1つの答えに。全部読めて、いつでも止まる。main に。2週間使って週2件より少なければ次の段へ進まない。記録 `memory/episodic/sessions/2026-12-27-team-board.md`。
 - Voice Type の Shift+F5（`desk/voicetype_tidy.py`、2026-12-28）：話した文を Claude が結論ファースト・です・ますに整えて入れる。main に。本人が許可（マイク・アクセシビリティ）を出し直して、本物の声で試すのは確認待ち。記録 `memory/episodic/sessions/2026-12-28-voicetype-tidy.md`。
 - Mixed languages（`desk/langmix.js`、2026-12-28）：全画面の英語のラベルに別の言語を小さく添え、英語の方が読みやすいと感じさせる。main に。珍しい言語の訳の正しさと、気が散らないかは本人の確認待ち。記録 `memory/episodic/sessions/2026-12-28-mixed-languages.md`。
-- FocusBlock に LINE と Instagram を戻した（2026-12-28）：開くのは 4〜7時と15〜17時。main に。本人が `sudo bash focusblock/apply-rules.sh` を走らせるまで効かない。記録 `memory/episodic/sessions/2026-12-28-focusblock-line-instagram.md`。
+- FocusBlock に LINE と Instagram を戻した（2026-12-28）：開くのは 4〜7時と15〜17時。main に。本人が `sudo bash focusblock/apply-rules.sh` を走らせるまで効かない。記録 `memory/episodic/sessions/2026-12-28-focusblock-line-instagram.md`。 12-30 に固定ブロックからサイトを1つ外した（同じコマンドで一緒に効く）。記録 `memory/episodic/sessions/2026-12-30-focusblock-unblock-site.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。
