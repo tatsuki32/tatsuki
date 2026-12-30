@@ -25,7 +25,6 @@
    "siteList": [
     "youtube.com",
     "youtu.be",
-    "rawkuma.net",
     "rawkuma.onl",
     "webtoons.com",
     "piccoma.com",
@@ -52,7 +51,7 @@
     "hentai",
     "doujin",
     "nhentai",
-    "(^|[.-])raw[a-z0-9-]*(manga|kuma|devart|scan|comic)",
+    "(^|[.-])raw[a-z0-9-]*(manga|kuma(?!\\.net$)|devart|scan|comic)",
     "(manga|comic)[a-z0-9-]*raw",
     "scans?[.-]",
     "toonily",
