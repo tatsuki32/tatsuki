@@ -271,6 +271,16 @@
    ]
   }
  ],
+ "openUntil": [
+  {
+   "hosts": [
+    "youtube.com",
+    "youtu.be",
+    "youtube-nocookie.com"
+   ],
+   "until": "2026-12-30 21:30"
+  }
+ ],
  "ration": {
   "hours": [
    "04:00",

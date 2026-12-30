@@ -58,6 +58,9 @@ DEFAULT_CONFIG = {
     # Rationed sites: open only between hours[0] and hours[1]; each visit opens `use` seconds,
     # then they stay shut for `rest` seconds. Only apply-rules.sh changes this.
     "ration": None,
+    # One-time openings: [{"hosts": [...], "until": "YYYY-MM-DD HH:MM"}] (Mac clock). They pass even a locked
+    # schedule and end by themselves. Only apply-rules.sh changes this.
+    "openUntil": [],
     "session": None,
     "claude": None,  # the running Claude pass: {"start", "end", "what", "why"}
     "skips": {},
@@ -636,6 +639,7 @@ def enforcer():
             POLICY.update({"active": want_web, "global": want_global, "mode": web_cfg["mode"],
                            "list": hosts, "extra": list(st["webExtra"]),
                            "frontAllow": list(CFG.get("frontAllow") or []),
+                           "openUntil": list(CFG.get("openUntil") or []),
                            "patterns": list(st["webPatterns"]), "ration": CFG.get("ration"), "claude": cp})
             if want_web and (not proxy_on or time.time() - last_check > 15):
                 if not proxy_on or not proxy_still_applied():
@@ -690,6 +694,20 @@ def front_site():
 
 def _match(h, domains):
     return any(h == d or h.endswith("." + d) for d in domains)
+
+
+def open_until(host, now=None):
+    """True while a one-time opening (see "openUntil") covers host. A bad or missing time never opens."""
+    h = host.lower().strip("[]").rstrip(".")
+    now = now or time.time()
+    for r in POLICY.get("openUntil") or []:
+        try:
+            end = datetime.datetime.strptime(r["until"], "%Y-%m-%d %H:%M").timestamp()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if now < end and _match(h, r.get("hosts", [])):
+            return True
+    return False
 
 
 def front_allowed(host):
@@ -813,7 +831,7 @@ def host_blocked(host, record=True, front=True):
     if not POLICY["active"] and not POLICY.get("ration"):
         return False
     h = host.lower().strip("[]").rstrip(".")
-    if _match(h, ALWAYS_ALLOWED_HOSTS) or claude_open(h):
+    if _match(h, ALWAYS_ALLOWED_HOSTS) or claude_open(h) or open_until(h):
         return False
     if POLICY["active"] and (_match(h, POLICY.get("extra", [])) or _pattern_hit(h)):
         pass  # a schedule blocks it: fall through below
@@ -904,7 +922,7 @@ async def handle_proxy(reader, writer):
                 return
             r2, w2 = await asyncio.wait_for(asyncio.open_connection(host, int(port or 443)), 15)
             r = POLICY.get("ration") or {}
-            if claude_open(host) or host_blocked(host, record=False, front=False) or _match(host.lower(), r.get("hosts", [])):
+            if claude_open(host) or open_until(host) or host_blocked(host, record=False, front=False) or _match(host.lower(), r.get("hosts", [])):
                 track = (host, (writer, w2))
                 FRONT_TUNNELS.add(track)
             writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
@@ -1236,6 +1254,7 @@ def main():
                                            "schedules": CFG["schedules"]})["schedules"]
         if "frontAllow" in rules:
             CFG["frontAllow"] = rules["frontAllow"]
+        CFG["openUntil"] = rules.get("openUntil") or []
         if "ration" in rules:
             CFG["ration"] = rules["ration"]
         CFG["skips"] = {}

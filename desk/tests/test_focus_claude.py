@@ -114,5 +114,24 @@ class ClaudePass(unittest.TestCase):
         self.assertEqual(fb.CFG["schedules"], [LOCKED])
 
 
+class OpenUntil(unittest.TestCase):
+    def setUp(self):
+        fb.POLICY.update({"active": True, "global": False, "mode": "block", "list": [], "patterns": ["manga"],
+                          "extra": ["youtube.com"], "ration": None, "claude": None,
+                          "openUntil": [{"hosts": ["youtube.com"], "until": "2026-12-30 21:30"}, {"hosts": ["mangadex.org"]}]})
+        self.addCleanup(fb.POLICY.pop, "openUntil", None)
+
+    def at(self, clock):
+        return mock.patch.object(fb.time, "time", return_value=time.mktime(time.strptime(clock, "%Y-%m-%d %H:%M")))
+
+    def test_opens_only_its_hosts_and_ends_by_itself(self):
+        with self.at("2026-12-30 21:29"):
+            self.assertFalse(fb.host_blocked("www.youtube.com", record=False))
+            self.assertTrue(fb.host_blocked("mangadex.org", record=False))
+        for later in ("2026-12-30 21:30", "2026-12-31 10:00"):
+            with self.at(later):
+                self.assertTrue(fb.host_blocked("www.youtube.com", record=False))
+
+
 if __name__ == "__main__":
     unittest.main()
