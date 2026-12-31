@@ -260,6 +260,12 @@ CLAUDE_SERVICES = {
     "zalo": {"apps": ["Zalo"], "hosts": ["zalo.me"]},
     "gmail": {"apps": ["Mail"], "hosts": ["mail.google.com", "gmail.com"]},
     "linkedin": {"apps": ["LinkedIn"], "hosts": ["linkedin.com"]},
+    # 2026-12-31, his decision: Claude opens these too, without asking each time.
+    "instagram": {"apps": [], "hosts": ["instagram.com", "cdninstagram.com"]},
+    "facebook": {"apps": ["Messenger"], "hosts": ["facebook.com", "messenger.com", "fbcdn.net"]},
+    "line": {"apps": ["LINE"], "hosts": ["line.me"]},
+    "x": {"apps": [], "hosts": ["x.com", "twitter.com", "twimg.com"]},
+    "threads": {"apps": [], "hosts": ["threads.com", "threads.net"]},
 }
 
 

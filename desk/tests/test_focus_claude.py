@@ -58,6 +58,20 @@ class ClaudePass(unittest.TestCase):
             self.assertTrue(fb.host_blocked(h), h)
         self.assertEqual(self.killed(), [12])
 
+    def test_instagram_and_line_open_through_the_schedule_and_the_ration(self):
+        fb.CFG["schedules"] = [dict(LOCKED, siteList=["instagram.com", "x.com", "youtube.com"], appList=["LINE"])]
+        self.policy()
+        rest = {"hours": ["00:00", "00:00"], "use": 300, "rest": 600, "hosts": ["instagram.com", "x.com"], "except": []}
+        with mock.patch.dict(fb.RATION, {"start": time.time() - 400}):  # in the break of the SNS timer
+            fb.POLICY["ration"] = rest
+            self.assertTrue(fb.host_blocked("www.instagram.com"))
+            self.assertEqual(self.post("/api/claude", {"what": ["instagram", "line"], "minutes": 5, "why": "x"})[0], 200)
+            fb.POLICY["ration"] = rest
+            self.assertFalse(fb.host_blocked("www.instagram.com"))
+            for h in ("x.com", "youtube.com", "porn.example"):
+                self.assertTrue(fb.host_blocked(h), h)
+        self.assertEqual(fb.claude_pass()["apps"], ["LINE"])
+
     def test_closes_by_itself_and_by_hand(self):
         self.post("/api/claude", {"what": ["whatsapp"], "minutes": 5, "why": "x"})
         with mock.patch.object(fb.time, "time", return_value=time.time() + 301):
