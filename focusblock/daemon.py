@@ -61,6 +61,8 @@ DEFAULT_CONFIG = {
     # One-time openings: [{"hosts": [...], "apps": [...], "until": "YYYY-MM-DD HH:MM"}] (Mac clock). They pass even a locked
     # schedule and end by themselves. Only apply-rules.sh changes this.
     "openUntil": [],
+    # The same kind of openings, made by Claude when he asks for them in chat (see /api/claudeuntil).
+    "grants": [],
     "session": None,
     "claude": None,  # the running Claude pass: {"start", "end", "what", "why"}
     "skips": {},
@@ -267,6 +269,37 @@ CLAUDE_SERVICES = {
     "x": {"apps": [], "hosts": ["x.com", "twitter.com", "twimg.com"]},
     "threads": {"apps": [], "hosts": ["threads.com", "threads.net"]},
 }
+
+# Long openings (his decision, 2026-12-31: "make it so you can open it for me"). When he asks in chat to
+# have something open until a time, Claude sets it here, without his password. Manga and adult sites
+# are not on the list, so they still need rules.json and the Mac password.
+GRANT_MAX = 7 * 86400
+GRANT_SERVICES = dict(CLAUDE_SERVICES, **{
+    "youtube": {"apps": [], "hosts": ["youtube.com", "youtu.be", "youtube-nocookie.com"]},
+    "tiktok": {"apps": [], "hosts": ["tiktok.com"]},
+    "reddit": {"apps": [], "hosts": ["reddit.com"]},
+    "signal": {"apps": ["Signal"], "hosts": ["signal.org"]},
+    "viber": {"apps": ["Viber"], "hosts": ["viber.com"]},
+    "skype": {"apps": ["Skype"], "hosts": ["skype.com"]},
+    "teams": {"apps": ["Microsoft Teams"], "hosts": ["teams.microsoft.com"]},
+    "browsers": {"apps": ["Arc", "Firefox", "Microsoft Edge", "Opera", "Safari", "Vivaldi", "Yandex"], "hosts": []},
+})
+
+
+def openings():
+    """Every one-time opening: the ones from rules.json and the ones Claude made."""
+    return list(CFG.get("openUntil") or []) + list(CFG.get("grants") or [])
+
+
+def grants_set(value):
+    """Save Claude's openings; nothing changes if they cannot be saved."""
+    old = CFG.get("grants")
+    CFG["grants"] = value
+    try:
+        save_config()
+    except Exception:
+        CFG["grants"] = old
+        raise
 
 
 def claude_pass(now=None):
@@ -636,7 +669,7 @@ def enforcer():
                 apps_cfg = dict(CFG["apps"])
                 web_cfg = dict(CFG["web"])
                 cp = claude_pass()
-            open_apps = list(cp["apps"] if cp else ()) + apps_open_until(CFG.get("openUntil"))
+            open_apps = list(cp["apps"] if cp else ()) + apps_open_until(openings())
             want_global = st["webGlobal"] and (web_cfg["mode"] == "allow" or bool(web_cfg["list"]))
             want_web = want_global or bool(st["webExtra"]) or bool(st["webPatterns"]) or bool(CFG.get("ration"))
             hosts = list(web_cfg["list"])
@@ -645,7 +678,7 @@ def enforcer():
             POLICY.update({"active": want_web, "global": want_global, "mode": web_cfg["mode"],
                            "list": hosts, "extra": list(st["webExtra"]),
                            "frontAllow": list(CFG.get("frontAllow") or []),
-                           "openUntil": list(CFG.get("openUntil") or []),
+                           "openUntil": openings(),
                            "patterns": list(st["webPatterns"]), "ration": CFG.get("ration"), "claude": cp})
             if want_web and (not proxy_on or time.time() - last_check > 15):
                 if not proxy_on or not proxy_still_applied():
@@ -1005,6 +1038,7 @@ def public_state():
         "schedules": CFG["schedules"],
         "attempts": attempts_today(),
         "claude": claude_pass(),
+        "openUntil": _openings(openings()),
         "dev": DEV,
     }
 
@@ -1182,6 +1216,25 @@ class Handler(BaseHTTPRequestHandler):
             claude_set({"start": start, "end": now + secs, "what": what, "why": why}, used + secs, now)
             log("claude pass: %s for %d s: %s" % (",".join(what), secs, why))
             notify("Claude opened %s for %d min" % (", ".join(what), round(secs / 60) or 1))
+            return 200, public_state()
+        if p == "/api/claudeuntil":  # what: names to open until `until`; without `until` they close now
+            what = body.get("what")
+            why = " ".join("".join(ch if ch.isprintable() else " " for ch in str(body.get("why") or "")).split())[:120]
+            if not isinstance(what, list) or not what or any(w not in GRANT_SERVICES for w in what):
+                return 400, {"error": "what must be from: " + ", ".join(sorted(GRANT_SERVICES))}
+            keep = [g for g in _openings(CFG.get("grants"), now) if g.get("name") not in what]
+            until = body.get("until")
+            if until:
+                if not why:
+                    return 400, {"error": "why is needed"}
+                end = datetime.datetime.strptime(str(until), "%Y-%m-%d %H:%M").timestamp()
+                if not now < end <= now + GRANT_MAX:
+                    return 400, {"error": "until must be in the next %d days" % (GRANT_MAX // 86400)}
+                keep += [dict(GRANT_SERVICES[w], name=w, until=str(until), why=why) for w in sorted(set(what))]
+            grants_set(keep)
+            names = ", ".join(sorted(set(what)))
+            log("claude opening: %s until %s: %s" % (names, until, why) if until else "claude opening closed: " + names)
+            notify("Claude opened %s until %s" % (names, until) if until else "Claude closed " + names)
             return 200, public_state()
         if p == "/api/claudeend":
             if CFG.get("claude"):

@@ -274,22 +274,54 @@
  "openUntil": [
   {
    "hosts": [
+    "whatsapp.com",
+    "whatsapp.net",
+    "wa.me",
+    "telegram.org",
+    "t.me",
+    "slack.com",
+    "discord.com",
+    "zalo.me",
+    "mail.google.com",
+    "gmail.com",
+    "linkedin.com",
+    "instagram.com",
+    "cdninstagram.com",
+    "facebook.com",
+    "messenger.com",
+    "fbcdn.net",
+    "line.me",
+    "x.com",
+    "twitter.com",
+    "twimg.com",
+    "threads.com",
+    "threads.net",
     "youtube.com",
     "youtu.be",
     "youtube-nocookie.com",
-    "line.me"
+    "tiktok.com",
+    "reddit.com",
+    "signal.org",
+    "viber.com",
+    "skype.com",
+    "teams.microsoft.com"
    ],
    "apps": [
-    "LINE"
+    "WhatsApp",
+    "Telegram",
+    "Slack",
+    "Discord",
+    "Zalo",
+    "Mail",
+    "LinkedIn",
+    "Messenger",
+    "LINE",
+    "Signal",
+    "Viber",
+    "Skype",
+    "Microsoft Teams"
    ],
-   "until": "2026-12-31 23:59"
-  },
-  {
-   "hosts": [
-    "instagram.com",
-    "cdninstagram.com"
-   ],
-   "until": "2026-12-31 23:59"
+   "until": "2027-01-01 23:59"
   }
  ],
  "ration": {

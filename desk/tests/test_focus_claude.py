@@ -1,5 +1,6 @@
 """The Claude pass in FocusBlock: python3 -m unittest desk.tests.test_focus_claude"""
 import importlib.util
+import json
 import os
 import tempfile
 import time
@@ -122,6 +123,46 @@ class ClaudePass(unittest.TestCase):
         with mock.patch.object(fb, "save_config", side_effect=OSError), self.assertRaises(OSError):
             self.post("/api/claude", {"what": ["whatsapp"], "why": "x"})
         self.assertIsNone(fb.claude_pass())
+
+    def test_open_until_a_time_without_a_password(self):
+        t = time.mktime((2026, 12, 31, 17, 0, 0, 0, 0, -1))
+        def at(sec):
+            return mock.patch.object(fb.time, "time", return_value=t + sec)
+        def policy():
+            fb.POLICY["openUntil"] = fb.openings()
+        self.addCleanup(fb.POLICY.pop, "openUntil", None)
+        ask = {"what": ["whatsapp", "youtube"], "until": "2027-01-01 23:59", "why": "he asked"}
+        with at(0):
+            self.assertEqual(self.post("/api/claudeuntil", ask)[0], 200)
+            fb.load_config()  # a restart keeps it
+            policy()
+            self.assertFalse(fb.host_blocked("web.whatsapp.com"))
+            self.assertFalse(fb.host_blocked("www.youtube.com"))
+            self.assertEqual(fb.apps_open_until(fb.openings()), ["WhatsApp"])
+            for h in ("web.telegram.org", "porn.example"):
+                self.assertTrue(fb.host_blocked(h), h)
+        with at(31 * 3600):
+            self.assertTrue(fb.host_blocked("www.youtube.com"))
+        with at(0):
+            self.post("/api/claudeuntil", {"what": ["youtube"]})
+            policy()
+            self.assertTrue(fb.host_blocked("www.youtube.com"))
+            self.assertFalse(fb.host_blocked("web.whatsapp.com"))
+            for bad in (dict(ask, what=["porn"]), dict(ask, what=[]), dict(ask, why=""), dict(ask, until="2026-12-31 16:00"),
+                        dict(ask, until="2027-02-01 10:00")):
+                self.assertEqual(self.post("/api/claudeuntil", bad)[0], 400, bad)
+
+    def test_everything_blocked_for_messages_is_open_in_the_current_rules(self):
+        """No name in the message schedules may be forgotten when Claude opens everything."""
+        with open(os.path.join(os.path.dirname(PATH), "rules.json")) as f:
+            rules = json.load(f)
+        hosts = [h for v in fb.GRANT_SERVICES.values() for h in v["hosts"]]
+        apps = [a for v in fb.GRANT_SERVICES.values() for a in v["apps"]]
+        for s in rules["schedules"]:
+            if s["name"].startswith(("Messages", "Night")):
+                self.assertEqual([h for h in s["siteList"] if not fb._match(h, hosts)], [])
+                self.assertEqual([a for a in s["appList"] if a not in apps and a != "Brave Browser"], [])
+        self.assertEqual([h for h in rules["ration"]["hosts"] if not fb._match(h, hosts)], [])
 
     def test_locked_schedule_is_untouched(self):
         self.post("/api/claude", {"what": ["whatsapp"], "minutes": 5, "why": "x"})

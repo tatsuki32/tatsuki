@@ -5,6 +5,8 @@ can be lifted even when every browser is blocked.
   focusctl.py status        prints "idle" or a short description of the running block
   focusctl.py stop          reads the password from stdin and stops the block
   focusctl.py claude-open <service,...> <minutes> <why>   opens them for up to 10 minutes (no password)
+  focusctl.py claude-until <service,...> "YYYY-MM-DD HH:MM" <why>   opens them until then (no password)
+  focusctl.py claude-shut <service,...>   ends that opening now
   focusctl.py claude-close  closes them again now
 """
 import json
@@ -58,5 +60,18 @@ def claude_close():
     print("closed")
 
 
+def claude_until(shut=False):
+    body = {"what": sys.argv[2].split(",")}
+    if not shut:
+        body.update(until=sys.argv[3], why=" ".join(sys.argv[4:]))
+    try:
+        st = call("/api/claudeuntil", body)
+    except urllib.error.HTTPError as e:
+        sys.exit(json.load(e).get("error", "could not open"))
+    for o in st["openUntil"]:
+        print("open until %s: %s" % (o["until"], o.get("name") or ", ".join(o.get("apps", []) + o.get("hosts", []))))
+
+
 if __name__ == "__main__":
-    {"status": status, "stop": stop, "claude-open": claude_open, "claude-close": claude_close}[sys.argv[1]]()
+    {"status": status, "stop": stop, "claude-open": claude_open, "claude-close": claude_close,
+     "claude-until": claude_until, "claude-shut": lambda: claude_until(True)}[sys.argv[1]]()
