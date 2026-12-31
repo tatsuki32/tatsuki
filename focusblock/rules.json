@@ -279,6 +279,13 @@
     "youtube-nocookie.com"
    ],
    "until": "2026-12-31 23:59"
+  },
+  {
+   "hosts": [
+    "instagram.com",
+    "cdninstagram.com"
+   ],
+   "until": "2026-12-31 23:59"
   }
  ],
  "ration": {
