@@ -276,7 +276,11 @@
    "hosts": [
     "youtube.com",
     "youtu.be",
-    "youtube-nocookie.com"
+    "youtube-nocookie.com",
+    "line.me"
+   ],
+   "apps": [
+    "LINE"
    ],
    "until": "2026-12-31 23:59"
   },
