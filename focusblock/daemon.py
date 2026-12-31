@@ -1104,6 +1104,14 @@ class Handler(BaseHTTPRequestHandler):
     def _host_ok(self):
         return self.headers.get("Host") in ("127.0.0.1:%d" % UI_PORT, "localhost:%d" % UI_PORT)
 
+    def _own_page(self):
+        """False for a request another website could make a browser send. The type must be exactly JSON
+        ("text/plain; application/json" needs no CORS preflight), and an Origin must be our own page."""
+        kind = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        origin = self.headers.get("Origin")
+        return (kind == "application/json" and self.headers.get("Sec-Fetch-Site") != "cross-site"
+                and origin in (None, "http://127.0.0.1:%d" % UI_PORT, "http://localhost:%d" % UI_PORT))
+
     def _send(self, code, obj=None, raw=None, ctype="application/json"):
         data = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
@@ -1130,8 +1138,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        # JSON content type forces a CORS preflight, so other websites cannot call this API.
-        if not self._host_ok() or "application/json" not in (self.headers.get("Content-Type") or ""):
+        if not self._host_ok() or not self._own_page():
             return self._send(403, {"error": "forbidden"})
         try:
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")

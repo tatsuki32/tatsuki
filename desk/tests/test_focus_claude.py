@@ -164,6 +164,18 @@ class ClaudePass(unittest.TestCase):
                 self.assertEqual([a for a in s["appList"] if a not in apps and a != "Brave Browser"], [])
         self.assertEqual([h for h in rules["ration"]["hosts"] if not fb._match(h, hosts)], [])
 
+    def test_another_website_cannot_call_it(self):
+        def ok(**headers):
+            h = fb.Handler.__new__(fb.Handler)
+            h.headers = {k.replace("_", "-"): v for k, v in headers.items()}
+            return h._own_page()
+        js = "application/json"
+        self.assertTrue(ok(Content_Type=js))
+        self.assertTrue(ok(Content_Type=js + "; charset=utf-8", Origin="http://127.0.0.1:%d" % fb.UI_PORT))
+        for bad in ({"Content_Type": "text/plain; application/json"}, {}, {"Content_Type": js, "Origin": "https://evil.example"},
+                    {"Content_Type": js, "Origin": "null"}, {"Content_Type": js, "Sec_Fetch_Site": "cross-site"}):
+            self.assertFalse(ok(**bad), bad)
+
     def test_locked_schedule_is_untouched(self):
         self.post("/api/claude", {"what": ["whatsapp"], "minutes": 5, "why": "x"})
         self.assertEqual(fb.CFG["schedules"], [LOCKED])
