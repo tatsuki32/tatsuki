@@ -2,8 +2,8 @@
 
 ## ひとこと
 - いま：Claude が自分で開けられる先を5つ追加
-- 次：Mac のパスワードで反映する
-- 待ち：反映後にインスタと LINE で確認
+- 次：LINE の窓が出ない原因を見る
+- 待ち：なし（反映済み、インスタは確認済み）
 
 ## やったこと
 - `focusblock/daemon.py` の `CLAUDE_SERVICES` に instagram・facebook・line・x・threads を追加。固定のスケジュールと SNS の時間制限の休み中でも、Claude のパスの間だけ開く。

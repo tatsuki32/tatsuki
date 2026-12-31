@@ -40,7 +40,7 @@
 - Voice Type の Shift+F5（`desk/voicetype_tidy.py`、2026-12-28）：話した文を Claude が結論ファースト・です・ますに整えて入れる。main に。本人が許可（マイク・アクセシビリティ）を出し直して、本物の声で試すのは確認待ち。記録 `memory/episodic/sessions/2026-12-28-voicetype-tidy.md`。
 - Mixed languages（`desk/langmix.js`、2026-12-28）：全画面の英語のラベルに別の言語を小さく添え、英語の方が読みやすいと感じさせる。main に。珍しい言語の訳の正しさと、気が散らないかは本人の確認待ち。記録 `memory/episodic/sessions/2026-12-28-mixed-languages.md`。
 - FocusBlock に LINE と Instagram を戻した（2026-12-28）：開くのは 4〜7時と15〜17時。main に。12-30 に反映済み。記録 `memory/episodic/sessions/2026-12-28-focusblock-line-instagram.md`。 12-30 に固定ブロックからサイトを1つ外した（反映済み）。YouTube を今日だけ開ける `openUntil` を追加（12-31 は 23:59 まで。反映は本人のパスワード待ち）。記録 `memory/episodic/sessions/2026-12-30-focusblock-unblock-site.md`。
-- FocusBlock の Claude 用パスに instagram・facebook・line・x・threads を追加、聞かずに使う決まり（2026-12-31）：main に。`sudo bash focusblock/apply-rules.sh` での反映待ち。記録 `memory/episodic/sessions/2026-12-31-focusblock-claude-pass.md`。
+- FocusBlock の Claude 用パスに instagram・facebook・line・x・threads を追加、聞かずに使う決まり（2026-12-31）：main に。12-31 に反映済み、インスタで動作を確認。記録 `memory/episodic/sessions/2026-12-31-focusblock-claude-pass.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。
