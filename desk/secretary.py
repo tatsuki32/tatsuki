@@ -973,7 +973,7 @@ def repeats_tick():
 def watch():
     time.sleep(60)
     while True:
-        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick, rec_tick, repeats_tick, chat_tick):
+        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick, rec_tick, repeats_tick, chat_tick, cloud_tick):
             try:
                 fn()
             except Exception as e:  # noqa: BLE001 -- never stop the server's thread
@@ -989,6 +989,11 @@ def watch():
 def chat_tick():
     import secretary_chat
     return secretary_chat.tick()  # the master sheet
+
+
+def cloud_tick():
+    import secretary_cloud
+    return secretary_cloud.tick()  # one release he said yes to, once
 
 
 # ---------- the talk ----------
