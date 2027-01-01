@@ -80,6 +80,7 @@ KINDS = {
         "visceral_fat": _n("Visceral fat", 0, 60), "body_water_pct": _n("Body water", 20, 85, "%"), "muscle_mass_kg": _n("Muscle mass", 10, 200, "kg"),
         "bone_mass_kg": _n("Bone mass", 0.5, 10, "kg"), "protein_pct": _n("Protein ratio", 3, 40, "%"), "bmr_kcal": _n("BMR", 500, 5000, "kcal"), "metabolic_age": _n("Metabolic age", 5, 110, "yrs"),
     }},
+    "temperature": {"label": "Body temperature", "values": {"temp_c": _n("Body temperature", 30, 45, "°C"), "taken_at": {"label": "Taken at", "text": "time"}}},
     "workout": {"label": "Workout", "values": {
         "workout_min": _n("Workout time", 0, 600, "min"), "workout_kcal": _n("Calories burned", 0, 10000, "kcal"), "workout_sets": _n("Sets", 0, 300, "sets"), "workout_reps": _n("Reps", 0, 10000, "reps"),
         "workout_volume": _n("Total volume", 0, 500000, "kg"), "workout_hr": _n("Average heart rate", 20, 240, "bpm")}},
@@ -778,7 +779,7 @@ def reply_text(report):
 # ---------- what the page shows ----------
 
 GROUPS = (
-    ("body", "Body composition", ("weight_kg", "bmi", "body_fat_pct", "skeletal_muscle_pct", "lean_mass_kg", "subcutaneous_fat_pct", "visceral_fat", "body_water_pct", "muscle_mass_kg", "bone_mass_kg", "protein_pct", "bmr_kcal", "metabolic_age")),
+    ("body", "Body composition", ("temp_c", "weight_kg", "bmi", "body_fat_pct", "skeletal_muscle_pct", "lean_mass_kg", "subcutaneous_fat_pct", "visceral_fat", "body_water_pct", "muscle_mass_kg", "bone_mass_kg", "protein_pct", "bmr_kcal", "metabolic_age")),
     ("sleep", "Sleep", ("total_min", "night_min", "nap_min", "deep_min", "light_min", "rem_min", "awake_min", "wake_count", "sleep_score", "deep_continuity", "breath_quality", "hr_avg", "hrv_avg", "spo2_avg", "breath_rate")),
     ("workout", "Workout", ("workout_min", "workout_kcal", "workout_sets", "workout_reps", "workout_volume", "workout_hr")),
     ("activity", "Activity", ("steps", "distance_km", "active_kcal", "active_min", "floors", "glucose_avg", "glucose_max", "glucose_min")),

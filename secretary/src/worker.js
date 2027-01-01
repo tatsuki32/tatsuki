@@ -28,12 +28,14 @@
    -> {fixed, tr}: what was heard, put right (fillers out, mis-heard words and proper nouns fixed), and its translation, in one
    Claude call. Nothing of a turn is kept here. POST /api/interp/words {a, b, lines} -> {words} (up to 12 to learn, from the other
    language's side). POST /api/interp/save {id, a, b, lines, words} waits in the outbox for the Mac (the talk and the words he
-   picked). It works at night too: only calls are held back then. The same monthly budget as the calls. */
+   picked). It works at night too: only calls are held back then. The same monthly budget as the calls.
+   Chat (src/chat.js, public/chat.js): records, questions and requests in his own words or a photo. /api/chat/…, and b.chat in the Mac's poll. */
 import { login, keyOk } from "./login.js";
 import { Room, ROOM_ID } from "./room.js";
 import { cleanTasks, cleanTaskAct } from "./tasks.js";
 import { routineSync } from "./routinesync.js";
 import { ICE, iceFor } from "./ice.js";
+import { chat, macChat } from "./chat.js";
 export { iceFor };
 export { Room };
 const ID = /^c[0-9a-f]{12}$/;
@@ -512,6 +514,20 @@ async function roomPublic(req, env, id, ws) {
   return json({ ...meta, ice: ICE });  // the relay (TURN) comes only after joining, in the room's welcome (src/room.js)
 }
 
+/* what the chat needs from this file */
+async function addTask(env, b, t) {
+  const act = cleanTaskAct(b, t);
+  if (!act) return false;
+  const acts = ((await kvGet(env, "taskacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
+  if (!acts.some(a => a.aid === act.aid)) {
+    acts.push(act);
+    await kvPut(env, "taskacts", acts.slice(-300));
+    await env.DB.prepare("INSERT INTO outbox (body, at) VALUES (?, ?)").bind(JSON.stringify({ kind: "task", ...act }), t).run();
+  }
+  return true;
+}
+const chatDeps = { now, kv: { get: kvGet, put: kvPut }, claude, plan: todayForJoseph, addTask, awake: async env => now() - await macSeen(env) < MAC_AWAKE };
+
 /* ---------- the API ---------- */
 
 export async function api(req, env, path, wait = p => p) {
@@ -615,15 +631,11 @@ export async function api(req, env, path, wait = p => p) {
       mac: { seen, awake: t - seen < MAC_AWAKE } });
   }
   if (path === "/api/tasks/act" && m === "POST") {
-    const t = now(), act = cleanTaskAct(b, t);
-    if (!act) return json({ error: "That could not be done" }, 400);
-    const acts = ((await kvGet(env, "taskacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
-    if (!acts.some(a => a.aid === act.aid)) {
-      acts.push(act);
-      await kvPut(env, "taskacts", acts.slice(-300));
-      await env.DB.prepare("INSERT INTO outbox (body, at) VALUES (?, ?)").bind(JSON.stringify({ kind: "task", ...act }), t).run();
-    }
-    return json({ ok: true });
+    return (await addTask(env, b, now())) ? json({ ok: true }) : json({ error: "That could not be done" }, 400);
+  }
+  if (path.startsWith("/api/chat/")) {
+    const [status, out] = await chat(m, path, b, env, chatDeps, wait);
+    return json(out, status);
   }
   if (path === "/api/cal/act" && m === "POST") {
     const t = now(), act = cleanAct(b, t);
@@ -710,13 +722,15 @@ export async function api(req, env, path, wait = p => p) {
       await env.DB.batch([env.DB.prepare("DELETE FROM turns WHERE at<?").bind(t - 86400000), env.DB.prepare("DELETE FROM calls WHERE at<?").bind(t - 86400000),
         env.DB.prepare("DELETE FROM outbox WHERE at<?").bind(t - 30 * 86400000), env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'meet:%' OR k LIKE 'morning:%' OR k LIKE 'calpush:%') AND CAST(v AS INTEGER)<?").bind(t - 2 * 86400000)]);
     }
+    let talk = null;
+    if (b.chat) try { talk = await macChat(env, b.chat, chatDeps, wait); } catch (e) { console.error("chat poll:", e && e.message); }  // the chat must never stop the calls
     const ring = await env.DB.prepare("SELECT id, answer FROM calls WHERE origin='mac' AND answer<>'' AND delivered=0 ORDER BY at DESC LIMIT 1").first();
     if (ring) await env.DB.prepare("UPDATE calls SET delivered=1 WHERE id=?").bind(ring.id).run();
     const { results: out } = await env.DB.prepare("SELECT id, body FROM outbox ORDER BY id LIMIT 20").all();
     const { results: rung } = await env.DB.prepare("SELECT k FROM kv WHERE k LIKE 'meet:%'").all();
     const { results: mrung } = await env.DB.prepare("SELECT k FROM kv WHERE k LIKE 'morning:%'").all();
     return json({ ring: ring || null, outbox: (out || []).map(r => ({ ...JSON.parse(r.body), oid: r.id })), meetRung: (rung || []).map(r => r.k.slice(5)),
-      morningRung: (mrung || []).map(r => r.k.slice(8)) });
+      morningRung: (mrung || []).map(r => r.k.slice(8)), ...(talk ? { chat: talk } : {}) });
   }
   return json({ error: "not found" }, 404);
 }
