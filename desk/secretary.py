@@ -775,6 +775,15 @@ def _queue_claude(c):
         _write(_claude_path(), q[-100:])
 
 
+def queue_chat(job, text):
+    """Work he approved in the chat (desk/secretary_chat.py): the same queue, once per job."""
+    with LOCK:
+        q = claude_queue()
+        if not any(x.get("chat") == job for x in q):
+            q.append({"id": "q" + secrets.token_hex(5), "chat": job, "text": text, "at": int(time.time()), "state": "waiting"})
+            _write(_claude_path(), q[-100:])
+
+
 def online(host="api.anthropic.com"):
     try:
         socket.create_connection((host, 443), timeout=3).close()
@@ -791,7 +800,7 @@ def start_claude(text):
     d = tempfile.mkdtemp(prefix="desk-secretary-")  # 0700
     msg, script = os.path.join(d, "prompt.txt"), os.path.join(d, "start.command")
     with open(msg, "w", encoding="utf-8") as f:
-        f.write("From a phone call with my AI secretary. Please do this; if it needs my decision, ask me first.\n\n" + text)
+        f.write(("" if "Secretary's chat" in text[:120] else "From a phone call with my AI secretary. Please do this; if it needs my decision, ask me first.\n\n") + text)
     with open(script, "w", encoding="utf-8") as f:
         f.write("#!/bin/bash\n"
                 'export PATH="$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:$PATH"\n'
@@ -964,7 +973,7 @@ def repeats_tick():
 def watch():
     time.sleep(60)
     while True:
-        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick, rec_tick, repeats_tick):
+        for fn in (morning_tick, reset_tick, meeting_tick, tick, claude_tick, rec_tick, repeats_tick, chat_tick):
             try:
                 fn()
             except Exception as e:  # noqa: BLE001 -- never stop the server's thread
@@ -975,6 +984,11 @@ def watch():
             except Exception as e:  # noqa: BLE001
                 print("secretary relay:", type(e).__name__, e, file=sys.stderr, flush=True)
             time.sleep(10)
+
+
+def chat_tick():
+    import secretary_chat
+    return secretary_chat.tick()  # the master sheet
 
 
 # ---------- the talk ----------
@@ -2115,9 +2129,28 @@ def relay_poll(ask=None, now=None):
     rh = hashlib.sha1(json.dumps(rg, sort_keys=True).encode()).hexdigest()
     if rg is not None and (rh != _last_range[0] or now - _last_range[1] > 3600):
         body["range"] = {"events": rg}  # the week, month and list views: only when it changed
+    talk = None
+    try:  # the chat: older records up, his new ones down
+        import secretary_chat
+        body["chat"], talk = secretary_chat.body(now, claude_queue())
+    except Exception as e:  # noqa: BLE001 -- the chat must never stop the calls
+        print("secretary chat:", type(e).__name__, str(e)[:200], file=sys.stderr, flush=True)
     got = relay("POST", "/api/mac/poll", body)
     if not got:
         return None
+    if talk and "chat" in got:
+        try:
+            secretary_chat.sent(talk)
+            if talk["jobs"]:
+                with LOCK:
+                    q = claude_queue()
+                    for x in q:
+                        if x.get("chat") in talk["jobs"]:
+                            x["told"] = {"queued": "waiting"}.get(talk["jobs"][x["chat"]], talk["jobs"][x["chat"]])
+                    _write(_claude_path(), q)
+            secretary_chat.take(got, queue_chat, relay)
+        except Exception as e:  # noqa: BLE001
+            print("secretary chat:", type(e).__name__, str(e)[:200], file=sys.stderr, flush=True)
     if "range" in body:
         _last_range[0], _last_range[1] = rh, now
     if "snapshot" in body:
@@ -2232,6 +2265,19 @@ def handle(method, parts, rec):
             if method == "POST" and parts == ["cal", "act"]:
                 return (200, {"ok": True, "day": day(local=True)}) if apply_cal(rec) else (400, {"error": "That could not be done"})
             return 404, {"error": "not found"}
+        if parts[:1] == ["chat"]:  # the Chat tab on the Mac: the same chat as the phone's, kept in the cloud
+            if not all(re.fullmatch(r"[a-z0-9]{1,40}", p) for p in parts[1:]) or not 2 <= len(parts) <= 3:
+                return 404, {"error": "not found"}
+            try:
+                out = relay(method, "/api/" + "/".join(parts), rec if method == "POST" else None)
+            except urllib.error.HTTPError as e:
+                try:
+                    return e.code, json.load(e)
+                except ValueError:
+                    return e.code, {"error": "The chat could not be read"}
+            except (OSError, ValueError):
+                out = None
+            return (200, out) if out else (503, {"error": "offline"})
         if parts[:1] == ["interp"]:  # the talks saved from the phone's Interpreter
             if method == "GET" and len(parts) == 2:
                 return 200, {"talk": interp_talk(parts[1])}

@@ -102,6 +102,22 @@ body.oncall #tab-me{display:block;inset:0;z-index:20;background:linear-gradient(
 /* small keypad phones (about 240x320) */
 @media (max-width:300px){:root{--tabh:52px}body{font-size:14px}h1{font-size:22px}.wrap{padding:8px;gap:8px}.tab svg{width:20px;height:20px}.tab span.l{display:none}
   .rowc,.lbl{gap:24px}.round{width:56px;height:56px;font-size:22px}.lbl span{width:56px}.callbig{font-size:16px;padding:8px 16px}.chat{max-height:40vh}.grid2{grid-template-columns:minmax(0,1fr)}}
+/* chat */
+#tab-chat{overflow:hidden}#chat{height:100%;overflow:auto;max-width:620px;margin:0 auto;padding:0 12px;display:flex;flex-direction:column;overscroll-behavior:contain}
+.chd{position:sticky;top:0;z-index:3;padding:max(10px,env(safe-area-inset-top)) 0 8px;background:linear-gradient(#E9F5FF 75%,rgba(233,245,255,0))}.chd .seg{background:#fff;box-shadow:0 3px 0 var(--lipc)}.chd .seg button[aria-pressed="true"]{background:var(--yel);box-shadow:0 3px 0 var(--yel-lip)}.chd .seg button{padding:0 2px}
+#cMore{text-align:center}#cList{flex:1;display:flex;flex-direction:column;gap:8px;padding:8px 0 16px}
+.dayl{align-self:center;font-size:12px;color:var(--muted);font-weight:900;padding:8px 0 0}
+.cm{max-width:86%;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}.cm p{margin:0;padding:9px 14px;border-radius:18px;white-space:pre-wrap;box-shadow:0 3px 0 var(--lipc);width:fit-content;max-width:100%}
+.cm.mine{align-self:flex-end;align-items:flex-end}.cm.mine p{background:var(--flexb);border-bottom-right-radius:6px}.cm.sec{align-self:flex-start;align-items:flex-start}.cm.sec p{background:#fff;border-bottom-left-radius:6px}
+.cr{background:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 3px 0 var(--lipc);width:min(320px,100%);display:flex;flex-direction:column;gap:3px}.cr .row{justify-content:space-between}.cr-n{font-size:13px;color:var(--muted);font-weight:900}.cr-v{font-size:22px;font-weight:900;line-height:1.2}
+.cr.gone{opacity:.5}.cr.gone .cr-v{text-decoration:line-through}.cr-d{font-size:13px;display:flex;flex-direction:column;gap:2px;padding-top:4px}.kv{display:flex;justify-content:space-between;gap:8px;font-size:13px}.kv span:first-child{color:var(--muted)}
+.lk{border:0;background:none;padding:6px 4px;font-size:13px;font-weight:900;color:var(--freei);align-self:flex-start;min-height:32px}
+.pl{white-space:pre-wrap;font-weight:600;font-size:14px}.plan{gap:8px}
+.ph{max-width:220px;max-height:240px;border-radius:16px;display:block;box-shadow:0 3px 0 var(--lipc)}.ph.load{border:0;background:#fff;width:120px;height:80px;font-weight:900;color:var(--muted)}
+.dots{display:flex;gap:5px;min-height:38px;align-items:center}.dots i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:dot 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes dot{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.dots i{animation:none}}
+#cF{position:sticky;bottom:0;z-index:3;padding:6px 0 10px;background:linear-gradient(rgba(255,253,248,0),var(--paper) 25%)}#cF .row{align-items:flex-end;gap:8px}#cF .btn{width:48px;height:48px;padding:0;flex:none}#cF textarea{min-height:48px;height:48px;max-height:140px;resize:none;border-radius:16px;padding:11px 12px;line-height:1.4;font-weight:700}
+.qk{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}.qkb{border:0;background:#fff;border-radius:12px;padding:6px 12px;min-height:36px;font-size:13px;font-weight:900;white-space:nowrap;box-shadow:0 3px 0 var(--lipc);flex:none}
+@media (max-width:300px){#chat{padding:0 6px}.chd .seg button{font-size:11px;min-height:30px}.cm{max-width:94%}#cF .btn{width:40px;height:40px}#cF textarea{min-height:40px;height:40px;padding:7px 8px}.qk{padding:2px 0 4px}.qkb{min-height:28px;padding:2px 8px;font-size:12px}.cr-v{font-size:18px}#cF{padding:2px 0 4px}}
 .cf{position:fixed;left:50%;top:46%;width:10px;height:14px;border-radius:4px;z-index:60;pointer-events:none;animation:cf 1s ease-out forwards}@keyframes cf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
 #login{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg,#FFF8EE)}
 .lg-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px}.lg-card h1{margin:0}
@@ -125,12 +141,16 @@ body.oncall #tab-me{display:block;inset:0;z-index:20;background:linear-gradient(
 <symbol id="i-video" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="4" fill="currentColor"/><path d="M17 10l5-3v10l-5-3z" fill="currentColor"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 2a6 6 0 0 0-6 6v4l-2 4h16l-2-4V8a6 6 0 0 0-6-6z" fill="currentColor"/><circle cx="12" cy="20" r="2.4" fill="currentColor"/></symbol>
 <symbol id="i-cards" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="16" rx="3" fill="currentColor" opacity=".6"/><rect x="7" y="2" width="15" height="16" rx="3" fill="currentColor"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M6 3h12a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-6l-5 4v-4H6a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="currentColor"/><g fill="#fff"><circle cx="7.5" cy="10.5" r="1.5"/><circle cx="12" cy="10.5" r="1.5"/><circle cx="16.5" cy="10.5" r="1.5"/></g></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><path d="M8 4h8l1.5 3H19a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3h1.5z" fill="currentColor"/><circle cx="12" cy="13.5" r="4" fill="#fff"/><circle cx="12" cy="13.5" r="2" fill="currentColor"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" stroke="currentColor" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></symbol>
 </defs></svg>
 
 <section class="pane" id="tab-today" role="tabpanel" aria-label="Today"><div class="wrap" id="today"></div></section>
 <section class="pane frame" id="tab-calendar" role="tabpanel" aria-label="Calendar"></section>
 <section class="pane" id="tab-tasks" role="tabpanel" aria-label="Tasks"><div class="wrap" id="tasks"></div></section>
+<section class="pane" id="tab-chat" role="tabpanel" aria-label="Chat"><div id="chat"></div></section>
 <section class="pane frame" id="tab-routine" role="tabpanel" aria-label="Routine"></section>
 <section class="pane" id="tab-me" role="tabpanel" aria-label="Me"><div class="wrap"><main id="app" aria-live="polite"><p class="sub">Loading…</p></main></div></section>
 
@@ -138,14 +158,14 @@ body.oncall #tab-me{display:block;inset:0;z-index:20;background:linear-gradient(
   <button class="tab" role="tab" data-tab="today"><svg aria-hidden="true"><use href="#i-sun"/></svg><span class="l">Today</span></button>
   <button class="tab" role="tab" data-tab="calendar"><svg aria-hidden="true"><use href="#i-cal"/></svg><span class="l">Calendar</span></button>
   <button class="tab" role="tab" data-tab="tasks"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="l">Tasks</span></button>
-  <button class="tab" role="tab" data-tab="routine"><svg aria-hidden="true"><use href="#i-loop"/></svg><span class="l">Routine</span></button>
+  <button class="tab" role="tab" data-tab="chat"><svg aria-hidden="true"><use href="#i-chat"/></svg><span class="l">Chat</span></button>
   <button class="tab" role="tab" data-tab="me"><svg aria-hidden="true"><use href="#i-me"/></svg><span class="l">Me</span></button>
 </nav>
 <script>
 "use strict";
 /* The Secretary app: one app on iPhone, Retro 2 and the Mac, five tabs.
    Today (now / next, today's tasks, routines) · Calendar (cal.html, the Dial and the Path) · Tasks (the Desk's open tasks:
-   see, add, Done, change any field) · Routine (routine/, moved in from tatsuki-routine.pages.dev) · Me (call the secretary,
+   see, add, Done, change any field) · Chat (chat.js: records, photos, questions, requests) · Me (call the secretary, Routine (routine/),
    my QR links, the Interpreter, call rooms, alerts, words). When the secretary rings, the call takes the whole screen.
    The cloud thinks the calls (secretary/src/worker.js), so they work while the Mac sleeps. Changes to tasks wait in the cloud's
    outbox and on this phone (when offline) until the Mac applies them once (desk/secretary_tasks.py).
@@ -160,13 +180,13 @@ if(/key=/.test(location.hash))history.replaceState(null,"","/");  // the old set
 const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.pathname.startsWith("/app");
 const KEY=LOCAL?"local":(localStorage.getItem("sec-key")||"");
 const CLOUD="https://secretary.tany.im";
-const MAPL={"/api/tasks":"/api/secretary/tasks","/api/tasks/act":"/api/secretary/tasks/act","/api/cal":"/api/secretary/cal","/api/rooms":"/api/secretary/rooms"};
+const MAPL={"/api/tasks":"/api/secretary/tasks","/api/tasks/act":"/api/secretary/tasks/act","/api/cal":"/api/secretary/cal","/api/rooms":"/api/secretary/rooms"};  // and /api/chat/… -> /api/secretary/chat/… (the Desk passes it on to the cloud)
 const S={view:"home",call:null,hist:[],after:0,added:[],ringT:null,poll:null,rec:null,ac:null,mac:null,msg:"",tab:"today"};
 async function api(method,path,body){
   if(LOCAL){if(path==="/api/mac")return {awake:true};if(path==="/api/ring")return {ring:null};
     if(path==="/api/today"){const w=await fetch("/api/wins").then(r=>r.json()).catch(()=>[]);const td=dayStr();
       return {today:{date:td,done:(Array.isArray(w)?w:[]).filter(x=>x&&x.date===td&&!x.deleted&&x.title).sort((a,b)=>(a.at||0)-(b.at||0)).map(x=>({kind:x.kind,title:x.title}))}}}
-    if(MAPL[path])path=MAPL[path];else if(!path.startsWith("/api/secretary"))throw new Error("Not on the Mac")}
+    if(MAPL[path])path=MAPL[path];else if(path.startsWith("/api/chat/"))path="/api/secretary"+path.slice(4);else if(!path.startsWith("/api/secretary"))throw new Error("Not on the Mac")}
   const r=await fetch(path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({}));
   if(r.status===403&&!LOCAL&&KEY){localStorage.removeItem("sec-key");location.reload()}  // the session ran out (90 days): sign in again
@@ -215,17 +235,17 @@ function showLogin(){
 if(!LOCAL&&!KEY)setTimeout(showLogin);
 
 /* ---------- the tabs ---------- */
-const TABS=["today","calendar","tasks","routine","me"];
+const TABS=["today","calendar","tasks","chat","me"],PANES=[...TABS,"routine"];  // Routine opens from Me and from Today (2027-01-01: Chat took its place in the bar)
 const FRAMES=LOCAL?{calendar:"/cal/",routine:"/routine/"}:{calendar:"/cal.html",routine:"/routine/"};
 function go(tab){
-  if(!TABS.includes(tab))tab="today";if(document.body.classList.contains("oncall"))return;
+  if(!PANES.includes(tab))tab="today";if(document.body.classList.contains("oncall"))return;
   S.tab=tab;try{localStorage.setItem("sec-tab",tab)}catch(e){}
-  document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===tab)));
-  TABS.forEach(t=>$("#tab-"+t).classList.toggle("on",t===tab));
+  document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===(tab==="routine"?"me":tab))));
+  PANES.forEach(t=>$("#tab-"+t).classList.toggle("on",t===tab));
   if(FRAMES[tab]&&!$("#tab-"+tab+" iframe")){const f=document.createElement("iframe");f.src=FRAMES[tab];f.title=tab==="calendar"?"Calendar":"Routine";
     f.setAttribute("allow","microphone; autoplay");$("#tab-"+tab).append(f)}
   history.replaceState(null,"","#"+tab);
-  if(tab==="today")rToday();else if(tab==="tasks")rTasks();else if(tab==="me"&&S.view!=="home"&&!["ring","talk","end"].includes(S.view))home();
+  if(tab==="today")rToday();else if(tab==="tasks")rTasks();else if(tab==="chat")window.Chat&&Chat.show();else if(tab==="me"&&S.view!=="home"&&!["ring","talk","end"].includes(S.view))home();
 }
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>go(b.dataset.tab));
 addEventListener("message",e=>{if(e.origin===location.origin&&e.data&&e.data.tab>=1&&e.data.tab<=5)go(TABS[e.data.tab-1])});
@@ -416,7 +436,7 @@ function decide(){
 async function pushSub(){try{const reg=await navigator.serviceWorker.ready;return await reg.pushManager.getSubscription()}catch(e){return null}}
 function back(){return `<button class="btn" id="backBtn">Back</button>`}
 function wireBack(){$("#backBtn").onclick=home;S.keys={back:home}}
-function callMode(on){document.body.classList.toggle("oncall",!!on);if(on){TABS.forEach(t=>$("#tab-"+t).classList.toggle("on",t==="me"))}else go(S.tab)}
+function callMode(on){document.body.classList.toggle("oncall",!!on);if(on){PANES.forEach(t=>$("#tab-"+t).classList.toggle("on",t==="me"))}else go(S.tab)}
 async function home(){
   S.view="home";stopRing();callMode(false);
   if(!KEY){app.innerHTML=noKey();return}
@@ -426,6 +446,7 @@ async function home(){
     ${LOCAL?`<p class="sub">On the Mac, the secretary's calls ring in the Desk window.</p>`:`<button class="btn primary callbig" id="callBtn"${night()?" disabled":""}>${ICON("phone")} Call the secretary</button>
     ${night()?`<p class="sub">It's sleep time (21:30–4:30). Talk tomorrow.</p>`:""}`}
     <div class="tiles" style="width:100%">
+      <button class="tile" id="routineBtn"><span class="ico k-care">${ICON("loop")}</span>Routine<small>Morning, night and your goals</small></button>
       <button class="tile" id="linksBtn"><span class="ico k-free">${ICON("qr")}</span>My links<small>QR for work, blog, casual, company</small></button>
       <a class="tile" href="${LOCAL?CLOUD:""}/interp.html"${LOCAL?' target="_blank" rel="noopener"':""}><span class="ico k-flex">${ICON("talk")}</span>Interpreter<small>Two people, two languages</small></a>
       <button class="tile" id="roomsBtn"><span class="ico k-fix">${ICON("video")}</span>Call rooms<small>Your video call links</small></button>
@@ -435,7 +456,7 @@ async function home(){
     ${standalone()||LOCAL?"":(/Android/i.test(navigator.userAgent)?`<p class="sub">To get calls: Chrome ⋮ (top right) → Add to Home screen or Install app, then open it from the Home screen.</p>`:`<p class="sub">To get calls: Share → Add to Home Screen, then open it from there.</p>`)}
     <p class="sub">${esc(S.msg)}</p>`;
   if($("#callBtn")){$("#callBtn").onclick=startCall;S.keys={ok:startCall}}else S.keys={};
-  $("#linksBtn").onclick=()=>links("work");$("#roomsBtn").onclick=rooms;
+  $("#routineBtn").onclick=()=>go("routine");$("#linksBtn").onclick=()=>links("work");$("#roomsBtn").onclick=rooms;
   $("#alertBtn")?.addEventListener("click",async()=>{if(sub){try{await api("POST","/api/push/unsubscribe",{endpoint:sub.endpoint});await sub.unsubscribe();S.msg="Call alerts are off."}catch(e){S.msg=e.message}home()}else turnOnPush()});
   $("#wordsBtn")&&($("#wordsBtn").onclick=()=>{if(window.Words){Words.set(!Words.isOn());S.msg=Words.isOn()?"Words are on: four words every couple of minutes while this app is open.":"Words are off."}home()});
 }
@@ -557,12 +578,13 @@ async function fromNotice(){if(!ACT||!KEY)return;try{const {ring}=await api("GET
   else if(ACT==="later"){await api("POST",`/api/ring/${ring.id}/answer`,{action:"later"});S.msg="It will call again in 30 minutes."}}catch(e){S.msg=e.message}}
 S.keys={};
 const first=(location.hash.slice(1).split(/[/?]/)[0])||localStorage.getItem("sec-tab")||"today";
-home().then(()=>{go(TABS.includes(first)?first:"today");fromNotice()});tick();setInterval(tick,3000);
+home().catch(()=>{}).then(()=>{go(PANES.includes(first)?first:"today");fromNotice()});tick();setInterval(tick,3000);
 document.addEventListener("visibilitychange",()=>{tick();if(!document.hidden&&S.tab==="today")rToday(true)});
 addEventListener("online",flush);
 setInterval(()=>{if(!document.hidden&&S.tab==="tasks"&&!$(".sheet"))rTasks()},60000);
 window.wordsBusy=()=>["ring","talk","end"].includes(S.view)||!!$(".sheet");  // no words over a call or an open sheet (words.js)
 </script>
+<script src="chat.js"></script>
 <script>if(!LOCAL)document.write('<script src="/words.js"><\/script>')</script>
 </body>
 </html>

@@ -10,6 +10,8 @@
 - **Money**（2026-11-29、`Money.js`。同じ Apps Script に2つ目のファイルとして入れる）：レシートの写真か「屋台 30k 現金」を送ると、Claude が日付・店名・合計・通貨・分類・カードか現金・品目を読み、写真を Google ドライブの `Receipts/<年-月>/<日付>_<店>_<金額><通貨>.jpg` に保存し、スプレッドシート「Tatsuki Life Dashboard」の `outcome` に1行足す（前の4列 日付・カテゴリ・店名・金額はそのまま。金額は USD、前の名前のない5列目は「画像」になりリンクが入る。右に 元の金額・通貨・払い方・用途・品目・写真・id・saved_at・imported_at・deleted）。カードか現金・カフェの用途・分からない店の分類はボタンで聞く（決めつけない）。Undo で行に deleted、写真はゴミ箱へ。USD は open.er-api.com の1日1回のレート（送るのは USD の表を頼むことだけ）。カード番号・名前・住所は読まない。4時の問いはしない。Desk は同じ `op=export|ack` で `receipts` を受け、`wise/receipts.json` に `mb-<id>`（source `money-bot`、`pay`・`use`・`drive`）で入れる。お金の画面の Cash（ATM で下ろした額 − 現金のレシート）に出る。要件定義：https://claude.ai/artifact/49jQbT766PZ1EWfQGDTGSf
 - ボットの文はアメリカ英語。日本語で答えてよい。
 
+- **Secretary のチャット（2027-01-01、`Secretary.js`）**：記録は Secretary の Chat に移した。このスクリプトは、チャットと Desk の記録をマスターシート「Tatsuki Life Dashboard」に書く受け口（`doPost`）も持つ。入れ方：同じ Apps Script に新しいファイル「Secretary」を作って `Secretary.js` を貼る → 保存 → デプロイ → デプロイを管理 → 鉛筆 → バージョン「新バージョン」→ デプロイ。URL と鍵はそのまま。「新しいデプロイ」にすると URL が変わるので使わない。
+
 ## 仕組み
 - **Inbox（2026-11-30）**：写真や文は、まずシート `Inbox` に1行書いてから Claude に読ませる（同じ1分のうち）。Claude が混んでいる・エラーのときは「保存してある、送り直さなくていい」と1回だけ返し、1・2・5・10・15・30・30・60分…あとは1時間ごとに自動でやり直す（最大20回≒半日、そのあとは知らせる）。読むときは送った時刻で日付・食事を決める。同じボットの後の文（「ご飯は半分」）は前のが済むまで待つ。エラーの中身（HTTP 529、400 の残高不足など）は `last_error` 列に残る。
 - `Code.js` は Google Apps Script（スプレッドシートに付ける）。1分ごとに Telegram を見に行き（getUpdates）、4:00〜12:00 にまだなら問いを1回送る。読むのは Claude Haiku 5.5（構造化出力）。

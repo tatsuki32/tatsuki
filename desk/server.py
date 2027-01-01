@@ -1178,7 +1178,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self.send(404, {"error": "not found"})
 
-    APP_FILES = {"": ("index.html", "text/html; charset=utf-8"), "nunito.woff2": ("nunito.woff2", "font/woff2"),
+    APP_FILES = {"": ("index.html", "text/html; charset=utf-8"), "chat.js": ("chat.js", "text/javascript; charset=utf-8"), "nunito.woff2": ("nunito.woff2", "font/woff2"),
                  "qr/work.svg": ("qr/work.svg", "image/svg+xml"), "qr/blog.svg": ("qr/blog.svg", "image/svg+xml"),
                  "qr/casual.svg": ("qr/casual.svg", "image/svg+xml"), "qr/company.svg": ("qr/company.svg", "image/svg+xml")}
 
