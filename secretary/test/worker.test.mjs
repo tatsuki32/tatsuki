@@ -484,3 +484,13 @@ test("Esperanto is in the interpreter, and the page, the Worker and the Desk hol
   const [st, out] = await interpTurn({ FAKE_CLAUDE: "1" }, { text: "ありがとう", from: "ja", to: "eo" });
   assert.deepEqual([st, out.tr], [200, "[eo] ありがとう"]);
 });
+
+test("a calendar change says it waits until the Mac has taken it, even after a fresh day from a Mac that just woke up", async () => {
+  const e = env(), day = { at: Date.now() + 600000, tz: 420, blocks: [] };
+  await call(e, "POST", "/api/cal/act", { id: "abcdef12", act: "ev", op: "add", t: "Lunch with Ken", start: Date.now() + 3600000, min: 60 });
+  const got = (await call(e, "POST", "/api/mac/poll", { snapshot: { tz: 420, day } })).body.outbox;
+  assert.equal(got.length, 1);
+  assert.equal((await call(e, "GET", "/api/cal")).body.acts[0].wait, true);
+  await call(e, "POST", "/api/mac/poll", { ack: got[0].oid, snapshot: { tz: 420, day } });
+  assert.equal((await call(e, "GET", "/api/cal")).body.acts[0].wait, false);
+});

@@ -1336,7 +1336,7 @@ def cal_range(now=None, local=False):
              if not m.get("deleted") and isinstance(m.get("start"), (int, float)) and isinstance(m.get("end"), (int, float))}
     wins = {str(w.get("id")) for w in _col("wins") if not w.get("deleted")}
     import menubar
-    out = []
+    out, own = [], ev_own()
     for e in doc.get("events") or []:
         if not isinstance(e, dict) or not e.get("id"):
             continue
@@ -1351,7 +1351,8 @@ def cal_range(now=None, local=False):
         if en < lo or CAL_SKIP.match(title.strip()):
             continue
         meet, place = bool(e.get("meet")), bool(str(e.get("location") or "").strip())
-        role = cal_role(title, meet, place)
+        mine_here = _ev_split("event:" + eid)[0] in own
+        role = "" if mine_here else cal_role(title, meet, place)
         if role == "todo":
             continue
         if role == "off":
@@ -1374,7 +1375,7 @@ def cal_range(now=None, local=False):
             r["note"] = nt
         if str(e.get("link") or "").startswith("https://"):
             r["link"] = str(e["link"])[:500]
-        if not whole and cal_check(title, k, meet, place, e.get("mine")):
+        if not whole and not mine_here and cal_check(title, k, meet, place, e.get("mine")):
             r["chk"] = True
         if meet:
             r["room"] = True
@@ -1456,7 +1457,7 @@ def day(now=None, local=False):
     moves = {str(m.get("eventId") or ""): m for m in _col("evmoves")
              if not m.get("deleted") and isinstance(m.get("start"), (int, float)) and isinstance(m.get("end"), (int, float))}
     wins = {str(w.get("id")) for w in _col("wins") if not w.get("deleted")}
-    blocks, all_day = [], []
+    blocks, all_day, own = [], [], ev_own()
     for e, whole, s, t in _cal_events():
         eid, title = str(e["id"])[:200], str(e.get("title") or "Event")[:160]
         if whole:
@@ -1470,7 +1471,8 @@ def day(now=None, local=False):
         if not (s < d2 and t > d0) or CAL_SKIP.match(title.strip()):
             continue
         meet, place = bool(e.get("meet")), bool(str(e.get("location") or "").strip())
-        role = cal_role(title, meet, place)
+        mine_here = _ev_split("event:" + eid)[0] in own
+        role = "" if mine_here else cal_role(title, meet, place)
         if role:
             # a label on the day's line ("Day off: …", "To do: …"), not a block on the dial, the road or the grid
             if s < d2 and t > d0:
@@ -1488,7 +1490,7 @@ def day(now=None, local=False):
             b["note"] = nt
         if str(e.get("link") or "").startswith("https://"):
             b["link"] = str(e["link"])[:500]
-        if cal_check(title, k, meet, place, e.get("mine")):
+        if not mine_here and cal_check(title, k, meet, place, e.get("mine")):
             b["chk"] = True
         if meet and str(e.get("url") or "").startswith("https://"):
             b["url"] = str(e["url"])[:500]
@@ -1740,9 +1742,62 @@ def _ev_log(entry):
     with LOCK:
         d = _read(path, {}) or {}
         keep = [x for x in d.get("edits") or [] if isinstance(x, dict) and entry["at"] - x.get("at", 0) < EV_KEEP]
-        keep.append(entry)
+        if not any(x["k"] == "add" and entry["k"] == "add" and x.get("gid") == entry["gid"] for x in keep):
+            keep.append(entry)
+        if entry["k"] == "add" and entry.get("uid"):
+            own = {**(d.get("own") or {}), entry["uid"]: entry["at"]}
+            d["own"] = dict(sorted(own.items(), key=lambda kv: kv[1])[-1000:])
         d["edits"] = keep[-200:]
         _write(path, d)
+
+
+EV_RETRY = 2 * DAY * 1000  # a change Google could not take right now is tried again this long
+
+
+def _ev_later(b, item, now_ms):
+    """Google could not be reached (just woke up, offline, its error): keep the change and try again, every minute."""
+    path = os.path.join(DIR, "evedits.json")
+    with LOCK:
+        d = _read(path, {}) or {}
+        q = d.setdefault("retry", [])
+        if not any(x["item"].get("id") == item.get("id") for x in q):
+            q.append({"item": item, "b": b, "at": now_ms, "tried": now_ms})
+            d["retry"] = q[-50:]
+            _write(path, d)
+
+
+def ev_retry(api=None, now=None):
+    """Try the kept changes again, in order. Stops at the first one Google still cannot take."""
+    now_ms = int((now or time.time()) * 1000)
+    path = os.path.join(DIR, "evedits.json")
+    for x in (_read(path, {}) or {}).get("retry") or []:
+        if now_ms - x.get("tried", 0) < 60000:
+            return
+        gone = now_ms - x["at"] > EV_RETRY
+        got = None if gone else apply_ev(x["item"], api=api, now=now, again=True)
+        with LOCK:
+            d = _read(path, {}) or {}
+            for y in d.get("retry") or []:
+                if y["item"].get("id") == x["item"].get("id"):
+                    y["tried"] = now_ms
+            if got is not None or gone:
+                d["retry"] = [y for y in d.get("retry") or [] if y["item"].get("id") != x["item"].get("id")]
+            _write(path, d)
+        if gone:
+            _ev_note(f"Google Calendar did not take \"{x['b'].get('t') or 'a change'}\" for two days. Please do it in Google Calendar.", now_ms)
+        elif got is None:
+            return
+
+
+def _ev_passing(e):
+    """True for a trouble that passes: no network, no token right now, too many requests, Google's own error."""
+    code = getattr(e, "code", None)
+    return code in (401, 408, 429) or code >= 500 if isinstance(code, int) else True
+
+
+def ev_own():
+    """The iCal ids of the events he made in the Calendar. They stay at the time he picked: never a To do, never a day label."""
+    return set((_read(os.path.join(DIR, "evedits.json"), {}) or {}).get("own") or {})
 
 
 def _ev_note(text, now_ms):
@@ -1754,11 +1809,13 @@ def _ev_note(text, now_ms):
         _write(path, d)
 
 
-def apply_ev(item, api=None, now=None):
-    """Add, change or delete one event in his Google Calendar. True when Google took it."""
+def apply_ev(item, api=None, now=None, again=False):
+    """Add, change or delete one event in his Google Calendar. True when Google took it or it is kept for ev_retry (a trouble
+    that passes), False when it never will. None: a retry that Google still cannot take."""
     now_ms = int((now or time.time()) * 1000)
     b = clean_ev(item, now_ms)
     if not b:
+        _ev_note("One calendar change could not be read, so it was not made. Please try it again.", now_ms)
         return False
     api = api or _gapi
     try:
@@ -1771,7 +1828,14 @@ def apply_ev(item, api=None, now=None):
                 body["description"] = "\n".join(x for x in (b["note"], "Link: " + b["link"] if b["link"] else "") if x)
             if b["rep"]:
                 body["recurrence"] = [EV_REPEATS[b["rep"]]]
-            res = api("POST", "/calendars/primary/events?sendUpdates=none", body) or {}
+            if b["id"]:  # the same change always gets the same Google id, so a second try never makes a second event
+                body["id"] = "desk" + hashlib.sha1(b["id"].encode()).hexdigest()
+            try:
+                res = api("POST", "/calendars/primary/events?sendUpdates=none", body) or {}
+            except urllib.error.HTTPError as e:
+                if e.code != 409 or not b["id"]:
+                    raise
+                res = {"id": body["id"], "iCalUID": body["id"] + "@google.com"}  # it got in the first time
             _ev_log({"k": "add", "gid": str(res.get("id") or b["id"]), "uid": str(res.get("iCalUID") or ""), "t": b["t"], "s": b["start"],
                      "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "rep": b["rep"], "loc": b["loc"], "link": b["link"], "note": b["note"][:1500], "at": now_ms})
             return True
@@ -1816,6 +1880,12 @@ def apply_ev(item, api=None, now=None):
         return True
     except Exception as e:  # noqa: BLE001 -- not his event, no permission, offline
         print("secretary ev:", str(e)[:200], file=sys.stderr, flush=True)
+        if b["id"] and _ev_passing(e):
+            if again:
+                return None
+            _ev_later(b, item, now_ms)
+            _ev_note("Google Calendar can't be reached right now. Your change is kept and will be tried again.", now_ms)
+            return True
         _ev_note("Google Calendar did not take that change. Try again, or change it in Google Calendar.", now_ms)
         return False
 
@@ -1824,6 +1894,11 @@ def _ev_overlay(items, lo, hi, now_ms, mk):
     """What he changed on the page, on top of the feed until the feed shows it. items: dicts with ref, t, s, e."""
     d = _read(os.path.join(DIR, "evedits.json"), {}) or {}
     edits = [x for x in d.get("edits") or [] if isinstance(x, dict) and now_ms - x.get("at", 0) < EV_KEEP]
+    for x in d.get("retry") or []:  # not in Google yet, but his: it shows
+        b = x.get("b") or {}
+        if b.get("op") == "add":
+            edits.append({"k": "add", "gid": b["id"], "t": b["t"], "s": b["start"], "e": b["start"] + b["min"] * 60000, "ad": b["ad"], "rep": b["rep"],
+                          "loc": b["loc"], "link": b["link"], "note": b["note"], "at": x["at"]})
     uid_of = lambda r: _ev_split(r)[0] if r.startswith("event:") else ""
     uids = {uid_of(it["ref"]) for it in items}
     for x in edits:
@@ -2119,6 +2194,7 @@ def relay_poll(ask=None, now=None):
     """Every 10 s: the Mac's heartbeat, a snapshot every 5 minutes, answers given on the phone, and what the calls thought in
     the cloud did (applied here, then acknowledged)."""
     now = now or time.time()
+    ev_retry(now=now)
     body = {"ack": state(now).get("ack", 0)}
     if now - _last_snap[0] > SNAP_EVERY:
         body["snapshot"] = snapshot(now)

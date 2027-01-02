@@ -556,7 +556,12 @@ export async function api(req, env, path, wait = p => p) {
   }
   if (path === "/api/cal" && m === "GET") {  // the Calendar page: the day the Mac sent, and what he did since
     const snap = (await kvGet(env, "snapshot", {})) || {}, seen = await macSeen(env), t = now();
-    const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
+    // wait: still in the outbox, so the Mac's day cannot show it yet and the page must keep it
+    const { results: rows } = await env.DB.prepare("SELECT body FROM outbox WHERE body LIKE '{\"kind\":\"cal\"%'").all();
+    const open = (rows || []).map(r => JSON.parse(r.body));
+    const waiting = new Set(open.map(x => x.id)), kept = (await kvGet(env, "calacts", [])) || [], have = new Set(kept.map(a => a.id));
+    const acts = [...kept.filter(a => waiting.has(a.id) || a.at > t - 2 * 86400000), ...open.filter(x => !have.has(x.id)).map(({ kind, ...a }) => a)]
+      .map(a => ({ ...a, wait: waiting.has(a.id) }));
     return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE }, alerts: await alertMode(env),
       rangeAt: +(await kvGet(env, "rangeat", 0)) || 0 });
   }
