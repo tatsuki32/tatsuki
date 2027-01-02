@@ -46,7 +46,8 @@ class Move(unittest.TestCase):
             if self.fail == len(self.ran):
                 raise m.Failed("no")
         m._wrangler = wr
-        m._home = lambda method, body=None: self.ran.append(("home", body["op"])) or {"ok": True, "imp": {"google": {"ok": 1}, "zen": {"ok": 1}}}
+        self.compare = {"old": 40, "here": 40, "missing": [{"t": "昼", "s": 5}], "extra": [{"t": "Lunch", "s": 5}]}
+        m._home = lambda method, body=None: {"compare": self.compare} if method == "GET" else self.ran.append(("home", body["op"])) or {"ok": True, "imp": {"google": {"ok": 1}, "zen": {"ok": 1}}}
         m.STAGE = "beside"
 
     def test_nothing_runs_without_his_yes(self):
@@ -75,6 +76,16 @@ class Move(unittest.TestCase):
         self.fail = None
         self.assertTrue(m.run(now=9000))
         self.assertEqual(self.ran[3:], [("secretary", "d1"), ("secretary", "deploy"), ("site+", "deploy"), ("home", "import")])
+
+    def test_events_missing_from_the_new_calendar_stop_the_switch(self):
+        m.STAGE = "live"
+        self.compare = {"old": 40, "here": 36, "missing": [{"t": "x", "s": i} for i in range(4)], "extra": []}
+        self.assertFalse(m.run())
+        self.assertNotIn(("home", "live"), self.ran)
+        self.assertEqual(len(m.state()["compare"]["gone"]), 4)
+        self.compare = {"old": 40, "here": 40, "missing": [], "extra": []}
+        self.assertTrue(m.run())
+        self.assertEqual(self.ran[-1], ("home", "live"))
 
     def test_another_patch_or_changed_files_are_left_alone(self):
         m.PATCH_SUM = "0"

@@ -26,7 +26,7 @@ import secretary_cloud as cloud
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")
 SITE = os.path.join(DATA, "tany", "site")
-STAGE = ""
+STAGE = "live"  # his yes to both stages: 2027-01-02
 PATCH_BRANCH = "calendar-home"
 PATCH_SUM = "4adb01c6d07cceaa29457cba3ada52ef3e974853cd7e8eb0ae3b7bed8304056b"
 TABLES = "migrations/2027-01-02-calendar.sql"
@@ -134,13 +134,25 @@ def fill():
         raise Failed("could not read: " + ", ".join(bad))
 
 
+def same():
+    """Before the switch: the events the old calendar shows are in the new one (by their times; a title may be put into English anew)."""
+    c = _home("GET").get("compare")
+    if c is None:
+        return  # switched already
+    here = {e["s"] for e in c.get("extra") or []}
+    gone = [e for e in c.get("missing") or [] if e["s"] not in here]
+    _save({**state(), "compare": {"old": c.get("old"), "here": c.get("here"), "gone": gone[:20]}})
+    if len(gone) > max(3, 0.05 * (c.get("old") or 0)) or (c.get("here") or 0) < 0.9 * (c.get("old") or 0):
+        raise Failed(f"{len(gone)} events of the old calendar are not in the new one")
+
+
 def switch():
     r = _home("POST", {"op": "live", "on": True})
     if not r.get("ok"):
         raise Failed(str(r.get("error") or "the switch was refused"))
 
 
-STEPS = {"beside": [site_code, site_first, secretary_online, site_both, fill], "live": [switch]}
+STEPS = {"beside": [site_code, site_first, secretary_online, site_both, fill], "live": [same, switch]}
 
 
 def todo():
@@ -167,9 +179,9 @@ def run(now=None):
         try:
             f()
         except (Failed, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
-            _save({**st, "error": f"{type(e).__name__}: {str(e)[:250]}"})
+            _save({**state(), "error": f"{type(e).__name__}: {str(e)[:250]}"})
             return False
-        _save({**st, "error": "", "done": [*(st.get("done") or []), name]})
+        _save({**state(), "error": "", "done": [*(st.get("done") or []), name]})
     return True
 
 
@@ -179,7 +191,7 @@ def _go():
         if branch != "main":
             return
         ok = run()
-        words = {"beside": "The new Calendar is filling beside the old one", "live": "Your Calendar lives in Secretary now"}[STAGE] if ok else "The Calendar move stopped at a step. It is tried again in an hour"
+        words = {"beside": "The new Calendar is filling beside the old one", "live": "Your Calendar lives in Secretary now"}[STAGE] if ok else "The Calendar move stopped at a step. Your old Calendar still works"
         print("calendar move:", json.dumps(state()), file=sys.stderr, flush=True)
         subprocess.run(["/usr/bin/osascript", "-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"Secretary\"", "-e", "end run", "--", words], capture_output=True, timeout=15)
     except (OSError, subprocess.SubprocessError) as e:
