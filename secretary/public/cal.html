@@ -48,6 +48,11 @@ a{color:inherit}
 .seg button{height:36px;min-width:64px;padding:0 12px;border:0;border-radius:10px;background:transparent;font-size:13px;font-weight:900;color:var(--ink)}
 .seg button[aria-pressed="true"]{background:#fff;box-shadow:0 3px 0 var(--lipc)}
 .evrow{display:flex;gap:12px;align-items:flex-end;margin-top:4px}.evrow label{flex:1;min-width:0;font-size:13px;font-weight:800}.evrow .cinp{margin-top:6px}
+#ov .gone,.sheet .gone{display:none!important}
+.evmode{margin-top:12px;background:#F1EEF7}.evmode button{flex:1}
+.tk-list{max-height:min(38vh,320px);overflow-y:auto;margin-top:8px;padding-bottom:2px}.tk-list .cap{margin:10px 2px 0}
+.tk{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 14px;margin-top:6px;text-align:left;border:2px solid #EFEBE2;background:#fff;border-radius:16px;font-weight:800;font-size:15px;line-height:1.25;color:var(--ink)}
+.tk .nm{flex:1;overflow-wrap:anywhere}.tk .mins{color:var(--ink2);font-size:13px;white-space:nowrap}.tk[aria-pressed="true"]{border-color:#E8BE2E;background:var(--yel-bg)}
 .evfull{display:block;font-size:13px;font-weight:800;margin-top:12px}.evfull .cinp{margin-top:6px}
 .evchk{display:flex!important;gap:8px;align-items:center;height:52px;font-size:15px!important}.evchk input{width:22px;height:22px}
 @media (max-width:300px){.evrow{flex-direction:column;align-items:stretch;gap:0}.evrow label{flex:none}}
@@ -371,11 +376,16 @@ function merged(){
   let bl=((D.day&&D.day.blocks)||[]).map(b=>({...b}));const acts=liveActs(),d0=dayStart(0),d2=dayStart(2);
   if(D.home){const dn=new Set((D.day&&D.day.doneEv)||[]);bl=bl.filter(b=>!b.ref.startsWith("event:")).concat(D.range.filter(r=>!r.ad&&!r.role&&r.s<d2&&r.e>d0).map(r=>({...r,done:!!r.done||dn.has(r.ref)})))}
   bl=evApply(bl,acts,s0=>s0>=d0&&s0<d2).filter(b=>!b.ad);
-  const by=new Map(bl.map(b=>[b.ref,b]));
+  const by=new Map(bl.map(b=>[b.ref,b])),lastSlot=new Map();
+  for(const a of acts)if(a.act==="slot"||a.act==="unslot")lastSlot.set(a.task,a);
   for(const a of acts){
     if(a.act==="done"){const b=by.get(a.ref);if(b)b.done=true}
+    else if(a.act==="unslot"){if(a.wait!==false){bl=bl.filter(b=>b.ref!=="task:"+a.task);by.delete("task:"+a.task)}}
     else if(a.act==="slot"||a.act==="break"){const ref=a.act==="slot"?"task:"+a.task:"break:"+a.id;
-      if(!by.has(ref)){const b={ref,t:a.t||(a.act==="slot"?"Task":"Break"),s:a.start,e:a.start+a.min*6e4,k:a.act==="slot"?"flex":"care",ic:a.ic||"check",first:a.first||""};bl.push(b);by.set(ref,b)}}
+      if(a.act==="slot"&&lastSlot.get(a.task)!==a)continue;  // only where he put it last
+      if(a.act==="slot"&&a.wait===false&&((D.day&&D.day.slots)||[]).some(x=>x.ref===ref))continue;  // the Desk has it on another day
+      if(by.has(ref)){if(a.wait!==false&&a.act==="slot"){const b=by.get(ref);b.s=a.start;b.e=a.start+a.min*6e4}}
+      else{const b={ref,t:a.t||(a.act==="slot"?"Task":"Break"),s:a.start,e:a.start+a.min*6e4,k:a.act==="slot"?"flex":"care",ic:a.ic||"check",first:a.first||""};bl.push(b);by.set(ref,b)}}
   }
   return bl;
 }
@@ -616,7 +626,7 @@ function openEvent(id){
       ${e.done?`<div class="sh-row">${sk("check",24)}<span>Done</span></div>`:""}
     </div>
     <div class="row-btns">${!e.done&&(e.chk||(!S.dayIx&&st!=="next"))?`<button class="btn primary" data-done="${esc(e.id)}">${e.chk?"Check off":"Done"}</button>`:""}${editable(e.id)?`<button class="btn" data-evedit="${esc(e.id)}">Edit</button>`:""}<button class="btn" data-close>Close</button></div>
-    ${editable(e.id)?`<button class="btn quiet" data-evdel="${esc(e.id)}">Delete this event</button>`:""}
+    ${editable(e.id)?`<button class="btn quiet" data-evdel="${esc(e.id)}">Delete this event</button>`:""}${e.done?"":taskBtns(e.id)}
     ${c?`<button class="btn quiet" data-rmcall="${c.id}">Remove the call link</button>`:canCall&&!e.room?`<button class="btn quiet" data-mkcall="${esc(e.id)}">Make my own call link</button>`:""}</div>`);
 }
 let pickCtx=null;
@@ -726,6 +736,8 @@ function allEvents(){
   const range=D.home?D.range.filter(r=>r.role!=="todo"):(D.day&&D.day.range)||D.range||[],near=merged(),have=new Set(near.map(b=>b.ref)),d2=dayStart(2),d0=dayStart(0);
   let far=range.filter(r=>!have.has(r.ref)&&!(r.ad?false:(r.s>=d0&&r.s<d2&&(near.length||D.home)))).map(r=>({...r}));
   far=evApply(far,liveActs(),s0=>s0<d0||s0>=d2).filter(r=>!(r.pend&&!r.ad&&r.s>=d0&&r.s<d2));
+  const off=new Set(liveActs().filter(a=>a.act==="unslot"&&a.wait!==false).map(a=>"task:"+a.task));
+  far.push(...((D.day&&D.day.slots)||[]).filter(r=>!have.has(r.ref)&&!off.has(r.ref)).map(r=>({...r})));  // tasks he put on other days
   const dn=new Set(liveActs().filter(a=>a.act==="done").map(a=>a.ref));for(const r of far)if(dn.has(r.ref))r.done=true;
   return [...near.map(b=>({...b})),...far].sort((a,b)=>a.s-b.s||a.e-b.e);
 }
@@ -803,7 +815,7 @@ function openFar(ref){
       ${placeRows(e,e.s)}
       ${e.done?`<div class="sh-row">${sk("check",24)}<span>Done</span></div>`:""}</div>
     <div class="row-btns">${e.chk&&!e.done&&!isAllDay(e)?`<button class="btn primary" data-done="${esc(e.ref)}">Check off</button>`:""}${editable(e.ref)?`<button class="btn${e.chk&&!e.done?"":" primary"}" data-evedit="${esc(e.ref)}">Edit</button>`:""}<button class="btn" data-close>Close</button></div>
-    ${editable(e.ref)?`<button class="btn quiet" data-evdel="${esc(e.ref)}">Delete this event</button>`:""}</div>`);
+    ${editable(e.ref)?`<button class="btn quiet" data-evdel="${esc(e.ref)}">Delete this event</button>`:""}${e.done?"":taskBtns(e.ref)}</div>`);
 }
 /* ---------- where he sleeps (from his booking mail, or what he wrote here) ---------- */
 function stays(){const st={...((D.day&&D.day.stays)||{})};
@@ -862,21 +874,70 @@ function openEvForm(ref,pre){
       d.setHours(dayOf(v)===dayStart(0)?n.getHours()+1:9,0,0,0);return d.getTime()})():e.s;
   const len=pre?pre.min:add?60:Math.max(5,Math.round((e.e-e.s)/6e4)),ad=add?false:isAllDay(e);
   const lens=LENS.some(l=>l[0]===len)||ad?LENS:[[len,len+" min"],...LENS].sort((a,b)=>a[0]-b[0]);
-  evCtx={ref,rep:!add&&!!e.rep,loc:add?"":(e.loc||""),note:add?"":(e.note||(e.link||""))};
-  sheet(`<div class="sheet" role="dialog" aria-label="${add?"New event":"Edit event"}"><div class="grab"></div><div class="ttl">${add?"New event":"Edit event"}</div>
+  evCtx={ref,rep:!add&&!!e.rep,loc:add?"":(e.loc||""),note:add?"":(e.note||(e.link||"")),mode:"ev",task:null,all:false,lenSet:!!pre};
+  sheet(`<div class="sheet" role="dialog" aria-label="${add?"New event":"Edit event"}"><div class="grab"></div><div class="ttl" id="evH">${add?"New event":"Edit event"}</div>
+    ${add?`<div class="seg evmode" role="group" aria-label="What to add"><button data-evmode="ev" aria-pressed="true">Event</button><button data-evmode="task" aria-pressed="false">Task</button></div>`:""}
     <input class="cinp" id="evT" maxlength="160" value="${add?"":esc(e.t)}" placeholder="What is it?" aria-label="Title" enterkeyhint="done">
+    ${add?`<div id="evTasks" hidden></div>`:""}
     <div class="evrow"><label>Date<input class="cinp" type="date" id="evD" value="${ymd(base)}"></label><label>Start<input class="cinp" type="time" id="evS" value="${hm(base)}" step="300"${ad?" disabled":""}></label></div>
     <div class="evrow"><label>Length<select class="cinp" id="evL"${ad?" disabled":""}>${lens.map(l=>`<option value="${l[0]}"${l[0]===len?" selected":""}>${l[1]}</option>`).join("")}</select></label>
-      <label class="evchk"><input type="checkbox" id="evA"${ad?" checked":""}> All day</label></div>
+      <label class="evchk" data-evonly><input type="checkbox" id="evA"${ad?" checked":""}> All day</label></div>
+    <div data-evonly>
     <label class="evfull">Place<input class="cinp" id="evP" maxlength="200" value="${add?"":esc(e.loc||"")}" placeholder="Address or name (opens Google Maps)" aria-label="Place" autocomplete="off"></label>
     <label class="evfull">Notes<textarea class="cinp evnote" id="evN" maxlength="3000" rows="4" placeholder="Anything: words, links, what to bring…" aria-label="Notes">${add?"":esc(e.note||(e.link||""))}</textarea></label>
     ${evCtx.rep?`<div class="evrow evscope" role="radiogroup" aria-label="Which ones"><label class="evchk"><input type="radio" name="evW" value="one" checked> This one</label><label class="evchk"><input type="radio" name="evW" value="all"> All in the series</label></div>`
       :`<label class="evfull">Repeat<select class="cinp" id="evR">${REPS.map(r=>`<option value="${r[0]}">${r[1]}</option>`).join("")}</select></label>`}
+    </div>
     <div class="row-btns"><button class="btn primary" data-evsave>${add?"Add":"Save"}</button><button class="btn" data-close>Cancel</button></div>
     ${D.live?(!add&&fromGoogle(e)?`<p class="sub">It changes here only. Google Calendar stays as it is.</p>`:""):`<p class="sub">It goes into your Google Calendar too. Nobody else gets an email.</p>`}</div>`);
   $("#evA").onchange=ev=>{$("#evS").disabled=$("#evL").disabled=ev.target.checked};
-  if(add)setTimeout(()=>$("#evT").focus(),60);
+  $("#evL").onchange=()=>{evCtx.lenSet=true};
+  if(add){$("#evT").oninput=()=>{if(evCtx.mode==="task"){evCtx.task=null;drawTasks()}};setTimeout(()=>{if(evCtx.mode==="ev")$("#evT").focus()},60)}
 }
+/* ---------- a task on a time: one he has already, or one written now ---------- */
+function setEvMode(m){
+  evCtx.mode=m;evCtx.task=null;const t=m==="task";
+  $$("[data-evmode]",ov).forEach(b=>b.setAttribute("aria-pressed",b.dataset.evmode===m));
+  $$("[data-evonly]",ov).forEach(x=>{x.classList.toggle("gone",t)});$("#evTasks").hidden=!t;
+  $("#evH").textContent=t?"Do a task":"New event";$("#evT").placeholder=t?"Write a new task, or pick one below":"What is it?";
+  if(t){$("#evS").disabled=$("#evL").disabled=false;$("#evA").checked=false;if(!evCtx.lenSet)setLen(30);drawTasks();getTasks()}else $("#evT").focus();
+}
+function setLen(n){const l=$("#evL");n=Math.max(5,Math.min(480,n));if(![...l.options].some(o=>+o.value===n)){const o=new Option(n+" min",n),at=[...l.options].find(x=>+x.value>n);l.insertBefore(o,at||null)}l.value=n}
+async function getTasks(){
+  if(DEMO)return;
+  try{const r=await fetch(LOCAL?"/api/secretary/tasks":"/api/tasks",{headers:{"x-sync-key":KEY}});if(!r.ok)return;const j=await r.json(),by=new Map((j.tasks||[]).map(t=>[t.id,{...t}]));
+    for(const a of j.acts||[]){if(a.at<=(j.at||0)&&by.has(a.id))continue;if(a.op==="add"&&!by.has(a.id))by.set(a.id,{id:a.id,status:"notyet",...a.fields});else if(by.has(a.id))Object.assign(by.get(a.id),a.fields)}
+    D.tasks=[...by.values()].filter(t=>["notyet","doing","paused"].includes(t.status||"notyet"));if(evCtx&&evCtx.mode==="task"&&$("#evTasks"))drawTasks()}catch(e){}
+}
+function taskLists(){  // today's first (the Desk's own order), then the rest
+  const on=new Set(allEvents().filter(e=>/^task:/.test(e.ref)&&!e.done&&e.e>Date.now()).map(e=>e.ref.slice(5))),gone=new Set(liveActs().filter(a=>a.act==="done"&&/^task:/.test(a.ref)).map(a=>a.ref.slice(5)));
+  const day=ymd(Date.now()),ok=t=>!on.has(t.id)&&!gone.has(t.id),today=((D.day&&D.day.pool)||[]).filter(ok).map(p=>({...p})),have=new Set(today.map(p=>p.id)),rest=[];
+  for(const t of D.tasks||[]){if(have.has(t.id)||!ok(t))continue;const x={id:t.id,t:t.title,d:t.est||30,ic:"check",first:t.first||""};((t.plan&&t.plan<=day)||(t.due&&t.due<=day)||t.status==="doing"?today:rest).push(x)}
+  return{today,rest};
+}
+function drawTasks(){
+  const el=$("#evTasks"),q=evCtx.task?"":$("#evT").value.trim().toLowerCase(),{today,rest}=taskLists(),f=l=>q?l.filter(x=>x.t.toLowerCase().includes(q)):l,a=f(today),b=f(rest),open=evCtx.all||!!q,y=el.querySelector(".tk-list")?.scrollTop||0;
+  evCtx.list=new Map([...today,...rest].map(x=>[x.id,x]));
+  const r=x=>`<button class="tk" data-evtask="${esc(x.id)}" aria-pressed="${evCtx.task===x.id}"><span class="nm">${esc(x.t)}</span><span class="mins">${dur(x.d)}</span></button>`;
+  el.innerHTML=`<div class="tk-list">${a.length||!q?`<div class="cap">Today${a.length?"":" · nothing left"}</div>`:""}${a.map(r).join("")}${open&&b.length?`<div class="cap">All tasks</div>${b.slice(0,60).map(r).join("")}`:""}${q&&!a.length&&!b.length?`<div class="sub">New task. It goes on your task list too.</div>`:""}</div>${!open&&rest.length?`<button class="btn quiet" data-evall>Show all tasks (${rest.length})</button>`:""}`;
+  el.querySelector(".tk-list").scrollTop=y;
+}
+function pickTask(id){
+  const x=evCtx.list.get(id);if(!x)return;
+  if(evCtx.task===id){evCtx.task=null;$("#evT").value="";drawTasks();return}
+  evCtx.task=id;$("#evT").value=x.t;if(!evCtx.lenSet)setLen(x.d);drawTasks();
+}
+async function taskSave(title,start,min){
+  if(start<Date.now()-864e5){toast("Pick today or later.");return}
+  const x=evCtx.fixed||(evCtx.task?evCtx.list.get(evCtx.task):null),a={act:"slot",task:x?x.id:"t"+rid(),t:x?x.t:title,ic:x?x.ic:"check",first:x&&x.first||"",start,min};
+  if(!x){a.neu=true;a.plan=ymd(start)}
+  closeSheet();G.key="";if(await act(a))toast(x?`Set for ${fmt(minsOf(start))}.`:"Task added.");
+}
+function openTaskTime(ref){  // a task that is on the calendar: another time, or off it
+  const e=allEvents().find(x=>x.ref===ref);if(!e)return;
+  openEvForm("",{start:e.s,min:Math.round((e.e-e.s)/6e4)});setEvMode("task");evCtx.fixed={id:ref.slice(5),t:e.t,ic:e.ic,first:e.first||""};$("#evH").textContent=e.t;$(".evmode",ov).remove();$("#evT").value=e.t;$("#evT").classList.add("gone");$("#evTasks").classList.add("gone");$("[data-evsave]",ov).textContent="Save";
+}
+const taskBtns=ref=>/^task:/.test(ref)&&(DEMO||LOCAL||KEY)?`<button class="btn quiet" data-tasktime="${esc(ref)}">Change the time</button><button class="btn quiet" data-taskoff="${esc(ref)}">Take it off the calendar</button>`:"";
 async function evSave(){
   const title=$("#evT").value.replace(/\s+/g," ").trim(),date=$("#evD").value,ad=$("#evA").checked;
   if(!evCtx.ref&&!title){toast("Give it a name first.");$("#evT").focus();return}
@@ -884,6 +945,7 @@ async function evSave(){
   const[y,mo,da]=date.split("-").map(Number),[hh,mm]=(ad?"00:00":$("#evS").value||"09:00").split(":").map(Number);
   const start=new Date(y,mo-1,da,hh,mm,0,0).getTime(),min=ad?1440:+$("#evL").value;
   const all=evCtx.rep&&($("input[name=evW]:checked",ov)||{}).value==="all";
+  if(evCtx.mode==="task")return taskSave(title,start,min);
   const loc=$("#evP").value.replace(/\s+/g," ").trim(),note=$("#evN").value.replace(/\r/g,"").trim();
   const a={act:"ev",op:evCtx.ref?"edit":"add",t:title,start,min,ad,rep:evCtx.rep?"":($("#evR")||{}).value||"",all};
   if(evCtx.ref)a.ref=evCtx.ref;
@@ -1018,7 +1080,7 @@ gp.addEventListener("contextmenu",ev=>{if(ev.target.closest(".g-col"))ev.prevent
 document.addEventListener("click",ev=>{
   if(Date.now()-eatClick<500&&ev.target.closest("#pG")){ev.preventDefault();ev.stopPropagation();return}
   S.gest=true;
-  const b=ev.target.closest("[data-far],[data-step],[data-today],[data-mday],[data-lmore],[data-open],[data-done],[data-pick],[data-close],[data-add],[data-dice],[data-now],button[data-view],[data-day],[data-bell],[data-alert],[data-mkcall],[data-mkcall-go],[data-evedit],[data-evadd],[data-evsave],[data-evdel],[data-evdelgo],[data-todofold],[data-stay],[data-staychg],[data-staysame],[data-staysave],[data-stayclear],[data-chk],[data-copycall],[data-joincall],[data-rmcall]");
+  const b=ev.target.closest("[data-far],[data-step],[data-today],[data-mday],[data-lmore],[data-open],[data-done],[data-pick],[data-close],[data-add],[data-dice],[data-now],button[data-view],[data-day],[data-bell],[data-alert],[data-mkcall],[data-mkcall-go],[data-evedit],[data-evadd],[data-evsave],[data-evdel],[data-evdelgo],[data-evmode],[data-evtask],[data-evall],[data-tasktime],[data-taskoff],[data-todofold],[data-stay],[data-staychg],[data-staysame],[data-staysave],[data-stayclear],[data-chk],[data-copycall],[data-joincall],[data-rmcall]");
   if(!b){if(ev.target===ov)closeSheet();return}
   if(b.dataset.far)openFar(b.dataset.far);
   else if(b.dataset.step)G.step(+b.dataset.step);
@@ -1029,6 +1091,11 @@ document.addEventListener("click",ev=>{
   else if(b.dataset.evedit)openEvForm(b.dataset.evedit);
   else if("evadd" in b.dataset)openEvForm("");
   else if("evsave" in b.dataset)evSave();
+  else if(b.dataset.evmode)setEvMode(b.dataset.evmode);
+  else if(b.dataset.evtask)pickTask(b.dataset.evtask);
+  else if("evall" in b.dataset){evCtx.all=true;drawTasks()}
+  else if(b.dataset.tasktime)openTaskTime(b.dataset.tasktime);
+  else if(b.dataset.taskoff){const t=b.dataset.taskoff.slice(5);closeSheet();G.key="";act({act:"unslot",task:t}).then(ok=>{if(ok)toast("Off the calendar. The task stays.")})}
   else if(b.dataset.evdel)openEvDel(b.dataset.evdel);
   else if(b.dataset.evdelgo)evDel(b.dataset.evdelgo);
   else if(b.dataset.mkcall)openMkCall(b.dataset.mkcall);

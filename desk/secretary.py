@@ -995,8 +995,10 @@ def chat_tick():
 def cloud_tick():
     import calendar_move
     import secretary_cloud
-    if calendar_move.STAGE:  # the Calendar's move puts the same Worker online, in its own order
-        return calendar_move.tick()
+    if calendar_move.STAGE and calendar_move.tick():  # the Calendar's move puts the same Worker online, in its own order
+        return True
+    if calendar_move.STAGE and "site_both" not in (calendar_move.state().get("done") or []):
+        return None
     return secretary_cloud.tick()  # one release he said yes to, once
 
 
@@ -1521,7 +1523,7 @@ def day(now=None, local=False):
         if seen_uid.get(_ev_split(b["ref"])[0], 0) > 1:
             b["rep"] = True
     tasks = load_tasks()
-    placed = set()
+    placed, other = set(), []
     for t in tasks:
         sl = t.get("slot")
         if t.get("deleted") or not isinstance(sl, dict) or t.get("status") not in ("notyet", "doing", "done", None):
@@ -1530,7 +1532,15 @@ def day(now=None, local=False):
             s, mins = int(sl.get("start")), int(round(float(sl.get("min"))))
         except (TypeError, ValueError):
             continue
-        if s <= 0 or not 5 <= mins <= 720 or not (s < d2 and s + mins * 60000 > d0):
+        if s <= 0 or not 5 <= mins <= 720:
+            continue
+        if not (s < d2 and s + mins * 60000 > d0):  # another day: the week, month and list views show it
+            if d0 - 31 * 86400000 < s < d0 + 367 * 86400000:
+                name = menubar._name(t)[:160] or "Task"
+                other.append({"ref": "task:" + str(t["id"]), "t": name, "s": s, "e": s + mins * 60000, "k": "flex", "ic": cal_icon(name, "flex"),
+                              **({"done": True} if t.get("status") == "done" else {})})
+                if s >= d2:
+                    placed.add(str(t["id"]))  # it has its time already
             continue
         title = menubar._name(t)[:160] or "Task"
         placed.add(str(t["id"]))
@@ -1559,6 +1569,7 @@ def day(now=None, local=False):
         pool.append({"id": r["id"], "t": title, "d": _est(t), "ic": cal_icon(title, "flex"), "first": _first(t), "due": r in due})
     off = -(time.altzone if lt.tm_isdst > 0 else time.timezone) // 60
     return {"at": now_ms, "tz": off, "d0": d0, "wake": WAKE_MIN, "bed": BED_MIN, "blocks": blocks[:60], "allDay": all_day[:10], "pool": pool[:12],
+            "slots": sorted(other, key=lambda b: abs(b["s"] - now_ms))[:200],
             "notes": ev_notes(now_ms), "stays": stays(now),
             **({"range": cal_range(now, True)} if local else {})}  # the phone gets the range on its own, only when it changes
 
@@ -1630,13 +1641,17 @@ def apply_cal(item, now=None):
                     _write(_cal_path(), d)
             return bool(hit)
         return False
+    if act == "unslot":
+        return bool(change_task(str(item.get("task") or ""), slot=None, slotAt=ms))
     try:
         start, mins = int(item.get("start")), int(round(float(item.get("min"))))
     except (TypeError, ValueError):
         return False
-    if not (ms - DAY * 1000 <= start <= ms + 3 * DAY * 1000) or not 5 <= mins <= 720:
+    if not (ms - 3 * DAY * 1000 <= start <= ms + (367 if act == "slot" else 3) * DAY * 1000) or not 5 <= mins <= 720:
         return False
     if act == "slot":
+        if item.get("neu"):  # written in the Calendar just now (from the phone the task itself came first: then this does nothing)
+            apply_task({"op": "add", "id": item.get("task"), "fields": {"title": item.get("t"), "plan": item.get("plan"), "est": mins}})
         return bool(change_task(str(item.get("task") or ""), slot={"start": start, "min": mins}, slotAt=ms))
     if act == "break":
         bid = str(item.get("id") or "")

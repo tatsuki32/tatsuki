@@ -130,7 +130,7 @@ test("the day from the Mac is cut to what the page shows: no bad rows", () => {
 test("only done, slot and break are acts", () => {
   assert.equal(cleanAct({ id: "abc123", act: "delete", ref: "task:t1" }), null);
   assert.equal(cleanAct({ id: "x", act: "done", ref: "task:t1" }), null);
-  assert.equal(cleanAct({ id: "abc123", act: "slot", task: "t2", start: T0 + 10 * 86400000, min: 30 }), null);
+  assert.equal(cleanAct({ id: "abc123", act: "slot", task: "t2", start: T0 + 400 * 86400000, min: 30 }), null);
   assert.equal(cleanAct({ id: "abc123", act: "break", start: T0, min: 2 }), null);
   assert.equal(cleanAct({ id: "abc123", act: "done", ref: "event:e1" }).ref, "event:e1");
 });

@@ -120,9 +120,22 @@ class Day(unittest.TestCase):
         self.assertEqual(self.by_title(d, "Read chapter 3")["s"], start)
         self.assertNotIn("fxt2", [p["id"] for p in d["pool"]])
 
+    def test_a_task_on_another_day_and_off_again(self):
+        add = {"act": "slot", "task": "tcal1", "t": "Call the bank", "neu": True, "plan": "2027-02-01", "min": 30, "start": self.d0 + 20 * 86400000}
+        self.assertTrue(secretary.apply_cal(add, now=self.now))
+        self.assertTrue(secretary.apply_cal(add, now=self.now))  # sent twice
+        mine = [t for t in read("tasks") if t["id"] == "tcal1"]
+        self.assertEqual([(t["title"], t["planDate"], t["estMin"]) for t in mine], [("Call the bank", "2027-02-01", 30)])
+        d = self.day()
+        self.assertEqual([(b["ref"], b["s"]) for b in d["slots"]], [("task:tcal1", self.d0 + 20 * 86400000)])
+        self.assertNotIn("task:tcal1", [b["ref"] for b in d["blocks"]])
+        self.assertTrue(secretary.apply_cal({"act": "unslot", "task": "tcal1"}, now=self.now))
+        self.assertEqual(self.day()["slots"], [])
+        self.assertEqual(len([t for t in read("tasks") if t["id"] == "tcal1"]), 1)  # the task stays
+
     def test_bad_acts_change_nothing(self):
         start = self.d0 + 13 * 3600000
-        for bad in ({"act": "slot", "task": "fxt2", "start": start, "min": 2}, {"act": "slot", "task": "fxt2", "start": start + 30 * 86400000, "min": 25},
+        for bad in ({"act": "slot", "task": "fxt2", "start": start, "min": 2}, {"act": "slot", "task": "fxt2", "start": start + 400 * 86400000, "min": 25},
                     {"act": "slot", "task": "nope", "start": start, "min": 25}, {"act": "break", "id": "BAD ID", "start": start, "min": 10},
                     {"act": "delete", "ref": "task:fxt1"}, {"act": "done", "ref": "task:nope"}):
             self.assertFalse(secretary.apply_cal(bad, self.now), bad)
