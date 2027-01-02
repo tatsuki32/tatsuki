@@ -2,7 +2,9 @@
 import hashlib
 import os
 import sys
+import json
 import tempfile
+import time
 import unittest
 
 ROOT = tempfile.mkdtemp(prefix="calmove-")
@@ -47,8 +49,21 @@ class Move(unittest.TestCase):
                 raise m.Failed("no")
         m._wrangler = wr
         self.compare = {"old": 40, "here": 40, "missing": [{"t": "昼", "s": 5}], "extra": [{"t": "Lunch", "s": 5}]}
-        m._home = lambda method, body=None: {"compare": self.compare} if method == "GET" else self.ran.append(("home", body["op"])) or {"ok": True, "imp": {"google": {"ok": 1}, "zen": {"ok": 1}}}
-        m.STAGE = "beside"
+
+        def home(method, body=None):
+            if method == "GET":
+                return {"compare": self.compare}
+            self.ran.append(("home", body["op"]))
+            if body["op"] == "live":
+                self.compare = None  # the cloud has nothing to compare any more
+            return {"ok": True, "imp": {"google": {"ok": 1}, "zen": {"ok": 1}}}
+        m._home = home
+        m.STAGE, m.DATA = "beside", ROOT
+        self.old([])
+
+    def old(self, events):
+        with open(os.path.join(ROOT, "calendar-range.json"), "w") as f:
+            json.dump({"events": events}, f)
 
     def test_nothing_runs_without_his_yes(self):
         self.assertIn(STAGE0, ("", "beside", "live"))
@@ -86,6 +101,33 @@ class Move(unittest.TestCase):
         self.compare = {"old": 40, "here": 40, "missing": [], "extra": []}
         self.assertTrue(m.run())
         self.assertEqual(self.ran[-1], ("home", "live"))
+
+    def test_a_daily_series_from_another_address_is_made_again_after_the_switch(self):
+        import calhome
+        t0 = int(time.time()) * 1000
+        iso = lambda ms: m.datetime.datetime.fromtimestamp(ms / 1000, m.datetime.timezone.utc).isoformat()
+        days = [t0 + d * m.DAY for d in range(-31, 360)]
+        self.old([{"id": f"u-1_{a}", "title": "Sleep", "start": iso(a), "end": iso(a + 7 * 3600000)} for a in days]
+                 + [{"id": f"g-{i}_1", "title": "x", "start": iso(t0 + i), "end": iso(t0 + i + 1)} for i in range(0, 5000, 1000)])
+        sleep = [{"t": "Sleep", "s": a} for a in days if -7 * m.DAY <= a - t0 <= 31 * m.DAY]
+        self.compare = {"old": 134, "here": 137, "missing": sleep + [{"t": "Flight", "s": 7}], "extra": []}
+        sent, act0 = [], calhome.act
+        calhome.act = lambda item, relay: (sent.append((item, self.compare)), (True, ""))[1]
+        try:
+            m.STAGE = "live"
+            self.assertTrue(m.run())
+        finally:
+            calhome.act = act0
+        self.assertEqual([e["t"] for e in m.state()["compare"]["gone"]], ["Flight"])
+        self.assertEqual(len(sent), 1)
+        self.assertIsNone(sent[0][1])  # only after the switch, never to Google
+        self.assertEqual((sent[0][0]["t"], sent[0][0]["min"], sent[0][0]["rep"], sent[0][0]["start"]), ("Sleep", 420, "daily", days[2]))
+
+    def test_many_single_events_that_are_missing_still_stop_it(self):
+        m.STAGE = "live"
+        self.compare = {"old": 134, "here": 137, "missing": [{"t": "Sleep", "s": i} for i in range(39)], "extra": []}
+        self.assertFalse(m.run())
+        self.assertNotIn(("home", "live"), self.ran)
 
     def test_another_patch_or_changed_files_are_left_alone(self):
         m.PATCH_SUM = "0"
