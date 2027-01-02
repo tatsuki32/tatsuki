@@ -1,6 +1,6 @@
 """Puts ONE named release of the Secretary's Worker (secretary/) on Cloudflare from this Mac, once.
 
-Tatsuki says yes to each release by name (2027-01-01: the Chat; 2027-01-02: events added in the Calendar stay). It is not a general
+Tatsuki says yes to each release by name (2027-01-01: the Chat; 2027-01-02: events added in the Calendar stay, and a task put on a time from the + button). It is not a general
 auto-deploy: later changes to secretary/ are never published from here. Another release needs his yes again and a new
 RELEASE line. It uses the Mac's own wrangler login. Only on 4747 and on main; at most 5 tries, an hour apart.
 The result is in desk/data/secretary/cloud.json and in a Mac notification.
@@ -17,8 +17,8 @@ import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(ROOT)
-RELEASE = ("2027-01-02-calendar-add", "")  # the name, and the tables it needs first ("" = none)
-WORDS = "The Calendar fix"  # what the notification calls it
+RELEASE = ("2027-01-02-calendar-task", "")  # the name, and the tables it needs first ("" = none)
+WORDS = "Tasks in the Calendar"  # what the notification calls it
 TRIES, WAIT = 5, 3600
 _busy = threading.Lock()
 

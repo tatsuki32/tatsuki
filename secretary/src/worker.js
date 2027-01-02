@@ -141,12 +141,14 @@ export function cleanDay(d) {
   const pool = (Array.isArray(d.pool) ? d.pool : []).slice(0, 12).filter(p => p && p.id)
     .map(p => ({ id: clip(p.id, 60), t: clip(p.t, 160), d: Math.max(5, Math.min(240, +p.d || 30)), ic: icon(p.ic), first: clip(p.first, 200), due: !!p.due }));
   const allDay = (Array.isArray(d.allDay) ? d.allDay : []).slice(0, 10).map(a => ({ t: clip(a && a.t, 160), s: +(a && a.s) || 0, e: +(a && a.e) || 0, ...(a && (a.k === "off" || a.k === "todo") ? { k: a.k } : {}) }));
+  const slots = (Array.isArray(d.slots) ? d.slots : []).slice(0, 200).filter(b => b && /^task:\S{1,80}$/.test(String(b.ref)) && +b.s > 0 && +b.e > +b.s)  // tasks he put on other days
+    .map(b => ({ ref: String(b.ref), t: clip(b.t, 160), s: +b.s, e: +b.e, k: "flex", ic: icon(b.ic), ...(b.done ? { done: true } : {}) }));
   const mins = (v, dflt) => Number.isFinite(+v) && +v >= 0 && +v < 1440 ? +v : dflt;
   const notes = (Array.isArray(d.notes) ? d.notes : []).slice(0, 2).map(n => clip(n, 200)).filter(Boolean);
   const stays = {};
   for (const [k, v] of Object.entries(d.stays && typeof d.stays === "object" ? d.stays : {}).slice(0, 4))
     if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && v.t) stays[k] = { t: clip(v.t, 120), place: clip(v.place, 120), from: clip(v.from, 10), to: clip(v.to, 10), via: clip(v.via, 40), src: v.src === "me" ? "me" : v.src === "mail" ? "mail" : "" };
-  return { at: +d.at || 0, tz: Math.max(-840, Math.min(840, +d.tz || 0)), d0: +d.d0 || 0, wake: mins(d.wake, 270), bed: mins(d.bed, 1290), blocks, pool, allDay, notes, stays };
+  return { at: +d.at || 0, tz: Math.max(-840, Math.min(840, +d.tz || 0)), d0: +d.d0 || 0, wake: mins(d.wake, 270), bed: mins(d.bed, 1290), blocks, pool, allDay, notes, stays, slots };
 }
 
 /* the week, month and list views: a month back and a year ahead, title, times, kind and icon only */
@@ -168,9 +170,11 @@ export function cleanAct(b, t = now()) {
   if (b.act === "done") return CAL_REF.test(String(b.ref)) ? { id, act: "done", ref: String(b.ref), at: t } : null;
   if (b.act === "ev") return cleanEv(b, id, t);
   if (b.act === "stay") return /^\d{4}-\d{2}-\d{2}$/.test(String(b.date)) ? { id, act: "stay", date: String(b.date), t: clip(one(b.t), 120), place: clip(one(b.place), 120), at: t } : null;
+  if (b.act === "unslot") return b.task ? { id, act: "unslot", task: clip(b.task, 60), at: t } : null;  // the task stays, its time goes
   const start = +b.start, min = Math.round(+b.min);
-  if (!(start > t - 86400000 && start < t + 3 * 86400000) || !(min >= 5 && min <= 720)) return null;
-  if (b.act === "slot") return b.task ? { id, act: "slot", task: clip(b.task, 60), t: clip(b.t, 160), ic: icon(b.ic), first: clip(b.first, 200), start, min, at: t } : null;
+  if (!(start > t - 86400000 && start < t + (b.act === "slot" ? 367 : 3) * 86400000) || !(min >= 5 && min <= 720)) return null;
+  if (b.act === "slot") return b.task ? { id, act: "slot", task: clip(b.task, 60), t: clip(b.t, 160), ic: icon(b.ic), first: clip(b.first, 200), start, min, at: t,
+    ...(b.neu ? { neu: true, plan: /^\d{4}-\d{2}-\d{2}$/.test(String(b.plan)) ? String(b.plan) : "" } : {}) } : null;  // neu: a task written just now, for that day
   if (b.act === "break") return { id, act: "break", t: clip(one(b.t) || "Break", 80), ic: icon(b.ic), start, min, at: t };
   return null;
 }
@@ -723,6 +727,7 @@ export async function api(req, env, path, wait = p => p) {
       const r = await calAsk(env, "act", { act: act.act === "done" ? { ...act, op: "done" } : act, tz: clip(b.tz, 60) });
       if (act.act === "ev") return r.ok ? json({ ok: true, at: r.at }) : json({ error: r.error }, r.error && /not here any more/.test(r.error) ? 400 : 503);
     }  // a check-off goes to the Mac as well: the Desk counts it as done
+    if (act.neu && !(await addTask(env, { op: "add", id: act.task, aid: act.id, fields: { title: act.t, plan: act.plan, est: act.min } }, t))) return json({ error: "That could not be done" }, 400);  // the task first, then its time
     const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
     if (!acts.some(a => a.id === act.id)) {
       acts.push(act);

@@ -225,3 +225,17 @@ test("from the Mac: an event goes back to its first time, and the minutes' link 
   assert.equal(note, "Bring the plan\nMinutes (Desk): http://localhost:4747/#minutes/m2");
   assert.equal((await act(e, { op: "line", ref, line: "anything else" })).status, 400);
 });
+
+test("a task on a time: one he has, a new one (on the task list too), up to a year ahead, and off again", async () => {
+  const e = env(); await live(e);
+  const put = (a, id) => call(e, "POST", "/api/cal/act", { id, t: "Call the bank", min: 30, ...a });
+  assert.equal((await put({ act: "slot", task: "tnew1", neu: true, plan: "2027-02-01", start: at(20, 9) }, "slotnew1")).ok, true);
+  assert.equal((await put({ act: "slot", task: "tnew1", neu: true, plan: "2027-02-01", start: at(20, 9) }, "slotnew1")).ok, true);  // sent twice
+  assert.equal((await put({ act: "slot", task: "told", start: at(1, 9) }, "slotold1")).ok, true);
+  assert.equal((await put({ act: "unslot", task: "told" }, "unslot01")).ok, true);
+  assert.equal((await put({ act: "slot", task: "x", start: at(500, 9) }, "slotfar1")).status, 400);
+  const { results } = await e.DB.prepare("SELECT body FROM outbox ORDER BY id").all(), o = results.map(r => JSON.parse(r.body));
+  assert.deepEqual(o.map(x => [x.kind, x.op || x.act]), [["task", "add"], ["cal", "slot"], ["cal", "slot"], ["cal", "unslot"]]);  // the task before its time
+  assert.deepEqual(o[0].fields, { title: "Call the bank", plan: "2027-02-01", est: 30 });
+  assert.equal((await call(e, "GET", "/api/tasks")).acts.length, 1);
+});
