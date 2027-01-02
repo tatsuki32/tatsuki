@@ -11083,7 +11083,7 @@ function mnDetail(id){
   const st=mn();const m=(st.data?.minutes||[]).find(x=>x.id===id);
   if(!m) return `<a class="mnback" href="#minutes">← Minutes</a><div class="card empty">${st.data?"This minute is not here any more.":"Loading…"}</div>`;
   const ev=m.event,cal=m.calendar;
-  const calLine=!ev?"":cal&&cal.ok?`<p class="sub">The link is in this Google Calendar event.</p>`:cal&&!cal.ok?`<p class="due" role="alert">${esc(cal.error||"The link was not written.")}</p>`:"";
+  const calLine=!ev?"":cal&&cal.ok?`<p class="sub">The link is in this event.</p>`:cal&&!cal.ok?`<p class="due" role="alert">${esc(cal.error||"The link was not written.")}</p>`:"";
   return `<a class="mnback" href="#minutes">← Minutes</a>
   <header class="head mnhead"><div class="mnhd"><input class="mntitle" value="${esc(m.title)}" data-mnfield="title" aria-label="Title"><p class="sub">${esc(mnNotes(m)?mnDay(m.at):mnWhen(m.at))}${m.place?" · "+esc(m.place):""} · ${m.status==="ready"?"Ready":"Draft"}${mnNotes(m)?" · From notes":""}${mnDur(mnSecs(m))?" · "+esc(mnDur(mnSecs(m))):""}</p></div></header>
   ${mnTags(m)}
@@ -11093,7 +11093,7 @@ function mnDetail(id){
           :`<div class="mnevrow"><span>Not linked to an event.</span><button class="btn" type="button" data-mnpick ${st.busy?"disabled":""}>Link to an event</button></div>`}
     ${mnAuto(m)}
     ${st.picker?mnPicker():""}
-    ${ev?`<div class="mnevrow"><button class="btn primary" type="button" data-mnwrite ${st.busy?"disabled":""}>Write link to Google Calendar</button></div>`:""}
+    ${ev?`<div class="mnevrow"><button class="btn primary" type="button" data-mnwrite ${st.busy?"disabled":""}>Write link to the event</button></div>`:""}
     ${calLine}${st.msg?`<p class="sub" role="status">${esc(st.msg)}</p>`:""}</section>
   ${mnDocTabs(m)}
   ${mnDocView(m)?mnDocView(m):`<section class="card mnbody">${st.edit
@@ -11204,7 +11204,7 @@ function wireMn(){
     const uid=e.id.slice(0,e.id.lastIndexOf("_"));
     mnDo(()=>mnApi("PUT",`/api/minutes/${m.id}`,{event:{id:e.id,uid,title:e.title,start:e.start,end:e.end||"",allDay:!!e.allDay}}),"Linked to the event.")});
   document.querySelectorAll("[data-mnunlink]").forEach(b=>b.onclick=()=>m&&mnDo(()=>mnApi("PUT",`/api/minutes/${m.id}`,{event:null}),"Unlinked."));
-  document.querySelectorAll("[data-mnwrite]").forEach(b=>b.onclick=()=>m&&mnDo(()=>mnApi("POST",`/api/minutes/${m.id}/calendar`),"The link is in the Google Calendar event."));
+  document.querySelectorAll("[data-mnwrite]").forEach(b=>b.onclick=()=>m&&mnDo(()=>mnApi("POST",`/api/minutes/${m.id}/calendar`),"The link is in the event."));
   document.querySelectorAll("[data-mnfield='title']").forEach(i=>i.onchange=()=>m&&mnDo(()=>mnApi("PUT",`/api/minutes/${m.id}`,{title:i.value}),""));
   document.querySelectorAll("[data-mnedit]").forEach(b=>b.onclick=()=>{st.edit=!st.edit;st.msg="";render()});
   document.querySelectorAll("[data-mnsave]").forEach(b=>b.onclick=()=>{const t=$("#mnTa");if(m&&t)mnDo(()=>mnApi("PUT",`/api/minutes/${m.id}`,{body:t.value}),"Saved.")});
@@ -11885,7 +11885,7 @@ function bkgView(){
   const d=b.data,now=Date.now(),up=d.bookings.filter(x=>x.status==="booked"&&x.end>now).sort((a,c)=>a.start-c.start),past=d.bookings.filter(x=>!(x.status==="booked"&&x.end>now)).sort((a,c)=>c.start-a.start);
   const tabs=[["upcoming",`Upcoming (${up.length})`],["rules","Rules"],["links",`Private links (${d.links.filter(l=>!l.off).length})`],["past",`Past (${past.length})`]];
   return `<div class="bk" id="bkgView" data-noauto>
-    <header class="head"><div><h1>Bookings</h1><p class="sub">tany.im/book · guests pick a time; it lands in Google Calendar with a Meet link and they get a confirmation email.</p></div></header>
+    <header class="head"><div><h1>Bookings</h1><p class="sub">tany.im/book · guests pick a time; it lands in your Calendar with a call link and they get a confirmation email.</p></div></header>
     <div class="bkgbar"><button class="btn primary" data-bkgcopy="${esc(d.shareUrl)}">Share link</button><button class="btn" id="bkgTimes" ${b.busy==="times"?"disabled":""}>${b.busy==="times"?"Reading…":"Copy open times"}</button><a class="btn" href="${esc(d.shareUrl)}" target="_blank" rel="noopener">Open the page ↗</a><button class="btn" id="bkgRefresh" ${b.busy==="refresh"?"disabled":""}>Refresh</button></div>
     ${bkgStatus()}${b.msg?`<p class="bkgstat">${esc(b.msg)}</p>`:""}
     <div class="mtabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" class="mtab" data-bkgtab="${k}" aria-selected="${b.tab===k}">${l}</button>`).join("")}</div>

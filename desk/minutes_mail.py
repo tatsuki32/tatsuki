@@ -389,7 +389,15 @@ def calendar_rows(lo, hi):
     import gcal_ics
     me = own_addresses()[0].lower()
     urls = [u for u in gcal_ics.urls() if gcal_ics.owner_of(u) == me]  # never another calendar's word about who was invited
-    if not urls:
+    import calhome
+    extra = []
+    if calhome.live():  # bookings are kept in Secretary and not in Google
+        import secretary
+        try:
+            extra = calhome.booked(lo, hi, secretary.relay, me)
+        except (OSError, ValueError):
+            raise MailError('no calendar') from None
+    if not urls and not extra:
         raise MailError('no calendar')
     evs = []
     for u in urls:
@@ -398,7 +406,7 @@ def calendar_rows(lo, hi):
                 evs += gcal_ics.parse(r.read().decode('utf-8', 'replace'), guests=True, owner=gcal_ics.owner_of(u))
         except (OSError, ValueError):
             raise MailError('no calendar') from None  # the address is a secret: never in a message
-    return gcal_ics.events(evs, lo, hi)
+    return gcal_ics.events(evs, lo, hi) + extra
 
 
 def guests(m, rows, own):

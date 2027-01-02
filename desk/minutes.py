@@ -1070,6 +1070,16 @@ def write_calendar(mid):
     ev = rec.get("event")
     if not ev or not ev.get("uid"):
         raise MinutesError("Link the minute to a calendar event first.")
+    import calhome
+    if calhome.live():  # the event lives in Secretary: the link goes into its notes there, and Google stays as it is
+        import secretary
+        day = str(ev.get("start") or "")
+        ms = _start_ms(day)
+        ref = ev.get("id") or f"{ev['uid']}_" + (day if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) else str(int(ms or 0) if (ms or 0) < 1e11 else int(ms / 1000)))
+        ok, why = calhome.act({"act": "ev", "op": "line", "id": "mn" + hashlib.sha1(f"{mid}{time.time()}".encode()).hexdigest()[:12], "ref": "event:" + ref, "line": LINE_PREFIX + f"{LINK_BASE}/#minutes/{mid}"}, secretary.relay)
+        if not ok:
+            raise MinutesError(why or "The calendar could not be reached. Try again in a minute.")
+        return _wrote(mid, "")
     q = urllib.parse.urlencode({"iCalUID": ev["uid"], "maxResults": 50, "showDeleted": "false"})
     items = _api("GET", f"{CAL_API}/calendars/primary/events?{q}").get("items", [])
     if not items:
@@ -1079,9 +1089,13 @@ def write_calendar(mid):
     kept = "\n".join(line for line in desc.splitlines() if not line.startswith(LINE_PREFIX)).rstrip()
     new = (kept + "\n\n" if kept else "") + LINE_PREFIX + f"{LINK_BASE}/#minutes/{mid}"
     _api("PATCH", f"{CAL_API}/calendars/primary/events/{urllib.parse.quote(target['id'])}", {"description": new})
+    return _wrote(mid, target["id"])
+
+
+def _wrote(mid, gid):
     with LOCK:
         cur = _read(mid)
-        cur["calendar"] = {"googleId": target["id"], "at": time.time(), "ok": True, "error": ""}
+        cur["calendar"] = {"googleId": gid, "at": time.time(), "ok": True, "error": ""}
         cur["updated"] = time.time()
         _write(cur)
     return cur

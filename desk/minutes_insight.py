@@ -301,6 +301,11 @@ def store_history(evs, now=None):
         uid = r["id"][:r["id"].rfind("_")]
         rows.append({"id": r["id"], "uid": uid, "title": r["title"], "start": r["start"], "end": r["end"], "allDay": r["allDay"],
                      "location": r.get("location", ""), "meet": bool(r.get("meet")), "mine": bool(r.get("mine")), "guests": uid in guests})
+    import calhome
+    if calhome.live():  # what he made in Secretary and his bookings are not in Google
+        for r in calhome.rows(lo, now + 86400, only=("own", "book")):
+            rows.append({"id": r["id"], "uid": r["id"][:r["id"].rfind("_")], "title": r["title"], "start": r["start"], "end": r["end"], "allDay": r["allDay"],
+                         "location": r["location"], "meet": bool(r.get("meet")), "mine": True, "guests": r["src"] == "book"})
     with ILOCK:
         _save("history.json", {"events": rows, "from": lo, "fetchedAt": now})
     return len(rows)

@@ -211,6 +211,11 @@ a{color:inherit}
 .td-w{font-size:13px;font-weight:800;opacity:.6;flex:none}.td-done{font-size:13px;font-weight:800;opacity:.7}
 .chiptodo .ev-box{width:14px;height:14px;border-width:2px;margin-right:4px;vertical-align:-2px}.chipdone{color:#F0B81E;background:none!important;border:0!important}
 .ev-box{display:inline-block;flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--ki,#22263A);background:#fff;vertical-align:-4px;margin-right:4px;cursor:pointer}
+/* read from Google: a small dot, blue for his own, orange for the university */
+.src-google{--sc:#2F7DE1}.src-zen{--sc:#E8702A}.src-book{--sc:#3FB981}
+.sh-row .src-dot{width:12px;height:12px;border-radius:6px;background:var(--sc);flex:none;margin:0 6px}
+.ev.src-google::after,.ev.src-zen::after{content:"";position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:3px;background:var(--sc);box-shadow:0 0 0 1.5px #fff}
+.l-row.src-google::after,.l-row.src-zen::after{content:"";flex:none;width:8px;height:8px;border-radius:4px;background:var(--sc);margin-left:auto}
 .ev.chk .ev-box{float:left;margin:1px 4px 0 0}.l-row .ev-box{width:22px;height:22px}
 .ev-star{position:absolute;z-index:2;font-size:18px;line-height:1;color:#F0B81E;text-shadow:0 1px 0 #fff;border:0;background:none;padding:2px;cursor:pointer}
 .td-star .star{border:0;background:none;color:#F0B81E;font-size:18px;padding:0 2px;cursor:pointer;line-height:1}
@@ -301,7 +306,9 @@ a{color:inherit}
 
 <script>
 "use strict";
-/* Calendar inside the Secretary app: the day as a Dial and a Path (secretary/src/worker.js: GET /api/cal, POST /api/cal/act).
+/* Since 2027-01-02 the events live in the cloud (secretary/src/cal.js). When the answer carries `home`, every event comes from /range and a
+   change is saved there at once; the Mac only adds tasks, breaks and where he sleeps. Without `home` it is the old way through the Mac.
+   Calendar inside the Secretary app: the day as a Dial and a Path (secretary/src/worker.js: GET /api/cal, POST /api/cal/act).
    On the Mac the same file is served by the Desk at http://localhost:4747/cal/ and talks to /api/secretary/cal (no cloud).
    What it can do: Done, put a task of today on a free time, add a break. ?demo=1 shows a made-up day with no server.
    Keys for keypad phones: arrows move, OK / Enter presses, Back / Esc closes the sheet. */
@@ -312,7 +319,7 @@ const LOCAL=!DEMO&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&locatio
 const KEY=localStorage.getItem("sec-key")||"";
 const KL={fix:"Can't move",flex:"Can move",care:"Care",sleep:"Sleep"};
 const BREAKS=[{t:"Stretch by the window",d:5,ic:"spark"},{t:"Make tea, no phone",d:10,ic:"cup"},{t:"Walk around the block",d:15,ic:"sun"}];
-const D={day:null,acts:[],at:0,mac:null,err:"",alerts:"off",range:[],rangeAt:0};
+const D={day:null,acts:[],at:0,mac:null,err:"",alerts:"off",range:[],rangeAt:0,live:DEMO,home:null};  // live: the events are kept in Secretary; home: and this page reads them from the cloud
 const ALERTS={off:["Off","No notifications from the calendar."],fix:["Can't-move things","Calls, places and bookings."],all:["Everything","Every block of the day, tasks you placed too."]};
 const VIEWS=["A","B","D1","D3","W","M","L"];
 const S={view:VIEWS.includes(localStorage.getItem("cal-view"))?localStorage.getItem("cal-view"):"A",dayIx:0,now:0,peek:null,gest:false,anchor:0,lmore:60};
@@ -330,7 +337,13 @@ const realNow=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()+d.ge
 const REST=[0,3,6]; // Sunday, Wednesday, Saturday
 
 /* ---------- the day's blocks: what the Mac sent, plus what he did since ---------- */
+const TZ=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){return""}})();
+/* whole days keep their date wherever he is: their hours are worked out on this phone's clock */
+function setRange(list){D.range=(list||[]).map(r=>{if(!r.ad||!r.sd)return r;const s=new Date(r.sd+"T00:00").getTime();return{...r,s,e:addD(s,r.days||1)}})}
+const FROM={google:"From Google Calendar",zen:"From the university’s Google Calendar",book:"Booked on your booking page"};
+const fromGoogle=e=>e.src==="google"||e.src==="zen",srcCls=e=>fromGoogle(e)?" src-"+e.src:"";
 function liveActs(){  // what he did that the Mac's day doesn't show yet
+  if(D.home){const s=new Set();return[...D.acts,...Q].filter(a=>!s.has(a.id)&&s.add(a.id)&&!(a.op==="add"&&D.range.some(r=>r.ref.startsWith("event:s-"+a.id+"@"))))}  // the cloud sends back only what it does not show yet
   const seen=new Set(),dayAt=(!DEMO&&D.day&&D.day.at)||0,mine=new Set(Q.map(a=>a.id)),out=[];
   for(const a of [...D.acts,...Q]){
     if(seen.has(a.id))continue;seen.add(a.id);
@@ -356,6 +369,7 @@ function evApply(list,acts,addOk){
 }
 function merged(){
   let bl=((D.day&&D.day.blocks)||[]).map(b=>({...b}));const acts=liveActs(),d0=dayStart(0),d2=dayStart(2);
+  if(D.home){const dn=new Set((D.day&&D.day.doneEv)||[]);bl=bl.filter(b=>!b.ref.startsWith("event:")).concat(D.range.filter(r=>!r.ad&&!r.role&&r.s<d2&&r.e>d0).map(r=>({...r,done:!!r.done||dn.has(r.ref)})))}
   bl=evApply(bl,acts,s0=>s0>=d0&&s0<d2).filter(b=>!b.ad);
   const by=new Map(bl.map(b=>[b.ref,b]));
   for(const a of acts){
@@ -383,7 +397,7 @@ function compute(){
   const nowM=S.dayIx?-1:realNow();
   EV=merged().filter(b=>b.s<d1&&b.e>d0).map(b=>{const s=Math.max(0,(b.s-d0)/6e4);let e=Math.min(1440,(b.e-d0)/6e4);
     if(b.done&&nowM>=0&&s<=nowM&&e>nowM)e=Math.max(s+5,nowM);  // finished early: the rest of its time is open again
-    return{id:b.ref,t:b.t,k:b.k,ic:b.ic,s,e:Math.max(e,s+5),ms:b.s,me:b.e,room:!!b.room,place:!!b.place,leave:b.place?s-15:undefined,first:b.first||"",url:b.url||"",done:!!b.done,chk:!!b.chk,loc:b.loc||"",link:b.link||"",note:b.note||"",rep:!!b.rep}})
+    return{id:b.ref,t:b.t,k:b.k,ic:b.ic,s,e:Math.max(e,s+5),ms:b.s,me:b.e,room:!!b.room,place:!!b.place,leave:b.place?s-15:undefined,first:b.first||"",url:b.url||"",done:!!b.done,chk:!!b.chk,loc:b.loc||"",link:b.link||"",note:b.note||"",rep:!!b.rep,src:b.src||""}})
     .filter(e=>!e.chk&&!e.done)  // done things leave (only a star stays, in the To do row);  things he does alone are to-dos, not hours: they sit in the To do row, and their time is free time
     .sort((a,b)=>a.s-b.s||a.e-b.e);
 }
@@ -654,31 +668,34 @@ async function api0(method,path,body){
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j;
 }
 async function api(method,path,body){
-  const r=await fetch((LOCAL?"/api/secretary/cal":"/api/cal")+path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined});
+  const r=await fetch((LOCAL?"/api/secretary/cal":"/api/cal")+path,{method,headers:{"content-type":"application/json","x-sync-key":KEY,...(LOCAL?{}:{"x-tz":TZ})},body:body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||("Error "+r.status)),{status:r.status});return j;
 }
 const saveQ=()=>{try{localStorage.setItem("cal-queue",JSON.stringify(Q.slice(-50)))}catch(e){}};
 async function flush(){
-  for(const a of [...Q]){try{await api("POST","/act",a);D.acts.push(a);Q=Q.filter(x=>x.id!==a.id)}
+  for(const a of [...Q]){try{await api("POST","/act",a);a.sent=Date.now();D.acts.push(a);Q=Q.filter(x=>x.id!==a.id)}
     catch(e){if(e.status!==400)break;  // no network, signed out, the cloud is full: it waits here and goes later
       Q=Q.filter(x=>x.id!==a.id);toast("That change was not accepted"+(a.t?": "+a.t:"")+".")}}
   saveQ();
 }
 async function act(a){
-  a.id=rid();a.at=Date.now();
+  a.id=rid();a.at=Date.now();if(a.act==="ev")a.tz=TZ;
   if(DEMO){D.acts.push(a)}
   else if(LOCAL){try{const r=await api("POST","/act",a);D.day=r.day}catch(e){toast(e.message);return false}}
-  else{Q.push(a);saveQ();flush().then(paint)}
+  else{Q.push(a);saveQ();flush().then(()=>D.home?load():paint())}
   paint();return true;
 }
 async function load(){
   if(DEMO){if(!D.day)D.day=demoDay();D.at=Date.now();paint();return}
   if(!LOCAL&&!KEY)return;
-  try{if(!LOCAL)await flush();const r=await api("GET","");D.day=r.day;D.acts=r.acts||[];D.at=LOCAL?Date.now():r.at||0;D.mac=r.mac||null;D.err="";
+  try{if(!LOCAL)await flush();const t0=Date.now(),r=await api("GET",""),home=!LOCAL&&r.home||null;
+    // the new list first, then drop what it now shows: a change never blinks away in between
+    if(home&&(r.rangeAt!==D.rangeAt||!D.home)){const g=await api("GET","/range");setRange(g.events);D.rangeAt=g.at||r.rangeAt;G.key="";keepRange(g.events)}
+    D.live=!!r.home;D.home=home;D.day=r.day;D.acts=[...(r.acts||[]),...(home?D.acts.filter(a=>a.sent>t0&&!(r.acts||[]).some(x=>x.id===a.id)):[])];D.at=LOCAL?Date.now():r.at||0;D.mac=r.mac||null;D.err="";
     if(!load.rooms||Date.now()-load.rooms>60000){load.rooms=Date.now();loadRooms()}
-    if(!LOCAL)loadRange(r.rangeAt);
+    if(!LOCAL&&!home)loadRange(r.rangeAt);
     if(!LOCAL&&r.alerts){D.alerts=r.alerts;if(r.alerts!=="off"&&!load.left){load.left=true;leaveKey()}}
-    try{localStorage.setItem("cal-day",JSON.stringify({day:D.day,acts:D.acts,at:D.at}))}catch(e){}}
+    try{localStorage.setItem("cal-day",JSON.stringify({day:D.day,acts:D.acts,at:D.at,home:D.home}))}catch(e){}}
   catch(e){D.err=e.message}
   paint();
 }
@@ -706,8 +723,8 @@ const monday=ms=>{const d=new Date(dayOf(ms));return addD(d.getTime(),-((d.getDa
 const minsOf=ms=>{const d=new Date(ms);return d.getHours()*60+d.getMinutes()};
 const tm=ms=>fmt(minsOf(ms)).replace(":00 "," ");
 function allEvents(){
-  const range=(D.day&&D.day.range)||D.range||[],near=merged(),have=new Set(near.map(b=>b.ref)),d2=dayStart(2),d0=dayStart(0);
-  let far=range.filter(r=>!have.has(r.ref)&&!(r.ad?false:(r.s>=d0&&r.s<d2&&near.length))).map(r=>({...r}));
+  const range=D.home?D.range.filter(r=>r.role!=="todo"):(D.day&&D.day.range)||D.range||[],near=merged(),have=new Set(near.map(b=>b.ref)),d2=dayStart(2),d0=dayStart(0);
+  let far=range.filter(r=>!have.has(r.ref)&&!(r.ad?false:(r.s>=d0&&r.s<d2&&(near.length||D.home)))).map(r=>({...r}));
   far=evApply(far,liveActs(),s0=>s0<d0||s0>=d2).filter(r=>!(r.pend&&!r.ad&&r.s>=d0&&r.s<d2));
   const dn=new Set(liveActs().filter(a=>a.act==="done").map(a=>a.ref));for(const r of far)if(dn.has(r.ref))r.done=true;
   return [...near.map(b=>({...b})),...far].sort((a,b)=>a.s-b.s||a.e-b.e);
@@ -748,7 +765,7 @@ const G={key:"",
       const rest=REST.includes(new Date(d).getDay());
       return`<div class="g-col${rest?" rest":""}" data-d="${d}">${its.map(x=>{const top=x.s/60*H,h=Math.max(18,(x.e-x.s)/60*H-2),w=100/x.n,l=x.col*w;
         if(x.ev.done)return`<button class="ev-star" data-far="${esc(x.ev.ref)}" style="top:${top}px;left:calc(${l}% + 2px)" aria-label="Done: ${esc(x.ev.t)}">★</button>`;
-        return`<button class="ev k-${x.ev.k}${x.ev.done?" done":""}${x.ev.chk?" chk":""}" data-far="${esc(x.ev.ref)}" style="top:${top}px;height:${h}px;left:calc(${l}% + 1px);width:calc(${w}% - 3px)">${x.ev.chk&&!x.ev.done?`<span class="ev-box" data-chk="${esc(x.ev.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(x.ev.t)}"></span>`:""}<span class="t">${esc(x.ev.t)}</span>${h>=40?`<span class="tm">${tm(x.ev.s)}</span>`:""}</button>`}).join("")}</div>`}).join("");
+        return`<button class="ev k-${x.ev.k}${srcCls(x.ev)}${x.ev.done?" done":""}${x.ev.chk?" chk":""}" data-far="${esc(x.ev.ref)}" style="top:${top}px;height:${h}px;left:calc(${l}% + 1px);width:calc(${w}% - 3px)">${x.ev.chk&&!x.ev.done?`<span class="ev-box" data-chk="${esc(x.ev.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(x.ev.t)}"></span>`:""}<span class="t">${esc(x.ev.t)}</span>${h>=40?`<span class="tm">${tm(x.ev.s)}</span>`:""}</button>`}).join("")}</div>`}).join("");
     const times=[...Array(24)].map((_,h)=>`<div>${h?(h%12||12)+(h<12?"a":"p"):""}</div>`).join("");
     const p=$("#pG .panel");p.innerHTML=head+allRow+`<div class="g-scroll"><div class="g-body" style="grid-template-columns:${cols};height:${24*H}px"><div class="g-times">${times}</div>${colsH}</div></div>`;
     const sc=$(".g-scroll",p),inView=days.includes(td);sc.scrollTop=Math.max(0,((inView?realNow():WAKE)/60*H)-sc.clientHeight*.3);
@@ -770,7 +787,7 @@ const G={key:"",
     for(const e of list){const d=Math.max(dayOf(e.s),from);if(d!==last){last=d;const x=new Date(d);
         html+=`<div class="l-day${d===td?" td":""}">${x.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}<small>${d===td?"Today":d===addD(td,1)?"Tomorrow":""}</small></div>`}
       if(e.done){html+=`<button class="l-row done" data-far="${esc(e.ref)}" aria-label="Done: ${esc(e.t)}"><span class="tm">${isAllDay(e)?"All day":e.chk?WIN(e.s):tm(e.s)}</span><span class="l-star">★</span></button>`;cnt++;continue}
-      html+=`<button class="l-row k-${e.k}${e.done?" done":""}" data-far="${esc(e.ref)}"><span class="tm">${isAllDay(e)?"All day":e.chk?WIN(e.s):tm(e.s)}</span>${e.chk?`<span class="ev-box" data-chk="${esc(e.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(e.t)}"></span>`:sk(e.ic||"spark",24)}<span class="t">${esc(e.t)}</span></button>`;cnt++}
+      html+=`<button class="l-row k-${e.k}${srcCls(e)}${e.done?" done":""}" data-far="${esc(e.ref)}"><span class="tm">${isAllDay(e)?"All day":e.chk?WIN(e.s):tm(e.s)}</span>${e.chk?`<span class="ev-box" data-chk="${esc(e.ref)}" role="checkbox" aria-checked="false" aria-label="Check off ${esc(e.t)}"></span>`:sk(e.ic||"spark",24)}<span class="t">${esc(e.t)}</span></button>`;cnt++}
     const r=(D.day&&D.day.range)||D.range||[],lastAt=r.length?r[r.length-1].s:0;
     $("#pL .panel").innerHTML=`<div class="l-scroll">${html||`<p class="l-day">Nothing on the calendar here.</p>`}${to<lastAt?`<button class="btn wide" style="width:100%" data-lmore>Show more</button>`:`<p class="l-day"><small>That's as far as your calendar goes.</small></p>`}</div>`;
   }
@@ -799,6 +816,7 @@ const stayQ=x=>[x.t,x.place].filter(Boolean).join(", ");
 function linkify(t){return esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g,u=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${u.replace(/^https?:\/\//,"").slice(0,48)}${u.length>56?"…":""}</a>`).replace(/\n/g,"<br>")}
 function placeRows(e,ms){
   let h="";
+  if(FROM[e.src])h+=`<div class="sh-row src"><i class="src-dot${srcCls(e)||" src-book"}"></i><span>${FROM[e.src]}</span></div>`;
   if(e.loc){const from=stayOn(ymd(addD(dayOf(ms),-1)))||stayOn(ymd(dayOf(ms)));
     h+=`<div class="sh-row">${sk("pin",24)}<span>${esc(e.loc)}${e.leave!==undefined?` · leave by ${fmt(e.leave)}`:""}</span><a class="btn sm" href="${esc(mapsQ(e.loc))}" target="_blank" rel="noopener">Map</a></div>`;
     const to=stayOn(ymd(dayOf(ms)));
@@ -855,7 +873,7 @@ function openEvForm(ref,pre){
     ${evCtx.rep?`<div class="evrow evscope" role="radiogroup" aria-label="Which ones"><label class="evchk"><input type="radio" name="evW" value="one" checked> This one</label><label class="evchk"><input type="radio" name="evW" value="all"> All in the series</label></div>`
       :`<label class="evfull">Repeat<select class="cinp" id="evR">${REPS.map(r=>`<option value="${r[0]}">${r[1]}</option>`).join("")}</select></label>`}
     <div class="row-btns"><button class="btn primary" data-evsave>${add?"Add":"Save"}</button><button class="btn" data-close>Cancel</button></div>
-    <p class="sub">It goes into your Google Calendar too. Nobody else gets an email.</p></div>`);
+    ${D.live?(!add&&fromGoogle(e)?`<p class="sub">It changes here only. Google Calendar stays as it is.</p>`:""):`<p class="sub">It goes into your Google Calendar too. Nobody else gets an email.</p>`}</div>`);
   $("#evA").onchange=ev=>{$("#evS").disabled=$("#evL").disabled=ev.target.checked};
   if(add)setTimeout(()=>$("#evT").focus(),60);
 }
@@ -870,12 +888,12 @@ async function evSave(){
   const a={act:"ev",op:evCtx.ref?"edit":"add",t:title,start,min,ad,rep:evCtx.rep?"":($("#evR")||{}).value||"",all};
   if(evCtx.ref)a.ref=evCtx.ref;
   if(!evCtx.ref||loc!==evCtx.loc)a.loc=loc;if(!evCtx.ref||note!==evCtx.note.trim())a.note=note;
-  closeSheet();G.key="";if(await act(a))toast((evCtx.ref?"Saved. ":"Added. ")+(LOCAL||DEMO?"Google Calendar gets it too.":D.mac&&D.mac.awake?"Google Calendar gets it in about a minute.":"Google Calendar gets it when your Mac wakes up."));
+  closeSheet();G.key="";if(await act(a))toast((evCtx.ref?"Saved.":"Added.")+(D.live?"":" "+(LOCAL||DEMO?"Google Calendar gets it too.":D.mac&&D.mac.awake?"Google Calendar gets it in about a minute.":"Google Calendar gets it when your Mac wakes up.")));
 }
 function openEvDel(ref){
   const e=evFind(ref);if(!e)return;evCtx={ref,rep:!!e.rep};
   sheet(`<div class="sheet" role="dialog" aria-label="Delete event"><div class="grab"></div><div class="ttl">Delete “${esc(e.t)}”?</div>
-    <div class="sub">It goes from your Google Calendar too.</div>
+    ${D.live?(fromGoogle(e)?`<div class="sub">It stays in Google Calendar.</div>`:e.src==="book"?`<div class="sub">The booking itself stays. To cancel it and tell the guest, use Bookings.</div>`:""):`<div class="sub">It goes from your Google Calendar too.</div>`}
     <div class="row-btns">${e.rep?`<button class="btn primary" data-evdelgo="one">Only this one</button><button class="btn" data-evdelgo="all">All in the series</button>`
       :`<button class="btn primary" data-evdelgo="one">Delete</button>`}<button class="btn" data-close>Cancel</button></div></div>`);
 }
@@ -883,9 +901,9 @@ async function evDel(which){const ref=evCtx.ref;closeSheet();G.key="";if(await a
 
 async function loadRange(at){
   if(DEMO||LOCAL||!at||at===D.rangeAt)return;
-  try{const r=await api("GET","/range");D.range=r.events||[];D.rangeAt=r.at||at;G.key="";
-    try{localStorage.setItem("cal-range",JSON.stringify({events:D.range,at:D.rangeAt}))}catch(e){}paint()}catch(e){}
+  try{const r=await api("GET","/range");setRange(r.events);D.rangeAt=r.at||at;G.key="";keepRange(r.events);paint()}catch(e){}
 }
+function keepRange(events){try{localStorage.setItem("cal-range",JSON.stringify({events:events||[],at:D.rangeAt}))}catch(e){}}
 
 /* ---------- drawing ---------- */
 let lastSig="",lastHup="";
@@ -902,13 +920,18 @@ function tzLine(){
   const macTxt=mac==null?"":`<b>Mac: GMT${mac>=0?"+":"−"}${Math.floor(Math.abs(mac)/60)}</b>`;
   return esc(gmt+(place?" · "+place:"")+(name&&innerWidth>300?" · "+name:""))+macTxt;
 }
+function oldRead(){  // Google could not be read for an hour or more: what was read before stays, with its time
+  for(const[k,w]of[["google","Google Calendar"],["zen","The university’s calendar"]]){const x=(D.home.imp||{})[k]||{};
+    if(x.ok&&Date.now()-x.ok>36e5)return`${w} was last read ${new Date(x.ok).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}.`;
+    if(!x.ok&&x.err)return w+" can’t be read yet."}
+  return""}
 function head(){
   const d=new Date(dayStart(S.dayIx));
   $("#hDay").textContent=d.toLocaleDateString("en-US",{weekday:"long"});$("#hDate").textContent=d.toLocaleDateString("en-US",{month:"short",day:"numeric"});$("#hTz").innerHTML=tzLine();
   $("#hClock").textContent=fmt(realNow());
   const bell=$("#hBell");bell.hidden=LOCAL||(!DEMO&&!KEY);bell.classList.toggle("off",D.alerts==="off");bell.innerHTML=sk("bell",20);bell.setAttribute("aria-label",D.alerts==="off"?"Alerts: off":"Alerts: on");
   document.body.className="sky-"+skyOf(S.now);
-  const d0=dayStart(S.dayIx),d1=dayStart(S.dayIx+1),ad=((D.day&&D.day.allDay)||[]).filter(a=>a.s<d1&&a.e>d0);
+  const d0=dayStart(S.dayIx),d1=dayStart(S.dayIx+1),ad=(D.home?D.range.filter(r=>r.ad||r.role).map(r=>({t:r.t,s:r.s,e:r.e,k:r.role||""})):(D.day&&D.day.allDay)||[]).filter(a=>a.s<d1&&a.e>d0);
   // a rest day or a day-off event is a label for the day, not an event; replies and the like are to-dos, not blocks
   const off=ad.filter(a=>a.k==="off").map(a=>a.t.replace(/\s*\((booked|予約済み?)\)\s*/i,"").replace(/\s*[—-]\s*no meetings$/i,"")).filter(t=>!/^day off$/i.test(t)),
     todo=ad.filter(a=>a.k==="todo").map(a=>a.t.replace(/^[^\w]+/u,"")),rest=ad.filter(a=>!a.k).map(a=>a.t),
@@ -923,7 +946,7 @@ function head(){
   $("#hup").innerHTML=h?`<div class="hup">${sk("bell",28)}<span>${hupLine(h)}</span></div>`:"";
   if(hk&&hk!==lastHup)chime();lastHup=hk;
   const when=x=>new Date(x).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
-  $("#stale").textContent=DEMO?"A made-up day (demo).":LOCAL?"":!KEY?"":D.err&&!D.day?"Can't reach the plan right now. It will try again in a minute.":D.err?`Can't reach the plan right now. This is the day saved at ${when(D.at)}.`:!D.day?"Your Mac hasn't sent the plan yet.":Q.length?`${Q.length} waiting on this phone. It goes when you are online.`:waiting()&&!(D.mac&&D.mac.awake)?`${waiting()} waiting for your Mac to wake up. Then Google Calendar gets ${waiting()===1?"it":"them"}.`:Date.now()-D.at>15*6e4?`Your Mac is asleep. This is the day it sent at ${when(D.at)}.`:"";
+  $("#stale").textContent=DEMO?"A made-up day (demo).":LOCAL?"":!KEY?"":D.err&&!D.day?"Can't reach the plan right now. It will try again in a minute.":D.err?`Can't reach the plan right now. This is the day saved at ${when(D.at)}.`:!D.day&&!D.home?"Your Mac hasn't sent the plan yet.":Q.length?`${Q.length} waiting on this phone. It goes when you are online.`:D.home?oldRead():waiting()&&!(D.mac&&D.mac.awake)?`${waiting()} waiting for your Mac to wake up. Then Google Calendar gets ${waiting()===1?"it":"them"}.`:Date.now()-D.at>15*6e4?`Your Mac is asleep. This is the day it sent at ${when(D.at)}.`:"";
 }
 function paint(){
   S.now=S.dayIx?-1:realNow();compute();head();
@@ -1050,8 +1073,8 @@ if(window.parent!==window){$("#hBack").style.display="none";  // inside the Secr
   document.addEventListener("keydown",e=>{if(/^[1-5]$/.test(e.key)&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))parent.postMessage({tab:+e.key},location.origin)})}
 if(LOCAL){const b=$("#hBack");b.textContent="Desk";b.href="/#secretary"}
 if(DEMO)$("#hBack").href="/?";
-try{const c=JSON.parse(localStorage.getItem("cal-range")||"null");if(c&&!DEMO&&!LOCAL&&KEY){D.range=c.events||[];D.rangeAt=c.at||0}}catch(e){}
-try{const c=JSON.parse(localStorage.getItem("cal-day")||"null");if(c&&!DEMO&&(LOCAL||KEY)){D.day=c.day;D.acts=c.acts||[];D.at=c.at||0}}catch(e){}
+try{const c=JSON.parse(localStorage.getItem("cal-range")||"null");if(c&&!DEMO&&!LOCAL&&KEY){setRange(c.events);D.rangeAt=c.at||0}}catch(e){}
+try{const c=JSON.parse(localStorage.getItem("cal-day")||"null");if(c&&!DEMO&&(LOCAL||KEY)){D.day=c.day;D.acts=c.acts||[];D.at=c.at||0;if(!LOCAL&&c.home){D.home=c.home;D.live=true}}}catch(e){}
 setView(S.view);
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{paint.force=true;paint()});
 load();setInterval(()=>{if(!document.hidden)paint()},10000);setInterval(()=>{if(!document.hidden)load()},60000);

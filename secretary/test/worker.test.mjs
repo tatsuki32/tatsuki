@@ -494,3 +494,29 @@ test("a calendar change says it waits until the Mac has taken it, even after a f
   await call(e, "POST", "/api/mac/poll", { ack: got[0].oid, snapshot: { tz: 420, day } });
   assert.equal((await call(e, "GET", "/api/cal")).body.acts[0].wait, false);
 });
+
+test("a booked call has a door: nobody gets in, or hears or sees anything, before the host says so", async () => {
+  const { room, sock, say, store } = fakeRoom();
+  store.set("meta", { id: "rtesttesttesttest", name: "Booked", start: 0, end: 0, at: Date.now(), wait: true });
+  const g = sock(), x = sock(), h = sock(true), last = s => s.out[s.out.length - 1];
+  await say(g, { t: "hello", name: "Ann" });
+  await say(x, { t: "hello", name: "Stranger" });
+  assert.deepEqual(g.out, [{ t: "wait" }]);
+  await say(h, { t: "hello", name: "Host" });
+  assert.deepEqual([h.out[0].t, h.out[0].peers.length], ["welcome", 0]);
+  assert.deepEqual(last(h).list.map(w => w.name), ["Ann", "Stranger"]);
+  await say(h, { t: "chat", text: "private" });
+  await say(g, { t: "chat", text: "let me in" }); await say(g, { t: "admit", id: g.att.id, ok: true }); await say(g, { t: "sig", to: h.att.id, data: {} });
+  assert.equal(g.out.length, 1);
+  await say(h, { t: "admit", id: x.att.id, ok: false });
+  assert.deepEqual([last(x).t, x.closed], ["no", true]);
+  await say(h, { t: "admit", id: g.att.id, ok: true });
+  const w = last(g);
+  assert.deepEqual([w.t, w.owner, w.peers.map(p => p.name), /^[0-9a-f]{32}$/.test(w.pass)], ["welcome", false, ["Host"], true]);
+  assert.deepEqual(last(h), { t: "door", list: [] });
+  await room.webSocketClose(g, 1001); g.closed = true;
+  const again = sock(); await say(again, { t: "hello", name: "Ann", pass: w.pass });  // a dropped line: straight back in
+  assert.equal(again.out[0].t, "welcome");
+  const bad = sock(); await say(bad, { t: "hello", name: "Ann", pass: "0".repeat(32) });
+  assert.equal(bad.out[0].t, "wait");
+});

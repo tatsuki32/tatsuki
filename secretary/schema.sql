@@ -25,3 +25,6 @@ CREATE INDEX IF NOT EXISTS chat_recs_mac ON chat_recs (up) WHERE mac=0;
 CREATE TABLE IF NOT EXISTS chat_jobs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL,
   msg TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, up INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS chat_jobs_state ON chat_jobs (state, at);
+-- The Calendar's own store (secretary/src/cal.js): events, and what he changed on top of them. Never purged. Safe to run again.
+CREATE TABLE IF NOT EXISTS cal_rows (id TEXT PRIMARY KEY, src TEXT NOT NULL, body TEXT NOT NULL, up INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS cal_over (k TEXT PRIMARY KEY, body TEXT NOT NULL, up INTEGER NOT NULL);

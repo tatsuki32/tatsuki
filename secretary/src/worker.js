@@ -36,6 +36,7 @@ import { cleanTasks, cleanTaskAct } from "./tasks.js";
 import { routineSync } from "./routinesync.js";
 import { ICE, iceFor } from "./ice.js";
 import { chat, macChat } from "./chat.js";
+import { CalStore } from "./cal.js";
 export { iceFor };
 export { Room };
 const ID = /^c[0-9a-f]{12}$/;
@@ -117,7 +118,7 @@ const icon = v => CAL_ICONS.includes(v) ? v : "check";
 /* the day the Mac sent, cut to what the page shows */
 /* Joseph may read today's plan only when the host turned "Today" on in the call: times and titles from the day the Mac sent */
 export async function todayForJoseph(env, t = now()) {
-  const day = ((await kvGet(env, "snapshot", {})) || {}).day;
+  const day = (await snapNow(env)).day;
   if (!day || !Array.isArray(day.blocks)) return "";
   const hm = ms => { const m = localMinutes(ms, day.tz); return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
   const today = new Date(t + (day.tz || 0) * 60000).toISOString().slice(0, 10), same = ms => new Date(ms + (day.tz || 0) * 60000).toISOString().slice(0, 10) === today;
@@ -182,14 +183,15 @@ const httpsUrl = v => { const u = String(v || "").trim().slice(0, 500); return /
 /* add, change or delete an event (the Mac writes it to his Google Calendar): same rules as secretary.clean_ev */
 const EV_REPEATS = ["", "daily", "weekly", "weekdays", "monthly"];
 export function cleanEv(b, id, t = now()) {
-  if (!["add", "edit", "del"].includes(b.op)) return null;
+  if (!["add", "edit", "del", "back", "line"].includes(b.op)) return null;  // back: its first time again; line: the minutes' link in its notes (both from the Mac)
   const out = { id, act: "ev", op: b.op, all: !!b.all, at: t };
   if (b.op !== "add") {
     const ref = String(b.ref || "");
     if (!/^event:[^\s]{1,200}$/.test(ref) || ref.startsWith("event:new-")) return null;
     out.ref = ref;
   }
-  if (b.op === "del") return out;
+  if (b.op === "del" || b.op === "back") return out;
+  if (b.op === "line") return /^Minutes \(Desk\): https?:\/\/[^\s]+$/.test(String(b.line || "")) ? { ...out, line: clip(b.line, 300) } : null;
   const start = +b.start, min = Math.round(+b.min);
   if (!(start >= t - 31 * 86400000 && start <= t + 366 * 86400000) || !(min >= 5 && min <= 1440)) return null;
   const title = clip(one(b.t), 160);
@@ -227,6 +229,45 @@ export async function calPush(env, snap, t = now()) {
   await kvPut(env, "notice", { kind: "cal", title, body: fresh.slice(0, 2).map(x => x.t).join(" · ") + (fresh.length > 2 ? ` +${fresh.length - 2}` : ""), at: t });
   await pushAll(env);
   return fresh.length;
+}
+
+/* ---------- the Calendar's own store (src/cal.js) ---------- */
+
+const calAsk = async (env, op, b = {}) => (await env.CAL.get(env.CAL.idFromName("main")).fetch("https://cal/" + op, { method: "POST", body: JSON.stringify(b) })).json();
+const calHome = async env => (env.CAL && await kvGet(env, "calhome", null)) || { live: false, at: 0, imp: {} };
+const timed = e => !e.ad && !e.role;
+/* the Mac's last snapshot. Once the Calendar lives here, its events come from here and not from what the Mac sent hours ago */
+export async function snapNow(env) {
+  const snap = (await kvGet(env, "snapshot", {})) || {};
+  if (!(await calHome(env)).live) return snap;
+  const near = (await kvGet(env, "calnear", null)) || { events: [] }, t = now(), day = snap.day || { at: 0, tz: snap.tz || 0, blocks: [], allDay: [], pool: [], notes: [], stays: {} };
+  return { ...snap, day: { ...day, blocks: [...day.blocks.filter(b => !b.ref.startsWith("event:")), ...near.events.filter(timed)],
+    allDay: near.events.filter(e => !timed(e)).map(e => ({ t: e.t, s: e.s, e: e.e, ...(e.role ? { k: e.role } : {}) })) },
+    meetings: near.events.filter(e => timed(e) && e.url && e.s > t && e.s < t + 86400000).map(e => ({ id: e.ref.slice(6), title: e.t, start: e.s })) };
+}
+export class Cal extends CalStore {
+  constructor(ctx, env) {
+    super(ctx, env, { now, kvGet, kvPut, claude, changed: async e => arm(e, await snapNow(e)),
+      google: (e, src, since) => { if (!e.TANY) throw new Error("Google is not connected here yet"); return e.TANY.googleEvents(src, since); } });
+  }
+}
+/* for the booking page (tany.im): its Worker calls these through a service binding, which nobody outside can reach (src/main.js) */
+export async function bookingCall(env, op, b) {
+  if (op === "busy") return (await calHome(env)).live ? (await calAsk(env, "busy", b)).busy : null;  // null: still the old way
+  if (op === "book") {
+    const make = await lobby(env, "make", { name: b.title, ref: `event:book-${b.id}_${Math.floor(b.start / 1000)}`, start: b.start, end: b.end }), { room, error } = await make.json();
+    if (!room) return { ok: false, error: error || "no room" };
+    await roomStub(env, room.id).fetch("https://room/init", { method: "POST", body: JSON.stringify({ ...room, wait: true }) });
+    const url = `https://secretary.tany.im/j/${room.id}`, r = await calAsk(env, "book", { ...b, url });
+    if (!r.ok) { await closeRoom(env, room.id); return r; }
+    return { ok: true, id: "sec:" + room.id, url };
+  }
+  if (op === "unbook") {
+    await calAsk(env, "unbook", { id: b.id });
+    return { ok: ROOM_ID.test(b.room || "") ? await closeRoom(env, b.room) : true };
+  }
+  if (op === "refresh") return calAsk(env, "import");
+  return { ok: false };
 }
 
 /* ---------- Floating words ---------- */
@@ -439,7 +480,7 @@ export async function interpSave(env, b, t = now()) {
 /* ---------- the cron: meetings while the Mac sleeps ---------- */
 
 export async function cron(env, t = now()) {
-  const snap = (await kvGet(env, "snapshot", {})) || {};
+  const snap = await snapNow(env);
   const cal = await calPush(env, snap, t);  // the phone is where calendar alerts go, awake Mac or not
   const seen = await macSeen(env);
   if (t - seen < MAC_GONE) return { rang: 0, cal, why: "The Mac rings" };
@@ -485,7 +526,7 @@ export class Clock {
   }
   async alarm() {
     await cron(this.env);
-    const next = nextAlarm(await kvGet(this.env, "snapshot", {}), now(), await alertMode(this.env));
+    const next = nextAlarm(await snapNow(this.env), now(), await alertMode(this.env));
     if (next) await this.state.storage.setAlarm(next);
   }
 }
@@ -499,6 +540,12 @@ async function arm(env, snap) {
 /* ---------- call rooms (all of it in Durable Objects: src/room.js) ---------- */
 const roomStub = (env, id) => env.ROOM.get(env.ROOM.idFromName(id));
 const lobby = (env, op, b) => roomStub(env, "index").fetch("https://room/index/" + op, b ? { method: "POST", body: JSON.stringify(b) } : undefined);
+async function closeRoom(env, id) {  // close the room first, and only then forget it: if closing fails the link stays in his list, where he can try again
+  let closed = false;
+  try { closed = (await roomStub(env, id).fetch("https://room/end", { method: "POST" })).ok; } catch (e) { /* stays false */ }
+  if (closed) await lobby(env, "remove", { id });
+  return closed;
+}
 const again = async r => json(await r.json().catch(() => ({})), r.status);  // a Durable Object's answer, with this API's headers
 
 async function roomPublic(req, env, id, ws) {
@@ -550,7 +597,7 @@ export async function api(req, env, path, wait = p => p) {
     return json({ ok: true });
   }
   if (path === "/api/today" && m === "GET") {  // the phone's "Today": what the Desk counted as done, and what is next
-    const snap = (await kvGet(env, "snapshot", {})) || {};
+    const snap = await snapNow(env);
     const t = now();
     return json({ today: snap.today || null, at: snap.at || 0, meetings: (snap.meetings || []).filter(x => x.start > t).slice(0, 5) });
   }
@@ -562,9 +609,38 @@ export async function api(req, env, path, wait = p => p) {
     const waiting = new Set(open.map(x => x.id)), kept = (await kvGet(env, "calacts", [])) || [], have = new Set(kept.map(a => a.id));
     const acts = [...kept.filter(a => waiting.has(a.id) || a.at > t - 2 * 86400000), ...open.filter(x => !have.has(x.id)).map(({ kind, ...a }) => a)]
       .map(a => ({ ...a, wait: waiting.has(a.id) }));
+    const h = await calHome(env);
+    if (h.live) {  // the events come with /range. What the Mac still adds to the day: tasks, breaks, where he sleeps
+      const tz = req.headers.get("x-tz") || "", d = snap.day;
+      if (tz && tz !== h.tz && /^[A-Za-z0-9_+/-]{1,60}$/.test(tz)) try { const z = await calAsk(env, "zone", { tz }); if (z.at) h.at = z.at; } catch (e) { /* next time */ }
+      return json({ day: d ? { ...d, blocks: d.blocks.filter(b => !b.ref.startsWith("event:")), allDay: [], notes: [], doneEv: d.blocks.filter(b => b.done && b.ref.startsWith("event:")).map(b => b.ref) } : null, at: snap.at || 0,
+        acts: acts.filter(a => a.act !== "ev" && !(a.act === "done" && a.ref.startsWith("event:"))), mac: { seen, awake: t - seen < MAC_AWAKE }, alerts: await alertMode(env), rangeAt: h.at, home: { live: true, imp: h.imp } });
+    }
     return json({ day: snap.day || null, at: snap.at || 0, acts, mac: { seen, awake: t - seen < MAC_AWAKE }, alerts: await alertMode(env),
       rangeAt: +(await kvGet(env, "rangeat", 0)) || 0 });
   }
+  if (path === "/api/cal/home" && env.CAL) {  // how the store is doing, and the switch: {op: import|start|live, on}
+    if (m === "GET") {
+      const h = await calHome(env), old = (await kvGet(env, "range", null)) || { events: [] }, v = (await kvGet(env, "calview", null)) || { events: [] }, key = e => e.t + "|" + e.s;
+      const t = now(), in60 = e => e.s >= t - 7 * 86400000 && e.s < t + 60 * 86400000 && !e.ad && !e.role, a = old.events.filter(in60), c = v.events.filter(in60), ka = new Set(a.map(key)), kc = new Set(c.map(key));
+      return json({ ...h, events: v.events.length, compare: h.live ? null : { old: a.length, here: c.length, missing: a.filter(e => !kc.has(key(e))).slice(0, 60).map(e => ({ t: e.t, s: e.s })), extra: c.filter(e => !ka.has(key(e))).slice(0, 60).map(e => ({ t: e.t, s: e.s, src: e.src })) } });
+    }
+    if (b.op === "import" || b.op === "start") return json(await calAsk(env, b.op));
+    if (b.op === "live") {
+      const { results } = b.on ? await env.DB.prepare("SELECT id, body FROM outbox WHERE body LIKE '{\"kind\":\"cal\"%'").all() : {};
+      const open = (results || []).map(r => ({ oid: r.id, ...JSON.parse(r.body) })).filter(x => x.act === "ev");
+      const old = ((await kvGet(env, "range", null)) || { events: [] }).events.filter(e => e.done).map(e => e.ref);
+      const r = await calAsk(env, "live", { on: !!b.on, acts: open, done: old });
+      if (r.ok) for (const x of open) if (!r.miss.includes(x.id)) await env.DB.prepare("DELETE FROM outbox WHERE id=?").bind(x.oid).run();
+      return json(r, r.ok ? 200 : 409);
+    }
+    return json({ error: "not found" }, 404);
+  }
+  if (path === "/api/cal/export" && m === "GET" && env.CAL) return json(await calAsk(env, "export"));
+  if (path === "/api/cal/backups" && m === "GET" && env.CAL) return json(await calAsk(env, "backups"));
+  if (path === "/api/cal/backup" && m === "GET" && env.CAL) return json(await calAsk(env, "backup", { day: new URL(req.url).searchParams.get("day") || "" }));
+  if (path === "/api/cal/restore" && m === "POST" && env.CAL) { const r = await calAsk(env, "restore", b); return json(r, r.ok ? 200 : 400); }
+  if (path === "/api/cal/range" && m === "GET" && (await calHome(env)).live) return json((await kvGet(env, "calview", null)) || { events: [], at: 0 });
   if (path === "/api/cal/range" && m === "GET") return json((await kvGet(env, "range", null)) || { events: [], at: 0 });  // read only when rangeAt changed
   if (path.startsWith("/api/rooms")) {
     if (!env.ROOM) return json({ error: "Call rooms are not set up." }, 503);
@@ -572,6 +648,7 @@ export async function api(req, env, path, wait = p => p) {
     if (path === "/api/rooms" && m === "POST") {
       const r = await lobby(env, "make", b), d = await r.json();
       if (r.ok) await roomStub(env, d.room.id).fetch("https://room/init", { method: "POST", body: JSON.stringify(d.room) });
+      if (r.ok && String(d.room.ref).startsWith("event:") && (await calHome(env)).live) await calAsk(env, "act", { act: { op: "link", ref: d.room.ref, url: `https://secretary.tany.im/j/${d.room.id}` } });  // the link stays with the event
       return json(d, r.status);
     }
     if ((p = path.match(/^\/api\/rooms\/(r[a-z0-9]{16})\/recs(?:\/([a-z0-9]{8,24})\/(\d{1,4}|done))?$/))) {  // the Mac takes the host's recordings
@@ -585,11 +662,7 @@ export async function api(req, env, path, wait = p => p) {
       if (!p[2] && m === "GET") return again(await stub.fetch("https://room/state"));
       if (p[2] === "ticket" && m === "POST") return again(await stub.fetch("https://room/ticket", { method: "POST" }));
       if (p[2] === "remove" && m === "POST") {
-        // close the room first, and only then forget it: if closing fails the link stays in his list, where he can try again
-        let closed = false;
-        try { closed = (await stub.fetch("https://room/end", { method: "POST" })).ok; } catch (e) { /* stays false */ }
-        if (!closed) return json({ error: "The call link could not be closed. It is still open: try again." }, 502);
-        await lobby(env, "remove", { id: p[1] });
+        if (!(await closeRoom(env, p[1]))) return json({ error: "The call link could not be closed. It is still open: try again." }, 502);
         return json({ ok: true });
       }
       if (p[2] === "note" && m === "POST") return again(await stub.fetch("https://room/note", { method: "POST", body: JSON.stringify(b) }));
@@ -599,7 +672,7 @@ export async function api(req, env, path, wait = p => p) {
   if (path === "/api/cal/alerts" && m === "PUT") {
     if (!CAL_ALERTS.includes(b.mode)) return json({ error: "bad mode" }, 400);
     await kvPut(env, "calalert", b.mode);
-    await arm(env, (await kvGet(env, "snapshot", {})) || {});
+    await arm(env, await snapNow(env));
     return json({ ok: true, alerts: b.mode });
   }
   if (path === "/api/notice" && m === "GET") {  // the service worker, on a push: what is this one about?
@@ -645,6 +718,11 @@ export async function api(req, env, path, wait = p => p) {
   if (path === "/api/cal/act" && m === "POST") {
     const t = now(), act = cleanAct(b, t);
     if (!act) return json({ error: "That could not be done" }, 400);
+    if ((act.op === "back" || act.op === "line") && !(await calHome(env)).live) return json({ error: "That could not be done" }, 400);
+    if ((act.act === "ev" || (act.act === "done" && act.ref.startsWith("event:"))) && (await calHome(env)).live) {
+      const r = await calAsk(env, "act", { act: act.act === "done" ? { ...act, op: "done" } : act, tz: clip(b.tz, 60) });
+      if (act.act === "ev") return r.ok ? json({ ok: true, at: r.at }) : json({ error: r.error }, r.error && /not here any more/.test(r.error) ? 400 : 503);
+    }  // a check-off goes to the Mac as well: the Desk counts it as done
     const acts = ((await kvGet(env, "calacts", [])) || []).filter(a => a.at > t - 2 * 86400000);
     if (!acts.some(a => a.id === act.id)) {
       acts.push(act);
@@ -714,8 +792,9 @@ export async function api(req, env, path, wait = p => p) {
       snap.day = cleanDay(s.day);
       snap.words = cleanWords(s.words);
       await kvPut(env, "snapshot", snap);
-      await calPush(env, snap, t);  // an event made a moment ago may already be inside its 10 minutes
-      await arm(env, snap);
+      const full = await snapNow(env);
+      await calPush(env, full, t);  // an event made a moment ago may already be inside its 10 minutes
+      await arm(env, full);
     }
     if (b.tasks && typeof b.tasks === "object") await kvPut(env, "tasks", { ...cleanTasks(b.tasks), at: t });  // only when changed
     if (b.range && typeof b.range === "object") {  // only when changed
@@ -735,7 +814,7 @@ export async function api(req, env, path, wait = p => p) {
     const { results: rung } = await env.DB.prepare("SELECT k FROM kv WHERE k LIKE 'meet:%'").all();
     const { results: mrung } = await env.DB.prepare("SELECT k FROM kv WHERE k LIKE 'morning:%'").all();
     return json({ ring: ring || null, outbox: (out || []).map(r => ({ ...JSON.parse(r.body), oid: r.id })), meetRung: (rung || []).map(r => r.k.slice(5)),
-      morningRung: (mrung || []).map(r => r.k.slice(8)), ...(talk ? { chat: talk } : {}) });
+      morningRung: (mrung || []).map(r => r.k.slice(8)), home: await calHome(env), ...(talk ? { chat: talk } : {}) });
   }
   return json({ error: "not found" }, 404);
 }
