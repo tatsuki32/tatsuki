@@ -11,6 +11,7 @@ of the private data repository. It is put on only when its sum is PATCH_SUM and 
 
   python3 desk/calendar_move.py status | compare
 """
+import datetime
 import hashlib
 import json
 import os
@@ -30,7 +31,7 @@ STAGE = "live"  # his yes to both stages: 2027-01-02
 PATCH_BRANCH = "calendar-home"
 PATCH_SUM = "4adb01c6d07cceaa29457cba3ada52ef3e974853cd7e8eb0ae3b7bed8304056b"
 TABLES = "migrations/2027-01-02-calendar.sql"
-TRIES, WAIT = 5, 3600
+TRIES, WAIT, DAY = 5, 3600, 86400000
 _busy = threading.Lock()
 
 
@@ -134,13 +135,57 @@ def fill():
         raise Failed("could not read: " + ", ".join(bad))
 
 
+def _text(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def other():
+    """Daily series the old calendar reads from an address the cloud does not read (his "Sleep", 2027-01-02): written down here, made again
+    in Secretary by bring() right after the switch. Anything else that is missing still counts against the switch in same()."""
+    c = _home("GET").get("compare")
+    if c is None:
+        return
+    gone = {(e["t"], e["s"]) for e in c.get("missing") or []}
+    series, now = {}, time.time() * 1000
+    for e in json.loads(_text(os.path.join(DATA, "calendar-range.json")))["events"]:
+        if not e.get("allDay"):
+            a, b = (int(datetime.datetime.fromisoformat(e[k]).timestamp() * 1000) for k in ("start", "end"))
+            series.setdefault((e["id"].rsplit("_", 1)[0], e["title"]), []).append((a, b - a))
+    out = []
+    for (_, t), times in sorted(series.items()):
+        times.sort()
+        near = [a for a, _ in times if now - 6 * DAY < a < now + 28 * DAY]
+        daily = len(times) > 60 and len({n for _, n in times}) == 1 and all(y[0] - x[0] == DAY for x, y in zip(times, times[1:]))
+        first = next((a for a, _ in times if a > now - 30 * DAY), None)
+        if daily and first and len(near) > 20 and all((t, a) in gone for a in near):
+            out.append({"t": t, "start": first, "min": times[0][1] // 60000})
+    _save({**state(), "bring": out})
+
+
+def _brought(e):
+    return any(e["t"] == b["t"] and (e["s"] - b["start"]) % DAY == 0 for b in state().get("bring") or [])
+
+
+def bring():
+    if _home("GET").get("compare") is not None:
+        raise Failed("the switch is not on")  # before it, an added event would go to Google
+    import calhome
+    import secretary
+    for b in state().get("bring") or []:
+        aid = "mv" + hashlib.sha1(f"{b['t']}|{b['start']}".encode()).hexdigest()[:14]  # the same id again adds nothing
+        ok, why = calhome.act({"id": aid, "act": "ev", "op": "add", "t": b["t"], "start": b["start"], "min": b["min"], "rep": "daily"}, secretary.relay)
+        if not ok:
+            raise Failed(f"could not add {b['t']}: {why}")
+
+
 def same():
     """Before the switch: the events the old calendar shows are in the new one (by their times; a title may be put into English anew)."""
     c = _home("GET").get("compare")
     if c is None:
         return  # switched already
     here = {e["s"] for e in c.get("extra") or []}
-    gone = [e for e in c.get("missing") or [] if e["s"] not in here]
+    gone = [e for e in c.get("missing") or [] if e["s"] not in here and not _brought(e)]
     _save({**state(), "compare": {"old": c.get("old"), "here": c.get("here"), "gone": gone[:20]}})
     if len(gone) > max(3, 0.05 * (c.get("old") or 0)) or (c.get("here") or 0) < 0.9 * (c.get("old") or 0):
         raise Failed(f"{len(gone)} events of the old calendar are not in the new one")
@@ -152,7 +197,7 @@ def switch():
         raise Failed(str(r.get("error") or "the switch was refused"))
 
 
-STEPS = {"beside": [site_code, site_first, secretary_online, site_both, fill], "live": [same, switch]}
+STEPS = {"beside": [site_code, site_first, secretary_online, site_both, fill], "live": [other, same, switch, bring]}
 
 
 def todo():
