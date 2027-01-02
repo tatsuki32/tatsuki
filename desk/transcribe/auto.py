@@ -109,6 +109,8 @@ def meetings():
     for e in (S.read_json(calendar_file(), None) or {}).get('events') or []:
         if not isinstance(e, dict) or e.get('allDay') or e.get('mine') is not True or e.get('meet') is not True:
             continue
+        if '/j/r' in str(e.get('url') or ''):  # his own call room: the host's page records everyone already (secretary/src/room.js)
+            continue
         a, b = ts(e.get('start')), ts(e.get('end'))
         if a is None or not e.get('id'):
             continue

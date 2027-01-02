@@ -79,6 +79,10 @@ body.sharing .tile .st{display:none}
 #pop .cap{color:#147A50}
 #pop p{margin-top:4px;font-size:15px;font-weight:800;line-height:1.4;max-height:8.4em;overflow:hidden}
 @keyframes drop{from{transform:translateY(-16px);opacity:0}}
+#door{display:flex;flex-direction:column;gap:8px}#door:empty{display:none}
+#door .dr{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:18px;background:#fff;color:var(--ink);font-weight:900;font-size:15px;margin-top:8px}
+#door .dr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#door button{height:44px;padding:0 16px;border-radius:14px;border:2px solid #E4E1EC;background:#fff;color:var(--ink);font:inherit;cursor:pointer}#door button.in{background:var(--yel);border-color:var(--yel-lip)}
 #line{min-height:20px;margin-top:4px;font-size:13px;font-weight:800;color:var(--soft);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{display:flex;gap:8px;justify-content:center;margin-top:4px}
 .cb{position:relative;flex:1;min-width:0;max-width:64px;height:52px;border-radius:18px;border:0;background:#fff;color:var(--ink);box-shadow:0 4px 0 rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center}
@@ -160,6 +164,7 @@ body.sharing .jbar{display:none}
     <div id="grid"></div>
     <button id="pop" hidden></button>
   </section>
+  <div id="door" role="status" aria-label="Waiting to come in"></div>
   <p id="line" role="status"></p>
   <nav class="bar" aria-label="Call controls">
     <button class="cb" id="bMic"></button>
@@ -174,6 +179,13 @@ body.sharing .jbar{display:none}
     <form class="send" id="sendF"><input type="text" id="msg" maxlength="1000" placeholder="Write to everyone" autocomplete="off" enterkeyhint="send"><button>Send</button></form>
   </aside>
 </main>
+
+<main id="wait" class="card" hidden><div>
+  <div class="cap">Call</div>
+  <h1 id="wTitle" role="status"></h1>
+  <p class="hint" id="wHint"></p>
+  <button class="btn" id="wLeave">Leave</button>
+</div></main>
 
 <main id="end" class="card" hidden><div>
   <div class="cap">Call</div>
@@ -217,6 +229,12 @@ const JOFACE=`<svg class="jo" viewBox="0 0 120 120" aria-hidden="true"><circle c
 <ellipse class="mo" cx="60" cy="73" rx="5.5" ry="4.5" fill="#7A2E2E"/>
 <path class="mf" d="M54 73h12" stroke="#7A2E2E" stroke-width="3.2" stroke-linecap="round"/></g></svg>`;
 const LANG=/^ja/i.test(navigator.language||"")?"ja":"en";
+/* the guest at the door of a booked call reads this in their own language (the same four as the booking page) */
+const WAITSAY={en:["Please wait a moment","The host will let you in soon. Keep this page open.","Leave","The host did not let you in.","If this looks wrong, reply to your booking email."],
+  ja:["少しお待ちください","ホストが入室を許可すると始まります。この画面は開いたままにしてください。","退出","入室が許可されませんでした。","心当たりがないときは、予約の確認メールに返信してください。"],
+  ru:["Подождите немного","Организатор скоро впустит вас. Не закрывайте эту страницу.","Выйти","Организатор не впустил вас.","Если это ошибка, ответьте на письмо о бронировании."],
+  vi:["Vui lòng chờ một chút","Chủ cuộc gọi sẽ cho bạn vào ngay. Hãy giữ trang này mở.","Rời đi","Chủ cuộc gọi đã không cho bạn vào.","Nếu có nhầm lẫn, hãy trả lời email đặt lịch."]};
+const WSAY=WAITSAY[(navigator.language||"").slice(0,2).toLowerCase()]||WAITSAY.en;
 const JOSAY={greet:{ja:"よろしくお願いします。ジョセフです。",en:"Hi everyone, I'm Joseph. Nice to meet you."},thanks:{ja:"ありがとうございました。",en:"Thank you, everyone."}};
 S.jo={look:"",until:0,note:"",talkAt:new Map(),nodAt:0,greeted:false,on:false,cal:false,heard:[],wait:""};
 function joLook(look,ms){S.jo.look=look;S.jo.until=ms?Date.now()+ms:0;joDraw()}
@@ -256,7 +274,7 @@ function whyNot(what,e){
     :" could not be started.";
   return "The "+what+t+(n?" ("+n+")":"");
 }
-function show(v){S.view=v;for(const id of ["pre","call","end"])$("#"+id).hidden=id!==v;document.body.classList.toggle("in",v==="call")}
+function show(v){S.view=v;for(const id of ["pre","wait","call","end"])$("#"+id).hidden=id!==v;document.body.classList.toggle("in",v==="call")}
 
 /* ---------- made-up picture (tests and the demo) ---------- */
 function fakeStream(label,c,wide){
@@ -604,18 +622,23 @@ async function ticket(){
 async function connect(){
   const tk=await ticket();
   const ws=S.ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/room/"+ROOM+"/ws"+(tk?"?t="+tk:""));
-  ws.onopen=()=>{send({t:"hello",name:S.name,media:media()});if(S.rec)S.rec.q.forEach(x=>{x.sent=0})};
+  ws.onopen=()=>{send({t:"hello",name:S.name,media:media(),pass:S.pass||""});if(S.rec)S.rec.q.forEach(x=>{x.sent=0})};
   ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}on(m)};
   ws.onclose=ev=>{
     if(S.ws!==ws)return;clearInterval(S.ping);[...S.peers.keys()].forEach(dropPeer);
     if(S.left)return;
-    if(ev.code===4001)return ended("full");if(ev.code===4002)return ended("closed");
+    if(ev.code===4001)return ended("full");if(ev.code===4003)return ended("no");if(ev.code===4002)return ended("closed");
     if(S.tries++<5){line("Reconnecting…");draw();setTimeout(()=>{if(!S.left)connect()},1200*S.tries)}else ended("lost");
   };
   clearInterval(S.ping);S.ping=setInterval(()=>send({t:"ping"}),25000);
 }
 function on(m){
-  if(m.t==="welcome"){
+  if(m.t==="wait"){S.tries=0;$("#wTitle").textContent=WSAY[0];$("#wHint").textContent=WSAY[1];$("#wLeave").textContent=WSAY[2];show("wait")}
+  else if(m.t==="no")ended("no");
+  else if(m.t==="door")drawDoor(m.list||[]);
+  else if(m.t==="doorfull")line("This call is full ("+m.max+" people).");
+  else if(m.t==="welcome"){
+    if(m.pass)S.pass=m.pass;
     S.me={id:m.you,owner:!!m.owner};S.tries=0;if(!S.joinedAt)S.joinedAt=Date.now();if(Array.isArray(m.ice)&&m.ice.length)S.ice=m.ice;  // the relay, only for those inside
     S.feed=S.feed.filter(x=>!x.note);(m.notes||[]).forEach(n=>addNote(n,true));
     show("call");line("");(m.peers||[]).forEach(mkPeer);draw();drawFeed();$("#bMic").focus({preventScroll:true});
@@ -641,7 +664,15 @@ async function join(){
   if(DEMO)return demo();
   connect();
 }
+function drawDoor(list){
+  const d=$("#door"),had=d.childElementCount;d.textContent="";
+  for(const g of list){const x=document.createElement("div");x.className="dr";const n=document.createElement("span");n.textContent=g.name+" is waiting";x.append(n);
+    for(const [ok,word] of [[false,"No"],[true,"Let in"]]){const b=document.createElement("button");b.textContent=word;b.setAttribute("aria-label",word+": "+g.name);if(ok)b.className="in";b.onclick=()=>{b.disabled=true;send({t:"admit",id:g.id,ok})};x.append(b)}
+    d.append(x)}
+  if(list.length>had)try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}
+}
 function ended(why){
+  drawDoor([]);
   S.left=true;clearInterval(S.ping);if(S.ws){try{S.ws.close()}catch(e){}}[...S.peers.keys()].forEach(dropPeer);
   if(S.screen)S.screen.getTracks().forEach(t=>t.stop());S.screen=null;
   if(S.rec&&S.rec.mr&&S.rec.mr.state!=="inactive"){try{S.rec.mr.ondataavailable=S.rec.mr.onstop=null;S.rec.mr.stop()}catch(e){}}S.rec=null;S.jo.greeted=false;
@@ -650,15 +681,15 @@ function ended(why){
   for(const t of S.tiles.values())t.remove();S.tiles.clear();S.panel=false;$("#panel").hidden=true;document.body.classList.remove("sharing","panel");
   if(S.lock){try{S.lock.release()}catch(e){}S.lock=null}
   const T={left:["You left the call.","You can come back with the same link."],full:["This call is full.","It holds 5 people. Try again when someone leaves."],closed:["This call was closed.",""],
-    lost:["The connection dropped.","Check the network and join again."],gone:["This call link is not open any more.","Ask for a new link."]}[why]||["The call ended.",""];
-  $("#eTitle").textContent=T[0];$("#eHint").textContent=T[1];$("#again").hidden=why==="gone"||why==="closed";show("end");if(!$("#again").hidden)$("#again").focus();
+    no:[WSAY[3],WSAY[4]],lost:["The connection dropped.","Check the network and join again."],gone:["This call link is not open any more.","Ask for a new link."]}[why]||["The call ended.",""];
+  $("#eTitle").textContent=T[0];$("#eHint").textContent=T[1];$("#again").hidden=why==="gone"||why==="closed"||why==="no";show("end");if(!$("#again").hidden)$("#again").focus();
 }
 function demo(){  // made-up people, no network: to look at the layout
   S.room={name:"Planning with Sample Co",end:Date.now()+38*60000};S.joinedAt=Date.now()-4*60000;S.me={id:"me",owner:true};show("call");
   const n=Math.min(4,Math.max(0,+(Q.get("n")||3)));
   ["Mika","Jonas","Priya","Leo"].slice(0,n).forEach((nm,i)=>{const st=fakeStream(nm,colorOf("d"+i));const P={id:"d"+i,name:nm,media:{mic:i!==1,cam:i!==2,camId:st.id,screenId:""},streams:new Map([[st.id,st]]),pc:null};S.peers.set(P.id,P);S.order.push(P.id)});
   if(Q.get("share")==="1"){const P=S.peers.get("d0"),sc=fakeStream("Shared screen","",true);P.streams.set(sc.id,sc);P.media.screenId=sc.id}
-  draw();
+  draw();if(Q.get("door")==="1")drawDoor([{id:"w1",name:"Ann Example"}]);
   setTimeout(()=>on({t:"chat",id:"d0",name:"Mika",text:"Can everyone see the plan?"}),1200);
   setTimeout(()=>addNote({kind:"summary",from:0,to:5,text:"Mika showed the plan for January. Jonas asked to move the launch one week later. Nobody disagreed yet.",lang:"en"}),2200);
 }
@@ -689,6 +720,7 @@ $("#bChat").onclick=()=>panel(!S.panel);
 $("#pClose").onclick=()=>panel(false);
 $("#pop").onclick=()=>panel(true);
 $("#bLeave").onclick=async()=>{if(S.peers.size)joSpeak(JOSAY.thanks[LANG],LANG);$("#bLeave").disabled=true;await recStop();$("#bLeave").disabled=false;ended("left")};
+$("#wLeave").onclick=()=>ended("left");
 $("#again").onclick=()=>location.reload();
 $("#sendF").onsubmit=e=>{e.preventDefault();const t=$("#msg").value.trim();if(!t)return;$("#msg").value="";
   if(S.me.owner&&/^@?joseph[\s,:、，]/i.test(t)){if(DEMO)onJoseph({state:"say",text:"I'm Joseph. In a real call I'd answer that.",lang:"en"});else askJ(t);return}

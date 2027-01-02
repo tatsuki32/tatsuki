@@ -5,11 +5,14 @@
    A socket's attachment is who it is: {id, owner, name, media}. A socket with no name has not joined yet.
    Everything about a room lives in its own object's storage (what it is called and until when, the host's tickets, the notes),
    and the list of his rooms lives in one more object named "index": no D1, so a call never waits on the database.
+   A room made for a booking has `wait` on: anyone may book, so a guest stands at the door (only the host sees the name) until the
+   host lets them in. Once let in, a pass brings the same guest back after a dropped line without asking again.
    A room that was never made, or whose time is over, answers 404 to everyone. */
 import { cleanAsk, josephReply, plain } from "./joseph.js";
 import { iceFor, revokeTurn } from "./ice.js";
 export const MAX_PEERS = 5;
 export const ROOM_ID = /^r[a-hjkmnp-z2-9]{16}$/;
+const WAIT_MAX = 10;  // people at the door at once
 const NOTES_MAX = 40, ROOMS_MAX = 100, ASKS_PER_HOUR = 40;
 /* the host's page records everyone's voice for the minutes: 30-second pieces, kept here until the Mac takes them */
 const REC_ID = /^[a-z0-9]{8,24}$/, REC_PIECES = 720, REC_B64 = 700000;
@@ -111,7 +114,7 @@ export class Room {
     if (path.startsWith("/index/")) return this.index(path.slice(7), req);
     if (path === "/init" && post) {  // from the Worker, right after the index made it
       const b = await req.json().catch(() => ({}));
-      if (ROOM_ID.test(b.id) && !(await this.ctx.storage.get("meta"))) await this.ctx.storage.put("meta", { id: b.id, name: line(b.name, 80) || "Call", start: +b.start || 0, end: +b.end || 0, at: +b.at || Date.now() });
+      if (ROOM_ID.test(b.id) && !(await this.ctx.storage.get("meta"))) await this.ctx.storage.put("meta", { id: b.id, name: line(b.name, 80) || "Call", start: +b.start || 0, end: +b.end || 0, at: +b.at || Date.now(), ...(b.wait ? { wait: true } : {}) });
       return Response.json({ ok: true });
     }
     if (path === "/end" && post) {  // the link was removed. Before the "is it still open" check: a room past its time must close too
@@ -191,15 +194,30 @@ export class Room {
       me.name = line(plain(m.name), 40) || "Guest";
       if (!me.owner && /joseph|ジョセフ/i.test(me.name)) me.name = "Guest";  // nobody else may pass as Joseph (the role in Joseph's prompt is set by code, not by names)
       me.media = cleanMedia(m.media);
-      ws.serializeAttachment(me);
-      const ice = await this.relay();
-      if (!(await this.meta())) {  // closed while the relay was asked for
-        try { ws.send(JSON.stringify({ t: "closed" })); ws.close(4002, "closed"); } catch (e) { /* gone */ }
-        return;
+      if (!me.owner && (await this.meta())?.wait && !(/^[0-9a-f]{32}$/.test(m.pass || "") && ((await this.ctx.storage.get("passes")) || []).includes(m.pass))) {
+        if (me.knock) return;
+        if (this.door().length >= WAIT_MAX) { ws.send(JSON.stringify({ t: "full", max: MAX_PEERS })); try { ws.close(4001, "full"); } catch (e) { /* gone */ } return; }
+        me.knock = me.name; me.name = "";  // no name yet: nothing in the room reaches them
+        ws.serializeAttachment(me);
+        ws.send('{"t":"wait"}');
+        return this.tellDoor();
       }
-      ws.send(JSON.stringify({ t: "welcome", you: me.id, owner: !!me.owner, max: MAX_PEERS, peers: this.joined(ws).map(s => pub(this.who(s))), notes: await this.notes(), ice }));
-      this.cast({ t: "join", peer: pub(me) }, ws);
-      return;
+      return this.enter(ws, me);
+    }
+    if (m?.t === "ping") return ws.send('{"t":"pong"}');
+    if (m?.t === "admit" && me.owner && me.name) {  // the host: let this one in, or not
+      const g = this.door().find(s => this.who(s).id === m.id);
+      if (!g) return this.tellDoor();
+      const w = this.who(g);
+      if (!m.ok) { try { g.send('{"t":"no"}'); g.close(4003, "no"); } catch (e) { /* gone */ } }
+      else if (this.joined().length >= MAX_PEERS) { ws.send(JSON.stringify({ t: "doorfull", max: MAX_PEERS })); }
+      else {
+        const pass = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
+        await this.ctx.storage.put("passes", [...((await this.ctx.storage.get("passes")) || []), pass].slice(-50));
+        w.name = w.knock; delete w.knock;
+        await this.enter(g, w, pass);
+      }
+      return this.tellDoor(g);
     }
     if (!me.name) return;
     if (m?.t === "sig") {  // an offer, an answer or a network candidate, for one other person
@@ -216,7 +234,24 @@ export class Room {
       await this.askJoseph(ws, me, m);
     } else if (m?.t === "rec" && me.owner) {
       await this.recPiece(ws, m);
-    } else if (m?.t === "ping") ws.send('{"t":"pong"}');
+    }
+  }
+
+  door(but) { return this.ctx.getWebSockets().filter(s => s !== but && this.who(s).knock); }
+  tellDoor(but) {  // the host's list of who is waiting
+    const m = JSON.stringify({ t: "door", list: this.door(but).map(s => ({ id: this.who(s).id, name: this.who(s).knock })) });
+    for (const s of this.joined()) if (this.who(s).owner) { try { s.send(m); } catch (e) { /* gone */ } }
+  }
+  async enter(ws, me, pass = "") {
+    ws.serializeAttachment(me);
+    const ice = await this.relay();
+    if (!(await this.meta())) {  // closed while the relay was asked for
+      try { ws.send(JSON.stringify({ t: "closed" })); ws.close(4002, "closed"); } catch (e) { /* gone */ }
+      return;
+    }
+    ws.send(JSON.stringify({ t: "welcome", you: me.id, owner: !!me.owner, max: MAX_PEERS, peers: this.joined(ws).map(s => pub(this.who(s))), notes: await this.notes(), ice, ...(pass ? { pass } : {}) }));
+    this.cast({ t: "join", peer: pub(me) }, ws);
+    if (me.owner && this.door().length) this.tellDoor();
   }
 
   /* the host asked Joseph: one at a time, 40 an hour, and everyone sees the question, the thinking and the answer */
@@ -271,6 +306,7 @@ export class Room {
   gone(ws) {
     const me = this.who(ws);
     if (me.name) this.cast({ t: "leave", id: me.id }, ws);
+    if (me.knock) this.tellDoor(ws);
   }
   async webSocketClose(ws, code) {
     this.gone(ws);

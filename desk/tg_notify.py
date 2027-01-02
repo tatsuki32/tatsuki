@@ -452,6 +452,9 @@ def expand(evs, lo, hi):
 
 
 def fetch_ics(now):
+    import calhome
+    if calhome.live():  # the events live in Secretary: the Desk's calendar file has them
+        return None
     urls = [u for u in (keychain(ICS_SERVICE) or "").split() if u.startswith("https://")]
     if not urls:  # nothing usable saved: the Desk calendar import is used instead
         return None

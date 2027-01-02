@@ -43,6 +43,7 @@
 - FocusBlock の Claude 用パスに instagram・facebook・line・x・threads を追加、聞かずに使う決まり（2026-12-31）：main に。12-31 に反映済み、インスタで動作を確認。記録 `memory/episodic/sessions/2026-12-31-focusblock-claude-pass.md`。
 - Secretary の Chat（`secretary/src/chat.js`・`desk/secretary_chat.py`、2027-01-01）：Telegram の記録をアプリのチャットへ。main に。2027-01-01 に公開済み（本人の許可で Mac が1回だけ自分で公開、`desk/secretary_cloud.py`）。Apps Script に Secretary.js を足すのは Mac で1回待ち。本物の Claude の読み取り・iPhone・レトロ2は未確認。Telegram は1週間並べてから止める。記録 `memory/episodic/sessions/2027-01-01-secretary-chat.md`。
 - Secretary の予定の追加が消えるバグ（2027-01-02）：直しは main に。Worker は本人の許可（2027-01-02）で Mac が起きたとき1回だけ自分で公開する（`desk/secretary_cloud.py`）。公開の確認と本物の Google での確認は待ち。記録 `memory/episodic/sessions/2027-01-02-secretary-calendar-add.md`。
+- Secretary のカレンダーを正本に（`secretary/src/cal.js`・`desk/calhome.py`・`desk/calendar_move.py`、2027-01-02）：main に。公開と切り替えは本人の許可（2027-01-02、2段階とも）で、Mac が起きたとき自動で進む（上のバグの直しも一緒に出る）。予定の抜けがあれば切り替えずに止まる。結果は `desk/data/secretary/move.json`。公開の確認、本物の Google・iPhone・別回線での通話は待ち。記録 `memory/episodic/sessions/2027-01-02-secretary-calendar-home.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。

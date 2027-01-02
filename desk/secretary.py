@@ -893,7 +893,8 @@ def gcal_link(room, api=None, now=None):
     Events he does not own are left alone (Google answers 403): tried again a day later at most."""
     now = now or time.time()
     ref, rid = str(room.get("ref") or ""), str(room.get("id") or "")
-    if not ref.startswith("event:") or not ROOM_ID.match(rid):
+    import calhome
+    if not ref.startswith("event:") or not ROOM_ID.match(rid) or calhome.live():  # live: the cloud put the link on its event already
         return None
     path = os.path.join(DIR, "roomlinks.json")  # kept apart from the day's state, which starts over each day
     with LOCK:
@@ -992,7 +993,10 @@ def chat_tick():
 
 
 def cloud_tick():
+    import calendar_move
     import secretary_cloud
+    if calendar_move.STAGE:  # the Calendar's move puts the same Worker online, in its own order
+        return calendar_move.tick()
     return secretary_cloud.tick()  # one release he said yes to, once
 
 
@@ -1351,7 +1355,7 @@ def cal_range(now=None, local=False):
         if en < lo or CAL_SKIP.match(title.strip()):
             continue
         meet, place = bool(e.get("meet")), bool(str(e.get("location") or "").strip())
-        mine_here = _ev_split("event:" + eid)[0] in own
+        mine_here = bool(e.get("own")) or _ev_split("event:" + eid)[0] in own
         role = "" if mine_here else cal_role(title, meet, place)
         if role == "todo":
             continue
@@ -1362,7 +1366,9 @@ def cal_range(now=None, local=False):
             en = st + 86400000
         k = "care" if role == "off" else cal_kind(title, meet, place, e.get("mine"))
         r = {"ref": "event:" + eid, "t": title, "s": st, "e": max(en, st + (0 if whole else 5 * 60000)), "k": k,
-             "ic": cal_icon(title, k, meet, place), "done": _win_id("event-" + eid) in wins}
+             "ic": cal_icon(title, k, meet, place), "done": bool(e.get("done")) or _win_id("event-" + eid) in wins}
+        if e.get("src"):
+            r["src"] = e["src"]
         if whole:
             r["ad"] = True
         if place:
@@ -1471,7 +1477,7 @@ def day(now=None, local=False):
         if not (s < d2 and t > d0) or CAL_SKIP.match(title.strip()):
             continue
         meet, place = bool(e.get("meet")), bool(str(e.get("location") or "").strip())
-        mine_here = _ev_split("event:" + eid)[0] in own
+        mine_here = bool(e.get("own")) or _ev_split("event:" + eid)[0] in own
         role = "" if mine_here else cal_role(title, meet, place)
         if role:
             # a label on the day's line ("Day off: …", "To do: …"), not a block on the dial, the road or the grid
@@ -1480,7 +1486,9 @@ def day(now=None, local=False):
             continue
         k = cal_kind(title, meet, place, e.get("mine"))
         b = {"ref": "event:" + eid, "t": title, "s": s, "e": max(t, s + 5 * 60000), "k": k, "ic": cal_icon(title, k, meet, place),
-             "place": place, "room": meet, "done": _win_id("event-" + eid) in wins}
+             "place": place, "room": meet, "done": bool(e.get("done")) or _win_id("event-" + eid) in wins}
+        if e.get("src"):
+            b["src"] = e["src"]
         if place:
             lc = _place_text(e.get("location"))
             if lc:
@@ -1784,7 +1792,7 @@ def ev_retry(api=None, now=None):
                 d["retry"] = [y for y in d.get("retry") or [] if y["item"].get("id") != x["item"].get("id")]
             _write(path, d)
         if gone:
-            _ev_note(f"Google Calendar did not take \"{x['b'].get('t') or 'a change'}\" for two days. Please do it in Google Calendar.", now_ms)
+            _ev_note(f"The calendar did not take \"{x['b'].get('t') or 'a change'}\" for two days. Please do it again.", now_ms)
         elif got is None:
             return
 
@@ -1816,6 +1824,23 @@ def apply_ev(item, api=None, now=None, again=False):
     b = clean_ev(item, now_ms)
     if not b:
         _ev_note("One calendar change could not be read, so it was not made. Please try it again.", now_ms)
+        return False
+    import calhome
+    if calhome.live():  # the cloud keeps the events: nothing goes to Google
+        ok, why = calhome.act(item, relay)
+        if ok:
+            try:
+                calhome.sync({"live": True, "at": None}, relay, force=True)
+            except (OSError, ValueError):
+                pass  # the next beat brings it
+            return True
+        if ok is None and again:
+            return None
+        if ok is None and b["id"]:
+            _ev_later(b, item, now_ms)
+            _ev_note("The cloud can't be reached right now. Your change is kept and will be tried again.", now_ms)
+            return True
+        _ev_note(why or "That change was not accepted.", now_ms)
         return False
     api = api or _gapi
     try:
@@ -1893,7 +1918,8 @@ def apply_ev(item, api=None, now=None, again=False):
 def _ev_overlay(items, lo, hi, now_ms, mk):
     """What he changed on the page, on top of the feed until the feed shows it. items: dicts with ref, t, s, e."""
     d = _read(os.path.join(DIR, "evedits.json"), {}) or {}
-    edits = [x for x in d.get("edits") or [] if isinstance(x, dict) and now_ms - x.get("at", 0) < EV_KEEP]
+    import calhome
+    edits = [] if calhome.live() else [x for x in d.get("edits") or [] if isinstance(x, dict) and now_ms - x.get("at", 0) < EV_KEEP]
     for x in d.get("retry") or []:  # not in Google yet, but his: it shows
         b = x.get("b") or {}
         if b.get("op") == "add":
@@ -2195,6 +2221,7 @@ def relay_poll(ask=None, now=None):
     the cloud did (applied here, then acknowledged)."""
     now = now or time.time()
     ev_retry(now=now)
+    import calhome
     body = {"ack": state(now).get("ack", 0)}
     if now - _last_snap[0] > SNAP_EVERY:
         body["snapshot"] = snapshot(now)
@@ -2203,7 +2230,7 @@ def relay_poll(ask=None, now=None):
     if th != _last_tasks[0] or now - _last_tasks[1] > 3600:
         body["tasks"] = tl  # only when the list changed (or once an hour), to keep the cloud's reads and writes small
     try:
-        rg = cal_range(now)
+        rg = None if calhome.live() else cal_range(now)
     except Exception as e:  # noqa: BLE001 -- one odd event must not stop the relay
         print("secretary range:", str(e)[:200], file=sys.stderr, flush=True)
         rg = None
@@ -2219,6 +2246,12 @@ def relay_poll(ask=None, now=None):
     got = relay("POST", "/api/mac/poll", body)
     if not got:
         return None
+    try:  # the Calendar kept in the cloud: take its events when they changed
+        calhome.sync(got.get("home"), relay, now)
+        if calhome.live():
+            calhome.moves(_change, _col, relay, now)
+    except Exception as e:  # noqa: BLE001 -- the calendar must never stop the calls
+        print("secretary calendar:", type(e).__name__, str(e)[:200], file=sys.stderr, flush=True)
     if talk and "chat" in got:
         try:
             secretary_chat.sent(talk)
@@ -2342,9 +2375,14 @@ def handle(method, parts, rec):
             return rooms_api(method, parts[1:], rec or {})
         if parts[:1] == ["cal"]:  # the Calendar page on this Mac (/cal/): no cloud in between
             if method == "GET" and len(parts) == 1:
-                return 200, {"day": day(local=True), "acts": [], "local": True}
+                import calhome
+                return 200, {"day": day(local=True), "acts": [], "local": True, **({"home": {"live": True}} if calhome.live() else {})}
             if method == "POST" and parts == ["cal", "act"]:
-                return (200, {"ok": True, "day": day(local=True)}) if apply_cal(rec) else (400, {"error": "That could not be done"})
+                ok = apply_cal(rec)
+                import calhome
+                if ok and rec.get("act") == "done" and str(rec.get("ref") or "").startswith("event:") and calhome.live():
+                    calhome.act(rec, relay)  # the phone shows the star too
+                return (200, {"ok": True, "day": day(local=True)}) if ok else (400, {"error": "That could not be done"})
             return 404, {"error": "not found"}
         if parts[:1] == ["chat"]:  # the Chat tab on the Mac: the same chat as the phone's, kept in the cloud
             if not all(re.fullmatch(r"[a-z0-9]{1,40}", p) for p in parts[1:]) or not 2 <= len(parts) <= 3:

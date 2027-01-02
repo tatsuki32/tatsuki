@@ -3,7 +3,7 @@
 # Calls on the Mac's Desk window are thought on the Mac (Claude through Max). The Clock (a Durable Object alarm) rings meetings while the Mac sleeps.
 # Setup and deploy: bash desk/secretary_setup.sh   (D1, the secrets SYNC_KEY and VAPID_JWK, then npx wrangler deploy)
 name = "tatsuki-secretary"
-main = "src/worker.js"
+main = "src/main.js"  # worker.js, plus the door for the booking page
 compatibility_date = "2026-11-01"
 routes = [{ pattern = "secretary.tany.im", custom_domain = true }]
 
@@ -28,6 +28,17 @@ class_name = "Clock"
 name = "ROOM"
 class_name = "Room"
 
+[[durable_objects.bindings]]
+name = "CAL"
+class_name = "Cal"  # the Calendar's own store (src/cal.js)
+
+# the tany.im Worker: it holds the permission to read Google Calendar and hands the events over (desk/data/tany/site/book.js).
+# It must be deployed with its `Google` entrypoint before this one.
+[[services]]
+binding = "TANY"
+service = "tany"
+entrypoint = "Google"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Clock"]
@@ -35,6 +46,10 @@ new_sqlite_classes = ["Clock"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Cal"]
 
 # sign-in codes (src/login.js) go only to his address verified in Email Routing; OWNER_EMAIL and MAIL_FROM are secrets
 [[send_email]]

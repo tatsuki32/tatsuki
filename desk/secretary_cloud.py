@@ -43,10 +43,10 @@ def _save(st):
     os.replace(path() + ".tmp", path())
 
 
-def _run(args):
+def _run(args, cwd=None):
     npx = shutil.which("npx") or next((p for p in ("/usr/local/bin/npx", "/opt/homebrew/bin/npx", os.path.expanduser("~/.local/bin/npx")) if os.path.exists(p)), "npx")
     env = {**os.environ, "PATH": os.pathsep.join([os.path.dirname(npx), "/usr/local/bin", "/opt/homebrew/bin", os.environ.get("PATH", "/usr/bin:/bin")])}
-    r = subprocess.run([npx, "--yes", "wrangler", *args], cwd=os.path.join(REPO, "secretary"), env=env, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    r = subprocess.run([npx, "--yes", "wrangler", *args], cwd=cwd or os.path.join(REPO, "secretary"), env=env, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
     return r.returncode, " ".join((r.stderr or r.stdout or "").strip().splitlines()[-3:])[:300]
 
 

@@ -244,6 +244,11 @@ def urls():
 def once(write, write_range=None):
     """Read every saved address; write(doc) only when all of them were read. Returns the number of events or None.
     write_range(doc) gets the same events for a month back and a year ahead (the Secretary's week, month and list views)."""
+    import calhome
+    if calhome.live():  # the events live in Secretary now: its copy, not Google's address
+        n = calhome.write(write, write_range)
+        _state.update(at=time.time(), ok=time.time(), error="", count=n or 0)
+        return n
     found = urls()
     _state["at"] = time.time()
     if not found:
@@ -274,6 +279,8 @@ def status():
 
 
 def watch(write, write_range=None):
+    import calhome
+    calhome.writers[:] = [write, write_range]
     while True:
         try:
             once(write, write_range)
