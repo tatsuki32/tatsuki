@@ -334,10 +334,13 @@ function liveActs(){  // what he did that the Mac's day doesn't show yet
   const seen=new Set(),dayAt=(!DEMO&&D.day&&D.day.at)||0,mine=new Set(Q.map(a=>a.id)),out=[];
   for(const a of [...D.acts,...Q]){
     if(seen.has(a.id))continue;seen.add(a.id);
-    if(!mine.has(a.id)&&a.at<dayAt-6e4)continue;  // the Mac made this day after it got the act: the Mac's day is the truth
+    // once the Mac has taken it, the Mac's day is the truth. Until then it stays on the page, even when the Mac has just woken up
+    // and sent a day it made before reading this (2027-01-02: a new event vanished). An older cloud sends no `wait`: go by the clock.
+    if(!mine.has(a.id)&&(a.wait===undefined?a.at<dayAt-6e4:!a.wait))continue;
     out.push(a)}
   return out;
 }
+const waiting=()=>D.acts.filter(a=>a.act==="ev"&&a.wait!==false).length;  // event changes the Mac has not taken yet
 const uidOf=ref=>String(ref).replace(/^event:/,"").replace(/_\d+$/,"");
 /* an event he added, changed or deleted here, shown at once (the Mac writes it to Google Calendar) */
 function evApply(list,acts,addOk){
@@ -348,7 +351,7 @@ function evApply(list,acts,addOk){
       else if(a.all&&uidOf(b.ref)===uidOf(a.ref)&&a.t)b.t=a.t}}
     else if(a.op==="add"){const step={daily:1,weekly:7,weekdays:1,monthly:30}[a.rep]||0;let s0=a.start;
       for(let i=0;i<(step?120:1);i++,s0=addD(s0,step)){const wd=new Date(s0).getDay();if(a.rep==="weekdays"&&(wd===0||wd===6))continue;
-        if(addOk(s0))list.push({ref:"event:new-"+a.id+"_"+i,t:a.t,s:s0,e:s0+a.min*6e4,k:"flex",ic:"check",ad:!!a.ad,rep:!!a.rep,place:!!a.loc,loc:a.loc||"",link:a.link||"",note:a.note||"",room:false,done:false,first:"",pend:true,chk:!a.loc})}}}
+        if(addOk(s0))list.push({ref:"event:new-"+a.id+"_"+i,t:a.t,s:s0,e:s0+a.min*6e4,k:"flex",ic:"check",ad:!!a.ad,rep:!!a.rep,place:!!a.loc,loc:a.loc||"",link:a.link||"",note:a.note||"",room:false,done:false,first:"",pend:true})}}}  // no chk: a time he picked himself shows at that time, not in the folded To do row
   return list;
 }
 function merged(){
@@ -652,11 +655,13 @@ async function api0(method,path,body){
 }
 async function api(method,path,body){
   const r=await fetch((LOCAL?"/api/secretary/cal":"/api/cal")+path,{method,headers:{"content-type":"application/json","x-sync-key":KEY},body:body?JSON.stringify(body):undefined});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Error "+r.status));return j;
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||("Error "+r.status)),{status:r.status});return j;
 }
 const saveQ=()=>{try{localStorage.setItem("cal-queue",JSON.stringify(Q.slice(-50)))}catch(e){}};
 async function flush(){
-  for(const a of [...Q]){try{await api("POST","/act",a);D.acts.push(a);Q=Q.filter(x=>x.id!==a.id)}catch(e){if(!/Error 5|Failed|NetworkError|Load failed/i.test(e.message))Q=Q.filter(x=>x.id!==a.id);else break}}
+  for(const a of [...Q]){try{await api("POST","/act",a);D.acts.push(a);Q=Q.filter(x=>x.id!==a.id)}
+    catch(e){if(e.status!==400)break;  // no network, signed out, the cloud is full: it waits here and goes later
+      Q=Q.filter(x=>x.id!==a.id);toast("That change was not accepted"+(a.t?": "+a.t:"")+".")}}
   saveQ();
 }
 async function act(a){
@@ -865,7 +870,7 @@ async function evSave(){
   const a={act:"ev",op:evCtx.ref?"edit":"add",t:title,start,min,ad,rep:evCtx.rep?"":($("#evR")||{}).value||"",all};
   if(evCtx.ref)a.ref=evCtx.ref;
   if(!evCtx.ref||loc!==evCtx.loc)a.loc=loc;if(!evCtx.ref||note!==evCtx.note.trim())a.note=note;
-  closeSheet();G.key="";if(await act(a))toast(evCtx.ref?"Saved. Google Calendar gets it too.":"Added. Google Calendar gets it too.");
+  closeSheet();G.key="";if(await act(a))toast((evCtx.ref?"Saved. ":"Added. ")+(LOCAL||DEMO?"Google Calendar gets it too.":D.mac&&D.mac.awake?"Google Calendar gets it in about a minute.":"Google Calendar gets it when your Mac wakes up."));
 }
 function openEvDel(ref){
   const e=evFind(ref);if(!e)return;evCtx={ref,rep:!!e.rep};
@@ -918,7 +923,7 @@ function head(){
   $("#hup").innerHTML=h?`<div class="hup">${sk("bell",28)}<span>${hupLine(h)}</span></div>`:"";
   if(hk&&hk!==lastHup)chime();lastHup=hk;
   const when=x=>new Date(x).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
-  $("#stale").textContent=DEMO?"A made-up day (demo).":LOCAL?"":!KEY?"":D.err&&!D.day?"Can't reach the plan right now. It will try again in a minute.":D.err?`Can't reach the plan right now. This is the day saved at ${when(D.at)}.`:!D.day?"Your Mac hasn't sent the plan yet.":Q.length?`${Q.length} waiting to reach your Mac.`:Date.now()-D.at>15*6e4?`Your Mac is asleep. This is the day it sent at ${when(D.at)}.`:"";
+  $("#stale").textContent=DEMO?"A made-up day (demo).":LOCAL?"":!KEY?"":D.err&&!D.day?"Can't reach the plan right now. It will try again in a minute.":D.err?`Can't reach the plan right now. This is the day saved at ${when(D.at)}.`:!D.day?"Your Mac hasn't sent the plan yet.":Q.length?`${Q.length} waiting on this phone. It goes when you are online.`:waiting()&&!(D.mac&&D.mac.awake)?`${waiting()} waiting for your Mac to wake up. Then Google Calendar gets ${waiting()===1?"it":"them"}.`:Date.now()-D.at>15*6e4?`Your Mac is asleep. This is the day it sent at ${when(D.at)}.`:"";
 }
 function paint(){
   S.now=S.dayIx?-1:realNow();compute();head();

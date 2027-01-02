@@ -3,6 +3,8 @@ import json
 import os
 import sys
 import tempfile
+import urllib.error
+import datetime
 import time
 import unittest
 
@@ -256,9 +258,56 @@ class Events(unittest.TestCase):
 
     def test_google_says_no(self):
         def no(m, p, b=None):
-            raise OSError("403")
+            raise urllib.error.HTTPError("x", 403, "no", {}, None)
         self.assertFalse(secretary.apply_ev({"act": "ev", "op": "add", "id": "aaaaaa", "t": "X", "start": self.ms, "min": 30}, api=no, now=self.now))
         self.assertTrue(secretary.ev_notes(self.ms))
+        secretary.ev_retry(api=self.api, now=self.now + 120)
+        self.assertEqual(self.calls, [])  # a real no is not tried again
+
+    def _mk(self, x, s0, e0, i):
+        return {"ref": f"event:new-{x['gid']}_{i}", "t": x["t"], "s": s0, "e": e0}
+
+    def test_offline_is_kept_shown_and_tried_again_once_it_works(self):
+        def off(m, p, b=None):
+            raise OSError("offline")
+        add = {"act": "ev", "op": "add", "id": "aaaaaa", "t": "Lunch with Ken", "start": self.ms + 3600e3, "min": 60}
+        show = lambda: [o["t"] for o in secretary._ev_overlay([], self.ms - 86400e3, self.ms + 86400e3, self.ms, self._mk)]
+        self.assertTrue(secretary.apply_ev(add, api=off, now=self.now))
+        self.assertEqual(show(), ["Lunch with Ken"])  # not in Google yet, still on the page
+        secretary.ev_retry(api=off, now=self.now + 61)
+        self.assertEqual(show(), ["Lunch with Ken"])
+        secretary.ev_retry(api=self.api, now=self.now + 90)
+        self.assertEqual(self.calls, [])  # once a minute at most
+        secretary.ev_retry(api=self.api, now=self.now + 130)
+        secretary.ev_retry(api=self.api, now=self.now + 300)
+        self.assertEqual([c[0] for c in self.calls], ["POST"])
+        self.assertEqual(show(), ["Lunch with Ken"])
+
+    def test_the_same_add_twice_is_one_event(self):
+        add = {"act": "ev", "op": "add", "id": "aaaaaa", "t": "Lunch with Ken", "start": self.ms + 3600e3, "min": 60}
+        seen = set()
+
+        def google(m, p, b=None):
+            if b["id"] in seen:
+                raise urllib.error.HTTPError("x", 409, "duplicate", {}, None)
+            seen.add(b["id"])
+            return {"id": b["id"], "iCalUID": b["id"] + "@google.com"}
+        self.assertTrue(secretary.apply_ev(add, api=google, now=self.now))
+        self.assertTrue(secretary.apply_ev(add, api=google, now=self.now))
+        self.assertEqual(len(seen), 1)
+        self.assertRegex(seen.pop(), r"^[a-v0-9]{5,}$")  # the letters Google allows in an event id
+        self.assertEqual(len(secretary._ev_overlay([], self.ms - 86400e3, self.ms + 86400e3, self.ms, self._mk)), 1)
+
+    def test_what_he_added_is_never_folded_into_to_do(self):
+        secretary.apply_ev({"act": "ev", "op": "add", "id": "aaaaaa", "t": "Lunch with Ken", "start": self.ms + 3600e3, "min": 60}, api=self.api, now=self.now)
+        iso = lambda ms: datetime.datetime.fromtimestamp(ms / 1000).astimezone().isoformat()
+        ev = lambda uid: {"id": f"{uid}_1", "title": "Lunch with Ken", "start": iso(self.ms + 3600e3), "end": iso(self.ms + 7200e3)}
+        old, secretary._cal_events = secretary._cal_events, lambda: [(ev(u), False, self.ms + 3600000, self.ms + 7200000) for u in ("g1-uid", "other")]
+        try:
+            got = {b["ref"]: bool(b.get("chk")) for b in secretary.day(self.now)["blocks"] if b["ref"].startswith("event:")}
+        finally:
+            secretary._cal_events = old
+        self.assertEqual(got, {"event:g1-uid_1": False, "event:other_1": True})
 
 
 class OddIds(unittest.TestCase):

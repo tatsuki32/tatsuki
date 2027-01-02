@@ -1,5 +1,5 @@
 # 今の状態（STATE）
-最終更新：2027-01-01（Secretary の Chat）
+最終更新：2027-01-02（Secretary の予定の追加）
 ## 進行中の作業
 - Desk は Mac 専用（データは非公開リポジトリに15分ごとに保管）。本線は main に一本化（2026-11-09）：`desk/page-cards`・プロジェクト・持ち物・Mac だけにあった変更を全部 main に入れ、Mac は main で `desk/pull.sh` が5分ごとに取り込む。 Desk のタブ（2026-11-21、main 入り。⌘T・⌘W は本人確認待ち。記録 `memory/episodic/sessions/2026-11-21-desk-tabs.md`）。
 - 作りたい機能リスト（全11件）：全部 main にマージ済み（tatsuki32/tatsuki#9）。使ってみて直す段階。③ は `/recap`。⑦ ペルソナは仮の設定。
@@ -42,6 +42,7 @@
 - FocusBlock に LINE と Instagram を戻した（2026-12-28）：開くのは 4〜7時と15〜17時。main に。12-30 に反映済み。記録 `memory/episodic/sessions/2026-12-28-focusblock-line-instagram.md`。 12-30 に固定ブロックからサイトを1つ外した（反映済み）。YouTube を今日だけ開ける `openUntil` を追加（1つずつ頼ませていたので、12-31 に連絡・メール・SNS・YouTube を全部 2027-01-01 の 23:59 まで開け、次からは Claude がパスワードなしで開ける `claude-until` に。反映は本人のパスワード1回待ち）。記録 `memory/episodic/sessions/2026-12-30-focusblock-unblock-site.md`。
 - FocusBlock の Claude 用パスに instagram・facebook・line・x・threads を追加、聞かずに使う決まり（2026-12-31）：main に。12-31 に反映済み、インスタで動作を確認。記録 `memory/episodic/sessions/2026-12-31-focusblock-claude-pass.md`。
 - Secretary の Chat（`secretary/src/chat.js`・`desk/secretary_chat.py`、2027-01-01）：Telegram の記録をアプリのチャットへ。main に。2027-01-01 に公開済み（本人の許可で Mac が1回だけ自分で公開、`desk/secretary_cloud.py`）。Apps Script に Secretary.js を足すのは Mac で1回待ち。本物の Claude の読み取り・iPhone・レトロ2は未確認。Telegram は1週間並べてから止める。記録 `memory/episodic/sessions/2027-01-01-secretary-chat.md`。
+- Secretary の予定の追加が消えるバグ（2027-01-02）：直しは main に。Worker の公開（`cd secretary && npx wrangler deploy`）と本物の Google での確認は待ち。記録 `memory/episodic/sessions/2027-01-02-secretary-calendar-add.md`。
 ## 決定済みの事項
 - 就寝 21:30・起床 4:30・始めるのは 4:45（いる場所の時計）。仕事に関係ない道具はすぐ作らない、買う前に今月の入金を聞く（`.claude/rules/`、2026-11-24）。
 - 作ったものは必ず main に入れる（どの Claude も。`.claude/rules/main-branch.md`）。Mac は main だけを取り込む。
