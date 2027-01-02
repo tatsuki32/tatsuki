@@ -1,6 +1,6 @@
 """Puts ONE named release of the Secretary's Worker (secretary/) on Cloudflare from this Mac, once.
 
-Tatsuki was away from the Mac on 2027-01-01 and said yes to this one release going out by itself. It is not a general
+Tatsuki says yes to each release by name (2027-01-01: the Chat; 2027-01-02: events added in the Calendar stay). It is not a general
 auto-deploy: later changes to secretary/ are never published from here. Another release needs his yes again and a new
 RELEASE line. It uses the Mac's own wrangler login. Only on 4747 and on main; at most 5 tries, an hour apart.
 The result is in desk/data/secretary/cloud.json and in a Mac notification.
@@ -17,7 +17,8 @@ import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(ROOT)
-RELEASE = ("2027-01-01-chat", "migrations/2027-01-01-chat.sql")
+RELEASE = ("2027-01-02-calendar-add", "")  # the name, and the tables it needs first ("" = none)
+WORDS = "The Calendar fix"  # what the notification calls it
 TRIES, WAIT = 5, 3600
 _busy = threading.Lock()
 
@@ -62,7 +63,7 @@ def release(run=_run, now=None):
     st = {"release": RELEASE[0], "tries": (old.get("tries", 0) if old.get("release") == RELEASE[0] else 0) + 1, "at": now, "ok": False, "error": "started"}
     _save(st)
     try:
-        code, why = run(["d1", "execute", "tatsuki-secretary", "--remote", "--yes", "--file", RELEASE[1]])
+        code, why = run(["d1", "execute", "tatsuki-secretary", "--remote", "--yes", "--file", RELEASE[1]]) if RELEASE[1] else (0, "")
         if not code:
             code, why = run(["deploy"])
         st.update(ok=not code, error=why if code else "")
@@ -79,7 +80,7 @@ def _go():
             return
         st = release()
         print("secretary cloud:", json.dumps(st), file=sys.stderr, flush=True)
-        words = "The Secretary's Chat is online" if st["ok"] else "The Secretary's Chat could not go online yet"
+        words = WORDS + (" is online" if st["ok"] else " could not go online yet")
         subprocess.run(["/usr/bin/osascript", "-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"Secretary\"", "-e", "end run", "--", words], capture_output=True, timeout=15)
     except (OSError, subprocess.SubprocessError) as e:
         print("secretary cloud:", type(e).__name__, e, file=sys.stderr, flush=True)
